@@ -1,2 +1,2 @@
-pub mod Loader;
+pub mod IdFactory;
 pub mod PluginManager;

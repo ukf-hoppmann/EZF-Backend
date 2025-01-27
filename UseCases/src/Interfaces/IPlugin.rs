@@ -7,14 +7,8 @@ pub trait IPlugin: IDynamic + Send + Sync {
     fn name(&self) -> &'static str;
     /// A callback fired immediately after the plugin is loaded. Usually used
     /// for initialization.
-    fn on_plugin_load(
-        &self,
-        id: i64,
-        service: &'static str,
-        pluginpath: &str,
-        registration: bool,
-    ) -> bool;
+    fn on_plugin_load(&self, id: i64, service: &'static str, pluginpath: &str) -> bool;
     /// A callback fired immediately before the plugin is unloaded. Use this if
     /// you need to do any cleanup.
-    fn on_plugin_unload(&self, id: i64, registration: bool) -> bool;
+    fn on_plugin_unload(&self, id: i64) -> bool;
 }
