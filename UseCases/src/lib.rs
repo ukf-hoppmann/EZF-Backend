@@ -1,3 +1,9 @@
+#![allow(non_snake_case)]
+
+pub mod Interfaces;
+pub mod Plugins;
+pub(crate) mod Test;
+
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
 }

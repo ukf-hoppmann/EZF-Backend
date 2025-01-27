@@ -1,0 +1,74 @@
+appenders:
+  stdout:
+    kind: console
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+
+  # Appender for the logging strategy for linux
+  unix_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 30 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+
+  # Appender for the logging strategy for macos
+  macos_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 30 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+        
+  # Appender for the logging strategy for windows
+  windows_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 30 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+
+root:
+  level: %LOGLEVEL%
+  appenders:
+    - stdout
+
+loggers:      
+  unix:
+    level: %LOGLEVEL%
+    appenders:
+      - unix_log
+  
+  macos:
+    level: %LOGLEVEL%
+    appenders:
+      - macos_log
+
+  windows:
+    level: %LOGLEVEL%
+    appenders:
+      - windows_log
