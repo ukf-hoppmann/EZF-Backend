@@ -37,12 +37,12 @@ pub trait IPlugin: IDynamic + Send + Sync {
     /*
      * This function is called when the plugin is loaded
      */
-    fn on_plugin_load(&mut self) -> bool;
+    fn on_load(&mut self) -> bool;
 
     /*
      * This function is called when the plugin is unloaded
      */
-    fn on_plugin_unload(&mut self) -> bool;
+    fn on_unload(&mut self) -> bool;
 
     /*
      * This function returns the domain of the plugin

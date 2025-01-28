@@ -1,5 +1,4 @@
 extern crate glob;
-use super::{PluginItem, PluginManagerFactory};
 use crate::Interfaces::IPlugin::IPlugin;
 use glob::glob;
 use libloading::{Error, Library, Symbol};
@@ -11,6 +10,30 @@ use std::{
     sync::Arc,
 };
 use Common::Logging::{self, Logger::Log};
+
+/*
+ * This constant represents the plugin area id
+ */
+const PLUGIN_AREA_ID: i64 = 0x00ffffff;
+/*
+ * This constant represents the plugin folder
+ */
+// const PLUGINFOLDER: &'static str = "PLUGINFOLDER";
+
+/*
+ * This struct represents the plugin item
+ */
+#[derive(Default)]
+pub(crate) struct PluginItem {
+    /*
+     * This field represents the library
+     */
+    lib: Option<Arc<Library>>,
+    /*
+     * This field represents the plugin
+     */
+    pub(crate) plugin: Option<Arc<Box<dyn IPlugin>>>,
+}
 
 /*
  * This struct represents the plugin manager
@@ -62,7 +85,7 @@ impl PluginManager {
         let base = PathBuf::from(String::from(pluginpath));
         let absolute_path = base.join(libname);
 
-        let mut id = PluginManagerFactory::PLUGIN_AREA_ID;
+        let mut id = PLUGIN_AREA_ID;
         let plugins = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
         for file in plugins {
             if file.is_ok() {
@@ -157,7 +180,7 @@ impl PluginManager {
                 let reference =
                     pluginReference.as_ref().as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
                 if let Some(plugin) = reference.as_mut() {
-                    result = plugin.on_plugin_load();
+                    result = plugin.on_load();
                 }
 
                 if result {
@@ -193,7 +216,7 @@ impl PluginManager {
                         as *const dyn IPlugin
                         as *mut dyn IPlugin;
                     if let Some(plugin) = reference.as_mut() {
-                        result = plugin.on_plugin_unload();
+                        result = plugin.on_unload();
                     }
 
                     if result {

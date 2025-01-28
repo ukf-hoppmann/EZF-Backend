@@ -1,22 +1,4 @@
-use crate::Interfaces::IPlugin::IPlugin;
-use libloading::Library;
-use std::sync::Arc;
 pub mod PluginManager;
-
-/*
- * This struct represents the plugin item
- */
-#[derive(Default)]
-pub(crate) struct PluginItem {
-    /*
-     * This field represents the library
-     */
-    lib: Option<Arc<Library>>,
-    /*
-     * This field represents the plugin
-     */
-    plugin: Option<Arc<Box<dyn IPlugin>>>,
-}
 
 /*
  * This struct represents the plugin manager factory
@@ -25,15 +7,6 @@ pub mod PluginManagerFactory {
     use super::PluginManager::PluginManager;
     use crate::Interfaces::IPlugin::IPlugin;
     use std::sync::{Mutex, OnceLock};
-
-    /*
-     * This constant represents the plugin area id
-     */
-    pub const PLUGIN_AREA_ID: i64 = 0x00ffffff;
-    /*
-     * This constant represents the plugin folder
-     */
-    pub const PLUGINFOLDER: &'static str = "PLUGINFOLDER";
 
     /*
      * This struct represents the singleton reader

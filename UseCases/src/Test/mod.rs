@@ -1,53 +1,27 @@
 #[cfg(test)]
 mod plugintests {
     /*
-     * This function is used to test the loading of the SampleTracking plugin
+     * This function is used to test the load plugins
      */
     #[test]
-    fn load_sampletracking_plugin() {
-        const NAME: &'static str = "SampleTracking";
+    fn load_plugins() {
+        let PLUGIN_NAMES = ["SampleTracking", "Panels"];
         let pluginpath = Common::Helper::Functions::getCurrentTargetDir();
         let mut result = crate::Plugin::PluginManagerFactory::LoadPlugins(pluginpath);
         if result {
-            let pluginOption = crate::Plugin::PluginManagerFactory::FetchPlugin(NAME);
-            if let Some(pluginRef) = pluginOption {
-                if let Some(plugin) = unsafe { pluginRef.as_mut() } {
-                    result = plugin.isLoaded();
-                    result = result && plugin.getDomain().apply();
+            for name in PLUGIN_NAMES.iter() {
+                let pluginOption = crate::Plugin::PluginManagerFactory::FetchPlugin(name);
+                if let Some(pluginRef) = pluginOption {
+                    if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                        result = result && plugin.isLoaded();
+                        result = result && plugin.getDomain().apply();
+                    }
                 }
             }
         }
 
-        assert!(result);
-    }
+        result = result && crate::Plugin::PluginManagerFactory::UnloadPlugins();
 
-    /*
-     * This function is used to test the loading of the Panels plugin
-     */
-    #[test]
-    fn load_panels_plugin() {
-        const NAME: &'static str = "Panels";
-        let pluginpath = Common::Helper::Functions::getCurrentTargetDir();
-        let mut result = crate::Plugin::PluginManagerFactory::LoadPlugins(pluginpath);
-        if result {
-            let pluginOption = crate::Plugin::PluginManagerFactory::FetchPlugin(NAME);
-            if let Some(pluginRef) = pluginOption {
-                if let Some(plugin) = unsafe { pluginRef.as_mut() } {
-                    result = plugin.isLoaded();
-                    result = result && plugin.getDomain().apply();
-                }
-            }
-        }
-
-        assert!(result);
-    }
-
-    /*
-     * This function is used to test the loading of the SampleTracking plugin
-     */
-    #[test]
-    fn unload_plugins() {
-        let result = crate::Plugin::PluginManagerFactory::UnloadPlugins();
         assert!(result);
     }
 }

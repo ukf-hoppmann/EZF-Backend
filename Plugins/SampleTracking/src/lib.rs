@@ -59,7 +59,7 @@ impl IPlugin for SampleTracking {
     /*
      * This function is called when the plugin is loaded
      */
-    fn on_plugin_load(&mut self) -> bool {
+    fn on_load(&mut self) -> bool {
         self.loaded = true;
         self.loaded
     }
@@ -67,7 +67,7 @@ impl IPlugin for SampleTracking {
     /*
      * This function is called when the plugin is unloaded
      */
-    fn on_plugin_unload(&mut self) -> bool {
+    fn on_unload(&mut self) -> bool {
         self.loaded = false;
         !self.loaded
     }
