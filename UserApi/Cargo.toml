@@ -8,4 +8,4 @@ Common = {path = "../Common"}
 
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }
 rocket_okapi = {version = "0.9.0", features = ["swagger"]}
-reqwest = {version = "0.12.12"}
+

@@ -13,6 +13,8 @@ mod tests {
 
         let client = ApiTestHelper::getClient();
         let response = client.get("/test").dispatch();
+
+        
         assert_eq!(response.status(), rocket::http::Status::Ok);
 
 

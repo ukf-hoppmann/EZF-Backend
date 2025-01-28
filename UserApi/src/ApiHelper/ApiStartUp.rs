@@ -5,6 +5,8 @@ use rocket_okapi::{ openapi_get_routes, swagger_ui::{ make_swagger_ui, SwaggerUI
 
 use crate::RestApi::UiApi;
 
+use super::ApiFairings::ApiCors;
+
 
 /*
 
@@ -74,14 +76,10 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
 
 
-
-// pub async fn prepareAsyncRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> rocket::Rocket {
-//     let rocket = rocket::custom(config);
-//     let rocket = rocket.manage(routesMap);
-//     return rocket;
-// }
-
-
+/*
+    This function prepares the rocket server
+    It returns a rocket server
+*/
 
 pub fn preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> Rocket<Build> {
 
@@ -107,11 +105,29 @@ pub fn preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route
         );
     }
 
-
-
-
-
-
+    api = addFairings(api);
 
     return  api;
+}
+
+
+
+
+
+
+/*
+    This function adds fairings to the rocket server
+    It returns a rocket server
+*/
+fn addFairings(mut api: Rocket<Build>) -> Rocket<Build> {
+    
+    // add cors headers to the response
+    api = ApiCors::addCors(api);
+
+
+
+
+
+    return api;
+    
 }
