@@ -16,27 +16,10 @@ use std::{
 
 use crate::Interfaces::{IDomain::IDomain, IDynamic::IDynamic};
 
-use super::IdFactory::IdFactory;
+use super::{IdFactory::IdFactory, PluginItem};
 
 #[derive(Clone)]
-pub struct PluginItem {
-    pub filename: String,
-    lib: Option<Arc<Library>>,
-    pub plugin: Option<Arc<Box<dyn IDomain>>>,
-}
-
-impl PluginItem {
-    pub fn new(filename: &str) -> Self {
-        Self {
-            lib: None,
-            filename: String::from(filename),
-            plugin: None,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct PluginManager {
+struct PluginManager {
     /// <summary>
     /// Gets the plugins path.
     /// </summary>
@@ -71,7 +54,7 @@ impl Drop for PluginManager {
 }
 
 impl PluginManager {
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self {
             pluginsPath: String::default(),
             plugins: HashMap::new(),
@@ -83,7 +66,7 @@ impl PluginManager {
     /// </summary>
     /// <param name="pluginsPath">Plugins path.</param>
     /// <param name="binaryPath">Binary folder.</param>
-    pub fn SetPath(&mut self, pluginpath: &str) {
+    fn SetPath(&mut self, pluginpath: &str) {
         self.pluginsPath = String::from(pluginpath);
     }
 
@@ -92,7 +75,7 @@ impl PluginManager {
     /// </summary>
     /// <returns>The fetch.</returns>
     /// <param name="service">Service.</param>
-    // pub fn Fetch(&mut self, id: i64, service: &'static str) -> Option<&mut dyn IDomain> {
+    // fn Fetch(&mut self, id: i64, service: &'static str) -> Option<&mut dyn IDomain> {
     //     if !self.plugins.contains_key(&id) {
     //         let pluginpath = self.pluginsPath.clone();
 
@@ -131,7 +114,7 @@ impl PluginManager {
     /// <param name="service">service name of plugin</param>
     /// <param name="pluginsPath">Plugins path.</param>
     /// <param name="registration"registration flag</param>
-    pub fn LoadPlugins(&mut self, id: i64, service: &'static str, pluginpath: &str) -> bool {
+    fn LoadPlugins(&mut self, id: i64, service: &'static str, pluginpath: &str) -> bool {
         self.pluginsPath = String::from(pluginpath);
 
         let path = self.pluginsPath.clone();
@@ -200,7 +183,7 @@ impl PluginManager {
         result
     }
 
-    pub fn UnloadPlugin(&mut self, id: i64) -> bool {
+    fn UnloadPlugin(&mut self, id: i64) -> bool {
         let mut result = self.plugins.contains_key(&id);
         if result {
             let pluginOption = self.plugins.remove(&id);
@@ -222,7 +205,7 @@ impl PluginManager {
         result
     }
 
-    pub fn UnloadPlugins(&mut self) {
+    fn UnloadPlugins(&mut self) {
         let items = self.plugins.values();
         for plugin in items.into_iter() {
             if plugin.lib.is_some() {
