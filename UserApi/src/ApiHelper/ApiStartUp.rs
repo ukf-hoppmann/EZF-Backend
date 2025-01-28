@@ -1,0 +1,117 @@
+use std::{collections::HashMap, thread};
+
+use rocket::{routes, Build, Config, Rocket, Route};
+use rocket_okapi::{ openapi_get_routes, swagger_ui::{ make_swagger_ui, SwaggerUIConfig } };
+
+use crate::RestApi::UiApi;
+
+
+/*
+
+*/
+
+
+
+/*
+    This function prepares the routes for the rocket server
+    It returns a hashmap of routes
+
+    - all created routs need to be passed in here
+*/
+pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
+    
+    let routesVec = openapi_get_routes![
+        UiApi::getTest,
+    ];
+    
+    let mut openApiRouteMap = HashMap::new();
+    openApiRouteMap.insert("/".to_string(), routesVec);
+    return openApiRouteMap;
+}
+
+/*
+    This function prepares the rocket configuration
+    It returns a rocket configuration
+*/
+
+pub fn prepareRocketConfig() -> Config{
+let figment = rocket::Config::figment();
+let rocketConfig = rocket::Config::from(figment);
+return rocketConfig;
+}
+
+
+
+
+/*
+    This function starts the rocket server
+    It returns a thread handle
+*/
+
+pub fn startApi() -> Option<thread::JoinHandle<()>> {
+    let rocketConfig = prepareRocketConfig();
+    let routesMap = prepareRocketRoutes();
+    let threadName = Common::Helper::Functions::to_static_str("UserApi".to_string());
+
+    let apiThread = Some(
+        thread::spawn(move || {
+            rocket::tokio::runtime::Builder::new_current_thread()
+                .worker_threads(rocketConfig.workers)
+                .thread_name(threadName)
+                .enable_all()
+                .build()
+                .expect(&format!("Creation of thread {} failed", threadName))
+                .block_on(async move {
+                    let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
+                });
+            
+        })
+    );
+
+    return apiThread;
+}
+
+
+
+
+
+// pub async fn prepareAsyncRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> rocket::Rocket {
+//     let rocket = rocket::custom(config);
+//     let rocket = rocket.manage(routesMap);
+//     return rocket;
+// }
+
+
+
+pub fn preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> Rocket<Build> {
+
+    let mut api = rocket::custom(config);
+
+    // add routes to the rocket server
+    for routeUri in routesMap.keys() {
+        if let Some(routes) = routesMap.get(routeUri) {
+            api = api.mount(routeUri, routes.clone());
+            api = api.mount("/", routes![UiApi::all_options]);
+        }
+
+        // Add swagger ui
+        let swaggerUri = routeUri.to_string() + &"/docs".to_string();
+        api = api.mount(
+            swaggerUri,
+            make_swagger_ui(
+                &(SwaggerUIConfig {
+                    url: "../openapi.json".to_owned(),
+                    ..Default::default()
+                })
+            )
+        );
+    }
+
+
+
+
+
+
+
+    return  api;
+}
