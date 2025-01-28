@@ -1,53 +1,65 @@
 pub mod Logger;
 
+/*
+ * This module contains the log constants
+ */
 pub mod LogConstants {
-
-    /// <summary>
-    /// The parameter server config file.
-    /// </summary>
+    /*
+     * Log4rs configuration file
+     */
     pub static PARAM_SERVER_LOGCONFIG: &'static str = "-Detl.logconfigfile";
-    /// <summary>
-    /// The parameter server output path.
-    /// </summary>
+    /*
+     * Log4rs output path
+     */
     pub static PARAM_SERVER_LOGOUTPUTPATH: &'static str = "-Detl.logoutputpath";
-    /// <summary>
-    /// The parameter server log file name.
-    /// </summary>
+    /*
+     * Log4rs log file name
+     */
     pub static PARAM_SERVER_LOGFILENAME: &'static str = "-Detl.logfilename";
-    /// <summary>
-    /// The parameter loglevel.
-    /// </summary>
+    /*
+     * Log4rs log level
+     */
     pub static PARAM_LOGLEVEL: &'static str = "-Detl.loglevel";
-    /// <summary>
-    /// The parameter server logsink.
-    /// </summary>
+    /*
+     * Log4rs log sink
+     */
     pub static PARAM_SERVER_LOGSINK: &'static str = "-Detl.logsink";
-    /// <summary>
-    /// The value client def cfgfile.
-    /// </summary>
+    /*
+     * Default log configuration file
+     */
     pub static VALUE_DEF_SERVER_LOGCFGFILE: &'static str = "log4rs.yml";
-    /// <summary>
-    /// The value default log output
-    /// </summary>
+    /*
+     * Default log output path
+     */
     pub static VALUE_DEF_SERVER_LOGOUTPUTPATH: &'static str = "/tmp";
-    /// <summary>
-    /// The value def loglevel.
-    /// </summary>
+    /*
+     * Default log level
+     */
     pub static VALUE_DEF_LOGLEVEL: &'static str = "All";
-    /// <summary>
-    /// The default log file name
-    /// </summary>
+    /*
+     * Default log file name
+     */
     pub static VALUE_DEF_LOGFILENAME: &'static str = "etlservice";
+
+    /*
+     * Default logger definition
+     */
     #[cfg(target_os = "linux")]
     pub const LOGGERDEF: &'static str = "unix";
+    /*
+     * Default logger definition
+     */
     #[cfg(target_os = "macos")]
     pub const LOGGERDEF: &'static str = "macos";
+    /*
+     * Default logger definition
+     */
     #[cfg(target_os = "windows")]
     pub const LOGGERDEF: &'static str = "windows";
 
-    /// <summary>
-    /// Log level.
-    /// </summary>
+    /*
+     * This enumeration is used to define the log levels
+     */
     #[derive(Debug, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum LogLevel {
         OFF = 0x00,

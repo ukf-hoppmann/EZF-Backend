@@ -1,6 +1,5 @@
 #![allow(non_snake_case)]
 
-pub mod RestApi;
 pub mod ApiHelper;
+pub mod RestApi;
 pub(crate) mod Tests;
-

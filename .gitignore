@@ -1,3 +1,4 @@
 .git
-*/target
-UserApi/Rocket.toml
+*.lock
+target
+

@@ -9,5 +9,6 @@ pub mod Templates {
     #[derive(RustEmbed)]
     #[folder = "templates/log/config/"]
     pub struct LogConfigAsset;
+
     pub const LOGTEMPLATE: &'static str = "log4rs.tmp";
 }
