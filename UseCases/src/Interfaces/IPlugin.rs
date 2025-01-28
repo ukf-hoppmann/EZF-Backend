@@ -1,8 +1,14 @@
 use super::{IDomain::IDomain, IDynamic::IDynamic};
 
+/*
+ * This macro is used to declare the plugin
+ */
 #[macro_export]
 macro_rules! declare_plugin {
     ($constructor:path) => {
+        /*
+         * This function is used to instantiate the plugin
+         */
         #[no_mangle]
         pub fn Instantiate() -> Box<dyn IPlugin> {
             let constructor: fn() -> Box<dyn IPlugin> = $constructor;
@@ -12,25 +18,34 @@ macro_rules! declare_plugin {
     };
 }
 
+/*
+ * This trait represents the IPlugin trait
+ */
 pub trait IPlugin: IDynamic + Send + Sync {
-    /// <summary>
-    /// Verify if plugin has fully loaded
-    /// </summary>
+    /*
+     * This function returns the status of the plugin
+     */
     fn isLoaded(&self) -> bool {
         false
     }
-    /// <summary>
-    /// the plugins name
-    /// </summary>
+
+    /*
+     * This function returns the name of the plugin
+     */
     fn name(&self) -> &'static str;
-    /// A callback fired immediately after the plugin is loaded. Usually used
-    /// for initialization.
+
+    /*
+     * This function is called when the plugin is loaded
+     */
     fn on_plugin_load(&mut self) -> bool;
-    /// A callback fired immediately before the plugin is unloaded. Use this if
-    /// you need to do any cleanup.
+
+    /*
+     * This function is called when the plugin is unloaded
+     */
     fn on_plugin_unload(&mut self) -> bool;
-    /// <summary>
-    /// Get the domain interface
-    /// </summary>
+
+    /*
+     * This function returns the domain of the plugin
+     */
     fn getDomain(&mut self) -> &mut dyn IDomain;
 }

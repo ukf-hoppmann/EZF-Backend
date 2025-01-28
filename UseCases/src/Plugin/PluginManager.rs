@@ -1,75 +1,57 @@
 extern crate glob;
-
+use super::{PluginItem, PluginManagerFactory};
+use crate::Interfaces::IPlugin::IPlugin;
 use glob::glob;
-
 use libloading::{Error, Library, Symbol};
 use log::LevelFilter;
-use Common::Logging::{self, Logger::Log};
-
 use std::{
     collections::HashMap,
     ffi::OsStr,
     path::{Path, PathBuf},
     sync::Arc,
 };
+use Common::Logging::{self, Logger::Log};
 
-use crate::Interfaces::IPlugin::IPlugin;
-
-use super::{IdFactory::IdFactory, PluginItem, PluginManagerFactory};
-
-type PluginCreate = fn() -> Box<dyn IPlugin>;
-
-#[derive(Clone)]
+/*
+ * This struct represents the plugin manager
+ */
+#[derive(Default)]
 pub(crate) struct PluginManager {
-    /// <summary>
-    /// Gets the plugins path.
-    /// </summary>
-    /// <value>The plugins path.</value>
-    pub(crate) pluginsPath: String,
-    /// <summary>
-    /// The plugins types.
-    /// </summary>   
+    /*
+     * This field represents the plugins
+     */
     pub(crate) plugins: HashMap<i64, Box<PluginItem>>,
 }
 
+/*
+ * This implementation is used to implement the Drop trait
+ */
 impl Drop for PluginManager {
+    /*
+     * This function is called when the plugin manager is dropped
+     */
     fn drop(&mut self) {
         self.UnloadPlugins();
     }
 }
 
+/*
+ * This implementation is used to implement the PluginManager
+ */
 impl PluginManager {
+    /*
+     * This function is used to create a new instance of the plugin manager
+     */
     pub(crate) fn new() -> Self {
         Self {
-            pluginsPath: String::default(),
             plugins: HashMap::new(),
         }
     }
 
-    /// <summary>
-    /// Set the path for plugin loading
-    /// </summary>
-    /// <param name="pluginsPath">Plugins path.</param>
-    /// <param name="binaryPath">Binary folder.</param>
-    pub(crate) fn SetPath(&mut self, pluginpath: &str) {
-        self.pluginsPath = String::from(pluginpath);
-    }
-
-    /// <summary>
-    /// Loads the plugins.
-    /// </summary>
-    /// <returns><c>true</c>, if plugins was loaded, <c>false</c> otherwise.</returns>
-    /// <param name="id">plugin id</param>
-    /// <param name="service">service name of plugin</param>
-    /// <param name="pluginsPath">Plugins path.</param>
-    /// <param name="registration"registration flag</param>
-    pub(crate) fn LoadPlugins(&mut self, pluginpath: &str) -> bool {
-        self.pluginsPath = String::from(pluginpath);
-
-        let path = self.pluginsPath.clone();
-
-        let base = PathBuf::from(path);
-
+    /*
+     * This function is used to load the plugins
+     */
+    pub(crate) fn LoadPlugins(&mut self, pluginpath: &'static str) -> bool {
         #[cfg(target_os = "linux")]
         let libname: &str = "*.so";
         #[cfg(target_os = "macos")]
@@ -77,6 +59,7 @@ impl PluginManager {
         #[cfg(target_os = "windows")]
         let libname: &str = "*.dll";
 
+        let base = PathBuf::from(String::from(pluginpath));
         let absolute_path = base.join(libname);
 
         let mut id = PluginManagerFactory::PLUGIN_AREA_ID;
@@ -84,14 +67,13 @@ impl PluginManager {
         for file in plugins {
             if file.is_ok() {
                 let filename = file.unwrap();
-                let loadResult: Result<PluginItem, Error>;
 
-                loadResult = unsafe { self.LoadPlugin(id, filename.to_str().unwrap()) };
+                let loadResult = unsafe { self.LoadPlugin(filename.to_str().unwrap()) };
 
-                if loadResult.is_ok() {
-                    let ref item = loadResult.unwrap();
+                if let Ok(loadedPlugin) = loadResult {
                     if !self.plugins.contains_key(&id) {
-                        self.plugins.insert(id, Box::new(item.clone()));
+                        self.plugins.insert(id, Box::new(loadedPlugin));
+                        id += 1;
                     }
                 } else {
                     let ref err = loadResult.err().unwrap();
@@ -118,8 +100,6 @@ impl PluginManager {
                     &[file.err().unwrap().to_string().as_str()],
                 );
             }
-
-            id += 1;
         }
 
         let result = !self.plugins.is_empty();
@@ -135,11 +115,9 @@ impl PluginManager {
         result
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
+    /*
+     * This function is used to unload the plugins
+     */
     pub(crate) fn UnloadPlugins(&mut self) -> bool {
         let mut vec = Vec::default();
         for item in self.plugins.iter() {
@@ -147,25 +125,19 @@ impl PluginManager {
         }
 
         for id in vec.iter() {
-            unsafe { self.UnloadPlugin(*id) };
+            unsafe {
+                self.UnloadPlugin(*id);
+            }
         }
 
-        0 == self.plugins.len()
+        self.plugins.is_empty()
     }
 
-    /// <summary>
-    /// Loads the single plugin.
-    /// </summary>
-    /// <returns><c>true</c>, if plugins was loaded, <c>false</c> otherwise.</returns>
-    /// <param name="id">plugin id</param>
-    /// <param name="service">service name of plugin</param>
-    /// <param name="filename">the name of the </param>
-    /// <param name="registration"registration flag</param>
-    unsafe fn LoadPlugin<P: AsRef<OsStr>>(
-        &mut self,
-        id: i64,
-        filename: P,
-    ) -> Result<PluginItem, Error> {
+    /*
+     * This function is used to fetch the plugin
+     */
+    unsafe fn LoadPlugin<P: AsRef<OsStr>>(&mut self, filename: P) -> Result<PluginItem, Error> {
+        type PluginCreate = fn() -> Box<dyn IPlugin>;
         let libresult = Library::new(filename.as_ref());
         let mut item = PluginItem::default();
 
@@ -178,27 +150,21 @@ impl PluginManager {
 
             result = constructorResult.is_ok();
             if result {
-                let created = IdFactory::CreatePluginId(id);
+                let constructor = constructorResult.unwrap();
+                let boxed_raw = constructor();
 
-                if created {
-                    let constructor = constructorResult.unwrap();
-                    let boxed_raw = constructor();
+                let pluginReference = Arc::new(boxed_raw);
+                let reference =
+                    pluginReference.as_ref().as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+                if let Some(plugin) = reference.as_mut() {
+                    result = plugin.on_plugin_load();
+                }
 
-                    let pluginReference = Arc::new(boxed_raw);
-                    let reference =
-                        pluginReference.as_ref().as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
-                    if let Some(plugin) = reference.as_mut() {
-                        result = plugin.on_plugin_load();
-                    }
-
-                    if result {
-                        item.plugin = Some(pluginReference);
-                        item.lib = Some(Arc::new(lib));
-                    } else {
-                        return Err(Error::IncompatibleSize);
-                    }
+                if result {
+                    item.plugin = Some(pluginReference);
+                    item.lib = Some(Arc::new(lib));
                 } else {
-                    return Err(Error::DlOpenUnknown);
+                    return Err(Error::IncompatibleSize);
                 }
             } else {
                 let err = constructorResult.err().unwrap();
@@ -212,15 +178,9 @@ impl PluginManager {
         Ok(item)
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    ///
-    /// # Safety
-    ///
-    /// .
+    /*
+     * This function is used to unload the plugin
+     */
     unsafe fn UnloadPlugin(&mut self, id: i64) -> bool {
         let mut result = self.plugins.contains_key(&id);
         if result {
@@ -235,8 +195,6 @@ impl PluginManager {
                     if let Some(plugin) = reference.as_mut() {
                         result = plugin.on_plugin_unload();
                     }
-
-                    result = result && IdFactory::RemovePluginId(id);
 
                     if result {
                         let lib = item.lib.unwrap();

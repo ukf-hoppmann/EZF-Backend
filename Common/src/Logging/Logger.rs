@@ -1,7 +1,7 @@
 extern crate byte_unit;
-
-use std::fs;
-
+use crate::Helper::Environment::CommandLine;
+use crate::Helper::Functions;
+use crate::Logging::LogConstants;
 use byte_unit::Byte;
 use dyn_fmt::AsStrFormatExt;
 use log::debug;
@@ -10,12 +10,6 @@ use log::info;
 use log::trace;
 use log::warn;
 use log::LevelFilter;
-use string_builder::Builder;
-
-use crate::Helper::Environment::CommandLine;
-use crate::Helper::Functions;
-use crate::Logging::LogConstants;
-
 use log4rs::append::console::ConsoleAppender;
 use log4rs::append::rolling_file::policy::compound::CompoundPolicy;
 use log4rs::append::rolling_file::policy::compound::{
@@ -25,17 +19,28 @@ use log4rs::append::rolling_file::RollingFileAppender;
 use log4rs::config::{Appender, Logger, Root};
 use log4rs::encode::pattern::PatternEncoder;
 use log4rs::Config;
+use std::fs;
+use string_builder::Builder;
 
-/// <summary>
-/// the log configuration template.
-/// </summary>
+/*
+ * This struct is used to provide logging functionality
+ */
 const LOGTEMPLATE: &str = "log4rs.tmp";
+/*
+ * This constant is used to provide the log pattern
+ */
 const LOGPATTERN: &str =
     "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}";
 
+/*
+ * This struct is used to provide logging functionality
+ */
 pub struct Log {}
 
 impl Log {
+    /*
+     * This function is used to register the logger
+     */
     pub fn RegisterLogger(args: &Vec<String>) -> bool {
         let mut commandline = CommandLine::new();
 
@@ -94,6 +99,9 @@ impl Log {
         result
     }
 
+    /*
+     * This function is used to dump the log
+     */
     pub fn Dump(fmt: &'static str, target: &'static str, level: LevelFilter, args: &[&str]) {
         let msg = fmt.format(args);
 
@@ -117,10 +125,16 @@ impl Log {
         }
     }
 
+    /*
+     * This function is used to print the log
+     */
     pub fn Print(fmt: &'static str, level: LevelFilter, args: &[&str]) {
         Log::Dump(fmt, "stdout", level, args);
     }
 
+    /*
+     * This function is used to create the default configuration
+     */
     fn CreateDefaultConfig(
         loglevel: &'static str,
         logoutput: &'static str,
@@ -177,6 +191,9 @@ impl Log {
         result
     }
 
+    /*
+     * This function is used to get the log level
+     */
     fn GetLevel(level: &str) -> Option<LevelFilter> {
         match level {
             "off" => Some(LevelFilter::Off),

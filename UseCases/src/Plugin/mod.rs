@@ -1,32 +1,53 @@
-use std::sync::Arc;
-
-use libloading::Library;
-
 use crate::Interfaces::IPlugin::IPlugin;
-
-pub mod IdFactory;
+use libloading::Library;
+use std::sync::Arc;
 pub mod PluginManager;
 
-#[derive(Default, Clone)]
+/*
+ * This struct represents the plugin item
+ */
+#[derive(Default)]
 pub(crate) struct PluginItem {
+    /*
+     * This field represents the library
+     */
     lib: Option<Arc<Library>>,
+    /*
+     * This field represents the plugin
+     */
     plugin: Option<Arc<Box<dyn IPlugin>>>,
 }
 
+/*
+ * This struct represents the plugin manager factory
+ */
 pub mod PluginManagerFactory {
-    use std::sync::{Arc, Mutex, OnceLock};
-
-    use crate::Interfaces::IPlugin::IPlugin;
-
     use super::PluginManager::PluginManager;
+    use crate::Interfaces::IPlugin::IPlugin;
+    use std::sync::{Mutex, OnceLock};
 
+    /*
+     * This constant represents the plugin area id
+     */
     pub const PLUGIN_AREA_ID: i64 = 0x00ffffff;
+    /*
+     * This constant represents the plugin folder
+     */
     pub const PLUGINFOLDER: &'static str = "PLUGINFOLDER";
 
+    /*
+     * This struct represents the singleton reader
+     */
     struct SingletonReader {
+        /*
+         * This field represents the inner
+         */
         inner: Mutex<PluginManager>,
     }
 
+    /*
+     * This function returns the instance
+     */
     fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
@@ -34,45 +55,28 @@ pub mod PluginManagerFactory {
         })
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    pub fn SetPath(pluginpath: &str) {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
-        manager.SetPath(pluginpath);
-    }
-
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    pub fn LoadPlugins(pluginpath: &str) -> bool {
+    /*
+     * This function is used to load the plugins
+     */
+    pub fn LoadPlugins(pluginpath: &'static str) -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
         manager.LoadPlugins(pluginpath)
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
+    /*
+     * This function is used to unload the plugins
+     */
     pub fn UnloadPlugins() -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
         manager.UnloadPlugins()
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    pub fn GetPlugin(name: &'static str) -> Option<Arc<Box<dyn IPlugin>>> {
+    /*
+     * This function is used to fetch the plugin
+     */
+    pub fn FetchPlugin(name: &'static str) -> Option<*mut dyn IPlugin> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
@@ -85,60 +89,31 @@ pub mod PluginManagerFactory {
         });
 
         if let Some(item) = itemRef {
-            let clonedItem = item.clone();
-            return clonedItem.plugin;
+            let plugin = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
+                as *mut dyn IPlugin;
+            return Some(plugin);
         }
 
         None
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    pub fn FindName(id: i64) -> Option<&'static str> {
+    /*
+     * This function is used to find the id by name
+     */
+    pub fn FindIdByName(name: &'static str) -> Option<i64> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
-        if manager.plugins.contains_key(&id) {
-            let itemOption =
-                manager
-                    .plugins
-                    .iter()
-                    .find_map(|(key, val)| if *key == id { Some(val.clone()) } else { None });
-            if let Some(item) = itemOption {
-                let plug = item.plugin.unwrap().clone();
-                return Some(plug.name());
+        let itemRef = manager.plugins.iter().find_map(|(key, val)| {
+            if val.plugin.as_ref().unwrap().name().eq(name) {
+                Some(key)
+            } else {
+                None
             }
-        }
+        });
 
-        None
-    }
-
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    pub fn FindId(service: &'static str, registration: bool) -> Option<i64> {
-        let s = getInstance();
-        let manager = s.inner.lock().unwrap();
-
-        let indexOption;
-
-        if registration {
-            indexOption = manager.plugins.iter().find(|r| {
-                (*r.0 < PLUGIN_AREA_ID) && r.1.plugin.as_ref().unwrap().name().eq(service)
-            });
-        } else {
-            indexOption = manager.plugins.iter().find(|r| {
-                (*r.0 >= PLUGIN_AREA_ID) && r.1.plugin.as_ref().unwrap().name().eq(service)
-            });
-        }
-
-        if let Some(index) = indexOption {
-            return Some(*index.0);
+        if let Some(item) = itemRef {
+            return Some(*item);
         }
 
         None
