@@ -25,6 +25,7 @@ impl PluginItem {
     }
 }
 
+
 #[derive(Clone)]
 pub struct Loader {
     /// <summary>
