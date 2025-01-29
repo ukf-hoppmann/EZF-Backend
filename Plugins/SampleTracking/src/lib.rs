@@ -4,7 +4,7 @@ use std::any::Any;
 
 use UseCases::{
     declare_plugin,
-    Interfaces::{IDomain::IDomain, IDynamic::IDynamic, IPlugin::IPlugin},
+    Interfaces::{IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation, IPlugin::IPlugin},
 };
 
 /*
@@ -12,12 +12,13 @@ use UseCases::{
  */
 #[repr(C)]
 #[repr(align(1))]
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(crate) struct SampleTracking {
     /*
      * This field represents the status of the plugin
      */
     loaded: bool,
+    pub(crate) operation: Option<Box<dyn IOperation>>,
 }
 
 /*
@@ -104,10 +105,20 @@ impl IDomain for SampleTracking {
  */
 impl SampleTracking {
     /*
-     * This function creates a new instance of the plugin
+     * This function is used to setup the plugin
      */
-    fn new() -> Self {
-        Self { loaded: false }
+    pub(crate) fn new() -> Self {
+        let mut this = Self::default();
+        this.domainSetup();
+        this
+    }
+
+    /*
+     * This function is used to setup the domain
+     */
+    fn domainSetup(&mut self) {
+        // TODO setup internals here ...
+        self.operation = None
     }
 }
 

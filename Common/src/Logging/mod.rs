@@ -39,7 +39,7 @@ pub mod LogConstants {
     /*
      * Default log file name
      */
-    pub static VALUE_DEF_LOGFILENAME: &'static str = "etlservice";
+    pub static VALUE_DEF_LOGFILENAME: &'static str = "ezyfindings";
 
     /*
      * Default logger definition

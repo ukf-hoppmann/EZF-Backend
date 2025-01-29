@@ -3,7 +3,7 @@ pub mod PluginManager;
 /*
  * This struct represents the plugin manager factory
  */
-pub mod PluginManagerFactory {
+pub mod Factory {
     use super::PluginManager::PluginManager;
     use crate::Interfaces::IPlugin::IPlugin;
     use std::sync::{Mutex, OnceLock};
@@ -49,7 +49,7 @@ pub mod PluginManagerFactory {
     /*
      * This function is used to fetch the plugin
      */
-    pub fn FetchPlugin(name: &'static str) -> Option<*mut dyn IPlugin> {
+    pub fn FetchPlugin(name: &'static str) -> Option<&'static mut dyn IPlugin> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
@@ -62,9 +62,11 @@ pub mod PluginManagerFactory {
         });
 
         if let Some(item) = itemRef {
-            let plugin = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
+            let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
                 as *mut dyn IPlugin;
-            return Some(plugin);
+            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                return Some(plugin);
+            }
         }
 
         None
