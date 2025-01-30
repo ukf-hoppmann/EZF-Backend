@@ -54,17 +54,17 @@ impl SeqManager {
     /*
      * This function is used to setup the domain
      */
-    pub(crate) fn setup(&self) -> Self {
+    pub(crate) fn setup(&self, operation: Box<dyn IOperation>) -> Self {
         let mut this = Self::default();
-        this.domainSetup();
+        this.domainSetup(operation);
         this
     }
 
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self) {
+    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
         // TODO setup internals here ...
-        self.operation = None
+        self.operation = Some(operation);
     }
 }
