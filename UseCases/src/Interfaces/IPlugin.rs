@@ -1,4 +1,4 @@
-use super::{IDomain::IDomain, IDynamic::IDynamic};
+use super::{IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation};
 
 /*
  * This macro is used to declare the plugin
@@ -48,4 +48,9 @@ pub trait IPlugin: IDynamic + Send + Sync {
      * This function returns the domain of the plugin
      */
     fn getDomain(&mut self) -> &mut dyn IDomain;
+
+    /*
+     * This function is used to setup the domain
+     */
+    fn domainSetup(&mut self, operation: Box<dyn IOperation>);
 }

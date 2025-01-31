@@ -1,4 +1,6 @@
-use crate::Interfaces::{IDataSource::IDataSource, IOperation::IOperation};
+use std::io::{Error, ErrorKind};
+
+use crate::Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse};
 
 /*
  * This struct represents the load operation
@@ -15,8 +17,14 @@ impl IOperation for Load {
     /*
      * This function is used to apply the domain
      */
-    fn apply(&mut self) -> bool {
-        true
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        if self.dataSource.is_some() {
+            // let op = self.dataSource.as_ref().unwrap().as_ref();
+            // return op.apply();
+            return self.dataSource.as_mut().unwrap().apply();
+        }
+
+        Err(Error::from(ErrorKind::Other).into())
     }
 }
 

@@ -9,6 +9,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 UseCases = {path = "../../UseCases"}
+anyhow = "1.0.80"
 
 [lib]
 crate-type = ["cdylib"]

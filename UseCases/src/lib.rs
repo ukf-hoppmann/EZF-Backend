@@ -3,6 +3,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use Interfaces::{IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation};
+use Operation::Action;
 
 pub mod Interfaces;
 pub mod Operation;
@@ -58,8 +59,11 @@ pub fn SetupSeqManager(operation: Box<dyn IOperation>) -> Box<dyn IDomain> {
 }
 
 /*
- * This function is used to create a new load operation
+ * This function is used to create a new operation
  */
-pub fn SetupLoad(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
-    Box::new(crate::Operation::Load::Load::new(dataSource))
+pub fn CreateOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
+    match dataSource.getAction() {
+        Action::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
+        _ => unimplemented!(),
+    }
 }
