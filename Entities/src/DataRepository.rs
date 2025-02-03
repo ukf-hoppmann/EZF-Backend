@@ -1,14 +1,18 @@
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository};
 
-struct DataRepository {}
+pub(crate) struct DataRepository {}
 
 impl IDataRepository for DataRepository {
+    fn setData(&self, data: Box<dyn IData>) {
+        todo!()
+    }
+
     fn getType(&self) -> String {
-        "DataRepository".to_string()
+        todo!()
     }
 
     fn getData(&self) -> Option<Box<dyn IData>> {
-        None
+        todo!()
     }
 }
 
