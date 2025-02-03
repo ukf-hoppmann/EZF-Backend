@@ -11,4 +11,5 @@ pub enum DataType {
     GeneticData,
     UserData,
     SampleData,
+    CoreData,
 }
