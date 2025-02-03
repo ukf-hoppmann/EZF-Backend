@@ -1,3 +1,5 @@
+use Entities::Interfaces::IDataRepository::IDataRepository;
+
 pub trait IResponse {
-    fn to_string(&self) -> String;
+    fn getRepository(&self) -> &dyn IDataRepository;
 }

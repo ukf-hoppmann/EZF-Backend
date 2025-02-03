@@ -3,11 +3,16 @@
 use std::sync::{Mutex, OnceLock};
 
 use Interfaces::{IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation};
-use Operation::Action;
+
+#[macro_use]
+extern crate custom_derive;
+#[macro_use]
+extern crate enum_derive;
 
 pub mod Interfaces;
 pub mod Operation;
 pub mod Plugin;
+pub mod Requests;
 pub mod SeqManager;
 pub(crate) mod Test;
 
@@ -62,8 +67,10 @@ pub fn SetupSeqManager(operation: Box<dyn IOperation>) -> Box<dyn IDomain> {
  * This function is used to create a new operation
  */
 pub fn CreateOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
-    match dataSource.getAction() {
-        Action::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
+    let request = dataSource.getRquest();
+    match request.getOperation() {
+        Operation::KindOfOperation::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
+        Operation::KindOfOperation::Save => Box::new(crate::Operation::Save::Save::new(dataSource)),
         _ => unimplemented!(),
     }
 }

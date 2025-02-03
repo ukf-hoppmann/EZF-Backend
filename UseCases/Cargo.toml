@@ -9,9 +9,15 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 Common = {path = "../Common"}
+Entities = {path = "../Entities"}
 glob = "0.3.1"
 log = "0.4.20"
 anyhow = "1.0.80"
 libloading = "0.8.3"
+strfmt = "0.2.4"
+strum = "*"
+strum_macros = "*"
+custom_derive = "0.1.7"
+enum_derive = "0.1.7"
 log4rs = { version ="1.2.0", features = ["gzip"] }
 

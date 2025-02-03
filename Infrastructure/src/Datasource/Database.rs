@@ -1,11 +1,11 @@
 use std::io::{Error, ErrorKind};
 
 use UseCases::{
-    Interfaces::{IDataSource::IDataSource, IResponse::IResponse},
-    Operation::Action,
+    Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
+    Operation::KindOfOperation,
 };
 
-use crate::{DataTypes::DatabaseResponse::DatabaseResponse, Interfaces::IDetail::IDetail};
+use crate::Responses::DatabaseResponse::DatabaseResponse;
 
 /*
  * This file represents the database module
@@ -13,7 +13,7 @@ use crate::{DataTypes::DatabaseResponse::DatabaseResponse, Interfaces::IDetail::
  */
 #[derive(Default)]
 pub(crate) struct Database {
-    pub(crate) options: Option<Box<dyn IDetail>>,
+    pub(crate) request: Option<Box<dyn IRequest>>,
 }
 
 impl IDataSource for Database {
@@ -23,21 +23,22 @@ impl IDataSource for Database {
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
         let response = DatabaseResponse::default();
 
-        let action = self.getAction();
-        match action {
-            Action::Load => {
+        let request = self.getRquest();
+        let op = request.getOperation();
+        match op {
+            KindOfOperation::Load => {
                 println!("Ok - now data imported from database!")
             }
-            Action::Save => {
+            KindOfOperation::Save => {
                 println!("Ok - now data exported to database!")
             }
-            Action::Delete => {
+            KindOfOperation::Delete => {
                 println!("Ok - now data deleted from database!")
             }
-            Action::Filter => {
+            KindOfOperation::Filter => {
                 println!("Ok - now database data filtered!")
             }
-            Action::Unknown => {
+            KindOfOperation::Unknown => {
                 return Err(Error::from(ErrorKind::Unsupported).into());
             }
         }
@@ -46,14 +47,11 @@ impl IDataSource for Database {
     }
 
     /*
-     * This function returns the action of the plugin
-     */
-    fn getAction(&self) -> Action {
-        if self.options.is_some() {
-            return self.options.as_ref().unwrap().action();
-        }
-
-        Action::Unknown
+        This function is used to get the request
+    */
+    fn getRquest(&self) -> &dyn IRequest {
+        let request = self.request.as_ref().unwrap();
+        request.as_ref()
     }
 }
 
@@ -64,9 +62,9 @@ impl Database {
     /*
      * This function is used to setup the domain
      */
-    pub(crate) fn new(option: Box<dyn IDetail>) -> Self {
+    pub(crate) fn new(request: Box<dyn IRequest>) -> Self {
         let mut this = Self::default();
-        this.options = Some(option);
+        this.request = Some(request);
         this
     }
 }

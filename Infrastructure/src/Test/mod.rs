@@ -1,14 +1,13 @@
 #[cfg(test)]
 mod infrastructuretests {
+
     use Common::Helper::Functions::getCurrentTargetDir;
-    use UseCases::Plugin::Factory::{
-        FetchAllPlugins, FetchPluginByName, LoadPlugins, UnloadPlugins,
+    use UseCases::{
+        Plugin::Factory::{FetchAllPlugins, FetchPluginByName, LoadPlugins, UnloadPlugins},
+        Requests::{LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest},
     };
 
-    use crate::{
-        Datasource::{Database::Database, File::File},
-        Options::Loading::Loading,
-    };
+    use crate::Datasource::File::File;
 
     #[test]
     fn load_plugins() {
@@ -18,8 +17,9 @@ mod infrastructuretests {
             let pluginsRef = FetchAllPlugins();
             if let Some(plugins) = pluginsRef {
                 for plugin in plugins.into_iter() {
-                    let option = Box::new(Loading::default());
-                    let datasource = Box::new(File::new(option));
+                    let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
+                        "Patientlist|filename=test.json",
+                    ))));
                     let operation = UseCases::CreateOperation(datasource);
                     plugin.domainSetup(operation);
                     let responseRef = plugin.getDomain().apply();
@@ -29,10 +29,12 @@ mod infrastructuretests {
 
                     if result {
                         if let Ok(response) = responseRef.as_ref() {
+                            let data = response.getRepository().getData();
+
                             println!(
-                                "Plugin: {}\nData: {}\n----------------------",
+                                "Plugin: {}\nData from file: {:?}\n----------------------",
                                 plugin.name(),
-                                response.to_string()
+                                "" //data.as_ref().unwrap().as_ref()
                             );
                         }
                     }
@@ -47,12 +49,18 @@ mod infrastructuretests {
 
     #[test]
     fn load_seqmanager_database() {
-        let datasource = Box::new(Database::new(Box::new(Loading::default())));
+        let datasource = Box::new(File::new(Box::new(LoadDatabaseRequest::Build(
+            "Patientlist|sql=blablabla",
+        ))));
         let operation = UseCases::CreateOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
-            println!("Seqmanager\nData: {}", response.to_string());
-            return assert!(true);
+            let data = response.getRepository().getData();
+            println!(
+                "Seqmanager\nData from database: {}",
+                "" //data.as_ref().unwrap().as_ref()
+            );
+            return assert!(data.is_some());
         }
 
         assert!(false);
@@ -60,12 +68,18 @@ mod infrastructuretests {
 
     #[test]
     fn seqmanager_loadfromfile() {
-        let datasource = Box::new(File::new(Box::new(Loading::default())));
+        let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
+            "Patientlist|filename=test.json",
+        ))));
         let operation = UseCases::CreateOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
-            println!("Seqmanager\nData: {}", response.to_string());
-            return assert!(true);
+            let data = response.getRepository().getData();
+            println!(
+                "Seqmanager\nData from file: {}",
+                "" //data.as_ref().unwrap().as_ref()
+            );
+            return assert!(data.is_some());
         }
 
         assert!(false);

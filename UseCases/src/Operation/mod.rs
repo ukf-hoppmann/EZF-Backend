@@ -1,12 +1,43 @@
 pub(crate) mod Delete;
 pub(crate) mod Filter;
 pub(crate) mod Load;
-pub(crate) mod Persist;
+pub(crate) mod Save;
 
-pub enum Action {
-    Unknown = 0x0,
-    Load = 0x1,
-    Save = 0x2,
-    Delete = 0x3,
-    Filter = 0x4,
+#[derive(Debug, Clone)]
+pub enum Optionals {
+    StrData(String),
+    FloatData(f32),
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfOperation {
+        #[default]
+        Unknown = 0x0,
+        Load = 0x1,
+        Save = 0x2,
+        Delete = 0x3,
+        Filter = 0x4,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfDomain {
+        #[default]
+        Unknown = 0x0,
+        SeqManager = 0x1,
+        SampleTracking = 0x2,
+        Panel = 0x3,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfUserFunction {
+        #[default]
+        Unknown = 0x0,
+        SinglePatient = 0x1,
+        Patientlist = 0x2,
+    }
 }

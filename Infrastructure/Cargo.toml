@@ -10,4 +10,5 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [dependencies]
 Common = {path = "../Common"}
 UseCases = {path = "../UseCases"}
+Entities = {path = "../Entities"}
 anyhow = "1.0.80"

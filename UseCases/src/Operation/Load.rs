@@ -11,6 +11,9 @@ pub(crate) struct Load {
      * This field represents the data source
      */
     pub(crate) dataSource: Option<Box<dyn IDataSource>>,
+    // TO DO: Add more option loading
+    // can have different data types eg. enum or strings ...
+    pub(crate) loadOptions: Option<super::Optionals>,
 }
 
 impl IOperation for Load {
@@ -37,15 +40,15 @@ impl Load {
      */
     pub(crate) fn new(dataSource: Box<dyn IDataSource>) -> Self {
         let mut this = Self::default();
-        this.operationSetup(dataSource);
+        this.dataSource = Some(dataSource);
+        this.operationSetup();
         this
     }
 
     /*
      * This function is used to setup the domain
      */
-    fn operationSetup(&mut self, dataSource: Box<dyn IDataSource>) {
-        // TODO setup internals here ...
-        self.dataSource = Some(dataSource);
+    fn operationSetup(&mut self) {
+        self.loadOptions = self.dataSource.as_ref().unwrap().getRquest().getOptionals();
     }
 }
