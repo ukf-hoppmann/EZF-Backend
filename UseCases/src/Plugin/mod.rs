@@ -49,7 +49,7 @@ pub mod Factory {
     /*
      * This function is used to fetch the plugin
      */
-    pub fn FetchPlugin(name: &'static str) -> Option<&'static mut dyn IPlugin> {
+    pub fn FetchPluginByName(name: &'static str) -> Option<&'static mut dyn IPlugin> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
@@ -67,6 +67,29 @@ pub mod Factory {
             if let Some(plugin) = unsafe { pluginRef.as_mut() } {
                 return Some(plugin);
             }
+        }
+
+        None
+    }
+
+    /*
+     * This function is used to fetch all the plugins
+     */
+    pub fn FetchAllPlugins() -> Option<Vec<&'static mut dyn IPlugin>> {
+        let s = getInstance();
+        let manager = s.inner.lock().unwrap();
+
+        let mut plugins = Vec::default();
+        for item in manager.plugins.iter() {
+            let pluginRef = item.1.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
+                as *mut dyn IPlugin;
+            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                plugins.push(plugin);
+            }
+        }
+
+        if !plugins.is_empty() {
+            return Some(plugins);
         }
 
         None

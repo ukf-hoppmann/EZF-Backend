@@ -1,6 +1,11 @@
-use std::any::Any;
+use std::{
+    any::Any,
+    io::{Error, ErrorKind},
+};
 
-use crate::Interfaces::{IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation};
+use crate::Interfaces::{
+    IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation, IResponse::IResponse,
+};
 
 /*
  * This struct represents the sequence manager
@@ -42,8 +47,12 @@ impl IDomain for SeqManager {
     /*
      * This function is used to apply the domain
      */
-    fn apply(&mut self) -> bool {
-        true
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        if self.operation.is_some() {
+            return self.operation.as_mut().unwrap().apply();
+        }
+
+        Err(Error::from(ErrorKind::Other).into())
     }
 }
 
@@ -54,17 +63,17 @@ impl SeqManager {
     /*
      * This function is used to setup the domain
      */
-    pub(crate) fn setup(&self) -> Self {
+    pub(crate) fn setup(&self, operation: Box<dyn IOperation>) -> Self {
         let mut this = Self::default();
-        this.domainSetup();
+        this.domainSetup(operation);
         this
     }
 
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self) {
+    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
         // TODO setup internals here ...
-        self.operation = None
+        self.operation = Some(operation);
     }
 }

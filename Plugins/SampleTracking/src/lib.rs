@@ -1,10 +1,16 @@
 #![allow(non_snake_case)]
 
-use std::any::Any;
+use std::{
+    any::Any,
+    io::{Error, ErrorKind},
+};
 
 use UseCases::{
     declare_plugin,
-    Interfaces::{IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation, IPlugin::IPlugin},
+    Interfaces::{
+        IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation, IPlugin::IPlugin,
+        IResponse::IResponse,
+    },
 };
 
 /*
@@ -81,6 +87,13 @@ impl IPlugin for SampleTracking {
     }
 
     /*
+     * This function is used to setup the domain
+     */
+    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
+        self.operation = Some(operation);
+    }
+
+    /*
      * This function returns the status of the plugin
      */
     fn isLoaded(&self) -> bool {
@@ -93,10 +106,14 @@ impl IPlugin for SampleTracking {
  */
 impl IDomain for SampleTracking {
     /*
-     * This function applies the domain of the plugin
+     * This function is used to apply the domain of the plugin
      */
-    fn apply(&mut self) -> bool {
-        self.isLoaded()
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        if self.operation.is_some() {
+            return self.operation.as_mut().unwrap().apply();
+        }
+
+        Err(Error::from(ErrorKind::Other).into())
     }
 }
 
@@ -108,17 +125,7 @@ impl SampleTracking {
      * This function is used to setup the plugin
      */
     pub(crate) fn new() -> Self {
-        let mut this = Self::default();
-        this.domainSetup();
-        this
-    }
-
-    /*
-     * This function is used to setup the domain
-     */
-    fn domainSetup(&mut self) {
-        // TODO setup internals here ...
-        self.operation = None
+        Self::default()
     }
 }
 

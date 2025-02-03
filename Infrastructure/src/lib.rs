@@ -1,16 +1,7 @@
 #![allow(non_snake_case)]
 
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub(crate) mod DataTypes;
+pub(crate) mod Datasource;
+pub mod Interfaces;
+pub(crate) mod Options;
+pub(crate) mod Test;

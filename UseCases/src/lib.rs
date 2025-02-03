@@ -2,9 +2,11 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use Interfaces::IDomain::IDomain;
+use Interfaces::{IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation};
+use Operation::Action;
 
 pub mod Interfaces;
+pub mod Operation;
 pub mod Plugin;
 pub mod SeqManager;
 pub(crate) mod Test;
@@ -50,8 +52,18 @@ fn getInstance() -> &'static SingletonReader {
 /*
  * This function is used to create a new sequence manager
  */
-pub fn SetupSeqManager() -> Box<dyn IDomain> {
+pub fn SetupSeqManager(operation: Box<dyn IOperation>) -> Box<dyn IDomain> {
     let s = getInstance();
     let loader = s.inner.lock().unwrap();
-    Box::new(loader.seqManager.setup())
+    Box::new(loader.seqManager.setup(operation))
+}
+
+/*
+ * This function is used to create a new operation
+ */
+pub fn CreateOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
+    match dataSource.getAction() {
+        Action::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
+        _ => unimplemented!(),
+    }
 }
