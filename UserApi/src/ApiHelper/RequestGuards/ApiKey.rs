@@ -9,6 +9,7 @@ use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
     It checks if the api key is valid
 */
 
+#[derive(Debug)]
 pub struct ApiKey<'r>(pub &'r str);
 
 #[derive(Debug)]

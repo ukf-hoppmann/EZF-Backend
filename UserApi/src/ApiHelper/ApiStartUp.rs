@@ -8,11 +8,6 @@ use crate::RestApi::UiApi;
 use super::ApiFairings::ApiCors;
 
 
-/*
-
-*/
-
-
 
 /*
     This function prepares the routes for the rocket server

@@ -1,7 +1,9 @@
 #[cfg(test)]
 
 mod tests {
-    use crate::{ApiHelper::ApiStartUp, Tests::ApiTestHelper};
+    use rocket::uri;
+
+    use crate::{ApiHelper::ApiStartUp, Tests::ApiTestHelper, RestApi::UiApi};
 
 
     
@@ -12,11 +14,11 @@ mod tests {
     fn test_getTest() {
 
         let client = ApiTestHelper::getClient();
-        let response = client.get("/test").dispatch();
+        let mut request = client.get(uri!(UiApi::getTest));
+        request = ApiTestHelper::prepareHeader(request);
+        let response = request.dispatch();
 
-        
         assert_eq!(response.status(), rocket::http::Status::Ok);
-
 
     }
 

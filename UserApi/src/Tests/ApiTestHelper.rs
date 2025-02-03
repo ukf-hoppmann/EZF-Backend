@@ -1,13 +1,27 @@
-use rocket::local::blocking::Client;
+use rocket::{http::Header, local::blocking::{Client, LocalRequest}};
 
 use crate::ApiHelper::ApiStartUp;
 
 
-
+/*
+    This function returns a client for the rocket server in order to test the api
+*/
 pub fn getClient() -> Client {
     let rocketConfig = ApiStartUp::prepareRocketConfig();
     let rocketRoutes = ApiStartUp::prepareRocketRoutes();
     let rocket = ApiStartUp::preapreRocketRestApi(rocketConfig, rocketRoutes);
     let client = Client::tracked(rocket).unwrap();
     client
+}
+
+
+/*
+    This function prepares the header for the request
+    It returns a request
+    It adds standard headers to the request like the api key
+*/
+
+pub fn prepareHeader(mut request: LocalRequest) -> LocalRequest {
+    request.add_header(Header::new("x-api-key", "1234"));
+    request
 }
