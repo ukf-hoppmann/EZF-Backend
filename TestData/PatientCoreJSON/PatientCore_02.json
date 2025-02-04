@@ -1,0 +1,16 @@
+{
+  "first_name": "James",
+  "last_name": "Bond",
+  "date_of_birth": "1960-07-12",
+  "sex": "m",
+  "identifiers": [
+    {
+      "type": "piz",
+      "value": "12007007"
+    },
+    {
+      "type": "MTB ID",
+      "value": "MTB_007"
+    }
+  ]
+}

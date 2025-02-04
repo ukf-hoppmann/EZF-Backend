@@ -1,0 +1,16 @@
+{
+  "first_name": "Bugs",
+  "last_name": "Bunny",
+  "date_of_birth": "1200-06-12",
+  "sex": "f",
+  "identifiers": [
+    {
+      "type": "piz",
+      "value": "12345678"
+    },
+    {
+      "type": "MTB ID",
+      "value": "MTB_001"
+    }
+  ]
+}
