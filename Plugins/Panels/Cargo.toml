@@ -8,9 +8,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
+Common = {path = "../../Common"}
 UseCases = {path = "../../UseCases"}
 anyhow = "1.0.80"
-
 
 [lib]
 crate-type = ["cdylib"]

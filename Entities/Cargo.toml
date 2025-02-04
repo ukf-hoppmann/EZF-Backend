@@ -9,3 +9,12 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 Common = {path = "../Common"}
+strfmt = "0.2.4"
+serde = "*"
+serde_json = "*"
+serde_derive = "*"
+enum_derive = "0.1.7"
+custom_derive = "0.1.7"
+string-builder = "0.2.0"
+uuid = { version = "*", features = ["v4", "serde"] }
+chrono = { version = "*", features = ["serde"] }

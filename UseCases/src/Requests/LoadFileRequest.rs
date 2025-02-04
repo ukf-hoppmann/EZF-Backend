@@ -1,9 +1,30 @@
 use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use glob::glob;
+use std::{any::Any, path::PathBuf};
+use Common::Interfaces::IDynamic::IDynamic;
+use Entities::Interfaces::KindOfRepoType;
 
 #[derive(Default)]
 pub struct LoadFileRequest {
-    filename: String,
-    userFunction: KindOfUserFunction,
+    pub files: Vec<String>,
+    pub repository: KindOfRepoType,
+    pub userFunction: KindOfUserFunction,
+}
+
+impl IDynamic for LoadFileRequest {
+    /*
+     * This function returns the plugin as any
+     */
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    /*
+     * This function returns the plugin as mutable any
+     */
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
 }
 
 impl IRequest for LoadFileRequest {
@@ -13,38 +34,49 @@ impl IRequest for LoadFileRequest {
 }
 
 impl LoadFileRequest {
-    pub fn Build(protocol: &str) -> Self {
-        BuildFromProtocol(protocol)
-    }
-}
-
-fn BuildFromProtocol(protocol: &str) -> LoadFileRequest {
-    let mut request = LoadFileRequest::default();
-    let tokens: Vec<_> = protocol.split('|').collect();
-    for token in tokens {
-        let mut parsed = false;
-        if KindOfUserFunction::Unknown == request.userFunction {
-            let test = token.parse::<KindOfUserFunction>();
-            if let Ok(val) = test {
-                request.userFunction = val;
-                parsed = true;
+    pub fn Build(rootpath: &str, protocol: &str) -> Self {
+        let mut request = LoadFileRequest::default();
+        let tokens: Vec<_> = protocol.split('|').collect();
+        for token in tokens {
+            let mut parsed = false;
+            if KindOfUserFunction::Unknown == request.userFunction {
+                let test = token.parse::<KindOfUserFunction>();
+                if let Ok(val) = test {
+                    request.userFunction = val;
+                    parsed = true;
+                }
             }
-        }
 
-        if !parsed && request.filename.is_empty() {
-            let tupleOption = token.split_once('=');
-            if request.filename.is_empty() {
+            if KindOfRepoType::Unknown == request.repository {
+                let test = token.parse::<KindOfRepoType>();
+                if let Ok(val) = test {
+                    request.repository = val;
+                    parsed = true;
+                }
+            }
+
+            if !parsed {
+                let tupleOption = token.split_once('=');
                 if let Some(tuple) = tupleOption {
                     match tuple.0 {
-                        "filename" => {
-                            request.filename = tuple.1.to_string();
+                        "files" => {
+                            let base = PathBuf::from(String::from(rootpath));
+                            let absolute_path = base.join(tuple.1.to_string());
+                            let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap())
+                                .unwrap();
+                            for file in files {
+                                if file.is_ok() {
+                                    let filename = file.unwrap();
+                                    request.files.push(filename.to_string_lossy().to_string());
+                                }
+                            }
                         }
                         _ => (),
                     }
                 }
             }
         }
-    }
 
-    request
+        request
+    }
 }

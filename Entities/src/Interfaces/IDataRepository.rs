@@ -1,7 +1,10 @@
-use super::IData::IData;
+use Common::Interfaces::IDynamic::IDynamic;
 
-pub trait IDataRepository {
-    fn getType(&self) -> String;
-    fn getData(&self) -> Option<Box<dyn IData>>;
-    fn setData(&self, data: Box<dyn IData>);
+use super::KindOfRepoType;
+
+pub trait IDataRepository: IDynamic + Sync + Send {
+    fn getType(&self) -> KindOfRepoType;
+    fn to_string(&self) -> Option<String> {
+        None
+    }
 }

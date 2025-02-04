@@ -1,2 +1,2 @@
-pub(crate) mod DatabaseResponse;
-pub(crate) mod FileResponse;
+pub(crate) mod LoadDatabaseResponse;
+pub(crate) mod LoadFileResponse;

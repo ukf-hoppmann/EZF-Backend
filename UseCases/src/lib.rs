@@ -1,9 +1,7 @@
 #![allow(non_snake_case)]
 
 use std::sync::{Mutex, OnceLock};
-
 use Interfaces::{IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation};
-
 #[macro_use]
 extern crate custom_derive;
 #[macro_use]
@@ -66,7 +64,7 @@ pub fn SetupSeqManager(operation: Box<dyn IOperation>) -> Box<dyn IDomain> {
 /*
  * This function is used to create a new operation
  */
-pub fn CreateOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
+pub fn BuildOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
     let request = dataSource.getRquest();
     match request.getOperation() {
         Operation::KindOfOperation::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),

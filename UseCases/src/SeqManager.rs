@@ -3,9 +3,9 @@ use std::{
     io::{Error, ErrorKind},
 };
 
-use crate::Interfaces::{
-    IDomain::IDomain, IDynamic::IDynamic, IOperation::IOperation, IResponse::IResponse,
-};
+use Common::Interfaces::IDynamic::IDynamic;
+
+use crate::Interfaces::{IDomain::IDomain, IOperation::IOperation, IResponse::IResponse};
 
 /*
  * This struct represents the sequence manager

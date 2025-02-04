@@ -12,3 +12,6 @@ Common = {path = "../Common"}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 anyhow = "1.0.80"
+serde = "*"
+serde_json = "*"
+serde_derive = "*"

@@ -7,7 +7,7 @@ mod infrastructuretests {
         Requests::{LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest},
     };
 
-    use crate::Datasource::File::File;
+    use crate::Datasource::{Database::Database, File::File};
 
     #[test]
     fn load_plugins() {
@@ -16,11 +16,19 @@ mod infrastructuretests {
         if result {
             let pluginsRef = FetchAllPlugins();
             if let Some(plugins) = pluginsRef {
+                let ref rootpath = std::env::current_dir()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .to_path_buf()
+                    .to_string_lossy()
+                    .to_string();
                 for plugin in plugins.into_iter() {
                     let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
-                        "Patientlist|filename=test.json",
+                        rootpath,
+                        "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
                     ))));
-                    let operation = UseCases::CreateOperation(datasource);
+                    let operation = UseCases::BuildOperation(datasource);
                     plugin.domainSetup(operation);
                     let responseRef = plugin.getDomain().apply();
                     result = result && plugin.isLoaded();
@@ -29,12 +37,12 @@ mod infrastructuretests {
 
                     if result {
                         if let Ok(response) = responseRef.as_ref() {
-                            let data = response.getRepository().getData();
+                            let data = response.getRepository().to_string();
 
                             println!(
-                                "Plugin: {}\nData from file: {:?}\n----------------------",
+                                "Plugin: {}\nData from file: {}\n----------------------",
                                 plugin.name(),
-                                "" //data.as_ref().unwrap().as_ref()
+                                data.as_ref().unwrap()
                             );
                         }
                     }
@@ -49,17 +57,14 @@ mod infrastructuretests {
 
     #[test]
     fn load_seqmanager_database() {
-        let datasource = Box::new(File::new(Box::new(LoadDatabaseRequest::Build(
-            "Patientlist|sql=blablabla",
+        let datasource = Box::new(Database::new(Box::new(LoadDatabaseRequest::Build(
+            "Patientlist|CoreDataRepo|sql=blablabla",
         ))));
-        let operation = UseCases::CreateOperation(datasource);
+        let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
-            let data = response.getRepository().getData();
-            println!(
-                "Seqmanager\nData from database: {}",
-                "" //data.as_ref().unwrap().as_ref()
-            );
+            let data = response.getRepository().to_string();
+            //println!("Seqmanager\nData from database: {}", data.as_ref().unwrap());
             return assert!(data.is_some());
         }
 
@@ -68,17 +73,22 @@ mod infrastructuretests {
 
     #[test]
     fn seqmanager_loadfromfile() {
+        let ref rootpath = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+            .to_string_lossy()
+            .to_string();
         let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
-            "Patientlist|filename=test.json",
+            rootpath,
+            "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
         ))));
-        let operation = UseCases::CreateOperation(datasource);
+        let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
-            let data = response.getRepository().getData();
-            println!(
-                "Seqmanager\nData from file: {}",
-                "" //data.as_ref().unwrap().as_ref()
-            );
+            let data = response.getRepository().to_string();
+            println!("Seqmanager\nData from file: {}", data.as_ref().unwrap());
             return assert!(data.is_some());
         }
 

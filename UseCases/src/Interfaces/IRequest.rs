@@ -1,6 +1,8 @@
+use Common::Interfaces::IDynamic::IDynamic;
+
 use crate::Operation::{KindOfOperation, Optionals};
 
-pub trait IRequest {
+pub trait IRequest: IDynamic {
     fn getOperation(&self) -> KindOfOperation {
         KindOfOperation::Unknown
     }

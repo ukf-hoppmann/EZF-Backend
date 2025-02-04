@@ -1,29 +1,72 @@
+use crate::Interfaces::{IData::IData, KindOfDataType};
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use std::any::Any;
+use uuid::Uuid;
+use Common::Interfaces::IDynamic::IDynamic;
+
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Sex {
+    #[default]
+    Unknown = 0x0,
+    #[serde(rename = "m")]
+    Male = 0x1,
+    #[serde(rename = "f")]
+    Female = 0x2,
+}
+
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+pub struct Identifier {
+    #[serde(skip)]
+    pub id: Uuid,
+    #[serde(rename = "type")]
+    pub identifierType: String,
+    pub value: String,
+}
 
 /*
     This struct is used to store the core information of a patient.
     It will be used to identy a patient and to store the basic information of a patient.
     Genetic data will be linked but stored in a different struct.
-
 */
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct PatientCore {
-    pub id: uuid,
+    #[serde(skip)]
+    pub id: Uuid,
     pub first_name: String,
     pub last_name: String,
     pub sex: Sex,
     pub identifiers: Vec<Identifier>,
-    pub date_of_birth: DateTime,
+    pub date_of_birth: NaiveDate,
 }
 
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for PatientCore {}
+unsafe impl Sync for PatientCore {}
 
-pub enum Sex {
-    male,
-    female,
-    unknown,
+/*
+ * This implementation is used to implement the IDynamic trait
+ */
+impl IDynamic for PatientCore {
+    /*
+     * This function returns the plugin as any
+     */
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    /*
+     * This function returns the plugin as mutable any
+     */
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
 }
 
-pub struct Identifier {
-    pub id: uuid,
-    pub identifierType: String,
-    pub value: String,
+impl IData for PatientCore {
+    fn getType(&self) -> KindOfDataType {
+        KindOfDataType::CoreData
+    }
 }
-

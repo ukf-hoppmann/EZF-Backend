@@ -1,15 +1,7 @@
+use Common::Interfaces::IDynamic::IDynamic;
 
-pub trait IData {
-    fn getType(&self) -> DataType;
-}
+use super::KindOfDataType;
 
-
-
-
-pub enum DataType {
-    PatientData,
-    GeneticData,
-    UserData,
-    SampleData,
-    CoreData,
+pub trait IData: IDynamic + Sync + Send {
+    fn getType(&self) -> KindOfDataType;
 }

@@ -1,11 +1,9 @@
-use std::io::{Error, ErrorKind};
-
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
     Operation::KindOfOperation,
 };
 
-use crate::Responses::DatabaseResponse::DatabaseResponse;
+use crate::Responses::LoadDatabaseResponse::LoadDatabaseResponse;
 
 /*
  * This file represents the database module
@@ -21,29 +19,28 @@ impl IDataSource for Database {
         This function applies the domain of the plugin
     */
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        let response = DatabaseResponse::default();
-
         let request = self.getRquest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                println!("Ok - now data imported from database!")
+                println!("Ok - now data imported from database!");
+                let response = LoadDatabaseResponse::build(request);
+                return Ok(Box::new(response));
             }
-            KindOfOperation::Save => {
-                println!("Ok - now data exported to database!")
-            }
-            KindOfOperation::Delete => {
-                println!("Ok - now data deleted from database!")
-            }
-            KindOfOperation::Filter => {
-                println!("Ok - now database data filtered!")
-            }
-            KindOfOperation::Unknown => {
-                return Err(Error::from(ErrorKind::Unsupported).into());
-            }
+            _ => unimplemented!(),
+            // KindOfOperation::Save => {
+            //     println!("Ok - now data exported to database!")
+            // }
+            // KindOfOperation::Delete => {
+            //     println!("Ok - now data deleted from database!")
+            // }
+            // KindOfOperation::Filter => {
+            //     println!("Ok - now database data filtered!")
+            // }
+            // KindOfOperation::Unknown => {
+            //     return Err(Error::from(ErrorKind::Unsupported).into());
+            // }
         }
-
-        Ok(Box::new(response))
     }
 
     /*

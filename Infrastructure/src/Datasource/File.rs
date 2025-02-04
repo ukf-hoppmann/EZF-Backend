@@ -1,11 +1,9 @@
-use std::io::{Error, ErrorKind};
-
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
     Operation::KindOfOperation,
 };
 
-use crate::Responses::FileResponse::FileResponse;
+use crate::Responses::LoadFileResponse::LoadFileResponse;
 
 /*
  * This file represents the database module
@@ -21,29 +19,28 @@ impl IDataSource for File {
      * This function is used to apply the domain
      */
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        let response = FileResponse::default();
-
         let request = self.getRquest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                println!("Ok - now data imported from file!")
+                println!("Ok - now data imported from file!");
+                let response = LoadFileResponse::build(request);
+                return Ok(Box::new(response));
             }
-            KindOfOperation::Save => {
-                println!("Ok - now data exported to file!")
-            }
-            KindOfOperation::Delete => {
-                println!("Ok - now data deleted from file!")
-            }
-            KindOfOperation::Filter => {
-                println!("Ok - now file data filtered!")
-            }
-            KindOfOperation::Unknown => {
-                return Err(Error::from(ErrorKind::Unsupported).into());
-            }
+            _ => unimplemented!(),
+            // KindOfOperation::Save => {
+            //     println!("Ok - now data exported to file!")
+            // }
+            // KindOfOperation::Delete => {
+            //     println!("Ok - now data deleted from file!")
+            // }
+            // KindOfOperation::Filter => {
+            //     println!("Ok - now file data filtered!")
+            // }
+            // KindOfOperation::Unknown => {
+            //     return Err(Error::from(ErrorKind::Other).into());
+            // }
         }
-
-        Ok(Box::new(response))
     }
 
     /*
