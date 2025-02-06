@@ -34,7 +34,7 @@ impl IRequest for LoadFileRequest {
 }
 
 impl LoadFileRequest {
-    pub fn Build(rootpath: &str, protocol: &str) -> Self {
+    pub fn Build(rootpath: Option<&str>, protocol: &str) -> Self {
         let mut request = LoadFileRequest::default();
         let tokens: Vec<_> = protocol.split('|').collect();
         for token in tokens {
@@ -60,16 +60,7 @@ impl LoadFileRequest {
                 if let Some(tuple) = tupleOption {
                     match tuple.0 {
                         "files" => {
-                            let base = PathBuf::from(String::from(rootpath));
-                            let absolute_path = base.join(tuple.1.to_string());
-                            let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap())
-                                .unwrap();
-                            for file in files {
-                                if file.is_ok() {
-                                    let filename = file.unwrap();
-                                    request.files.push(filename.to_string_lossy().to_string());
-                                }
-                            }
+                            request.CreateFileList(rootpath, tuple.1);
                         }
                         _ => (),
                     }
@@ -78,5 +69,27 @@ impl LoadFileRequest {
         }
 
         request
+    }
+
+    fn CreateFileList(&mut self, rootpath: Option<&str>, params: &str) {
+        let c = params.chars().nth(0);
+        match c {
+            Some('[') => {}
+            _ => {
+                let mut absolute_path = PathBuf::from(params.to_string());
+                if let Some(root) = rootpath {
+                    let base = PathBuf::from(String::from(root));
+                    absolute_path = base.join(params.to_string());
+                }
+
+                let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
+                for file in files {
+                    if file.is_ok() {
+                        let filename = file.unwrap();
+                        self.files.push(filename.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
     }
 }

@@ -1,7 +1,12 @@
 #![allow(non_snake_case)]
 
-use std::sync::{Mutex, OnceLock};
-use Interfaces::{IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation};
+use std::{
+    io::{Error, ErrorKind},
+    sync::{Mutex, OnceLock},
+};
+use Interfaces::{
+    IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IResponse::IResponse,
+};
 #[macro_use]
 extern crate custom_derive;
 #[macro_use]
@@ -12,7 +17,6 @@ pub mod Operation;
 pub mod Plugin;
 pub mod Requests;
 pub mod SeqManager;
-pub(crate) mod Test;
 
 /*
  * This struct represents the singleton reader
@@ -53,12 +57,17 @@ fn getInstance() -> &'static SingletonReader {
 }
 
 /*
- * This function is used to create a new sequence manager
+ * This function is used to run the sequence manager action
  */
-pub fn SetupSeqManager(operation: Box<dyn IOperation>) -> Box<dyn IDomain> {
+pub fn ApplySeqManager(operation: Box<dyn IOperation>) -> anyhow::Result<Box<dyn IResponse>> {
     let s = getInstance();
     let loader = s.inner.lock().unwrap();
-    Box::new(loader.seqManager.setup(operation))
+    let mut domain = loader.seqManager.setup(operation);
+    if let Ok(response) = domain.apply() {
+        return Ok(response);
+    }
+
+    Err(Error::from(ErrorKind::PermissionDenied).into())
 }
 
 /*

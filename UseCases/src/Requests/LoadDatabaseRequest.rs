@@ -1,9 +1,7 @@
+use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
 use std::any::Any;
-
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfRepoType;
-
-use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
 
 #[derive(Default)]
 pub struct LoadDatabaseRequest {

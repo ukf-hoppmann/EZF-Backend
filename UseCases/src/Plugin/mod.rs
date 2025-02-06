@@ -5,8 +5,11 @@ pub mod PluginManager;
  */
 pub mod Factory {
     use super::PluginManager::PluginManager;
-    use crate::Interfaces::IPlugin::IPlugin;
-    use std::sync::{Mutex, OnceLock};
+    use crate::Interfaces::{IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse};
+    use std::{
+        io::{Error, ErrorKind},
+        sync::{Mutex, OnceLock},
+    };
 
     /*
      * This struct represents the singleton reader
@@ -93,6 +96,36 @@ pub mod Factory {
         }
 
         None
+    }
+
+    pub fn ApplyPlugin(
+        name: &'static str,
+        operation: Box<dyn IOperation>,
+    ) -> anyhow::Result<Box<dyn IResponse>> {
+        let s = getInstance();
+        let mut manager = s.inner.lock().unwrap();
+
+        let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
+            if val.plugin.as_ref().unwrap().name().eq(name) {
+                Some(val)
+            } else {
+                None
+            }
+        });
+
+        if let Some(item) = itemRef {
+            let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
+                as *mut dyn IPlugin;
+            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                plugin.domainSetup(operation);
+                let responseResult = plugin.getDomain().apply();
+                if let Ok(response) = responseResult {
+                    return Ok(response);
+                }
+            }
+        }
+
+        Err(Error::from(ErrorKind::PermissionDenied).into())
     }
 
     /*

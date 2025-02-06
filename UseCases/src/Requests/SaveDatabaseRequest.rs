@@ -35,7 +35,7 @@ impl IRequest for SaveDatabaseRequest {
 }
 
 impl SaveDatabaseRequest {
-    pub(crate) fn Build(protocol: &str) -> Self {
+    pub fn Build(protocol: &str) -> Self {
         let mut request = SaveDatabaseRequest::default();
         let tokens: Vec<_> = protocol.split('|').collect();
         for token in tokens {

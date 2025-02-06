@@ -23,12 +23,12 @@ mod infrastructuretests {
                     .to_string();
                 for plugin in plugins.into_iter() {
                     let datasource = Box::new(crate::Datasource::File::File::new(Box::new(LoadFileRequest::Build(
-                        rootpath,
+                        Some(rootpath),
                         "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
                     ))));
                     let operation = UseCases::BuildOperation(datasource);
-                    plugin.domainSetup(operation);
-                    let responseRef = plugin.getDomain().apply();
+                    let responseRef =
+                        UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), operation);
                     result = result && plugin.isLoaded();
                     result = result && responseRef.is_ok();
                     result = result && FetchPluginByName(plugin.name()).is_some();
@@ -59,8 +59,8 @@ mod infrastructuretests {
             LoadDatabaseRequest::Build("Patientlist|DummyRepo|sql=blablabla"),
         )));
         let operation = UseCases::BuildOperation(datasource);
-        let mut domain = UseCases::SetupSeqManager(operation);
-        if let Ok(response) = domain.apply().as_ref() {
+        let response = UseCases::ApplySeqManager(operation);
+        if let Ok(response) = response.as_ref() {
             let data = response.getRepository().to_string();
             println!("Seqmanager\nData from database: {}", data.as_ref().unwrap());
             return assert!(data.is_some());
@@ -80,13 +80,13 @@ mod infrastructuretests {
             .to_string();
         let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
             LoadFileRequest::Build(
-                rootpath,
+                Some(rootpath),
                 "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
             ),
         )));
         let operation = UseCases::BuildOperation(datasource);
-        let mut domain = UseCases::SetupSeqManager(operation);
-        if let Ok(response) = domain.apply().as_ref() {
+        let response = UseCases::ApplySeqManager(operation);
+        if let Ok(response) = response.as_ref() {
             let data = response.getRepository().to_string();
             println!("Seqmanager\nData from file: {}", data.as_ref().unwrap());
             return assert!(data.is_some());
