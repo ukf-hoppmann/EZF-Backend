@@ -10,7 +10,7 @@ use crate::Responses::LoadFileResponse::LoadFileResponse;
  * This module is used to define the database domain
  */
 #[derive(Default)]
-pub(crate) struct File {
+pub struct File {
     pub(crate) request: Option<Box<dyn IRequest>>,
 }
 
@@ -59,7 +59,7 @@ impl File {
     /*
      * This function is used to setup the domain
      */
-    pub(crate) fn new(request: Box<dyn IRequest>) -> Self {
+    pub fn new(request: Box<dyn IRequest>) -> Self {
         let mut this = Self::default();
         this.request = Some(request);
         this

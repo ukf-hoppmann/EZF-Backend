@@ -7,8 +7,6 @@ mod infrastructuretests {
         Requests::{LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest},
     };
 
-    use crate::Datasource::{Database::Database, File::File};
-
     #[test]
     fn load_plugins() {
         let pluginpath = getCurrentTargetDir();
@@ -24,7 +22,7 @@ mod infrastructuretests {
                     .to_string_lossy()
                     .to_string();
                 for plugin in plugins.into_iter() {
-                    let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
+                    let datasource = Box::new(crate::Datasource::File::File::new(Box::new(LoadFileRequest::Build(
                         rootpath,
                         "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
                     ))));
@@ -57,9 +55,9 @@ mod infrastructuretests {
 
     #[test]
     fn load_seqmanager_database() {
-        let datasource = Box::new(Database::new(Box::new(LoadDatabaseRequest::Build(
-            "Patientlist|DummyRepo|sql=blablabla",
-        ))));
+        let datasource = Box::new(crate::Datasource::Database::Database::new(Box::new(
+            LoadDatabaseRequest::Build("Patientlist|DummyRepo|sql=blablabla"),
+        )));
         let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
@@ -80,10 +78,12 @@ mod infrastructuretests {
             .to_path_buf()
             .to_string_lossy()
             .to_string();
-        let datasource = Box::new(File::new(Box::new(LoadFileRequest::Build(
-            rootpath,
-            "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
-        ))));
+        let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
+            LoadFileRequest::Build(
+                rootpath,
+                "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
+            ),
+        )));
         let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
