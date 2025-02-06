@@ -1,8 +1,8 @@
 use Common::Helper::Functions::readfiletostring;
 use Entities::{
-    CoreDataRepository::CoreDataRepository::CoreDataRepository,
+    Data::PatientCore::PatientCore,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    PatientData::PatientCore::PatientCore,
+    Repositories::{CoreDataRepository::CoreDataRepository, DummyRepository::DummyRepository},
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -50,6 +50,11 @@ impl LoadFileResponse {
                             }
                         }
                     }
+                    this.repository = Some(repository);
+                }
+                KindOfRepoType::DummyRepo => {
+                    // for testing only
+                    let repository = Box::new(DummyRepository::default());
                     this.repository = Some(repository);
                 }
                 _ => unimplemented!(),

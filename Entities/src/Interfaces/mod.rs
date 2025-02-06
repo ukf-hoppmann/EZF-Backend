@@ -22,5 +22,6 @@ custom_derive! {
         CoreDataRepo = 0x1,
         ConfigRepo = 0x2,
         PanelRepo = 0x3,
+        DummyRepo = 0x100,
     }
 }

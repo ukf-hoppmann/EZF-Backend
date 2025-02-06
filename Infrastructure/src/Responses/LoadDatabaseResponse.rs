@@ -1,6 +1,6 @@
 use Entities::{
-    CoreDataRepository::CoreDataRepository::CoreDataRepository,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
+    Repositories::{CoreDataRepository::CoreDataRepository, DummyRepository::DummyRepository},
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -38,10 +38,16 @@ impl LoadDatabaseResponse {
         if let Some(request) = requestRef {
             match request.repository {
                 KindOfRepoType::CoreDataRepo => {
-                    // TODO gko here is the database access
+                    // TODO gko implement the data access here ...
                     let repository = Box::new(CoreDataRepository::default());
                     this.repository = Some(repository);
                 }
+                KindOfRepoType::DummyRepo => {
+                    // for testing only
+                    let repository = Box::new(DummyRepository::default());
+                    this.repository = Some(repository);
+                }
+
                 _ => unimplemented!(),
             }
         }

@@ -58,13 +58,13 @@ mod infrastructuretests {
     #[test]
     fn load_seqmanager_database() {
         let datasource = Box::new(Database::new(Box::new(LoadDatabaseRequest::Build(
-            "Patientlist|CoreDataRepo|sql=blablabla",
+            "Patientlist|DummyRepo|sql=blablabla",
         ))));
         let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {
             let data = response.getRepository().to_string();
-            //println!("Seqmanager\nData from database: {}", data.as_ref().unwrap());
+            println!("Seqmanager\nData from database: {}", data.as_ref().unwrap());
             return assert!(data.is_some());
         }
 

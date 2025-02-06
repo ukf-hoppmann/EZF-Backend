@@ -1,6 +1,6 @@
 use crate::{
+    Data::PatientCore::PatientCore,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
-    PatientData::PatientCore::PatientCore,
 };
 use std::any::Any;
 use string_builder::Builder;

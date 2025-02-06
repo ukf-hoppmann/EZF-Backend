@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 
-pub mod CoreDataRepository;
+pub mod Data;
 pub mod Interfaces;
-pub mod PatientData;
+pub mod Repositories;
 
 #[macro_use]
 extern crate custom_derive;
