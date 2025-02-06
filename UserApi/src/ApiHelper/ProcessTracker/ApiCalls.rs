@@ -15,7 +15,7 @@ pub(crate) fn processGetPatientList(dataOption: &str) {
     if(resource == "file") {
         datasource = Datasource::File::File::new(Box::new(
             LoadFileRequest::Build(
-                rootpath,
+                None,
                 &protocol
             )
         ))
