@@ -27,7 +27,7 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         SeqManager = 0x1,
-        SampleTracking = 0x2,
+        ProcessTracker = 0x2,
         Panel = 0x3,
     }
 }

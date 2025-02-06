@@ -3,7 +3,7 @@ members = [
 	"UserApi",
 	"UseCases",
     "Plugins/Panels",
-    "Plugins/SampleTracking",
+    "Plugins/ProcessTracker",
 	"Main",
 	"Entities",
 	"Infrastructure",

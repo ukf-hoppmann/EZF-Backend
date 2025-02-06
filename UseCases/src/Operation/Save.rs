@@ -22,8 +22,6 @@ impl IOperation for Save {
      */
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
         if self.dataSource.is_some() {
-            // let op = self.dataSource.as_ref().unwrap().as_ref();
-            // return op.apply();
             return self.dataSource.as_mut().unwrap().apply();
         }
 

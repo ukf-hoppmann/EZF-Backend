@@ -19,7 +19,7 @@ use UseCases::{
 #[repr(C)]
 #[repr(align(1))]
 #[derive(Default)]
-pub(crate) struct SampleTracking {
+pub(crate) struct ProcessTracker {
     /*
      * This field represents the status of the plugin
      */
@@ -30,13 +30,13 @@ pub(crate) struct SampleTracking {
 /*
  * This implementation is used to implement the Send and Sync traits
  */
-unsafe impl Send for SampleTracking {}
-unsafe impl Sync for SampleTracking {}
+unsafe impl Send for ProcessTracker {}
+unsafe impl Sync for ProcessTracker {}
 
 /*
  * This implementation is used to implement the IDynamic trait
  */
-impl IDynamic for SampleTracking {
+impl IDynamic for ProcessTracker {
     /*
      * This function returns the plugin as any
      */
@@ -55,12 +55,12 @@ impl IDynamic for SampleTracking {
 /*
  * This implementation is used to implement the IPlugin trait
 */
-impl IPlugin for SampleTracking {
+impl IPlugin for ProcessTracker {
     /*
      * This function returns the name of the plugin
      */
     fn name(&self) -> &'static str {
-        "SampleTracking"
+        "ProcessTracker"
     }
 
     /*
@@ -104,7 +104,7 @@ impl IPlugin for SampleTracking {
 /*
  * This implementation is used to implement the IDomain trait
  */
-impl IDomain for SampleTracking {
+impl IDomain for ProcessTracker {
     /*
      * This function is used to apply the domain of the plugin
      */
@@ -118,9 +118,9 @@ impl IDomain for SampleTracking {
 }
 
 /*
- * This implementation is used to implement the SampleTracking struct
+ * This implementation is used to implement the ProcessTracker struct
  */
-impl SampleTracking {
+impl ProcessTracker {
     /*
      * This function is used to setup the plugin
      */
@@ -133,7 +133,7 @@ impl SampleTracking {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Box::new(SampleTracking::new())
+    Box::new(ProcessTracker::new())
 }
 
 /*
