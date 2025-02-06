@@ -18,3 +18,11 @@ pub fn getTest(_key: ApiKey) -> Json<bool>{
 }
 
 
+
+
+#[openapi]
+#[get("/getPatientList")]
+pub fn getPatientList(_key: ApiKey) -> Json<Vec<PatientCore>>{
+    Json(true)
+}
+

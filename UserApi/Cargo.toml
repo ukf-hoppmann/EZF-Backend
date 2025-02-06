@@ -9,6 +9,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 Common = {path = "../Common"}
+Entities = {path = "../Entities}
 
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }
 rocket_okapi = {version = "0.9.0", features = ["swagger"]}

@@ -23,6 +23,20 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn test_loadPatientList_test() {
+
+        let client = ApiTestHelper::getClient();
+        let mut request = client.get(uri!(UiApi::getTest2));
+        request = ApiTestHelper::prepareHeader(request);
+        let response = request.dispatch();
+
+        assert_eq!(response.status(), rocket::http::Status::Ok);
+
+    }
+
+
     /*
         This test starts the api
      */
@@ -31,6 +45,8 @@ mod tests {
         let thread = ApiStartUp::startApi();
         let _ = thread.unwrap().join();
     }
+
+
 
 
 
