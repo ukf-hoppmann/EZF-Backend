@@ -78,12 +78,14 @@ mod infrastructuretests {
             .to_path_buf()
             .to_string_lossy()
             .to_string();
+
         let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
             LoadFileRequest::Build(
                 rootpath,
                 "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
             ),
         )));
+        
         let operation = UseCases::BuildOperation(datasource);
         let mut domain = UseCases::SetupSeqManager(operation);
         if let Ok(response) = domain.apply().as_ref() {

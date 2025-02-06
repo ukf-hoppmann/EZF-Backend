@@ -1,7 +1,7 @@
 use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
 
-use crate::ApiHelper::RequestGuards::ApiKey::ApiKey;
+use crate::ApiHelper::{ProcessTracker::ApiCalls::processGetPatientList, RequestGuards::ApiKey::ApiKey};
 
 
 
@@ -21,8 +21,12 @@ pub fn getTest(_key: ApiKey) -> Json<bool>{
 
 
 #[openapi]
-#[get("/getPatientList")]
-pub fn getPatientList(_key: ApiKey) -> Json<Vec<PatientCore>>{
+#[get("/getPatientList/<dataOption>")]
+// pub fn getPatientList(_key: ApiKey, dataResource: &str) -> Json<Vec<PatientCore>>{
+pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<bool>{
+
+    processGetPatientList(dataOption);
+
     Json(true)
 }
 

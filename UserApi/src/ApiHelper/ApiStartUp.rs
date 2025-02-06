@@ -19,6 +19,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     
     let routesVec = openapi_get_routes![
         UiApi::getTest,
+        UiApi::getPatientList,
     ];
     
     let mut openApiRouteMap = HashMap::new();
