@@ -24,12 +24,11 @@ mod tests {
     }
 
 
-
     #[test]
     fn test_loadPatientList_test() {
 
         let client = ApiTestHelper::getClient();
-        let dataResource = "file=[TestData/PatientCoreJSON/PatientCore*.json]";
+        let dataResource = format!(get)"file=[TestData/PatientCoreJSON/PatientCore*.json]";
         let mut request = client.get(uri!(UiApi::getPatientList(dataResource)));
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
