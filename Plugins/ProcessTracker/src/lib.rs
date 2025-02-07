@@ -142,7 +142,7 @@ impl ProcessTracker {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::register_test_logger();
+    Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
     Box::new(ProcessTracker::new())
 }
 

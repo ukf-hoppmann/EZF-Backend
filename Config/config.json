@@ -1,0 +1,11 @@
+{
+  "database": "mysql",
+  "user": "{USERNAME}",
+  "password": "{PASSWORD}",
+  "dbserver": "{DBSERVER}",
+  "port": "3306",
+  "ssl": "?ssl_mode=required",
+  "database_name": "{DATABASENAME}",
+  "placeholderinifile": "ezf_prod.ini",
+  "max_connection_trials": 3
+}

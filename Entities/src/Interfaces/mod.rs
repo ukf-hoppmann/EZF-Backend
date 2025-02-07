@@ -11,6 +11,8 @@ custom_derive! {
         UserData = 0x3,
         SampleData = 0x4,
         CoreData = 0x5,
+        CoreConfig = 0x6,
+        Error = 0x7,
     }
 }
 
@@ -22,6 +24,7 @@ custom_derive! {
         CoreDataRepo = 0x1,
         ConfigRepo = 0x2,
         PanelRepo = 0x3,
+        ErrorRepo = 0x4,
         TestRepo = 0x100,
     }
 }

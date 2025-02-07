@@ -35,7 +35,7 @@ pub mod LogConstants {
     /*
      * Default log level
      */
-    pub static VALUE_DEF_LOGLEVEL: &'static str = "All";
+    pub static VALUE_DEF_LOGLEVEL: &'static str = "debug";
     /*
      * Default log file name
      */

@@ -36,6 +36,6 @@ impl IDataRepository for TestRepository {
     }
 
     fn to_string(&self) -> Option<String> {
-        Some("Not yet Implemented!".to_string())
+        Some("Database connected but no data read!".to_string())
     }
 }

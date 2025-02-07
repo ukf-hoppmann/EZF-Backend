@@ -37,7 +37,8 @@ custom_derive! {
     pub enum KindOfUserFunction {
         #[default]
         Unknown = 0x0,
-        SinglePatient = 0x1,
-        Patientlist = 0x2,
+        Configuration = 0x1,
+        SinglePatient = 0x2,
+        Patientlist = 0x3,
     }
 }

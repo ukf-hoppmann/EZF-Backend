@@ -1,0 +1,82 @@
+#![allow(non_snake_case)]
+
+use diesel::{Connection, ConnectionResult, MysqlConnection};
+use std::path::PathBuf;
+
+/// Struct for the database connection
+#[derive(Default)]
+pub(crate) struct DbConnection {
+    pub(crate) connected: bool,
+    pub(crate) connector: Option<anyhow::Result<MysqlConnection, String>>,
+}
+
+impl DbConnection {
+    /// Function that implement struct DbConnection to read the URL from the configuration adn establish the connection
+    /// by calling the function establish from the singelton ConnectionFactory
+    ///
+    /// # Argument
+    ///
+    /// * `DbConnection`
+    ///
+    /// # Return
+    ///
+    /// * `Ok(con)` - as a `MysqlConnection`
+    /// * `Err("Could not connect to database")` - if the connection to the database failed
+    pub(crate) fn establish_connection(&self) -> ConnectionResult<MysqlConnection> {
+        dotenvy::dotenv().ok();
+
+        let ssl_mode = super::ConfigFactory::get().ssl;
+        let db_port = super::ConfigFactory::get().port;
+        let db_database = super::ConfigFactory::get().database;
+
+        let mut db_user = "";
+        let ref userResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(super::ConfigFactory::get().placeholderinifile.as_str()),
+            super::Setup::USERNAME,
+            super::ConfigFactory::get().user.as_str(),
+        );
+
+        if let Ok(user) = userResult {
+            db_user = user.as_str();
+        }
+
+        let mut db_password = "";
+        let ref pwdResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(super::ConfigFactory::get().placeholderinifile.as_str()),
+            super::Setup::PASSWORD,
+            super::ConfigFactory::get().password.as_str(),
+        );
+
+        if let Ok(pwd) = pwdResult {
+            db_password = pwd.as_str();
+        }
+
+        let mut db_server = "";
+        let ref serverResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(super::ConfigFactory::get().placeholderinifile.as_str()),
+            super::Setup::DBSERVER,
+            super::ConfigFactory::get().dbserver.as_str(),
+        );
+
+        if let Ok(server) = serverResult {
+            db_server = server.as_str();
+        }
+
+        let mut db_database_name = "";
+        let ref databaseNameResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(super::ConfigFactory::get().placeholderinifile.as_str()),
+            super::Setup::DATABASENAME,
+            &super::ConfigFactory::get().database_name.as_str(),
+        );
+        if let Ok(databaseName) = databaseNameResult {
+            db_database_name = databaseName.as_str();
+        }
+
+        let db_url = format!(
+            "{}://{}:{}@{}:{}/{}{}",
+            db_database, db_user, db_password, db_server, db_port, db_database_name, ssl_mode
+        );
+
+        MysqlConnection::establish(&db_url)
+    }
+}

@@ -12,7 +12,7 @@ mod infrastructuretests {
     #[test]
     #[named]
     fn run_1_loadplugins() {
-        Entities::register_test_logger();
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
         let pluginpath = getCurrentTargetDir();
         let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
         if result {
@@ -107,8 +107,44 @@ mod infrastructuretests {
 
     #[test]
     #[named]
-    fn run_3_loaddatabase() {
+    fn run_3_loadconfig() {
         thread::sleep(std::time::Duration::from_millis(300));
+        let ref rootpath = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+            .to_string_lossy()
+            .to_string();
+
+        let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
+            LoadFileRequest::Build(
+                Some(rootpath),
+                "Configuration|ConfigRepo|files=Config/config.json",
+            ),
+        )));
+
+        let operation = UseCases::BuildOperation(datasource);
+        let response = UseCases::ApplySeqManager(operation);
+        if let Ok(response) = response.as_ref() {
+            let data = response.getRepository().to_string();
+            let s = format!("Seqmanager -> Data from files: {}", data.as_ref().unwrap());
+            Common::Logging::Logger::Log::Dump(
+                "Testfunction '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[function_name!(), &s],
+            );
+            return assert!(data.is_some());
+        }
+
+        assert!(false);
+    }
+
+    #[test]
+    #[named]
+    fn run_4_loaddatabase() {
+        thread::sleep(std::time::Duration::from_millis(1000));
         let datasource = Box::new(crate::Datasource::Database::Database::new(Box::new(
             LoadDatabaseRequest::Build("Patientlist|TestRepo|sql=blablabla"),
         )));

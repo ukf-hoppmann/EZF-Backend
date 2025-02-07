@@ -1,9 +1,12 @@
 use function_name::named;
 use Common::Helper::Functions::readfiletostring;
 use Entities::{
-    Data::PatientCore::PatientCore,
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, TestRepository::TestRepository},
+    Data::{ConfigCore::ConfigCore, PatientCore::PatientCore},
+    Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
+    Repositories::{
+        ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
+        TestRepository::TestRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -57,6 +60,20 @@ impl LoadFileResponse {
                             if let Ok(patientcore) = patientcoreresult {
                                 repository.molgenDbData.push(Box::new(patientcore));
                             }
+                        }
+                    }
+                    this.repository = Some(repository);
+                }
+                KindOfRepoType::ConfigRepo => {
+                    let mut repository = Box::new(ConfigRepository::default());
+                    for filename in request.files.iter() {
+                        let result = Common::Database::Sql::ConfigFactory::setup(filename).is_ok();
+                        if result {
+                            let mut coreConfig = ConfigCore::default();
+                            coreConfig.dbconfig = Common::Database::Sql::ConfigFactory::get();
+                            repository
+                                .settingsMap
+                                .insert(coreConfig.getType(), Box::new(coreConfig));
                         }
                     }
                     this.repository = Some(repository);

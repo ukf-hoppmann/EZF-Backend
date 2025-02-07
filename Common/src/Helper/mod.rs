@@ -1,5 +1,57 @@
 pub mod Environment;
 
+#[macro_export]
+macro_rules! do_loop {(
+    $body:block while $cond:expr
+) => ({
+    let mut first = true;
+    while ::core::mem::replace(&mut first, false) || $cond
+        $body
+})}
+
+#[macro_export]
+macro_rules! combine {
+    ($A:expr, $B:expr) => {{
+        const A: &str = $A;
+        const B: &str = $B;
+        const LEN: usize = A.len() + B.len();
+        const fn combined() -> [u8; LEN] {
+            let mut out = [0u8; LEN];
+            out = copy_slice(A.as_bytes(), out, 0);
+            out = copy_slice(B.as_bytes(), out, A.len());
+            out
+        }
+        const fn copy_slice(input: &[u8], mut output: [u8; LEN], offset: usize) -> [u8; LEN] {
+            let mut index = 0;
+            loop {
+                output[offset + index] = input[index];
+                index += 1;
+                if index == input.len() {
+                    break;
+                }
+            }
+            output
+        }
+        const RESULT: &[u8] = &combined();
+        // how bad is the assumption that `&str` and `&[u8]` have the same layout?
+        const RESULT_STR: &str = unsafe { std::mem::transmute(RESULT) };
+        RESULT_STR
+    }};
+}
+
+/// <summary>
+/// the linefeed constant.
+/// </summary>
+pub const LF: &'static str = "\n";
+/// <summary>
+/// the carriage return constant.
+/// </summary>
+pub const CR: &'static str = "\r";
+/// <summary>
+/// the carriage return linefeed constant.
+/// </summary>
+pub const CRLF: &'static str = combine!(CR, LF);
+
 /*
  * This module is used to provide helper functions
  */
@@ -7,12 +59,14 @@ pub mod Functions {
     use crate::Logging::{self, Logger::Log};
     use anyhow::Result;
     use std::{
+        collections::HashMap,
         fs::File,
         io::{self, Read, Write},
         ops::Deref,
-        path::Path,
+        path::{Path, PathBuf},
         sync::Mutex,
     };
+    use strfmt::strfmt;
 
     /*
      * This function is used to convert a string to a static string
@@ -81,6 +135,58 @@ pub mod Functions {
      */
     pub fn writefilefromstring(path: impl AsRef<Path>, data: &String) -> io::Result<usize> {
         writefilefrombytes(path, data.deref().as_bytes().to_vec().as_ref())
+    }
+
+    pub fn readinifile(inifile: PathBuf) -> anyhow::Result<HashMap<String, String>, ()> {
+        let mut hashmap = HashMap::new();
+
+        let contentResult = readfiletostring(inifile);
+        if let Ok(content) = contentResult.as_ref() {
+            #[cfg(target_os = "linux")]
+            let lines: Vec<&str> = content.split(Constants::LF).collect::<Vec<&str>>();
+            #[cfg(target_os = "macos")]
+            let lines: Vec<&str> = content.split(super::LF).collect::<Vec<&str>>();
+            #[cfg(target_os = "windows")]
+            let lines: Vec<&str> = content.split(Constants::CRLF).collect::<Vec<&str>>();
+
+            for line in lines.iter() {
+                #[cfg(target_os = "linux")]
+                let lineTupleOption = line.trim_end_matches(Constants::LF).split_once('|');
+                #[cfg(target_os = "macos")]
+                let lineTupleOption = line.trim_end_matches(super::LF).split_once('|');
+                #[cfg(target_os = "windows")]
+                let lineTupleOption = line.trim_end_matches(Constants::CRLF).split_once('|');
+
+                if let Some(lineTuple) = lineTupleOption {
+                    hashmap.insert(lineTuple.0.to_string(), lineTuple.1.to_string());
+                }
+            }
+
+            return Ok(hashmap.clone());
+        }
+
+        Err(())
+    }
+
+    pub fn getsubsituteplaceholder(
+        inifile: PathBuf,
+        placeholdertoken: &'static str,
+        configStr: &str,
+    ) -> anyhow::Result<String, ()> {
+        let contentResult = readinifile(PathBuf::from(inifile));
+        let result = contentResult.is_ok();
+        if result {
+            let contentMap = contentResult.as_ref().unwrap();
+            if let Some(placeholdertemplate) = contentMap.get(placeholdertoken) {
+                let mut vars = HashMap::new();
+                vars.insert(placeholdertoken.to_string(), placeholdertemplate.as_str());
+                let substitutedPlaceholder = strfmt(&configStr, &vars).unwrap();
+
+                return Ok(substitutedPlaceholder);
+            }
+        }
+
+        Err(())
     }
 
     /*

@@ -1,7 +1,10 @@
 use function_name::named;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, TestRepository::TestRepository},
+    Repositories::{
+        CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
+        TestRepository::TestRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -53,8 +56,24 @@ impl LoadDatabaseResponse {
                 }
                 KindOfRepoType::TestRepo => {
                     // for testing only
-                    let repository = Box::new(TestRepository::default());
-                    this.repository = Some(repository);
+                    let mut result;
+                    let connectionResult =
+                        Common::Database::Sql::ConnectionFactory::establishConnector();
+                    result = connectionResult.is_ok();
+                    result = result
+                        && Common::Database::Sql::ConnectionFactory::removeConnector().is_ok();
+
+                    let repository: Option<Box<dyn IDataRepository>>;
+
+                    if result {
+                        repository = Some(Box::new(TestRepository::default()));
+                    } else {
+                        repository = Some(Box::new(ErrorRepository::new(
+                            &connectionResult.err().unwrap().to_string(),
+                        )));
+                    }
+
+                    this.repository = repository;
                 }
 
                 _ => unimplemented!(),
