@@ -1,2 +1,2 @@
 pub mod CoreDataRepository;
-pub mod DummyRepository;
+pub mod TestRepository;

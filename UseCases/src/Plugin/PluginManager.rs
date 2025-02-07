@@ -1,5 +1,6 @@
 extern crate glob;
 use crate::Interfaces::IPlugin::IPlugin;
+use function_name::named;
 use glob::glob;
 use libloading::{Error, Library, Symbol};
 use log::LevelFilter;
@@ -74,7 +75,15 @@ impl PluginManager {
     /*
      * This function is used to load the plugins
      */
+    #[named]
     pub(crate) fn LoadPlugins(&mut self, pluginpath: &'static str) -> bool {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("PluginManager::".to_string() + function_name!())],
+        );
+
         #[cfg(target_os = "linux")]
         let libname: &str = "*.so";
         #[cfg(target_os = "macos")]
@@ -141,7 +150,15 @@ impl PluginManager {
     /*
      * This function is used to unload the plugins
      */
+    #[named]
     pub(crate) fn UnloadPlugins(&mut self) -> bool {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("PluginManager::".to_string() + function_name!())],
+        );
+
         let mut vec = Vec::default();
         for item in self.plugins.iter() {
             vec.push(*item.0);

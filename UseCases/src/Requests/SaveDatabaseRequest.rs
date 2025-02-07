@@ -1,5 +1,6 @@
 use std::any::Any;
 
+use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfRepoType;
 
@@ -35,7 +36,15 @@ impl IRequest for SaveDatabaseRequest {
 }
 
 impl SaveDatabaseRequest {
+    #[named]
     pub fn Build(protocol: &str) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("SaveDatabaseRequest::".to_string() + function_name!())],
+        );
+
         let mut request = SaveDatabaseRequest::default();
         let tokens: Vec<_> = protocol.split('|').collect();
         for token in tokens {

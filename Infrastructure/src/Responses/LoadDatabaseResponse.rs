@@ -1,6 +1,7 @@
+use function_name::named;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, DummyRepository::DummyRepository},
+    Repositories::{CoreDataRepository::CoreDataRepository, TestRepository::TestRepository},
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -32,7 +33,15 @@ impl IResponse for LoadDatabaseResponse {
 }
 
 impl LoadDatabaseResponse {
+    #[named]
     pub(crate) fn build(request: &dyn IRequest) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("LoadDatabaseResponse::".to_string() + function_name!())],
+        );
+
         let mut this = LoadDatabaseResponse::default();
         let requestRef = request.convert().downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestRef {
@@ -42,9 +51,9 @@ impl LoadDatabaseResponse {
                     let repository = Box::new(CoreDataRepository::default());
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::DummyRepo => {
+                KindOfRepoType::TestRepo => {
                     // for testing only
-                    let repository = Box::new(DummyRepository::default());
+                    let repository = Box::new(TestRepository::default());
                     this.repository = Some(repository);
                 }
 

@@ -17,5 +17,6 @@ libloading = "0.8.3"
 strfmt = "0.2.4"
 custom_derive = "0.1.7"
 enum_derive = "0.1.7"
+function_name = "0.3.0"
 log4rs = { version ="1.2.0", features = ["gzip"] }
 

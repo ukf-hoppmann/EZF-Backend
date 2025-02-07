@@ -5,6 +5,7 @@ use std::{
     io::{Error, ErrorKind},
 };
 
+use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
 use UseCases::{
     declare_plugin,
@@ -108,7 +109,15 @@ impl IDomain for Panels {
     /*
      * This function is used to apply the domain of the plugin
      */
+    #[named]
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("Panels::".to_string() + function_name!())],
+        );
+
         if self.operation.is_some() {
             return self.operation.as_mut().unwrap().apply();
         }
@@ -143,6 +152,7 @@ impl Panels {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
+    Entities::register_test_logger();
     Box::new(Panels::new())
 }
 

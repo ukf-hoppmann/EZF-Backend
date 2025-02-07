@@ -1,18 +1,22 @@
 #[cfg(test)]
 mod infrastructuretests {
+    use std::thread;
 
+    use function_name::named;
+    use string_builder::Builder;
     use Common::Helper::Functions::getCurrentTargetDir;
-    use UseCases::{
-        Plugin::Factory::{FetchAllPlugins, FetchPluginByName, LoadPlugins, UnloadPlugins},
-        Requests::{LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest},
+    use UseCases::Requests::{
+        LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest,
     };
 
     #[test]
-    fn load_plugins() {
+    #[named]
+    fn run_1_loadplugins() {
+        Entities::register_test_logger();
         let pluginpath = getCurrentTargetDir();
-        let mut result = LoadPlugins(pluginpath);
+        let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
         if result {
-            let pluginsRef = FetchAllPlugins();
+            let pluginsRef = UseCases::Plugin::Factory::FetchAllPlugins();
             if let Some(plugins) = pluginsRef {
                 let ref rootpath = std::env::current_dir()
                     .unwrap()
@@ -21,6 +25,7 @@ mod infrastructuretests {
                     .to_path_buf()
                     .to_string_lossy()
                     .to_string();
+                let mut builder = Builder::default();
                 for plugin in plugins.into_iter() {
                     let datasource = Box::new(crate::Datasource::File::File::new(Box::new(LoadFileRequest::Build(
                         Some(rootpath),
@@ -31,46 +36,43 @@ mod infrastructuretests {
                         UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), operation);
                     result = result && plugin.isLoaded();
                     result = result && responseRef.is_ok();
-                    result = result && FetchPluginByName(plugin.name()).is_some();
+                    result = result
+                        && UseCases::Plugin::Factory::FetchPluginByName(plugin.name()).is_some();
 
                     if result {
                         if let Ok(response) = responseRef.as_ref() {
                             let data = response.getRepository().to_string();
 
-                            println!(
-                                "Plugin: {}\nData from file: {}\n----------------------",
+                            let s = format!(
+                                "PLUGIN: {} -> Data from file: {}\n",
                                 plugin.name(),
                                 data.as_ref().unwrap()
                             );
+                            builder.append(s);
                         }
                     }
+                }
+
+                if builder.len() > 0 {
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &builder.string().unwrap()],
+                    );
                 }
             }
         }
 
-        result = result && UnloadPlugins();
+        result = result && UseCases::Plugin::Factory::UnloadPlugins();
 
         assert!(result);
     }
 
     #[test]
-    fn load_seqmanager_database() {
-        let datasource = Box::new(crate::Datasource::Database::Database::new(Box::new(
-            LoadDatabaseRequest::Build("Patientlist|DummyRepo|sql=blablabla"),
-        )));
-        let operation = UseCases::BuildOperation(datasource);
-        let response = UseCases::ApplySeqManager(operation);
-        if let Ok(response) = response.as_ref() {
-            let data = response.getRepository().to_string();
-            println!("Seqmanager\nData from database: {}", data.as_ref().unwrap());
-            return assert!(data.is_some());
-        }
-
-        assert!(false);
-    }
-
-    #[test]
-    fn seqmanager_loadfromfile() {
+    #[named]
+    fn run_2_loadfiles() {
+        thread::sleep(std::time::Duration::from_millis(300));
         let ref rootpath = std::env::current_dir()
             .unwrap()
             .parent()
@@ -85,12 +87,46 @@ mod infrastructuretests {
                 "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
             ),
         )));
-        
+
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
         if let Ok(response) = response.as_ref() {
             let data = response.getRepository().to_string();
-            println!("Seqmanager\nData from file: {}", data.as_ref().unwrap());
+            let s = format!("Seqmanager -> Data from files: {}", data.as_ref().unwrap());
+            Common::Logging::Logger::Log::Dump(
+                "Testfunction '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[function_name!(), &s],
+            );
+            return assert!(data.is_some());
+        }
+
+        assert!(false);
+    }
+
+    #[test]
+    #[named]
+    fn run_3_loaddatabase() {
+        thread::sleep(std::time::Duration::from_millis(300));
+        let datasource = Box::new(crate::Datasource::Database::Database::new(Box::new(
+            LoadDatabaseRequest::Build("Patientlist|TestRepo|sql=blablabla"),
+        )));
+        let operation = UseCases::BuildOperation(datasource);
+        let response = UseCases::ApplySeqManager(operation);
+        if let Ok(response) = response.as_ref() {
+            let data = response.getRepository().to_string();
+            let s = format!(
+                "Seqmanager -> Data from database: {}",
+                data.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "Testfunction '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[function_name!(), &s],
+            );
+
             return assert!(data.is_some());
         }
 

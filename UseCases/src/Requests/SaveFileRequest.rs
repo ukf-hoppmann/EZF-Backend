@@ -1,4 +1,5 @@
 use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use function_name::named;
 use glob::glob;
 use std::{any::Any, path::PathBuf};
 use Common::Interfaces::IDynamic::IDynamic;
@@ -34,7 +35,15 @@ impl IRequest for SaveFileRequest {
 }
 
 impl SaveFileRequest {
+    #[named]
     pub fn Build(rootpath: &str, protocol: &str) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("SaveFileRequest::".to_string() + function_name!())],
+        );
+
         let mut request = SaveFileRequest::default();
         let tokens: Vec<_> = protocol.split('|').collect();
         for token in tokens {
