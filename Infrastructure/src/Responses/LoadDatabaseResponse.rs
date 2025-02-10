@@ -1,6 +1,10 @@
+use function_name::named;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, DummyRepository::DummyRepository},
+    Repositories::{
+        CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
+        TestRepository::TestRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -32,7 +36,15 @@ impl IResponse for LoadDatabaseResponse {
 }
 
 impl LoadDatabaseResponse {
+    #[named]
     pub(crate) fn build(request: &dyn IRequest) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("LoadDatabaseResponse::".to_string() + function_name!())],
+        );
+
         let mut this = LoadDatabaseResponse::default();
         let requestRef = request.convert().downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestRef {
@@ -42,10 +54,26 @@ impl LoadDatabaseResponse {
                     let repository = Box::new(CoreDataRepository::default());
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::DummyRepo => {
+                KindOfRepoType::TestRepo => {
                     // for testing only
-                    let repository = Box::new(DummyRepository::default());
-                    this.repository = Some(repository);
+                    let mut result;
+                    let connectionResult =
+                        Common::Database::Sql::ConnectionFactory::establishConnector();
+                    result = connectionResult.is_ok();
+                    result = result
+                        && Common::Database::Sql::ConnectionFactory::removeConnector().is_ok();
+
+                    let repository: Option<Box<dyn IDataRepository>>;
+
+                    if result {
+                        repository = Some(Box::new(TestRepository::default()));
+                    } else {
+                        repository = Some(Box::new(ErrorRepository::new(
+                            &connectionResult.err().unwrap().to_string(),
+                        )));
+                    }
+
+                    this.repository = repository;
                 }
 
                 _ => unimplemented!(),

@@ -2,9 +2,10 @@ use crate::{
     Data::PatientCore::PatientCore,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
 };
+use ::function_name::named;
 use std::any::Any;
 use string_builder::Builder;
-use Common::Interfaces::IDynamic::IDynamic;
+use Common::{Interfaces::IDynamic::IDynamic, Logging::Logger::Log};
 
 #[derive(Default, Debug)]
 pub struct CoreDataRepository {
@@ -41,7 +42,15 @@ impl IDataRepository for CoreDataRepository {
         KindOfRepoType::CoreDataRepo
     }
 
+    #[named]
     fn to_string(&self) -> Option<String> {
+        Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("CoreDataRepository::".to_string() + function_name!())],
+        );
+
         if !self.molgenDbData.is_empty() {
             let mut builder = Builder::default();
             for item in self.molgenDbData.iter() {

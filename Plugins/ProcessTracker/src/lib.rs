@@ -5,6 +5,7 @@ use std::{
     io::{Error, ErrorKind},
 };
 
+use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
 use UseCases::{
     declare_plugin,
@@ -108,7 +109,15 @@ impl IDomain for ProcessTracker {
     /*
      * This function is used to apply the domain of the plugin
      */
+    #[named]
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("ProcessTracker::".to_string() + function_name!())],
+        );
+
         if self.operation.is_some() {
             return self.operation.as_mut().unwrap().apply();
         }
@@ -133,6 +142,7 @@ impl ProcessTracker {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
+    Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
     Box::new(ProcessTracker::new())
 }
 

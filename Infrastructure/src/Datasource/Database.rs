@@ -1,9 +1,9 @@
+use crate::Responses::LoadDatabaseResponse::LoadDatabaseResponse;
+use ::function_name::named;
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
     Operation::KindOfOperation,
 };
-
-use crate::Responses::LoadDatabaseResponse::LoadDatabaseResponse;
 
 /*
  * This file represents the database module
@@ -18,28 +18,23 @@ impl IDataSource for Database {
     /*
         This function applies the domain of the plugin
     */
+    #[named]
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("Database::".to_string() + function_name!())],
+        );
+
         let request = self.getRquest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                println!("Ok - now data imported from database!");
                 let response = LoadDatabaseResponse::build(request);
                 return Ok(Box::new(response));
             }
             _ => unimplemented!(),
-            // KindOfOperation::Save => {
-            //     println!("Ok - now data exported to database!")
-            // }
-            // KindOfOperation::Delete => {
-            //     println!("Ok - now data deleted from database!")
-            // }
-            // KindOfOperation::Filter => {
-            //     println!("Ok - now database data filtered!")
-            // }
-            // KindOfOperation::Unknown => {
-            //     return Err(Error::from(ErrorKind::Unsupported).into());
-            // }
         }
     }
 

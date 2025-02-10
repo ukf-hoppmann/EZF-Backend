@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+pub mod Database;
 pub mod Helper;
 pub mod Interfaces;
 pub mod Logging;

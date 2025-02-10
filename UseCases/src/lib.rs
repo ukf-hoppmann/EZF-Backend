@@ -1,5 +1,11 @@
 #![allow(non_snake_case)]
 
+pub mod Interfaces;
+pub mod Operation;
+pub mod Plugin;
+pub mod Requests;
+pub mod SeqManager;
+
 use std::{
     io::{Error, ErrorKind},
     sync::{Mutex, OnceLock},
@@ -11,12 +17,6 @@ use Interfaces::{
 extern crate custom_derive;
 #[macro_use]
 extern crate enum_derive;
-
-pub mod Interfaces;
-pub mod Operation;
-pub mod Plugin;
-pub mod Requests;
-pub mod SeqManager;
 
 /*
  * This struct represents the singleton reader

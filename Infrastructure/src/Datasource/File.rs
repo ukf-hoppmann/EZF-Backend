@@ -1,9 +1,9 @@
+use crate::Responses::LoadFileResponse::LoadFileResponse;
+use ::function_name::named;
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
     Operation::KindOfOperation,
 };
-
-use crate::Responses::LoadFileResponse::LoadFileResponse;
 
 /*
  * This file represents the database module
@@ -18,28 +18,23 @@ impl IDataSource for File {
     /*
      * This function is used to apply the domain
      */
+    #[named]
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("File::".to_string() + function_name!())],
+        );
+
         let request = self.getRquest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                println!("Ok - now data imported from file!");
                 let response = LoadFileResponse::build(request);
                 return Ok(Box::new(response));
             }
             _ => unimplemented!(),
-            // KindOfOperation::Save => {
-            //     println!("Ok - now data exported to file!")
-            // }
-            // KindOfOperation::Delete => {
-            //     println!("Ok - now data deleted from file!")
-            // }
-            // KindOfOperation::Filter => {
-            //     println!("Ok - now file data filtered!")
-            // }
-            // KindOfOperation::Unknown => {
-            //     return Err(Error::from(ErrorKind::Other).into());
-            // }
         }
     }
 

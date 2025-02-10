@@ -13,5 +13,11 @@ anyhow = "1.0.80"
 dyn-fmt = "0.4.0"
 byte-unit = "5.1.4"
 rust-embed = "8.3.0"
+strfmt = "0.2.4"
+dotenvy = "0.15"
+serde = "*"
+serde_json = "*"
+serde_derive = "*"
 string-builder = "0.2.0"
 log4rs = { version ="1.3.0", features = ["gzip"] }
+diesel = { version = "=2.1.6", features = ["mysql", "32-column-tables", "chrono"] }

@@ -1,2 +1,4 @@
+pub mod ConfigRepository;
 pub mod CoreDataRepository;
-pub mod DummyRepository;
+pub mod ErrorRepository;
+pub mod TestRepository;

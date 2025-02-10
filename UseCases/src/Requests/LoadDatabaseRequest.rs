@@ -1,4 +1,5 @@
 use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use function_name::named;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfRepoType;
@@ -33,7 +34,15 @@ impl IRequest for LoadDatabaseRequest {
 }
 
 impl LoadDatabaseRequest {
+    #[named]
     pub fn Build(protocol: &str) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("LoadDatabaseRequest::".to_string() + function_name!())],
+        );
+
         let mut request = LoadDatabaseRequest::default();
         let tokens: Vec<_> = protocol.split('|').collect();
         for token in tokens {

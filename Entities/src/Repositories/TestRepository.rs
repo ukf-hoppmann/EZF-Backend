@@ -3,18 +3,18 @@ use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
 #[derive(Default)]
-pub struct DummyRepository {}
+pub struct TestRepository {}
 
 /*
  * This implementation is used to implement the Send and Sync traits
  */
-unsafe impl Send for DummyRepository {}
-unsafe impl Sync for DummyRepository {}
+unsafe impl Send for TestRepository {}
+unsafe impl Sync for TestRepository {}
 
 /*
  * This implementation is used to implement the IDynamic trait
  */
-impl IDynamic for DummyRepository {
+impl IDynamic for TestRepository {
     /*
      * This function returns the plugin as any
      */
@@ -30,12 +30,12 @@ impl IDynamic for DummyRepository {
     }
 }
 
-impl IDataRepository for DummyRepository {
+impl IDataRepository for TestRepository {
     fn getType(&self) -> KindOfRepoType {
-        KindOfRepoType::DummyRepo
+        KindOfRepoType::TestRepo
     }
 
     fn to_string(&self) -> Option<String> {
-        Some("Not yet Implemented!".to_string())
+        Some("Database connected but no data read!".to_string())
     }
 }

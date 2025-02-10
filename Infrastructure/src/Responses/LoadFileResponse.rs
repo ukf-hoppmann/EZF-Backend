@@ -1,8 +1,12 @@
+use function_name::named;
 use Common::Helper::Functions::readfiletostring;
 use Entities::{
-    Data::PatientCore::PatientCore,
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, DummyRepository::DummyRepository},
+    Data::{ConfigCore::ConfigCore, PatientCore::PatientCore},
+    Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
+    Repositories::{
+        ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
+        TestRepository::TestRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -34,7 +38,15 @@ impl IResponse for LoadFileResponse {
 }
 
 impl LoadFileResponse {
+    #[named]
     pub(crate) fn build(request: &dyn IRequest) -> Self {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("LoadFileResponse::".to_string() + function_name!())],
+        );
+
         let mut this = LoadFileResponse::default();
         let requestRef = request.convert().downcast_ref::<LoadFileRequest>();
         if let Some(request) = requestRef {
@@ -52,9 +64,23 @@ impl LoadFileResponse {
                     }
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::DummyRepo => {
+                KindOfRepoType::ConfigRepo => {
+                    let mut repository = Box::new(ConfigRepository::default());
+                    for filename in request.files.iter() {
+                        let result = Common::Database::Sql::ConfigFactory::setup(filename).is_ok();
+                        if result {
+                            let mut coreConfig = ConfigCore::default();
+                            coreConfig.dbconfig = Common::Database::Sql::ConfigFactory::get();
+                            repository
+                                .settingsMap
+                                .insert(coreConfig.getType(), Box::new(coreConfig));
+                        }
+                    }
+                    this.repository = Some(repository);
+                }
+                KindOfRepoType::TestRepo => {
                     // for testing only
-                    let repository = Box::new(DummyRepository::default());
+                    let repository = Box::new(TestRepository::default());
                     this.repository = Some(repository);
                 }
                 _ => unimplemented!(),
