@@ -18,3 +18,4 @@ custom_derive = "0.1.7"
 string-builder = "0.2.0"
 uuid = { version = "*", features = ["v4", "serde"] }
 chrono = { version = "*", features = ["serde"] }
+schemars = {version = "0.8.21"}

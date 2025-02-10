@@ -1,11 +1,12 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use chrono::NaiveDate;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Sex {
     #[default]
     Unknown = 0x0,
@@ -15,7 +16,7 @@ pub enum Sex {
     Female = 0x2,
 }
 
-#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(skip)]
     pub id: Uuid,
@@ -29,7 +30,7 @@ pub struct Identifier {
     It will be used to identy a patient and to store the basic information of a patient.
     Genetic data will be linked but stored in a different struct.
 */
-#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
     #[serde(skip)]
     pub id: Uuid,
@@ -37,7 +38,7 @@ pub struct PatientCore {
     pub last_name: String,
     pub sex: Sex,
     pub identifiers: Vec<Identifier>,
-    pub date_of_birth: NaiveDate,
+    // pub date_of_birth: NaiveDate,
 }
 
 /*
