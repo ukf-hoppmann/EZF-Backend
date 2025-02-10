@@ -33,8 +33,6 @@ pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<Vec<PatientCore>>
         Err(_) => Json(Vec::new()),
     };
 
-    println!("Return data: {:?}", returnData);
-
     return returnData;
 }
 

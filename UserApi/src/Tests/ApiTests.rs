@@ -27,13 +27,21 @@ mod tests {
     #[test]
     fn test_loadPatientList() {
 
+        let ref rootpath = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+            .to_string_lossy()
+            .to_string();
+
         let client = ApiTestHelper::getClient();
-        let dataResource = format!("file=TestData/PatientCoreJSON/PatientCore*.json");
+        let dataResource = format!("files={}/TestData/PatientCoreJSON/PatientCore*.json", rootpath);
         let mut request = client.get(uri!(UiApi::getPatientList(dataResource)));
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
 
-        println!("Response: {:?}", response.status());
+        // println!("Response: {:?}", response.status());
         // let body = response.into_json::<String>().expect("valid JSON response");
         // println!("Body: {:?}", body);
 

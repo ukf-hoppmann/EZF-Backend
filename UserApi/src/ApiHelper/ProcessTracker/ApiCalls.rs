@@ -13,21 +13,27 @@ pub(crate) fn processGetPatientList(dataOption: &str) -> anyhow::Result<Vec<Pati
 
     let protocol = format!("PatientList|CoreDataRepo|{}", dataOption);
 
+    println!("Protocol: {}", protocol);
+
     let resource = dataOption.split("=").collect::<Vec<&str>>()[0];
     let mut datasource: Option<Box<Datasource::File::File>> = None;
     
-    if resource == "file" {
+    // Check if the resource is a file
+    // if it is a file, then create a file datasource
+    if resource == "files" {
         datasource = Some(Box::new(
         Datasource::File::File::new(Box::new(LoadFileRequest::Build(
             None, 
             &protocol
         )))));
 
-
+    // Check if the resource is a sql
+    // if it is a sql, then create a sql datasource
     } else if resource == "sql" {
         println!("SQL not implemented yet");
     }
 
+    // If the datasource is not None, then apply the sequence manager to the datasource and return the data
     if let Some(datasource) = datasource {
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
