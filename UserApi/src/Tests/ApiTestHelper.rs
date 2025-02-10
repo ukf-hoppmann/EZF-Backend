@@ -6,7 +6,7 @@ use crate::ApiHelper::ApiStartUp;
 /*
     This function returns a client for the rocket server in order to test the api
 */
-pub fn getClient() -> Client {
+pub(crate) fn getClient() -> Client {
     let rocketConfig = ApiStartUp::prepareRocketConfig();
     let rocketRoutes = ApiStartUp::prepareRocketRoutes();
     let rocket = ApiStartUp::preapreRocketRestApi(rocketConfig, rocketRoutes);
@@ -21,7 +21,22 @@ pub fn getClient() -> Client {
     It adds standard headers to the request like the api key
 */
 
-pub fn prepareHeader(mut request: LocalRequest) -> LocalRequest {
+pub(crate) fn prepareHeader(mut request: LocalRequest) -> LocalRequest {
     request.add_header(Header::new("x-api-key", "1234"));
     request
+}
+
+
+
+
+pub(crate) fn getRootPath() -> String {
+    let rootpath = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+            .to_string_lossy()
+            .to_string();
+
+    return rootpath;
 }

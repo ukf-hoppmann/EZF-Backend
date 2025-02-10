@@ -7,7 +7,7 @@ use std::any::Any;
 use string_builder::Builder;
 use Common::{Interfaces::IDynamic::IDynamic, Logging::Logger::Log};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct CoreDataRepository {
     pub molgenDbData: Vec<Box<dyn IData>>,
 }

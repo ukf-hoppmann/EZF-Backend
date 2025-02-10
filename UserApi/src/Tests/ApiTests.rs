@@ -3,7 +3,7 @@
 mod tests {
     use rocket::uri;
 
-    use crate::{ApiHelper::ApiStartUp, Tests::ApiTestHelper, RestApi::UiApi};
+    use crate::{ApiHelper::{ApiStartUp, RequestGuards::ApiKey::ApiKey}, RestApi::UiApi::{self, getPatientList}, Tests::ApiTestHelper};
 
 
     
@@ -24,21 +24,25 @@ mod tests {
     }
 
 
-
     #[test]
-    fn test_loadPatientList_test() {
+    fn test_loadPatientList() {
+
+        let ref rootpath = std::env::current_dir()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+            .to_string_lossy()
+            .to_string();
 
         let client = ApiTestHelper::getClient();
-        let dataResource = "file=[TestData/PatientCoreJSON/PatientCore*.json]";
+        let dataResource = format!("files={}/TestData/PatientCoreJSON/PatientCore*.json", rootpath);
         let mut request = client.get(uri!(UiApi::getPatientList(dataResource)));
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
 
         println!("Response: {:?}", response.status());
-        let body = response.into_json::<bool>().expect("valid JSON response");
-        println!("Body: {:?}", body);
-
-        // assert_eq!(response.status(), rocket::http::Status::Ok);
+        assert_eq!(response.status(), rocket::http::Status::Ok);
 
     }
 
