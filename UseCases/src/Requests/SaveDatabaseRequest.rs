@@ -2,13 +2,16 @@ use std::any::Any;
 
 use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::{KindOfRepoType, KindOfUserFunction};
+use Entities::{
+    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Protocol::Parser::parseProtocol,
+};
 
 use crate::Interfaces::IRequest::IRequest;
 
 #[derive(Default)]
 pub struct SaveDatabaseRequest {
-    pub sqlQuery: String,
+    pub queries: Vec<String>,
     pub repository: KindOfRepoType,
     pub userFunction: KindOfUserFunction,
 }
@@ -46,32 +49,24 @@ impl SaveDatabaseRequest {
         );
 
         let mut request = SaveDatabaseRequest::default();
-        let tokens: Vec<_> = protocol.split('|').collect();
-        for token in tokens {
-            let mut parsed = false;
-            if KindOfUserFunction::Unknown == request.userFunction {
-                let test = token.parse::<KindOfUserFunction>();
-                if let Ok(val) = test {
-                    request.userFunction = val;
-                    parsed = true;
-                }
-            }
-
-            if !parsed && request.sqlQuery.is_empty() {
-                let tupleOption = token.split_once('=');
-                if request.sqlQuery.is_empty() {
-                    if let Some(tuple) = tupleOption {
-                        match tuple.0 {
-                            "sql" => {
-                                request.sqlQuery = tuple.1.to_string();
-                            }
-                            _ => (),
-                        }
-                    }
-                }
+        let protocolRef = parseProtocol(protocol);
+        if let Some(protocol) = protocolRef.as_ref() {
+            request.userFunction = protocol.userfunction;
+            request.repository = protocol.repoType;
+            if protocol.accesstype == KindOfDataAccessType::QUERIES {
+                request.CreateQueryList(&protocol.params);
             }
         }
 
         request
+    }
+
+    fn CreateQueryList(&mut self, params: &str) {
+        let c = params.chars().nth(0);
+        match c {
+            _ => {
+                self.queries.push(params.to_string());
+            }
+        }
     }
 }
