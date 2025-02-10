@@ -2,9 +2,9 @@ use std::any::Any;
 
 use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::KindOfRepoType;
+use Entities::Interfaces::{KindOfRepoType, KindOfUserFunction};
 
-use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use crate::Interfaces::IRequest::IRequest;
 
 #[derive(Default)]
 pub struct SaveDatabaseRequest {

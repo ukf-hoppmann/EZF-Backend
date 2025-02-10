@@ -2,7 +2,7 @@ pub mod IData;
 pub mod IDataRepository;
 
 custom_derive! {
-    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum KindOfDataType {
         #[default]
         Unknown = 0x0,
@@ -17,14 +17,35 @@ custom_derive! {
 }
 
 custom_derive! {
-    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum KindOfRepoType {
         #[default]
         Unknown = 0x0,
-        CoreDataRepo = 0x1,
-        ConfigRepo = 0x2,
-        PanelRepo = 0x3,
-        ErrorRepo = 0x4,
-        TestRepo = 0x100,
+        COREDATAREPO = 0x1,
+        CONFIGREPO = 0x2,
+        PANELREPO = 0x3,
+        ERRORREPO = 0x4,
+        TESTREPO = 0x100,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfUserFunction {
+        #[default]
+        Unknown = 0x0,
+        CONFIGURATION = 0x1,
+        SINGLEPATIENT = 0x2,
+        PATIENTLIST = 0x3,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfDataAccessType {
+        #[default]
+        Unknown = 0x0,
+        FILES = 0x1,
+        QUERIES = 0x2,
     }
 }

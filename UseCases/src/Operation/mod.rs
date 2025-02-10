@@ -10,7 +10,7 @@ pub enum Optionals {
 }
 
 custom_derive! {
-    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum KindOfOperation {
         #[default]
         Unknown = 0x0,
@@ -22,23 +22,12 @@ custom_derive! {
 }
 
 custom_derive! {
-    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum KindOfDomain {
         #[default]
         Unknown = 0x0,
         SeqManager = 0x1,
         ProcessTracker = 0x2,
         Panel = 0x3,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum KindOfUserFunction {
-        #[default]
-        Unknown = 0x0,
-        Configuration = 0x1,
-        SinglePatient = 0x2,
-        Patientlist = 0x3,
     }
 }

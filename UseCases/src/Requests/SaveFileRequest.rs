@@ -1,9 +1,9 @@
-use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use crate::Interfaces::IRequest::IRequest;
 use function_name::named;
 use glob::glob;
 use std::{any::Any, path::PathBuf};
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::KindOfRepoType;
+use Entities::Interfaces::{KindOfRepoType, KindOfUserFunction};
 
 #[derive(Default)]
 pub struct SaveFileRequest {

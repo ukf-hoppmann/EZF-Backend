@@ -51,7 +51,7 @@ impl LoadFileResponse {
         let requestRef = request.convert().downcast_ref::<LoadFileRequest>();
         if let Some(request) = requestRef {
             match request.repository {
-                KindOfRepoType::CoreDataRepo => {
+                KindOfRepoType::COREDATAREPO => {
                     let mut repository = Box::new(CoreDataRepository::default());
                     for filename in request.files.iter() {
                         let readresult = readfiletostring(filename);
@@ -64,7 +64,7 @@ impl LoadFileResponse {
                     }
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::ConfigRepo => {
+                KindOfRepoType::CONFIGREPO => {
                     let mut repository = Box::new(ConfigRepository::default());
                     for filename in request.files.iter() {
                         let result = Common::Database::Sql::ConfigFactory::setup(filename).is_ok();
@@ -78,7 +78,7 @@ impl LoadFileResponse {
                     }
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::TestRepo => {
+                KindOfRepoType::TESTREPO => {
                     // for testing only
                     let repository = Box::new(TestRepository::default());
                     this.repository = Some(repository);

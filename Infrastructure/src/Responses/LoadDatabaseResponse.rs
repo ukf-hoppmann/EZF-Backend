@@ -49,12 +49,12 @@ impl LoadDatabaseResponse {
         let requestRef = request.convert().downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestRef {
             match request.repository {
-                KindOfRepoType::CoreDataRepo => {
+                KindOfRepoType::COREDATAREPO => {
                     // TODO gko implement the data access here ...
                     let repository = Box::new(CoreDataRepository::default());
                     this.repository = Some(repository);
                 }
-                KindOfRepoType::TestRepo => {
+                KindOfRepoType::TESTREPO => {
                     // for testing only
                     let mut result;
                     let connectionResult =

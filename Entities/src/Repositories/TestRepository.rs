@@ -32,7 +32,7 @@ impl IDynamic for TestRepository {
 
 impl IDataRepository for TestRepository {
     fn getType(&self) -> KindOfRepoType {
-        KindOfRepoType::TestRepo
+        KindOfRepoType::TESTREPO
     }
 
     fn to_string(&self) -> Option<String> {

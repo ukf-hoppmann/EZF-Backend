@@ -5,6 +5,10 @@ mod infrastructuretests {
     use function_name::named;
     use string_builder::Builder;
     use Common::Helper::Functions::getCurrentTargetDir;
+    use Entities::{
+        Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+        Protocol::Builder::ProtocolBuilder,
+    };
     use UseCases::Requests::{
         LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest,
     };
@@ -26,11 +30,18 @@ mod infrastructuretests {
                     .to_string_lossy()
                     .to_string();
                 let mut builder = Builder::default();
+                let protocol = ProtocolBuilder::new(
+                    KindOfUserFunction::PATIENTLIST,
+                    KindOfRepoType::COREDATAREPO,
+                    KindOfDataAccessType::FILES,
+                    "TestData/PatientCoreJSON/PatientCore*.json",
+                )
+                .string();
+
                 for plugin in plugins.into_iter() {
-                    let datasource = Box::new(crate::Datasource::File::File::new(Box::new(LoadFileRequest::Build(
-                        Some(rootpath),
-                        "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
-                    ))));
+                    let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
+                        LoadFileRequest::Build(Some(rootpath), &protocol),
+                    )));
                     let operation = UseCases::BuildOperation(datasource);
                     let responseRef =
                         UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), operation);
@@ -81,11 +92,16 @@ mod infrastructuretests {
             .to_string_lossy()
             .to_string();
 
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::PATIENTLIST,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::FILES,
+            "TestData/PatientCoreJSON/PatientCore*.json",
+        )
+        .string();
+
         let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
-            LoadFileRequest::Build(
-                Some(rootpath),
-                "Patientlist|CoreDataRepo|files=TestData/PatientCoreJSON/PatientCore*.json",
-            ),
+            LoadFileRequest::Build(Some(rootpath), &protocol),
         )));
 
         let operation = UseCases::BuildOperation(datasource);
@@ -117,11 +133,16 @@ mod infrastructuretests {
             .to_string_lossy()
             .to_string();
 
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::CONFIGURATION,
+            KindOfRepoType::CONFIGREPO,
+            KindOfDataAccessType::FILES,
+            "Config/config.json",
+        )
+        .string();
+
         let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
-            LoadFileRequest::Build(
-                Some(rootpath),
-                "Configuration|ConfigRepo|files=Config/config.json",
-            ),
+            LoadFileRequest::Build(Some(rootpath), &protocol),
         )));
 
         let operation = UseCases::BuildOperation(datasource);
@@ -145,8 +166,17 @@ mod infrastructuretests {
     #[named]
     fn run_4_loaddatabase() {
         thread::sleep(std::time::Duration::from_millis(1000));
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::PATIENTLIST,
+            KindOfRepoType::TESTREPO,
+            KindOfDataAccessType::QUERIES,
+            "blablabla",
+        )
+        .string();
+
         let datasource = Box::new(crate::Datasource::Database::Database::new(Box::new(
-            LoadDatabaseRequest::Build("Patientlist|TestRepo|sql=blablabla"),
+            LoadDatabaseRequest::Build(&protocol),
         )));
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
