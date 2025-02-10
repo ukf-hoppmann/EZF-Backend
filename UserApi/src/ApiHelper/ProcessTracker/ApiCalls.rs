@@ -12,9 +12,6 @@ use UseCases::Requests::LoadFileRequest::LoadFileRequest;
 pub(crate) fn processGetPatientList(dataOption: &str) -> anyhow::Result<Vec<PatientCore>> {
 
     let protocol = format!("PatientList|CoreDataRepo|{}", dataOption);
-
-    println!("Protocol: {}", protocol);
-
     let resource = dataOption.split("=").collect::<Vec<&str>>()[0];
     let mut datasource: Option<Box<Datasource::File::File>> = None;
     

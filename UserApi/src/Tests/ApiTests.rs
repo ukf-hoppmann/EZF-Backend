@@ -3,7 +3,7 @@
 mod tests {
     use rocket::uri;
 
-    use crate::{ApiHelper::ApiStartUp, Tests::ApiTestHelper, RestApi::UiApi};
+    use crate::{ApiHelper::{ApiStartUp, RequestGuards::ApiKey::ApiKey}, RestApi::UiApi::{self, getPatientList}, Tests::ApiTestHelper};
 
 
     
@@ -41,11 +41,8 @@ mod tests {
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
 
-        // println!("Response: {:?}", response.status());
-        // let body = response.into_json::<String>().expect("valid JSON response");
-        // println!("Body: {:?}", body);
-
-        // assert_eq!(response.status(), rocket::http::Status::Ok);
+        println!("Response: {:?}", response.status());
+        assert_eq!(response.status(), rocket::http::Status::Ok);
 
     }
 
