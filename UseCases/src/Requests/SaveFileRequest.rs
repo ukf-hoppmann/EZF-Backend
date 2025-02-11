@@ -1,9 +1,12 @@
-use crate::{Interfaces::IRequest::IRequest, Operation::KindOfUserFunction};
+use crate::Interfaces::IRequest::IRequest;
 use function_name::named;
 use glob::glob;
 use std::{any::Any, path::PathBuf};
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::KindOfRepoType;
+use Entities::{
+    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Protocol::Parser::parseProtocol,
+};
 
 #[derive(Default)]
 pub struct SaveFileRequest {
@@ -36,7 +39,7 @@ impl IRequest for SaveFileRequest {
 
 impl SaveFileRequest {
     #[named]
-    pub fn Build(rootpath: &str, protocol: &str) -> Self {
+    pub fn Build(rootpath: Option<&str>, protocol: &str) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -45,39 +48,37 @@ impl SaveFileRequest {
         );
 
         let mut request = SaveFileRequest::default();
-        let tokens: Vec<_> = protocol.split('|').collect();
-        for token in tokens {
-            let mut parsed = false;
-            if KindOfUserFunction::Unknown == request.userFunction {
-                let test = token.parse::<KindOfUserFunction>();
-                if let Ok(val) = test {
-                    request.userFunction = val;
-                    parsed = true;
-                }
-            }
-
-            if !parsed {
-                let tupleOption = token.split_once('=');
-                if let Some(tuple) = tupleOption {
-                    match tuple.0 {
-                        "files" => {
-                            let base = PathBuf::from(String::from(rootpath));
-                            let absolute_path = base.join(tuple.1.to_string());
-                            let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap())
-                                .unwrap();
-                            for file in files {
-                                if file.is_ok() {
-                                    let filename = file.unwrap();
-                                    request.files.push(filename.to_string_lossy().to_string());
-                                }
-                            }
-                        }
-                        _ => (),
-                    }
-                }
+        let protocolRef = parseProtocol(protocol);
+        if let Some(protocol) = protocolRef.as_ref() {
+            request.userFunction = protocol.userfunction;
+            request.repository = protocol.repoType;
+            if protocol.accesstype == KindOfDataAccessType::FILES {
+                request.CreateFileList(rootpath, &protocol.params);
             }
         }
 
         request
+    }
+
+    fn CreateFileList(&mut self, rootpath: Option<&str>, params: &str) {
+        let c = params.chars().nth(0);
+        match c {
+            Some('[') => {}
+            _ => {
+                let mut absolute_path = PathBuf::from(params.to_string());
+                if let Some(root) = rootpath {
+                    let base = PathBuf::from(String::from(root));
+                    absolute_path = base.join(params.to_string());
+                }
+
+                let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
+                for file in files {
+                    if file.is_ok() {
+                        let filename = file.unwrap();
+                        self.files.push(filename.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
     }
 }

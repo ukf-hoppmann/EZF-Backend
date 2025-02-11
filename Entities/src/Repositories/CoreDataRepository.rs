@@ -39,7 +39,7 @@ impl IDynamic for CoreDataRepository {
 
 impl IDataRepository for CoreDataRepository {
     fn getType(&self) -> KindOfRepoType {
-        KindOfRepoType::CoreDataRepo
+        KindOfRepoType::COREDATAREPO
     }
 
     #[named]

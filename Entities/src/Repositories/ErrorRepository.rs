@@ -38,7 +38,7 @@ impl IDynamic for ErrorRepository {
 
 impl IDataRepository for ErrorRepository {
     fn getType(&self) -> KindOfRepoType {
-        KindOfRepoType::ErrorRepo
+        KindOfRepoType::ERRORREPO
     }
 
     #[named]

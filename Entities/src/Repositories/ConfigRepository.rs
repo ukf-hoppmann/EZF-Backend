@@ -39,7 +39,7 @@ impl IDynamic for ConfigRepository {
 
 impl IDataRepository for ConfigRepository {
     fn getType(&self) -> KindOfRepoType {
-        KindOfRepoType::ConfigRepo
+        KindOfRepoType::CONFIGREPO
     }
 
     #[named]
