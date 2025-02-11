@@ -1,3 +1,10 @@
+#![allow(non_snake_case)]
+
+use UserApi::ApiHelper::ApiStartUp;
+
 fn main() {
-    println!("Hello, world!");
+
+    let apiThread = ApiStartUp::startApi();
+    let _ = apiThread.unwrap().join();
+
 }

@@ -21,8 +21,8 @@ impl Fairing for CORS {
         response.set_header(Header::new("Access-Control-Allow-Credentials", "true"));
         response.set_header(Header::new("Access-Control-Allow-Headers", "content-type, x-api-key"));
         response.set_header(Header::new("Access-Control-Allow-Methods", "POST, GET, PATCH, OPTIONS"));
-        
-        // response.set_header(Header::new("Access-Control-Allow-Origin", "http://localhost:3000"));
+        response.set_header(Header::new("Access-Control-Allow-Origin", "http://localhost:5173"));
+
         // response.set_header(Header::new("access-control-expose-headers", "Set-Cookie"));
         // response.set_header(Header::new("Access-Control-Allow-Origin", "*"));
         // response.set_header(Header::new("Vary", "Origin"));

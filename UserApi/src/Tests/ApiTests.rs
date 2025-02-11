@@ -3,7 +3,7 @@
 mod tests {
     use rocket::uri;
 
-    use crate::{ApiHelper::{ApiStartUp, RequestGuards::ApiKey::ApiKey}, RestApi::UiApi::{self, getPatientList}, Tests::ApiTestHelper};
+    use crate::{ApiHelper::ApiStartUp, RestApi::UiApi::{self}, Tests::ApiTestHelper};
 
 
     
@@ -37,13 +37,16 @@ mod tests {
 
         let client = ApiTestHelper::getClient();
         let dataResource = format!("files={}/TestData/PatientCoreJSON/PatientCore*.json", rootpath);
-        let mut request = client.get(uri!(UiApi::getPatientList(dataResource)));
+
+        println!("DataResource: {:?}", dataResource);
+
+        let mut request = client.get(uri!(UiApi::getPatientList()));
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
 
         println!("Response: {:?}", response.status());
         assert_eq!(response.status(), rocket::http::Status::Ok);
-
+        println!("Response: {:#?}", response.into_string());
     }
 
 

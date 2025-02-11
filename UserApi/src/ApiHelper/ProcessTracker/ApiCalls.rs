@@ -9,10 +9,15 @@ use UseCases::Requests::LoadFileRequest::LoadFileRequest;
     This function is used to process the get patient list from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetPatientList(dataOption: &str) -> anyhow::Result<Vec<PatientCore>> {
+pub(crate) fn processGetPatientList() -> anyhow::Result<Vec<PatientCore>> {
 
-    let protocol = format!("PatientList|CoreDataRepo|{}", dataOption);
-    let resource = dataOption.split("=").collect::<Vec<&str>>()[0];
+    let ref rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
+    let dataResource = format!("files={}/TestData/PatientCoreJSON/PatientCore*.json", rootpath);
+
+
+
+    let protocol = format!("PatientList|CoreDataRepo|{}", dataResource);
+    let resource = dataResource.split("=").collect::<Vec<&str>>()[0];
     let mut datasource: Option<Box<Datasource::File::File>> = None;
     
     // Check if the resource is a file
