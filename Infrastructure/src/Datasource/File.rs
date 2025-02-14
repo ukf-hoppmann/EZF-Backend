@@ -27,7 +27,7 @@ impl IDataSource for File {
             &[&("File::".to_string() + function_name!())],
         );
 
-        let request = self.getRquest();
+        let request = self.getRequest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
@@ -41,9 +41,16 @@ impl IDataSource for File {
     /*
      * This function is used to get the request
      */
-    fn getRquest(&self) -> &dyn IRequest {
+    fn getRequest(&self) -> &dyn IRequest {
         let request = self.request.as_ref().unwrap();
         request.as_ref()
+    }
+
+    /*
+     * This function is used to set the request
+     */
+    fn setRequest(&mut self, request: Box<dyn IRequest>) {
+        self.request = Some(request);
     }
 }
 

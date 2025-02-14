@@ -1,5 +1,4 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
-use chrono::NaiveDate;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::any::Any;
@@ -38,7 +37,6 @@ pub struct PatientCore {
     pub last_name: String,
     pub sex: Sex,
     pub identifiers: Vec<Identifier>,
-    // pub date_of_birth: NaiveDate,
 }
 
 /*

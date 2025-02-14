@@ -4,6 +4,13 @@ use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
+#[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+pub struct MainConfig {
+    pub field1: String,
+    pub field2: String,
+    pub molgenDb: Common::Database::Sql::Config::Config,
+}
+
 /*
     This struct is used to store the core information of a patient.
     It will be used to identy a patient and to store the basic information of a patient.
@@ -13,7 +20,7 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct ConfigCore {
     #[serde(skip)]
     pub id: Uuid,
-    pub dbconfig: Common::Database::Sql::Setup::Config,
+    pub mainConfig: MainConfig,
 }
 
 /*

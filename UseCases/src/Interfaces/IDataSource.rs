@@ -14,7 +14,12 @@ pub trait IDataSource {
     }
 
     /*
-        This function returns the action of the plugin
+        This function sets the request of the data source
     */
-    fn getRquest(&self) -> &dyn IRequest;
+    fn setRequest(&mut self, request: Box<dyn IRequest>);
+
+    /*
+        This function returns the request of the datasource
+    */
+    fn getRequest(&self) -> &dyn IRequest;
 }

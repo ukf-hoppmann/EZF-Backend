@@ -1,7 +1,10 @@
 use function_name::named;
 use Common::Helper::Functions::readfiletostring;
 use Entities::{
-    Data::{ConfigCore::ConfigCore, PatientCore::PatientCore},
+    Data::{
+        ConfigCore::{ConfigCore, MainConfig},
+        PatientCore::PatientCore,
+    },
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
     Repositories::{
         ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
@@ -67,13 +70,16 @@ impl LoadFileResponse {
                 KindOfRepoType::CONFIGREPO => {
                     let mut repository = Box::new(ConfigRepository::default());
                     for filename in request.files.iter() {
-                        let result = Common::Database::Sql::ConfigFactory::setup(filename).is_ok();
-                        if result {
-                            let mut coreConfig = ConfigCore::default();
-                            coreConfig.dbconfig = Common::Database::Sql::ConfigFactory::get();
-                            repository
-                                .settingsMap
-                                .insert(coreConfig.getType(), Box::new(coreConfig));
+                        let fileresult = readfiletostring(filename);
+                        if let Ok(result) = fileresult {
+                            let mainConfigResult = serde_json::from_str::<MainConfig>(&result);
+                            if let Ok(config) = mainConfigResult {
+                                let mut coreConfig = ConfigCore::default();
+                                coreConfig.mainConfig = config;
+                                repository
+                                    .settingsMap
+                                    .insert(coreConfig.getType(), Box::new(coreConfig));
+                            }
                         }
                     }
                     this.repository = Some(repository);

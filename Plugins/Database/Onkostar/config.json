@@ -6,6 +6,6 @@
   "port": "3306",
   "ssl": "?ssl_mode=required",
   "database_name": "{DATABASENAME}",
-  "placeholderinifile": "ezf_prod.ini",
+  "placeholderinifile": "prod.ini",
   "max_connection_trials": 3
 }

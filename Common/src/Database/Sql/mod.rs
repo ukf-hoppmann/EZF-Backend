@@ -1,14 +1,11 @@
+pub mod Config;
 pub mod Connector;
-pub mod Setup;
+pub mod Engine;
 
 /// Singelton for the Configuration
 pub mod ConfigFactory {
-    use std::{
-        path::PathBuf,
-        sync::{Mutex, OnceLock},
-    };
-
-    use super::Setup::Config;
+    use super::Config::Config;
+    use std::sync::{Mutex, OnceLock};
 
     struct SingletonReader {
         inner: Mutex<Config>,
@@ -28,58 +25,30 @@ pub mod ConfigFactory {
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(
                 Config::builder()
-                    .read_config(contents.to_string())
+                    .read_config(contents)
                     .unwrap()
                     .build(appdir),
             ),
         })
     }
 
-    pub fn setup(configfile: &str) -> Result<String, String> {
-        let result = crate::Helper::Functions::readfiletostring(configfile);
-        let errmsg;
-
-        if let Ok(json) = result.as_ref() {
-            let path = PathBuf::from(configfile.to_string())
-                .parent()
-                .unwrap()
-                .to_string_lossy()
-                .to_string();
-            let result = init(Some(&path), json);
-            if let Ok(config) = result.as_ref() {
-                let substitute = serde_json::to_string(config);
-                if let Ok(ser) = substitute {
-                    return Ok(ser);
-                } else {
-                    errmsg = substitute.err().unwrap().to_string();
-                }
-            } else {
-                errmsg = result.err().unwrap().to_string();
-            }
-        } else {
-            errmsg = result.err().unwrap().to_string();
-        }
-
-        Err(errmsg)
-    }
-
-    /// Function to call the SingeltonReader and initialze the configuration file. Function that is called in the main as a command line argument
+    /// .
     ///
-    /// # Argument
+    /// # Panics
     ///
-    /// * `contents`  - as `String` that is the content of the configuraion-file
+    /// Panics if .
     ///
-    /// # Return
+    /// # Errors
     ///
-    /// * `Ok(singelton_for_config)` - if reading file is ok
-    /// * `Err("Failed to initialize it")`- if reading file is not ok
-    pub fn init(appdir: Option<&str>, contents: &str) -> Result<Config, String> {
-        let s = getInstance(appdir, contents);
-        if s.inner.lock().is_ok() {
-            let config = s.inner.lock().unwrap().to_owned();
+    /// This function will return an error if .
+    pub fn create(path: &str, json: &str) -> Result<Config, String> {
+        let s = getInstance(Some(path), json);
+        let config_mutex = s.inner.lock();
+        if config_mutex.is_ok() {
+            let config = config_mutex.unwrap().to_owned();
             return Ok(config);
         } else {
-            Err("Failed to initialize configuration".to_string())
+            Err(config_mutex.err().unwrap().to_string())
         }
     }
 
@@ -88,17 +57,23 @@ pub mod ConfigFactory {
     /// # Return
     ///
     /// * `data_config` - as type Config
-    pub fn get() -> Config {
-        let s = getInstance(None, "");
-        let data_config = s.inner.lock().unwrap().to_owned();
-
-        data_config
+    pub(crate) fn get() -> Result<Config, String> {
+        let s = getInstance(None, &String::default());
+        let config_mutex = s.inner.lock();
+        if config_mutex.is_ok() {
+            let config = config_mutex.unwrap().to_owned();
+            return Ok(config);
+        } else {
+            Err(config_mutex.err().unwrap().to_string())
+        }
     }
 }
 
 pub mod ConnectionFactory {
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
+
+    use diesel::MysqlConnection;
 
     use super::Connector::DbConnection;
 
@@ -122,37 +97,41 @@ pub mod ConnectionFactory {
         })
     }
 
-    pub fn establishConnector() -> anyhow::Result<(), String> {
+    pub fn establishConnector() -> anyhow::Result<MysqlConnection, String> {
         let mut counter: u16 = 0;
+        let maxLoop;
+        let mut err;
 
-        let MAX_CONNECTION_LOOP: u16 = super::ConfigFactory::get().max_connection_trials;
-        let mut resultstr;
+        let result = super::ConfigFactory::get();
+        if let Ok(config) = result {
+            maxLoop = config.max_connection_trials;
+            loop {
+                let connectionResult = fetchMysqlConnection();
+                if connectionResult.is_ok() {
+                    return Ok(connectionResult.unwrap());
+                } else {
+                    err = connectionResult.err().unwrap().to_string();
+                }
 
-        loop {
-            let connectionResult = fetchMysqlConnection();
-            if connectionResult.is_ok() {
-                return Ok(());
-            } else {
-                resultstr = connectionResult.err().unwrap().to_string();
+                counter += 1;
+                if counter >= maxLoop {
+                    break;
+                }
+
+                std::thread::sleep(Duration::from_millis(3000));
             }
-
-            counter += 1;
-            if counter >= MAX_CONNECTION_LOOP {
-                break;
-            }
-
-            std::thread::sleep(Duration::from_millis(3000));
+        } else {
+            err = result.err().unwrap().to_string();
         }
 
-        Err(resultstr)
+        Err(err)
     }
 
     pub fn removeConnector() -> anyhow::Result<(), String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
-        if data.connector.is_some() {
-            data.connector = None;
+        if data.connected {
             data.connected = false;
             return Ok(());
         }
@@ -165,18 +144,18 @@ pub mod ConnectionFactory {
     /// # Return
     ///
     /// * `connection` - as a MysqlConnection
-    fn fetchMysqlConnection() -> anyhow::Result<(), String> {
+    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
-        let result: anyhow::Result<(), String>;
+        let result: anyhow::Result<MysqlConnection, String>;
 
         let connectionResult = data.establish_connection();
         data.connected = connectionResult.is_ok();
 
         if data.connected {
-            data.connector = Some(Ok(connectionResult.unwrap()));
-            result = Ok(());
+            result = Ok(connectionResult.unwrap());
+            return result;
         } else {
             let errStr = connectionResult.err().unwrap().to_string();
             result = Err(errStr);

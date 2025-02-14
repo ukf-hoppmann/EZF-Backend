@@ -4,6 +4,7 @@
 #![allow(non_snake_case)]
 
 use serde_derive::{Deserialize, Serialize};
+use serde_json::Error;
 
 pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
@@ -25,13 +26,23 @@ pub struct Config {
 }
 
 impl Config {
-    /// Function that implement struct Config and build a fefault value from type ConfigBuilder
+    /// Function that implement struct Config and build a default value from type ConfigBuilder
     ///
     /// # Return
     ///
     /// * `ConfigBuilder`
-    pub fn builder() -> ConfigBuilder {
+    pub(crate) fn builder() -> ConfigBuilder {
         ConfigBuilder::new()
+    }
+
+    /// Function that get
+    ///
+    /// # Return
+    ///
+    /// * `ConfigBuilder`
+    pub fn to_json(&self) -> Result<String, Error> {
+        let result = serde_json::to_string(self);
+        result
     }
 }
 
@@ -56,17 +67,9 @@ impl ConfigBuilder {
     ///
     /// * `ConfigBuilder` - with the arguments from the configuration
     pub fn new() -> Self {
-        Self {
-            database: String::default(),
-            ssl: String::default(),
-            user: String::default(),
-            password: String::default(),
-            dbserver: String::default(),
-            port: String::default(),
-            database_name: String::default(),
-            placeholderinifile: String::default(),
-            max_connection_trials: 3,
-        }
+        let mut this = Self::default();
+        this.max_connection_trials = 3;
+        this
     }
     /// Function that implement struct ConfigBuilder and read the configuration-file and write it into struct Config
     ///
@@ -79,10 +82,9 @@ impl ConfigBuilder {
     ///
     /// * `Ok(self)` - as ConfigBuilder
     /// * `Err("Could not read configuration-file")` - if reading the file failed
-    pub fn read_config(mut self, contents: String) -> Result<ConfigBuilder, String> {
-        let cfg: Result<Config, serde_json::Error> = serde_json::from_str(&contents);
-        if cfg.is_ok() {
-            let cfgdata = cfg.unwrap();
+    pub fn read_config(mut self, contents: &str) -> Result<ConfigBuilder, String> {
+        let result = serde_json::from_str::<Config>(contents);
+        if let Ok(cfgdata) = result {
             self.database = cfgdata.database;
             self.ssl = cfgdata.ssl;
             self.user = cfgdata.user;
@@ -92,10 +94,9 @@ impl ConfigBuilder {
             self.database_name = cfgdata.database_name;
             self.placeholderinifile = cfgdata.placeholderinifile;
             self.max_connection_trials = cfgdata.max_connection_trials;
-
             Ok(self)
         } else {
-            Err("Could not read configuration-file".to_string())
+            Err(result.err().unwrap().to_string())
         }
     }
 

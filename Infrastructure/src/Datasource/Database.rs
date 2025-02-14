@@ -11,6 +11,7 @@ use UseCases::{
  */
 #[derive(Default)]
 pub struct Database {
+    pub(crate) configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
 }
 
@@ -27,7 +28,7 @@ impl IDataSource for Database {
             &[&("Database::".to_string() + function_name!())],
         );
 
-        let request = self.getRquest();
+        let request = self.getRequest();
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
@@ -41,9 +42,16 @@ impl IDataSource for Database {
     /*
         This function is used to get the request
     */
-    fn getRquest(&self) -> &dyn IRequest {
+    fn getRequest(&self) -> &dyn IRequest {
         let request = self.request.as_ref().unwrap();
         request.as_ref()
+    }
+
+    /*
+     * This function is used to set the request
+     */
+    fn setRequest(&mut self, request: Box<dyn IRequest>) {
+        self.request = Some(request);
     }
 }
 
@@ -56,6 +64,10 @@ impl Database {
      */
     pub fn new(request: Box<dyn IRequest>) -> Self {
         let mut this = Self::default();
+        let path = Common::Database::Helper::GetMainConfigPath();
+        let absolute_path = path.join("mainconfig".to_string());
+        this.configfile = absolute_path.to_str().unwrap().to_string();
+
         this.request = Some(request);
         this
     }

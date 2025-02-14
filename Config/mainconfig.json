@@ -1,0 +1,15 @@
+{
+  "field1": "bla bla ...",
+  "field2": "hulle pulle",
+  "molgenDb" : {
+    "database": "mysql",
+    "user": "{USERNAME}",
+    "password": "{PASSWORD}",
+    "dbserver": "{DBSERVER}",
+    "port": "3306",
+    "ssl": "?ssl_mode=required",
+    "database_name": "{DATABASENAME}",
+    "placeholderinifile": "main_prod.ini",
+    "max_connection_trials": 3
+  }
+}

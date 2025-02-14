@@ -1,13 +1,14 @@
 [workspace]
 members = [
+	"Common",
 	"UserApi",
 	"UseCases",
     "Plugins/Panels",
     "Plugins/ProcessTracker",
+    "Plugins/Database/Onkostar",
 	"Main",
 	"Entities",
 	"Infrastructure",
-	"Common",
 ]
 resolver = "2"
 

@@ -74,7 +74,7 @@ pub fn ApplySeqManager(operation: Box<dyn IOperation>) -> anyhow::Result<Box<dyn
  * This function is used to create a new operation
  */
 pub fn BuildOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
-    let request = dataSource.getRquest();
+    let request = dataSource.getRequest();
     match request.getOperation() {
         Operation::KindOfOperation::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
         Operation::KindOfOperation::Save => Box::new(crate::Operation::Save::Save::new(dataSource)),

@@ -49,6 +49,11 @@ impl Load {
      * This function is used to setup the domain
      */
     fn operationSetup(&mut self) {
-        self.loadOptions = self.dataSource.as_ref().unwrap().getRquest().getOptionals();
+        self.loadOptions = self
+            .dataSource
+            .as_ref()
+            .unwrap()
+            .getRequest()
+            .getOptionals();
     }
 }
