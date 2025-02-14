@@ -187,48 +187,12 @@ mod infrastructuretests {
     fn run_4_load() {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-        let mut result = true;
-        // first create an main configuration
-        let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
+        let mut result = false;
 
-        let protocol = Entities::Protocol::Builder::ProtocolBuilder::new(
-            Entities::Interfaces::KindOfUserFunction::CONFIGURATION,
-            Entities::Interfaces::KindOfRepoType::CONFIGREPO,
-            Entities::Interfaces::KindOfDataAccessType::FILES,
-            "Config/mainconfig.json",
-        );
+        // first: setup config
+        run_1_load();
 
-        let datasource = Box::new(crate::Datasource::File::File::new(Box::new(
-            LoadFileRequest::Build(Some(rootpath), &protocol.string()),
-        )));
-
-        let operation = UseCases::BuildOperation(datasource);
-        let response = UseCases::ApplySeqManager(operation);
-        if let Ok(response) = response.as_ref() {
-            let repoData = response.getRepository().to_string();
-            if let Some(data) = repoData.as_ref() {
-                let configResult =
-                    serde_json::from_str::<Entities::Data::ConfigCore::ConfigCore>(data);
-                if let Ok(core) = configResult {
-                    if let Ok(content) = core.mainConfig.molgenDb.to_json().as_ref() {
-                        let configpath = std::path::PathBuf::from(rootpath).join("Config");
-                        result = Common::Database::Sql::ConfigFactory::create(
-                            configpath.as_path().to_str().unwrap(),
-                            content,
-                        )
-                        .is_ok();
-                    }
-                }
-            }
-        }
-
-        // second you read from database
+        // second: read from database
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
             KindOfRepoType::TESTREPO,
