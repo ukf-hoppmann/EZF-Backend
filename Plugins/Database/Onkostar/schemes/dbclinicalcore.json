@@ -1,0 +1,905 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "http://json-schema.org/draft-07/schema#",
+    "title": "Clinical core dataset",
+    "description": "Clinical core data per patient ",
+    "type": "object",
+    "required": [
+        "Stammdaten",
+        "Einwilligung",
+        "MTBBehandlungsEpisode",
+        "Diagnosen"
+    ],
+    "properties": {
+        "Stammdaten": {
+            "type": ["object","null"],
+            "required": [
+                "patienten_id",
+                "geschlecht",
+                "geburtsdatum",
+                "todesdatum",
+                "krankenkasse",
+                "bezeichnung_kk"
+            ],
+            "properties": {
+                "patienten_id": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "geschlecht": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "geburtsdatum": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date"
+                },
+                "todesdatum": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date"
+                },
+                "krankenkasse": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "bezeichnung_kk": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "Einwilligung": {
+            "type": ["object","null"],
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "status": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "MTBBehandlungsEpisode": {
+            "type": ["object","null"],
+            "required": [
+                "anmeldedatum"
+            ],
+            "properties": {
+                "anmeldedatum": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date"
+                }
+            }
+        },
+        "Diagnosen": {
+            "type": ["array","null"],
+            "required": [
+                "diagnosecodes",
+                "tumorausbreitung",
+                "diagnose_verwandte",
+                "vorherige_therapielinien",
+                "ecog_status",
+                "histologie",
+                "tumorproben",
+                "therapieplaene"
+            ],
+            "properties": {
+                "diagnosecodes": {
+                    "type": "object",
+                    "required": [
+                        "datum",
+                        "icd_10_code",
+                        "icd_10",
+                        "icd_o3_lokalisation_code",
+                        "icd_o3_lokalisation",
+                        "icd_o3_morphologie_code",
+                        "icd_o3_morphologie"
+                    ],
+                    "properties": {
+                        "datum": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        },
+                        "icd_10_code": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "icd_10": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "icd_o3_lokalisation_code": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "icd_o3_lokalisation": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "icd_o3_morphologie_code": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "icd_o3_morphologie": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                },
+                "tumorausbreitung": {
+                    "type": "array",
+                    "required": [
+                        "zeitpunkt",
+                        "gesamtbeurteilung",
+                        "ausbreitung_primaertumor",
+                        "residual_primaertumor",
+                        "ausbreitung_regionale_lk",
+                        "residual_regionale_lk",
+                        "ausbreitung_fernmetastase",
+                        "residual_fernmetastase"
+                    ],
+                    "properties": {
+                        "zeitpunkt": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        },
+                        "gesamtbeurteilung": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "ausbreitung_primaertumor": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "residual_primaertumor": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "ausbreitung_regionale_lk": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "residual_regionale_lk": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "ausbreitung_fernmetastase": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "residual_fernmetastase": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                },
+                "diagnose_verwandte" : {
+                    "type": "array",
+                    "required": [
+                        "familienanamnese",
+                        "diagnose"
+                    ],
+                    "properties": {
+                        "familienanamnese" : {
+                            "type": "object",
+                            "required": [
+                                "familienanamnese"
+                            ],
+                            "properties": {
+                                "familienanamnese": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "diagnose": {
+                            "type": "array",
+                            "required": [
+                                "diagnose_verwandte_code",
+                                "diagnose_verwandte"
+                            ],
+                            "properties": {
+                                "diagnose_verwandte_code": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "diagnose_verwandte": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "vorherige_therapielinien": {
+                    "type" : "object",
+                    "required": [
+                        "vorherige_therapielinie",
+                        "wirkstoffe",
+                        "response_befund"
+                    ],
+                    "properties": {
+                        "vorherige_therapielinie": {
+                            "type": "object",
+                            "required": [
+                                "anfang",
+                                "ende",
+                                "grund_abbruch"
+                            ],
+                            "properties": {
+                                "anfang": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "ende": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "grund_abbruch": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "wirkstoffe": {
+                            "type": "array",
+                            "required": [
+                                "wirkstoffe"
+                            ],
+                            "properties": {
+                                "wirkstoffe": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "response_befund": {
+                            "type": "array",
+                            "required": [
+                                "zeitpunkt",
+                                "gesamtbeurteilung"
+                            ],
+                            "properties": {
+                                "zeitpunkt":{
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "gesamtbeurteilung": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "ecog_status" : {
+                    "type": "object",
+                    "required": [
+                        "zeitpunkt",
+                        "wert"
+                    ],
+                    "properties": {
+                        "zeitpunkt" : {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        },
+                        "wert": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                },
+                "histologie": {
+                    "type": "object",
+                    "required": [
+                        "erstellungsdatum",
+                        "morphologie",
+                        "anmerkungen",
+                        "who_grad"
+                    ],
+                    "properties": {
+                        "erstellungsdatum": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        },
+                        "morphologie": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "anmerkungen": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "who_grad": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                },
+                "tumorproben": {
+                    "type": "array",
+                    "required": [
+                        "tumorprobe",
+                        "molekular_pathologie_befund",
+                        "tumorzellgehalt"
+                    ],
+                    "properties": {
+                        "tumorprobe": {
+                            "type": "object",
+                            "required": [
+                                "probenart",
+                                "lokalisation",
+                                "entnahmedatum",
+                                "entnahmemethode"
+                            ],
+                            "properties": {
+                                "probenart": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "lokalisation": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "entnahmedatum": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "entnahmemethode": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "molekular_pathologie_befund": {
+                            "type": "object",
+                            "required": [
+                                "abteilung",
+                                "erstellungdatum",
+                                "text"
+                            ],
+                            "properties": {
+                                "abteilung": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "erstellungdatum": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "text": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "tumorzellgehalt": {
+                            "type": "object",
+                            "required": [
+                                "wert"
+                            ],
+                            "properties": {
+                                "wert": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "therapieplaene": {
+                    "type": "array",
+                    "required": [
+                        "theraieplan",
+                        "therapieempfehlungen",
+                        "follow_up"
+                    ],
+                    "properties": {
+                        "theraieplan": {
+                            "type": "object",
+                            "required": [
+                                "erstellungsdatum",
+                                "leitlinienbehandlungsstatus"
+                            ],
+                            "properties": {
+                                "erstellungsdatum": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date"
+                                },
+                                "leitlinienbehandlungsstatus": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        },
+                        "therapieempfehlungen": {
+                            "type": "array",
+                            "required": [
+                                "therapieempfehlung",
+                                "evidenzlevel",
+                                "molekulare_alterationen",
+                                "empfehlungen"
+                            ],
+                            "properties": {
+                                "therapieempfehlung": {
+                                    "type": "object",
+                                    "required": [
+                                        "protokollauszug",
+                                        "kein_target",
+                                        "wirkstoff1",
+                                        "wirkstoff2",
+                                        "wirkstoff3",
+                                        "wirkstoff4",
+                                        "wirkstoff5",
+                                        "prioritaet"
+                                    ],
+                                    "properties": {
+                                        "protokollauszug": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "kein_target": {
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "wirkstoff1": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "wirkstoff2": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "wirkstoff3": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "wirkstoff4": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "wirkstoff5": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "prioritaet": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "evidenzlevel": {
+                                    "type": "object",
+                                    "required": [
+                                        "graduierung_code",
+                                        "graduierung",
+                                        "zusatz"
+                                    ],
+                                    "properties": {
+                                        "graduierung_code": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "graduierung": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "zusatz": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "molekulare_alterationen": {
+                                    "type": "object",
+                                    "required": [
+                                        "result",
+                                        "gene",
+                                        "variant"
+                                    ],
+                                    "properties": {
+                                        "ergebnis": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "gen": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "variante": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "empfehlungen": {
+                                    "type": "array",
+                                    "required": [
+                                        "empfehlung_zu",
+                                        "studie_intern",
+                                        "systemische_therapie"
+                                    ],
+                                    "properties": {
+                                       "empfehlung_zu" :{
+                                            "type" : "object",
+                                            "required": [
+                                                "empfehlung",
+                                                "studie_extern",
+                                                "nct_nummer",
+                                                "studein_empfehlung"
+                                            ],
+                                            "properties": {
+                                                "empfehlung": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "studie_extern" : {
+                                                    "type" : [
+                                                        "boolean",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "nct_nummer" : {
+                                                    "type" : [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "studien_empfehlung" : {
+                                                    "type" : [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            }
+                                       },
+									   "studie_intern" : {
+                                            "type" : "object",
+                                            "required": [
+                                                "studiennummer",
+                                                "nctnummer"
+                                            ],
+											"properties": {
+                                                "studiennummer": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "nctnummer" : {
+                                                    "type" : [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+											}
+										},
+                                        "systemische_therapie": {
+                                            "type": "array",
+                                            "required": [
+                                                "systemische_therapie",
+                                                "wirkstoffe",
+                                                "response_befund"
+                                            ],
+                                            "properties": {
+                                                "systemische_therapie": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "erfassungsdatum",
+                                                        "ecog_vor_therapiebeginn",
+                                                        "bemerkungen",
+                                                        "status",
+                                                        "grund_nicht_umgesetzte_therapie",
+                                                        "anfang",
+                                                        "ende",
+                                                        "beendingungsstatus",
+                                                        "grund_abbruch",
+                                                        "sonstige_gruende_abbruch"
+                                                    ],
+                                                    "properties": {
+                                                        "erfassungsdatum": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ],
+                                                            "format": "date"
+                                                        },
+                                                        "ecog_vor_therapiebeginn": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "bemerkungen": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "status": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "grund_nicht_umgesetzte_therapie": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "anfang": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ],
+                                                            "format": "date"
+                                                        },
+                                                        "ende": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ],
+                                                            "format": "date"
+                                                        },
+                                                        "beendingungsstatus": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "grund_abbruch": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "sonstige_gruende_abbruch": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        }
+                                                    }
+                                                },
+                                                "wirkstoffe": {
+                                                    "type": "array",
+                                                    "required": [
+                                                        "wirkstoffe"
+                                                    ],
+                                                    "properties": {
+                                                        "wirkstoffe": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        }
+                                                    }
+                                                },
+                                                "response_befund": {
+                                                    "type": "array",
+                                                    "required": [
+                                                        "zeitpunkt",
+                                                        "gesamtbeurteilung"
+                                                    ],
+                                                    "properties": {
+                                                        "zeitpunkt":{
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ],
+                                                            "format": "date"
+                                                        },
+                                                        "gesamtbeurteilung": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "follow_up": {
+                            "type": "array",
+                            "required": [
+                                "antrag",
+                                "antwort"
+                            ],
+                            "properties": {
+                                "antrag": {
+                                    "type": "object",
+                                    "required": [
+                                        "austellungsdatum"
+                                    ],
+                                    "properties": {
+                                        "austellungsdatum": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date"
+                                        }
+                                    }
+                                },
+                                "antwort": {
+                                    "type": "array",
+                                    "required": [
+                                        "datum",
+                                        "status",
+                                        "grund"
+                                    ],
+                                    "properties": {
+                                        "datum": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date"
+                                        },
+                                        "status": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "grund": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

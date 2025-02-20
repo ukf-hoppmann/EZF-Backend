@@ -10,6 +10,7 @@
     "ssl": "?ssl_mode=required",
     "database_name": "{DATABASENAME}",
     "placeholderinifile": "main_prod.ini",
+    "limit_patients": 10,
     "max_connection_trials": 3
   }
 }

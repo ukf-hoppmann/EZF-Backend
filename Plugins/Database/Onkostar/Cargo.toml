@@ -13,9 +13,13 @@ Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 anyhow = "1.0.80"
 log = "0.4.20"
+serde = "*"
+serde_json = "*"
+serde_derive = "*"
+rust-embed = "8.2.0"
 function_name = "0.3.0"
+chrono = { version = "*", features = ["serde"] }
 diesel = { version = "=2.1.6", features = ["mysql", "32-column-tables", "chrono"] }
-
 
 [lib]
 crate-type = ["cdylib"]

@@ -15,6 +15,25 @@ pub struct Database {
     pub(crate) request: Option<Box<dyn IRequest>>,
 }
 
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for Database {}
+unsafe impl Sync for Database {}
+
+impl Clone for Database {
+    fn clone(&self) -> Self {
+        let mut clonedRequest = None;
+        if self.request.is_some() {
+            clonedRequest = Some(self.request.as_ref().unwrap().to_box());
+        }
+        Self {
+            configfile: self.configfile.clone(),
+            request: clonedRequest,
+        }
+    }
+}
+
 impl IDataSource for Database {
     /*
         This function applies the domain of the plugin
@@ -32,7 +51,7 @@ impl IDataSource for Database {
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                let response = LoadDatabaseResponse::build(request);
+                let response = LoadDatabaseResponse::build(request.to_box());
                 return Ok(Box::new(response));
             }
             _ => unimplemented!(),
@@ -47,11 +66,9 @@ impl IDataSource for Database {
         request.as_ref()
     }
 
-    /*
-     * This function is used to set the request
-     */
-    fn setRequest(&mut self, request: Box<dyn IRequest>) {
-        self.request = Some(request);
+    fn to_src_box(&self) -> Box<dyn IDataSource> {
+        let this = self.clone();
+        Box::new(this)
     }
 }
 

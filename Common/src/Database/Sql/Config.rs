@@ -22,6 +22,7 @@ pub struct Config {
     pub port: String,
     pub database_name: String,
     pub placeholderinifile: String,
+    pub limit_patients: u16,
     pub max_connection_trials: u16,
 }
 
@@ -57,6 +58,7 @@ pub struct ConfigBuilder {
     pub port: String,
     pub database_name: String,
     pub placeholderinifile: String,
+    pub limit_patients: u16,
     pub max_connection_trials: u16,
 }
 
@@ -68,6 +70,7 @@ impl ConfigBuilder {
     /// * `ConfigBuilder` - with the arguments from the configuration
     pub fn new() -> Self {
         let mut this = Self::default();
+        this.limit_patients = 10;
         this.max_connection_trials = 3;
         this
     }
@@ -93,6 +96,7 @@ impl ConfigBuilder {
             self.port = cfgdata.port;
             self.database_name = cfgdata.database_name;
             self.placeholderinifile = cfgdata.placeholderinifile;
+            self.limit_patients = cfgdata.limit_patients;
             self.max_connection_trials = cfgdata.max_connection_trials;
             Ok(self)
         } else {
@@ -125,6 +129,7 @@ impl ConfigBuilder {
             port: self.port,
             database_name: self.database_name,
             placeholderinifile,
+            limit_patients: self.limit_patients,
             max_connection_trials: self.max_connection_trials,
         }
     }

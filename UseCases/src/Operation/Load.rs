@@ -16,6 +16,19 @@ pub(crate) struct Load {
     pub(crate) loadOptions: Option<super::Optionals>,
 }
 
+impl Clone for Load {
+    fn clone(&self) -> Self {
+        let mut clonedDataSource = None;
+        if self.dataSource.is_some() {
+            clonedDataSource = Some(self.dataSource.as_ref().unwrap().to_src_box());
+        }
+        Self {
+            loadOptions: self.loadOptions.clone(),
+            dataSource: clonedDataSource,
+        }
+    }
+}
+
 impl IOperation for Load {
     /*
      * This function is used to apply the domain
@@ -28,6 +41,29 @@ impl IOperation for Load {
         }
 
         Err(Error::from(ErrorKind::Other).into())
+    }
+
+    /*
+        This function get the data source interface
+    */
+    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>> {
+        if let Some(source) = self.dataSource.as_ref() {
+            return Some(source.to_src_box());
+        }
+
+        None
+    }
+
+    fn to_op_box(&self) -> Box<dyn IOperation> {
+        let this = self.clone();
+        Box::new(this)
+    }
+
+    /*
+        This function builds the operation of the plugin
+    */
+    fn build(&mut self, _op: super::KindOfOperation, _protocol: &str) {
+        unimplemented!()
     }
 }
 

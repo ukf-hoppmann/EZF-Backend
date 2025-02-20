@@ -129,7 +129,7 @@ impl Log {
      * This function is used to print the log
      */
     pub fn Print(fmt: &'static str, level: LevelFilter, args: &[&str]) {
-        Log::Dump(fmt, "stdout", level, args);
+       Self::Dump(fmt, "stdout", level, args);
     }
 
     /*

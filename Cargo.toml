@@ -3,12 +3,12 @@ members = [
 	"Common",
 	"UserApi",
 	"UseCases",
-    "Plugins/Panels",
-    "Plugins/ProcessTracker",
-    "Plugins/Database/Onkostar",
 	"Main",
 	"Entities",
 	"Infrastructure",
+    "Plugins/Panels",
+    "Plugins/ProcessTracker",
+    "Plugins/Database/Onkostar"
 ]
 resolver = "2"
 

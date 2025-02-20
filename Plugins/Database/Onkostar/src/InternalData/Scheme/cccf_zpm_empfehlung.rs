@@ -1,0 +1,37 @@
+//!Schema of table dk_cccf_zpm_empfehlung from onkostar
+
+diesel::table! {
+  dk_cccf_zpm_empfehlung (id) {
+      id -> Integer,
+      begruendung -> Nullable<Text>,
+      empfehlung -> Nullable<Varchar>,
+      empfehlung_propcat_version -> Nullable<Integer>,
+      ergebnis -> Nullable<Varchar>,
+      ergebnis_propcat_version -> Nullable<Integer>,
+      evidenzlevel -> Nullable<Varchar>,
+      evidenzlevel_propcat_version -> Nullable<Integer>,
+      evidenzlevelzusatzcode_propcat_version -> Nullable<Integer>,
+      gen -> Nullable<Text>,
+      kein_target -> Nullable<Bool>,
+      nctnummer -> Nullable<Varchar>,
+      ortderdurchfuehrung -> Nullable<Varchar>,
+      priorisierung -> Nullable<Varchar>,
+      priorisierung_propcat_version -> Nullable<Integer>,
+      protokollauszug -> Nullable<Text>,
+      studie -> Nullable<Varchar>,
+      studie_propcat_version -> Nullable<Integer>,
+      studieextern -> Nullable<Bool>,
+      substanz1 -> Nullable<Varchar>,
+      substanz1_propcat_version -> Nullable<Integer>,
+      substanz2 -> Nullable<Varchar>,
+      substanz2_propcat_version -> Nullable<Integer>,
+      substanz3 -> Nullable<Varchar>,
+      substanz3_propcat_version -> Nullable<Integer>,
+      substanz4 -> Nullable<Varchar>,
+      substanz4_propcat_version -> Nullable<Integer>,
+      substanz5 -> Nullable<Varchar>,
+      substanz5_propcat_version -> Nullable<Integer>,
+      variante -> Nullable<Text>,
+      therapie -> Nullable<Integer>,
+  }
+}

@@ -1,13 +1,12 @@
 #![allow(non_snake_case)]
 
+use diesel::MysqlConnection;
+use function_name::named;
 use std::{
     any::Any,
     io::{Error, ErrorKind},
     path::PathBuf,
 };
-
-use diesel::MysqlConnection;
-use function_name::named;
 use Common::{
     Database::{
         Helper::GetPluginDatabaseConfigPath,
@@ -21,10 +20,14 @@ use UseCases::{
         IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
         IRequest::IRequest, IResponse::IResponse,
     },
-    Operation::KindOfOperation,
+    Operation::{self, KindOfOperation},
+    Requests::{
+        LoadDatabaseRequest::LoadDatabaseRequest, SaveDatabaseRequest::SaveDatabaseRequest,
+    },
 };
 
-pub mod LoadResponse;
+pub(crate) mod InternalData;
+pub(crate) mod LoadResponse;
 
 #[repr(C)]
 #[repr(align(1))]
@@ -33,7 +36,7 @@ pub struct Onkostar {
     loaded: bool,
     configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<anyhow::Result<MysqlConnection, String>>,
+    pub(crate) connector: Option<anyhow::Result<&'static MysqlConnection, String>>,
 }
 
 /*
@@ -61,7 +64,65 @@ impl IDynamic for Onkostar {
     }
 }
 
-impl IDomain for Onkostar {}
+impl Clone for Onkostar {
+    fn clone(&self) -> Self {
+        let mut clonedRequest = None;
+        if self.request.is_some() {
+            clonedRequest = Some(self.request.as_ref().unwrap().to_box());
+        }
+        Self {
+            loaded: self.loaded.clone(),
+            configfile: self.configfile.clone(),
+            request: clonedRequest,
+            connector: self.connector.clone(),
+        }
+    }
+}
+
+impl IOperation for Onkostar {
+    /*
+     * This function is used to apply the domain
+     */
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_src_box().apply()
+    }
+
+    /*
+        This function get the data source interface
+    */
+    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>> {
+        Some(self.to_src_box())
+    }
+
+    fn build(&mut self, op: Operation::KindOfOperation, protocol: &str) {
+        match op {
+            Operation::KindOfOperation::Load => {
+                self.request = Some(LoadDatabaseRequest::Build(protocol).to_box());
+            }
+            Operation::KindOfOperation::Save => {
+                self.request = Some(SaveDatabaseRequest::Build(protocol).to_box());
+            }
+            _ => unimplemented!(),
+        }
+    }
+
+    /*
+        This function get the operation interface
+    */
+    fn to_op_box(&self) -> Box<dyn IOperation> {
+        let this = self.clone();
+        Box::new(this)
+    }
+}
+
+impl IDomain for Onkostar {
+    /*
+        This function get the operation interface
+    */
+    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
+        Some(self.to_op_box())
+    }
+}
 
 /*
  * This implementation is used to implement the IPlugin trait
@@ -78,7 +139,9 @@ impl IPlugin for Onkostar {
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        if !self.loaded && self.connector.is_none() {
+        if !self.loaded
+        /*&& self.connector.is_none()*/
+        {
             let result = Common::Helper::Functions::readfiletostring(&self.configfile);
             if let Ok(json) = result.as_ref() {
                 let path = PathBuf::from(&self.configfile)
@@ -91,7 +154,9 @@ impl IPlugin for Onkostar {
                     let connectionResult = establishConnector();
                     self.loaded = connectionResult.is_ok();
                     if self.loaded {
-                        self.connector = Some(connectionResult);
+                        if let Some(connector) = unsafe { connectionResult.unwrap().as_ref() } {
+                            self.connector = Some(Ok(connector));
+                        }
                     }
                 }
             }
@@ -104,15 +169,13 @@ impl IPlugin for Onkostar {
      * This function is called when the plugin is unloaded
      */
     fn on_unload(&mut self) -> bool {
-        if self.loaded && self.connector.is_some() {
-            let result = removeConnector().is_ok();
-            if result {
-                self.connector = None;
+        if self.loaded {
+            if removeConnector().is_ok() {
+                self.loaded = false;
             }
-            self.loaded = false;
         }
 
-        self.loaded
+        !self.loaded
     }
 
     /*
@@ -152,11 +215,9 @@ impl IDataSource for Onkostar {
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                if self.connector.is_some() {
-                    let response = LoadResponse::LoadResponse::build(
-                        self.connector.as_ref().unwrap(),
-                        request,
-                    );
+                if self.loaded {
+                    let connector = self.connector.as_ref().unwrap();
+                    let response = LoadResponse::LoadResponse::build(connector, request.to_box());
                     return Ok(Box::new(response));
                 } else {
                     return Err(Error::from(ErrorKind::NotConnected).into());
@@ -174,11 +235,9 @@ impl IDataSource for Onkostar {
         request.as_ref()
     }
 
-    /*
-        This function is used to set the request
-    */
-    fn setRequest(&mut self, request: Box<dyn IRequest>) {
-        self.request = Some(request);
+    fn to_src_box(&self) -> Box<dyn IDataSource> {
+        let this = self.clone();
+        Box::new(this)
     }
 }
 

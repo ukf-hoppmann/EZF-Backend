@@ -8,12 +8,15 @@ use Entities::{
     Protocol::Parser::parseProtocol,
 };
 
-#[derive(Default)]
+#[derive(Default, Debug, Clone, Hash)]
 pub struct SaveFileRequest {
     pub files: Vec<String>,
     pub repository: KindOfRepoType,
     pub userFunction: KindOfUserFunction,
 }
+
+unsafe impl Send for SaveFileRequest {}
+unsafe impl Sync for SaveFileRequest {}
 
 impl IDynamic for SaveFileRequest {
     /*
@@ -35,6 +38,14 @@ impl IRequest for SaveFileRequest {
     fn getOperation(&self) -> crate::Operation::KindOfOperation {
         crate::Operation::KindOfOperation::Save
     }
+
+    fn to_box(&self) -> Box<dyn IRequest> {
+        let mut this = SaveFileRequest::default();
+        this.files = self.files.clone();
+        this.repository = self.repository;
+        this.userFunction = self.userFunction;
+        Box::new(this)
+    }
 }
 
 impl SaveFileRequest {
@@ -47,17 +58,17 @@ impl SaveFileRequest {
             &[&("SaveFileRequest::".to_string() + function_name!())],
         );
 
-        let mut request = SaveFileRequest::default();
+        let mut this = SaveFileRequest::default();
         let protocolRef = parseProtocol(protocol);
         if let Some(protocol) = protocolRef.as_ref() {
-            request.userFunction = protocol.userfunction;
-            request.repository = protocol.repoType;
+            this.userFunction = protocol.userfunction;
+            this.repository = protocol.repoType;
             if protocol.accesstype == KindOfDataAccessType::FILES {
-                request.CreateFileList(rootpath, &protocol.params);
+                this.CreateFileList(rootpath, &protocol.params);
             }
         }
 
-        request
+        this
     }
 
     fn CreateFileList(&mut self, rootpath: Option<&str>, params: &str) {

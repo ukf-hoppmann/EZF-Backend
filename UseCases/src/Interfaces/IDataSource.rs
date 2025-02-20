@@ -14,12 +14,9 @@ pub trait IDataSource {
     }
 
     /*
-        This function sets the request of the data source
-    */
-    fn setRequest(&mut self, request: Box<dyn IRequest>);
-
-    /*
         This function returns the request of the datasource
     */
     fn getRequest(&self) -> &dyn IRequest;
+
+    fn to_src_box(&self) -> Box<dyn IDataSource>;
 }

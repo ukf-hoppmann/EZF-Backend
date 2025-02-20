@@ -37,7 +37,7 @@ impl IResponse for LoadDatabaseResponse {
 
 impl LoadDatabaseResponse {
     #[named]
-    pub(crate) fn build(request: &dyn IRequest) -> Self {
+    pub(crate) fn build(request: Box<dyn IRequest>) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,

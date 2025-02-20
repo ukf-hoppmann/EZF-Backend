@@ -1,0 +1,1 @@
+WHERE tmpTable.changed >= '{parameter1}'

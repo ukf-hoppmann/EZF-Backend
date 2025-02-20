@@ -10,7 +10,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use Common::Logging::{self, Logger::Log};
 
 /*
  * This constant represents the plugin area id
@@ -116,18 +115,18 @@ impl PluginManager {
                         let path = Path::new(filename.as_os_str());
                         let file = path.file_name().unwrap().to_str().unwrap();
 
-                        Log::Dump(
+                       Common::Logging::Logger::Log::Dump(
                             "Plugin '{}' loading with error(s): {}",
-                            Logging::LogConstants::LOGGERDEF,
+                            Common::Logging::LogConstants::LOGGERDEF,
                             log::LevelFilter::Error,
                             &[file, err.to_string().as_str()],
                         );
                     }
                 }
             } else {
-                Log::Dump(
+               Common::Logging::Logger::Log::Dump(
                     "Anything was wrong with the plugin: {}",
-                    Logging::LogConstants::LOGGERDEF,
+                    Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Error,
                     &[file.err().unwrap().to_string().as_str()],
                 );
@@ -136,9 +135,9 @@ impl PluginManager {
 
         let result = !self.plugins.is_empty();
         if !result {
-            Log::Dump(
+           Common::Logging::Logger::Log::Dump(
                 "No plugins has been loaded ...",
-                Logging::LogConstants::LOGGERDEF,
+                Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Warn,
                 &[],
             );

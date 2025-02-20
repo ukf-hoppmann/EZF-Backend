@@ -95,7 +95,7 @@ impl IPlugin for Panels {
     }
 
     /*
-     * This function returns the status of the plugin
+     * This function returns the status of the plugins
      */
     fn isLoaded(&self) -> bool {
         self.loaded
@@ -123,6 +123,17 @@ impl IDomain for Panels {
         }
 
         Err(Error::from(ErrorKind::Other).into())
+    }
+
+    /*
+        This function get the operation interface
+    */
+    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
+        if let Some(operation) = self.operation.as_ref() {
+            return Some(operation.to_op_box());
+        }
+
+        None
     }
 }
 

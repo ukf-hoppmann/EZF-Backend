@@ -1,6 +1,6 @@
 use std::io::{Error, ErrorKind};
 
-use super::IResponse::IResponse;
+use super::{IOperation::IOperation, IResponse::IResponse};
 
 /*
     Interface IDomain
@@ -14,4 +14,9 @@ pub trait IDomain {
     fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
         Err(Error::from(ErrorKind::Unsupported).into())
     }
+
+    /*
+        This function get the operation interface
+    */
+    fn getOperation(&mut self) -> Option<Box<dyn IOperation>>;
 }

@@ -1,0 +1,1 @@
+WHERE tmpTable.created <= '{parameter1}' OR tmpTable.changed <= '{parameter1}'

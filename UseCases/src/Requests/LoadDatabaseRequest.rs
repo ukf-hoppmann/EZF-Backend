@@ -7,12 +7,15 @@ use Entities::{
     Protocol::Parser::parseProtocol,
 };
 
-#[derive(Default)]
+#[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct LoadDatabaseRequest {
     pub queries: Vec<String>,
     pub repository: KindOfRepoType,
     pub userFunction: KindOfUserFunction,
 }
+
+unsafe impl Send for LoadDatabaseRequest {}
+unsafe impl Sync for LoadDatabaseRequest {}
 
 impl IDynamic for LoadDatabaseRequest {
     /*
@@ -34,6 +37,14 @@ impl IRequest for LoadDatabaseRequest {
     fn getOperation(&self) -> crate::Operation::KindOfOperation {
         crate::Operation::KindOfOperation::Load
     }
+
+    fn to_box(&self) -> Box<dyn IRequest> {
+        let mut this = LoadDatabaseRequest::default();
+        this.queries = self.queries.clone();
+        this.repository = self.repository;
+        this.userFunction = self.userFunction;
+        Box::new(this)
+    }
 }
 
 impl LoadDatabaseRequest {
@@ -46,18 +57,17 @@ impl LoadDatabaseRequest {
             &[&("LoadDatabaseRequest::".to_string() + function_name!())],
         );
 
-        let mut request = LoadDatabaseRequest::default();
-
+        let mut this = LoadDatabaseRequest::default();
         let protocolRef = parseProtocol(protocol);
         if let Some(protocol) = protocolRef.as_ref() {
-            request.userFunction = protocol.userfunction;
-            request.repository = protocol.repoType;
+            this.userFunction = protocol.userfunction;
+            this.repository = protocol.repoType;
             if protocol.accesstype == KindOfDataAccessType::QUERIES {
-                request.CreateQueryList(&protocol.params);
+                this.CreateQueryList(&protocol.params);
             }
         }
 
-        request
+        this
     }
 
     fn CreateQueryList(&mut self, params: &str) {

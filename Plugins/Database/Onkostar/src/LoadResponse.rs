@@ -39,19 +39,22 @@ impl IResponse for LoadResponse {
 impl LoadResponse {
     #[named]
     pub(crate) fn build(
-        connectionResult: &anyhow::Result<MysqlConnection, String>,
-        request: &dyn IRequest,
+        connectionResult: &anyhow::Result<&'static MysqlConnection, String>,
+        requestRef: Box<dyn IRequest>,
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("LoadDatabaseResponse::".to_string() + function_name!())],
+            &[&("LoadResponse::".to_string() + function_name!())],
         );
 
         let mut this = LoadResponse::default();
-        let requestRef = request.convert().downcast_ref::<LoadDatabaseRequest>();
-        if let Some(request) = requestRef {
+        let requestOption = requestRef
+            .as_ref()
+            .convert()
+            .downcast_ref::<LoadDatabaseRequest>();
+        if let Some(request) = requestOption {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
                     // TODO gko implement the data access here ...

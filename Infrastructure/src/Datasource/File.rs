@@ -14,6 +14,24 @@ pub struct File {
     pub(crate) request: Option<Box<dyn IRequest>>,
 }
 
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for File {}
+unsafe impl Sync for File {}
+
+impl Clone for File {
+    fn clone(&self) -> Self {
+        let mut clonedRequest = None;
+        if self.request.is_some() {
+            clonedRequest = Some(self.request.as_ref().unwrap().to_box());
+        }
+        Self {
+            request: clonedRequest,
+        }
+    }
+}
+
 impl IDataSource for File {
     /*
      * This function is used to apply the domain
@@ -31,7 +49,7 @@ impl IDataSource for File {
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                let response = LoadFileResponse::build(request);
+                let response = LoadFileResponse::build(request.to_box());
                 return Ok(Box::new(response));
             }
             _ => unimplemented!(),
@@ -46,11 +64,9 @@ impl IDataSource for File {
         request.as_ref()
     }
 
-    /*
-     * This function is used to set the request
-     */
-    fn setRequest(&mut self, request: Box<dyn IRequest>) {
-        self.request = Some(request);
+    fn to_src_box(&self) -> Box<dyn IDataSource> {
+        let this = self.clone();
+        Box::new(this)
     }
 }
 

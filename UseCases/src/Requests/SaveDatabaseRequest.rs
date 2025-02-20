@@ -1,6 +1,5 @@
-use std::any::Any;
-
 use function_name::named;
+use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::{
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
@@ -9,12 +8,15 @@ use Entities::{
 
 use crate::Interfaces::IRequest::IRequest;
 
-#[derive(Default)]
+#[derive(Default, Debug, Clone, Hash)]
 pub struct SaveDatabaseRequest {
     pub queries: Vec<String>,
     pub repository: KindOfRepoType,
     pub userFunction: KindOfUserFunction,
 }
+
+unsafe impl Send for SaveDatabaseRequest {}
+unsafe impl Sync for SaveDatabaseRequest {}
 
 impl IDynamic for SaveDatabaseRequest {
     /*
@@ -36,6 +38,14 @@ impl IRequest for SaveDatabaseRequest {
     fn getOperation(&self) -> crate::Operation::KindOfOperation {
         crate::Operation::KindOfOperation::Save
     }
+
+    fn to_box(&self) -> Box<dyn IRequest> {
+        let mut this = SaveDatabaseRequest::default();
+        this.queries = self.queries.clone();
+        this.repository = self.repository;
+        this.userFunction = self.userFunction;
+        Box::new(this)
+    }
 }
 
 impl SaveDatabaseRequest {
@@ -48,17 +58,17 @@ impl SaveDatabaseRequest {
             &[&("SaveDatabaseRequest::".to_string() + function_name!())],
         );
 
-        let mut request = SaveDatabaseRequest::default();
+        let mut this = SaveDatabaseRequest::default();
         let protocolRef = parseProtocol(protocol);
         if let Some(protocol) = protocolRef.as_ref() {
-            request.userFunction = protocol.userfunction;
-            request.repository = protocol.repoType;
+            this.userFunction = protocol.userfunction;
+            this.repository = protocol.repoType;
             if protocol.accesstype == KindOfDataAccessType::QUERIES {
-                request.CreateQueryList(&protocol.params);
+                this.CreateQueryList(&protocol.params);
             }
         }
 
-        request
+        this
     }
 
     fn CreateQueryList(&mut self, params: &str) {

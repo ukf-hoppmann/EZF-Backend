@@ -1,0 +1,34 @@
+//! Module schema which is generated automatically by diesel
+
+pub mod anamnese;
+pub mod begleiterkrankung;
+pub mod cccf_zpm_einwilligung;
+pub mod cccf_zpm_empfehlung;
+pub mod cccf_zpm_empfehlung_merkmale;
+pub mod cccf_zpm_kosten;
+pub mod cccf_zpm_tumorkonferenz;
+pub mod data_catalogue_entry;
+pub mod data_form;
+pub mod data_form_entry;
+pub mod diagnose;
+pub mod diagnostik;
+pub mod einwilligung;
+pub mod erkrankung;
+pub mod erkrankung_prozedur;
+pub mod krankenkasse;
+pub mod logic;
+pub mod molekulargenetik;
+pub mod organisationunit;
+pub mod pathologie;
+pub mod patient;
+pub mod property_catalogue;
+pub mod property_catalogue_version;
+pub mod property_catalogue_version_entry;
+pub mod prozedur;
+pub mod stadium;
+pub mod studie;
+pub mod studie_intern;
+pub mod substanz;
+pub mod systemtherapie;
+pub mod verlauf;
+pub mod weitereklassifikation;

@@ -5,7 +5,7 @@ use crate::{
 use ::function_name::named;
 use std::{any::Any, collections::HashMap};
 use string_builder::Builder;
-use Common::{Interfaces::IDynamic::IDynamic, Logging::Logger::Log};
+use Common::Interfaces::IDynamic::IDynamic;
 
 #[derive(Default)]
 pub struct ConfigRepository {
@@ -44,7 +44,7 @@ impl IDataRepository for ConfigRepository {
 
     #[named]
     fn to_string(&self) -> Option<String> {
-        Log::Dump(
+        Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,

@@ -1,4 +1,4 @@
-use Common::Interfaces::IDynamic::IDynamic;
+//use Common::Interfaces::IDynamic::IDynamic;
 
 use super::{IDomain::IDomain, IOperation::IOperation};
 
@@ -23,7 +23,7 @@ macro_rules! declare_plugin {
 /*
  * This trait represents the IPlugin trait
  */
-pub trait IPlugin: IDynamic + Send + Sync {
+pub trait IPlugin: /*IDynamic +*/ Send + Sync {
     /*
      * This function returns the status of the plugin
      */
