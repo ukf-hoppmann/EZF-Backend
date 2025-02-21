@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use diesel::MysqlConnection;
+use diesel::{ConnectionError, MysqlConnection};
 use function_name::named;
 use std::{
     any::Any,
@@ -38,7 +38,7 @@ pub struct Onkostar {
     loaded: bool,
     configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<Arc<anyhow::Result<MysqlConnection, String>>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<*mut MysqlConnection, ConnectionError>>>,
 }
 
 /*
@@ -151,7 +151,8 @@ impl IPlugin for Onkostar {
                     .to_string();
                 let result = Common::Database::Sql::ConfigFactory::create(&path, json).is_ok();
                 if result {
-                    let connectionResult: Result<MysqlConnection, String> = establishConnector();
+                    let connectionResult: Result<*mut MysqlConnection, ConnectionError> =
+                        establishConnector();
                     self.loaded = connectionResult.is_ok();
                     if self.loaded {
                         self.connector = Some(Arc::new(connectionResult));
@@ -215,9 +216,7 @@ impl IDataSource for Onkostar {
             KindOfOperation::Load => {
                 if self.loaded {
                     let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
-                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
-                        as *const MysqlConnection
-                        as *mut MysqlConnection;
+                    let connectorRef = connectorResult.as_ref().as_ref().unwrap();
                     if let Some(connector) = unsafe { connectorRef.as_mut() } {
                         let response =
                             LoadResponse::LoadResponse::build(connector, request.to_box());

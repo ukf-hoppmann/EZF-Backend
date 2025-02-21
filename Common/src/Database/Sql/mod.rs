@@ -73,7 +73,8 @@ pub mod ConnectionFactory {
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
 
-    use diesel::MysqlConnection;
+    use diesel::result::Error;
+    use diesel::{ConnectionError, MysqlConnection};
 
     use super::Connector::DbConnection;
 
@@ -97,10 +98,10 @@ pub mod ConnectionFactory {
         })
     }
 
-    pub fn establishConnector() -> anyhow::Result<MysqlConnection, String> {
+    pub fn establishConnector() -> anyhow::Result<*mut MysqlConnection, ConnectionError> {
         let mut counter: u16 = 0;
         let maxLoop;
-        let mut err = "Configuration of sql connection is invalid.".to_string();
+        let mut err = Err(ConnectionError::CouldntSetupConfiguration(Error::NotFound));
 
         let result = super::ConfigFactory::get();
         if let Ok(config) = result {
@@ -109,12 +110,22 @@ pub mod ConnectionFactory {
                 let result = fetchMysqlConnection();
                 let s = getInstance();
                 let data = s.inner.lock().unwrap();
-                if data.connected {
-                    return result;
-                }
-
-                if result.is_err() {
-                    err = result.err().as_ref().unwrap().to_string();
+                if result && data.connector.is_some() {
+                    let connectionResult = data.connector.as_ref().unwrap();
+                    if connectionResult.is_ok() && data.connected {
+                        let connector = connectionResult.as_ref().unwrap() as *const MysqlConnection
+                            as *mut MysqlConnection;
+                        return Ok(connector);
+                    } else {
+                        err = Err(ConnectionError::BadConnection(
+                            connectionResult
+                                .as_ref()
+                                .err()
+                                .as_ref()
+                                .unwrap()
+                                .to_string(),
+                        ));
+                    }
                 }
 
                 counter += 1;
@@ -124,23 +135,33 @@ pub mod ConnectionFactory {
 
                 std::thread::sleep(Duration::from_millis(3000));
             }
-        } else {
-            err = result.err().unwrap().to_string();
         }
 
-        Err(err)
+        err
     }
 
     pub fn removeConnector() -> anyhow::Result<(), String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
+        let err;
+
         if data.connected {
+            let _ = data.connector.as_ref().unwrap().as_ref().unwrap();
             data.connected = false;
             return Ok(());
+        } else {
+            err = data
+                .connector
+                .as_ref()
+                .unwrap()
+                .as_ref()
+                .err()
+                .unwrap()
+                .to_string();
         }
 
-        Err("Database connector has already been removed.".to_string())
+        Err(err)
     }
 
     /// Getter-function for the database connection to read it from all over the code by calling the singelton
@@ -148,22 +169,20 @@ pub mod ConnectionFactory {
     /// # Return
     ///
     /// * `connection` - as a MysqlConnection
-    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
+    //    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
+    fn fetchMysqlConnection() -> bool {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
         let connectionResult = data.establish_connection();
+
         data.connected = connectionResult.is_ok();
-
-        let result;
-
         if data.connected {
-            result = Ok(connectionResult.unwrap());
+            data.connector = Some(Ok(connectionResult.unwrap()));
         } else {
-            let errStr = connectionResult.err().unwrap().to_string();
-            result = Err(errStr);
+            data.connector = Some(Err(connectionResult.err().unwrap()));
         }
 
-        result
+        data.connected
     }
 }
