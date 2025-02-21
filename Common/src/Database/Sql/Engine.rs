@@ -30,7 +30,7 @@ pub mod QueryFactory {
         Err(())
     }
 
-    pub fn LoadData<T>(
+    pub fn LoadData<'query, T>(
         resourceOption: Option<&String>,
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,

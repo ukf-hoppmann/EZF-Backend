@@ -227,7 +227,7 @@ mod infrastructuretests {
             if let Some(plugin) = pluginRef {
                 let protocol = ProtocolBuilder::new(
                     KindOfUserFunction::PATIENTLIST,
-                    KindOfRepoType::TESTREPO,
+                    KindOfRepoType::COREDATAREPO,
                     KindOfDataAccessType::QUERIES,
                     "blablabla",
                 )

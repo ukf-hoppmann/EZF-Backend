@@ -1,11 +1,10 @@
 use diesel::MysqlConnection;
 use function_name::named;
+use uuid::Uuid;
 use Entities::{
+    Data::PatientCore::{Identifier, PatientCore},
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{
-        CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
-        TestRepository::TestRepository,
-    },
+    Repositories::{CoreDataRepository::CoreDataRepository, TestRepository::TestRepository},
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -38,10 +37,7 @@ impl IResponse for LoadResponse {
 
 impl LoadResponse {
     #[named]
-    pub(crate) fn build(
-        connectionResult: &anyhow::Result<&'static MysqlConnection, String>,
-        requestRef: Box<dyn IRequest>,
-    ) -> Self {
+    pub(crate) fn build(connector: &mut MysqlConnection, requestRef: Box<dyn IRequest>) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -55,30 +51,40 @@ impl LoadResponse {
             .convert()
             .downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
+            // let connectorRef = connection as *const MysqlConnection as *mut MysqlConnection;
+            // if let Some(connector) = unsafe { connectorRef.as_mut() } {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
                     // TODO gko implement the data access here ...
-                    let repository = Box::new(CoreDataRepository::default());
+                    let mut repository = Box::new(CoreDataRepository::default());
+                    let result = crate::DataAccess::PatientReader::loadPizList(None, connector);
+                    if result.is_some() {
+                        let convertResult = serde_json::from_str::<
+                            crate::DataAccess::PatientReader::Patients,
+                        >(result.as_ref().unwrap());
+                        if let Ok(conversion) = convertResult {
+                            for value in conversion.identifier.pizlist.into_iter() {
+                                let mut patientCore = PatientCore::default();
+                                patientCore.identifiers.push(Identifier {
+                                    id: Uuid::default(),
+                                    identifierType: "piz".to_string(),
+                                    value,
+                                });
+                                repository.molgenDbData.push(Box::new(patientCore));
+                            }
+                        }
+                    }
+
                     this.repository = Some(repository);
                 }
                 KindOfRepoType::TESTREPO => {
-                    // for testing only
-                    let result = connectionResult.is_ok();
-
-                    let repository: Option<Box<dyn IDataRepository>>;
-
-                    if result {
-                        repository = Some(Box::new(TestRepository::default()));
-                    } else {
-                        let err = connectionResult.as_ref().err().unwrap().to_string();
-                        repository = Some(Box::new(ErrorRepository::new(&err)));
-                    }
-
-                    this.repository = repository;
+                    let repository = Box::new(TestRepository::default());
+                    this.repository = Some(repository);
                 }
 
                 _ => unimplemented!(),
             }
+            //            }
         }
 
         this

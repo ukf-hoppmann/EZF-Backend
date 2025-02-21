@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[derive(Default)]
 pub(crate) struct DbConnection {
     pub(crate) connected: bool,
-    pub(crate) connector: Option<ConnectionResult<MysqlConnection>>,
+    //pub(crate) connector: Option<ConnectionResult<MysqlConnection>>,
 }
 
 impl DbConnection {

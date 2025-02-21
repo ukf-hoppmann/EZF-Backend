@@ -1,6 +1,16 @@
+pub(crate) mod Access;
 pub(crate) mod Clinical;
 pub(crate) mod Scheme;
-pub(crate) mod Access;
+
+pub mod DataSchemes {
+    use rust_embed::RustEmbed;
+
+    #[derive(RustEmbed)]
+    #[folder = "schemes/"]
+    pub(crate) struct ClinicalDataAsset;
+
+    pub(crate) const CLINICALDATA: &'static str = "dbclinicalcore.json";
+}
 
 pub(crate) mod SqlScripts {
     use chrono::NaiveDate;

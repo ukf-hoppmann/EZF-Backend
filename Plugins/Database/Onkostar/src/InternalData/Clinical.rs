@@ -3,7 +3,7 @@ use diesel::{MysqlConnection, Queryable};
 use serde::{Deserialize, Serialize};
 use Common::Database::Sql::Engine::QueryFactory::{BuildSqlExpression, LoadData};
 
-use super::SqlScripts;
+use super::SqlScripts::{self, ResultData};
 
 pub(crate) fn GetConferenceDate(
     piz: Option<&String>,
@@ -21,12 +21,8 @@ pub(crate) fn GetConferenceDate(
                 let ref expression = std::str::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string();
-                let results = LoadData::<SqlScripts::ResultData>(
-                    Some(expression),
-                    Some(whereClause),
-                    None,
-                    connector,
-                );
+                let results =
+                    LoadData::<ResultData>(Some(expression), Some(whereClause), None, connector);
                 if let Ok(resultData) = results.as_ref() {
                     if let Some(result) = resultData.first() {
                         return result.conferencedate;

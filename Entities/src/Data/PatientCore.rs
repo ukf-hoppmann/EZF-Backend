@@ -18,6 +18,7 @@ pub enum Sex {
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(skip)]
+    #[serde(default)]
     pub id: Uuid,
     #[serde(rename = "type")]
     pub identifierType: String,

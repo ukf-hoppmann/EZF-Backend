@@ -65,7 +65,7 @@ pub trait DataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose,...
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String>;
+    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
 }
 
 
@@ -82,23 +82,23 @@ pub trait SubDataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String>;
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
 }
 
 pub trait DataSetKrankenkasse<T> {
-    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String> ;
+    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<T, String> ;
 }
 pub trait DataSetOrganisation<T> {
-    fn load_organisation(piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String>;
+    fn load_organisation(piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
 }
 pub trait DataSetStudieIntern<T> {
-    fn load_studie_intern(piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String>;
+    fn load_studie_intern(piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
 }
 pub trait DataSetResponseLetzteLeitlinienTherapie<T> {
-    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<T, String>;
+    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlConnection) -> Result<T, String>;
 }
 pub trait DataSetResponse<T> {
-    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<T>, String>;
+    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlConnection) -> Result<Vec<T>, String>;
 }
 
 
@@ -127,24 +127,13 @@ impl PropertyCatalogue {
     /// * `Ok(data_propertycatalogue)` - if there is no property code and no property id, so then PropertyCatalogue with null-values will be returned
     /// * `Ok(s)` - as a clone from data_propertycatalogue, if there is an error, because the data is not avaialable in thr Merkmalskatalog. But then the programm should not stop, a warn will be logged
     /// * `Ok(data_propertycatalogue)` - if the code and version_id will be replaced with the full description from the Merkmalskatalog
-    pub fn load_property_catalogue(property_id: Option<i32>, property_code: Option<String>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<PropertyCatalogue, String> {
+    pub fn load_property_catalogue(property_id: Option<i32>, property_code: Option<String>, connectionResult: &mut MysqlConnection) -> Result<PropertyCatalogue, String> {
         Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
             &["load_property_catalogue"],
         );
-    
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if property_id.is_some() && property_code.is_some() 
         {     
@@ -165,7 +154,7 @@ impl PropertyCatalogue {
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::description.nullable(),
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::note.nullable(),
                 ))
-                .first::<PropertyCatalogue>(connector);
+                .first::<PropertyCatalogue>(connectionResult);
     
             if data_propertycatalogue.is_err() 
             {             
@@ -238,24 +227,13 @@ impl PizList
     /// * `Ok(list)` - as the struct PizList, filled with a empty vector because there are no new patient after the timestamp
     /// * `Err("Could not load piz list")` - if loading the piz from the database failed
     /// * `Err("Timestamp is in the future")` - if the timestamp is in the future
-    pub fn load_piz_list(connectionResult: &mut anyhow::Result<MysqlConnection, String>, timestampfileResult: &anyhow::Result<String, ()>, calculatedTimestamp: NaiveDateTime) -> Result<PizList, String>{
+    pub fn load_piz_list(connectionResult: &mut MysqlConnection, timestampfileResult: &anyhow::Result<String, ()>, calculatedTimestamp: NaiveDateTime) -> Result<PizList, String>{
        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
             &["load_piz_list"],
         );
-    
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let mut timestampFile: PathBuf = PathBuf::from(String::default());
 
@@ -281,7 +259,7 @@ impl PizList
                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string(); 
-                            let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connector);
+                            let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                         if let Ok(resultdata) = results.as_ref()
                         {
                             let list = PizList::Convert(resultdata);
@@ -330,7 +308,7 @@ impl PizList
                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string(); 
-                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connector);
+                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                         if let Ok(resultdata) = results.as_ref()
                         {
                             let list = PizList::Convert(resultdata);
@@ -363,7 +341,7 @@ impl PizList
                                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                                             .unwrap()
                                             .to_string(); 
-                                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connector);
+                                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                                         if let Ok(resultdata) = results.as_ref()
                                         {
                                             let list = PizList::Convert(resultdata);
@@ -434,7 +412,7 @@ impl MetaData
     /// * `Ok(s.geandert_am)` - if there is a later change of a existing patient instead of a new patient
     /// * `Ok(s.angelegt_am)` - if the last change is a new patient
     /// * `Err("Could not load meta data")` - if loading metadata from the database failed
-    pub fn load_meta_data(connectionResult: &mut anyhow::Result<MysqlConnection, String>, timestampfileResult: &anyhow::Result<String, ()>)-> Result<Option<NaiveDateTime>, String> 
+    pub fn load_meta_data(connectionResult: &mut MysqlConnection, timestampfileResult: &anyhow::Result<String, ()>)-> Result<Option<NaiveDateTime>, String> 
     {    
        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
@@ -443,16 +421,7 @@ impl MetaData
             &["load_meta_data"],
         );
 
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
+        let connector = connectionResult;
 
         let mut timestampFile: PathBuf = PathBuf::from(String::default());
 
@@ -478,7 +447,7 @@ impl MetaData
                             let ref expression = std::str::from_utf8(resource.data.as_ref())
                                 .unwrap()
                                 .to_string(); 
-                                let results = LoadData::<ResultData>(Some(expression), None, Some(limitaion).as_ref(), connector);
+                            let results = LoadData::<ResultData>(Some(expression), None, Some(limitaion).as_ref(), connector);
                             if let Ok(resultdata) = results.as_ref()
                             {
                                 let metadata = MetaData::Convert(resultdata);
@@ -640,7 +609,7 @@ impl DataSet<Stammdaten> for Stammdaten {
     /// 
     /// * `Ok(data_stammdaten)` - if selecting data from the database succeed
     /// * `Err("Failed to load data of Stammdaten".to_string()` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Stammdaten, String> 
+    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Stammdaten, String> 
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -648,17 +617,6 @@ impl DataSet<Stammdaten> for Stammdaten {
             LevelFilter::Debug,
             &["load_data_models", "Stammdaten"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         if let Ok(mut data_stammdaten) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id)))
@@ -672,7 +630,7 @@ impl DataSet<Stammdaten> for Stammdaten {
                 crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
                 crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
             ))
-            .first::<Stammdaten>(connector) {
+            .first::<Stammdaten>(connectionResult) {
 
             let mut krankenkassenbezeichnung_option = None;
             let krankenkassenbezeichnung_result = Krankenkasse::load_krankenkasse(data_stammdaten.krankenkasse.as_ref(), connectionResult);
@@ -714,7 +672,7 @@ impl DataSet<Einwilligung> for Einwilligung {
     /// 
     /// `Ok(data_einwilligung)` - if selecting data from the database succeed
     /// `Err("Failed to load data of the Einwilligung".to_string())` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Einwilligung, String> 
+    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Einwilligung, String> 
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -722,17 +680,6 @@ impl DataSet<Einwilligung> for Einwilligung {
             LevelFilter::Debug,
             &["load_data_models", "Einwilligung"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-         if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         if let Ok(data_einwilligung) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -745,7 +692,7 @@ impl DataSet<Einwilligung> for Einwilligung {
                 crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::bwhealthcloud.nullable(),
             ))
             .order_by(crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::id.asc())
-            .first::<Einwilligung>(connector) {
+            .first::<Einwilligung>(connectionResult) {
     
            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
@@ -774,7 +721,7 @@ impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
     ///
     /// * `Ok(data_krankenkasse)` - if selecting data from the database succeed
     /// * `Err("Failed to load data of Kraneknkasse".to_string()) - if selecting data from the database failed
-    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Krankenkasse, String> 
+    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<Krankenkasse, String> 
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -782,17 +729,6 @@ impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
             LevelFilter::Debug,
             &["load_krankenkasse", "Krankenkasse"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
            
         if kk_nummer.is_none() {
             let data_krankenkasse = Krankenkasse {
@@ -810,7 +746,7 @@ impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
                 crate::InternalData::Scheme::krankenkasse::krankenkasse::krankenkassennr.nullable(),
                 crate::InternalData::Scheme::krankenkasse::krankenkasse::bezeichnung.nullable(),
             ))
-            .first::<Krankenkasse>(connector);
+            .first::<Krankenkasse>(connectionResult);
     
             if data_krankenkasse.is_ok() 
             {
@@ -844,24 +780,13 @@ impl DataSet<MTBBehandlungsEpisode> for MTBBehandlungsEpisode
     /// * `Ok(data_anmeldedatum_mtb)` - if the sorted vector of mtb dates has a value
     /// * `Ok(data_anmeldedatum_mtb)` - as a null-value, if the sorted vector is full of null-values
     /// * `Err("Failed to load data of the MTB Episode".to_string())` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, __: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<MTBBehandlungsEpisode, String> {
+    fn load_data_models(piz: Option<&String>, __: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MTBBehandlungsEpisode, String> {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
             &["load_data_models", "MTBBehandlungsEpisode"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
        Common::Logging::Logger::Log::Dump(
             "End function {} with return {}",
@@ -870,7 +795,7 @@ impl DataSet<MTBBehandlungsEpisode> for MTBBehandlungsEpisode
             &["load_sub_data_models", "MTBBehandlungsEpisode"],
         );
 
-        Ok(MTBBehandlungsEpisode { anmeldedatum: GetConferenceDate(piz, connector) })
+        Ok(MTBBehandlungsEpisode { anmeldedatum: GetConferenceDate(piz, connectionResult) })
     }
 }
 
@@ -888,7 +813,7 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
     /// 
     /// * `Ok(data_diagnose)` - if selecting data_diagosedata from the database succeed
     /// * `Err("Failed to load data of the Diagnose".to_string())` - if selecting data_diagnosedata from the database failed
-    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Diagnosen>, String>
+    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Diagnosen>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -896,17 +821,6 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
             LevelFilter::Debug,
             &["load_data_models", "Diagnose"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_diagnosedata: Result<Vec<DiagnoseData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -929,7 +843,7 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
                 crate::InternalData::Scheme::diagnose::dk_diagnose::icdo3histologie_propcat_version.nullable(),
             ))
             .order_by(crate::InternalData::Scheme::diagnose::dk_diagnose::id.desc())
-            .load::<DiagnoseData>(connector);
+            .load::<DiagnoseData>(connectionResult);
 
         if data_diagnosedata.is_ok() 
         {    
@@ -1065,7 +979,7 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
 
 impl SubDataSet<Stadien> for Stadien
 {
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Stadien, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Stadien, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1073,17 +987,6 @@ impl SubDataSet<Stadien> for Stadien
             LevelFilter::Debug,
             &["load_sub_data_models", "Tumorausbreitung"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         if let Ok(data_stadiumdata) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1098,7 +1001,7 @@ impl SubDataSet<Stadien> for Stadien
                 crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable()
             ))
             .order_by(crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable().desc())
-            .first::<Stadium>(connector) {
+            .first::<Stadium>(connectionResult) {
 
             let mut whogradzns_vector = Vec::new();
             let whogradzns_result = WhoGradZNS::load_sub_data_models(piz, data_stadiumdata.id, mtbdate, connectionResult);
@@ -1131,7 +1034,7 @@ impl SubDataSet<Stadien> for Stadien
 
 impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS
 {
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<WhoGradZNS>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<WhoGradZNS>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1139,17 +1042,6 @@ impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS
             LevelFilter::Debug,
             &["load_sub_data_models", "WhoGradZNS"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         let data_tumorausbreitung: Result<Vec<WhoGradZNS>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1165,7 +1057,7 @@ impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS
                 crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::klassifikation.nullable(),
                 crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::wert.nullable()
             ))
-            .load::<WhoGradZNS>(connector);
+            .load::<WhoGradZNS>(connectionResult);
 
         if data_tumorausbreitung.is_ok() 
         {
@@ -1197,24 +1089,13 @@ impl SubDataSet<Tumorausbreitung> for Tumorausbreitung {
     /// 
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Ok(t)` - filled with none values, because there is no document before the mtb
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Tumorausbreitung, String> {
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Tumorausbreitung, String> {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
             &["load_sub_data_models", "Tumorausbreitung"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
  
         if mtbdate.is_some()
         {
@@ -1244,7 +1125,7 @@ impl SubDataSet<Tumorausbreitung> for Tumorausbreitung {
                     crate::InternalData::Scheme::verlauf::dk_verlauf::residuenfm_propcat_version.nullable() 
                 ))
                 .order_by(crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable().desc())
-                .first::<Tumorausbreitung>(connector) 
+                .first::<Tumorausbreitung>(connectionResult) 
             {
                 let mut catalogue_ausbreitungprimaertumor_option = None;
                 let catalogue_ausbreitungprimaertumor_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.ausbreitung_primaertumor_propcat, data_tumorausbreitung.ausbreitung_primaertumor, connectionResult);
@@ -1326,7 +1207,7 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
     /// 
     /// * `Ok(data_verwandte)` - if selecting data_verwandtedata from the database succeed
     /// * `Err("Failed to load data of Verwandte".to_string())` - if selecting data_diagnosedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Verwandte>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Verwandte>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1334,17 +1215,6 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
             LevelFilter::Debug,
             &["load_sub_data_models", "Verwandte"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_verwandtedata: Result<Vec<VerwandteData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1359,7 +1229,7 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
                 crate::InternalData::Scheme::anamnese::dk_anamnese::familienanamnese.nullable(),
                 crate::InternalData::Scheme::anamnese::dk_anamnese::familienanamnese_propcat_version.nullable(),
             ))
-            .load::<VerwandteData>(connector);
+            .load::<VerwandteData>(connectionResult);
 
         if data_verwandtedata.is_ok() 
         {
@@ -1425,7 +1295,7 @@ impl SubDataSet<Vec<Begleiterkrankung>> for Begleiterkrankung {
     /// 
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Begleiterkranklung".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Begleiterkrankung>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Begleiterkrankung>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1433,17 +1303,6 @@ impl SubDataSet<Vec<Begleiterkrankung>> for Begleiterkrankung {
             LevelFilter::Debug,
             &["load_sub_data_models", "Begleiterkrankung"],
         );
-        
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_verwandte: Result<Vec<Begleiterkrankung>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1456,7 +1315,7 @@ impl SubDataSet<Vec<Begleiterkrankung>> for Begleiterkrankung {
                 crate::InternalData::Scheme::begleiterkrankung::dk_begleiterkrankung::diagnose.nullable(),
                 crate::InternalData::Scheme::begleiterkrankung::dk_begleiterkrankung::diagnose_propcat_version.nullable(),
             ))
-            .load::<Begleiterkrankung>(connector);
+            .load::<Begleiterkrankung>(connectionResult);
 
         if data_verwandte.is_ok() {
             let mut vector: Vec<Begleiterkrankung> = Vec::new();
@@ -1509,7 +1368,7 @@ impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
     /// 
     /// * `Ok(data_letztetherapielinie)` - if selecting data_letztetherapieliniedata from the database succeed
     /// * `Err("Failed to load data of LetzteLeitlinienTherapie".to_string()` - if selecting data_letztetherapieliniedata from the database failed   
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<LetzteLeitlinienTherapie, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<LetzteLeitlinienTherapie, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1517,17 +1376,6 @@ impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
             LevelFilter::Debug,
             &["load_sub_data_models", "LetzteLeitlinienTherapie"],
         );
-        
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         if mtbdate.is_some()
         {
@@ -1550,7 +1398,7 @@ impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
                     crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch_propcat_version.nullable(),
                 ))
                 .order_by(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable().desc())
-                .first::<LetzteLeitlinienTherapieData>(connector) {
+                .first::<LetzteLeitlinienTherapieData>(connectionResult) {
 
                 let mut catalogue_grund_abbruch_option = None;
                 let catalogue_grund_abbruch_result = PropertyCatalogue::load_property_catalogue(data_letztetherapieliniedata.grund_abbruch_propcat, data_letztetherapieliniedata.grund_abbruch, connectionResult);
@@ -1599,7 +1447,7 @@ impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
 }
 
 impl DataSetResponseLetzteLeitlinienTherapie<ResponseBefund> for ResponseBefund{
-    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<ResponseBefund, String>
+    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<ResponseBefund, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1607,17 +1455,6 @@ impl DataSetResponseLetzteLeitlinienTherapie<ResponseBefund> for ResponseBefund{
             LevelFilter::Debug,
             &["load_sub_data_models", "ResponseBefund"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if let Ok(data_responsebefund) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1630,7 +1467,7 @@ impl DataSetResponseLetzteLeitlinienTherapie<ResponseBefund> for ResponseBefund{
                 crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
                 crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
             ))
-            .first::<ResponseBefund>(connector) {
+            .first::<ResponseBefund>(connectionResult) {
                 
            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
@@ -1661,7 +1498,7 @@ impl SubDataSet<EcogStatus> for EcogStatus {
     /// 
     /// * `Ok(data_ecog)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Ecog Status".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<EcogStatus, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<EcogStatus, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1669,17 +1506,6 @@ impl SubDataSet<EcogStatus> for EcogStatus {
             LevelFilter::Debug,
             &["load_sub_data_models", "EcogStatus"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if mtbdate.is_some()
         {
@@ -1698,7 +1524,7 @@ impl SubDataSet<EcogStatus> for EcogStatus {
                     crate::InternalData::Scheme::diagnostik::dk_diagnostik::leistungszustand_propcat_version.nullable()
                 ))
                 .order_by(crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum.nullable().desc())
-                .first::<EcogStatus>(connector) 
+                .first::<EcogStatus>(connectionResult) 
             {        
                 let mut catalogue_ecog_option = None;
                 let catalogue_ecog_result = PropertyCatalogue::load_property_catalogue(data_ecog.wert_propcat, data_ecog.wert, connectionResult);
@@ -1739,24 +1565,13 @@ impl SubDataSet<Histologie> for Histologie {
     /// 
     /// * `Ok(data_histologie)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Histologie".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Histologie, String> 
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Histologie, String> 
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
             &["load_sub_data_models", "Histologie"]);
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if let Ok(mut data_histologie) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1775,7 +1590,7 @@ impl SubDataSet<Histologie> for Histologie {
                 crate::InternalData::Scheme::pathologie::dk_pathologie::befundtext.nullable(),
             ))
             .order_by(crate::InternalData::Scheme::pathologie::dk_pathologie::histologiedatum.nullable().asc())
-            .first::<Histologie>(connector)
+            .first::<Histologie>(connectionResult)
         {            
             let mut catalogue_massgeblicher_befund_option = None;
             let catalogue_massgeblicher_befund_result = PropertyCatalogue::load_property_catalogue(data_histologie.massgeblicher_befund_propcat, data_histologie.massgeblicher_befund, connectionResult);
@@ -1814,7 +1629,7 @@ impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
     /// 
     /// * `Ok(data_tumorprobe)` - if selecting data_tumorprobedata from the database succeed
     /// * `Err("Failed to load data of Tumorprobe".to_string())` - if selecting data_tumorprobedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Tumorprobe>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Tumorprobe>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1822,17 +1637,6 @@ impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
             LevelFilter::Debug,
             &["load_sub_data_models", "Tumorprobe"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
 
         if mtbdate.is_some()
         {
@@ -1857,7 +1661,7 @@ impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
                     crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::entnahmemethode_propcat_version.nullable(),
                 ))
                 .order_by(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable().asc())
-                .load::<TumorprobeData>(connector);
+                .load::<TumorprobeData>(connectionResult);
         
             if data_tumorprobedata.is_ok() {
     
@@ -1953,7 +1757,7 @@ impl SubDataSet<MolekularPathologieBefund> for MolekularPathologieBefund {
     /// 
     /// * `Ok(data_molekularpathologiebefund)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the MolekularpathologieBefund".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<MolekularPathologieBefund, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MolekularPathologieBefund, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -1961,17 +1765,6 @@ impl SubDataSet<MolekularPathologieBefund> for MolekularPathologieBefund {
             LevelFilter::Debug,
             &["load_sub_data_models", "MolekularPathologieBefund"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if let Ok(mut data_molekularpathologiebefund) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -1985,7 +1778,7 @@ impl SubDataSet<MolekularPathologieBefund> for MolekularPathologieBefund {
                 crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable(),
                 crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::bemerkung.nullable()
             ))
-            .first::<MolekularPathologieBefund>(connector) {
+            .first::<MolekularPathologieBefund>(connectionResult) {
 
             let mut organisation_option = None;
             let organisation_result = Organisation::load_organisation(piz, data_molekularpathologiebefund.fachabteilung, connectionResult);
@@ -2022,7 +1815,7 @@ impl DataSetOrganisation<Organisation> for Organisation {
     ///
     /// * `Ok(data_orgnisation)` - if selecting data from the database succeed
     /// * `Err`("Failed to load data of Organisation".to_string()) - if selecting data failed
-    fn load_organisation(_piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Organisation, String>
+    fn load_organisation(_piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlConnection) -> Result<Organisation, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2030,17 +1823,6 @@ impl DataSetOrganisation<Organisation> for Organisation {
             LevelFilter::Debug,
             &["load_organisation", "Organisation"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if organisation_id.is_none()
         {
@@ -2059,7 +1841,7 @@ impl DataSetOrganisation<Organisation> for Organisation {
                 crate::InternalData::Scheme::organisationunit::organisationunit::id.nullable(),
                 crate::InternalData::Scheme::organisationunit::organisationunit::description.nullable(),
             ))
-            .first::<Organisation>(connector);
+            .first::<Organisation>(connectionResult);
 
             if data_orgnisation.is_ok()
             {
@@ -2092,7 +1874,7 @@ impl SubDataSet<Tumorzellgehalt> for Tumorzellgehalt {
     /// 
     /// `Ok(data_tumorzellgehalt)` - if selecting data from the database succeed
     /// `Err("Failed to load data of the Tumorzellgehalt".to_string())` - if selecting data from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, __: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Tumorzellgehalt, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, __: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Tumorzellgehalt, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2100,17 +1882,6 @@ impl SubDataSet<Tumorzellgehalt> for Tumorzellgehalt {
             LevelFilter::Debug,
             &["load_sub_data_models", "Tumorzellgehalt"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_tumorzellgehalt: Result<Tumorzellgehalt, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2121,7 +1892,7 @@ impl SubDataSet<Tumorzellgehalt> for Tumorzellgehalt {
             .select((
                 crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::tumorzellgehalt.nullable(),
             ))
-            .first::<Tumorzellgehalt>(connector);
+            .first::<Tumorzellgehalt>(connectionResult);
             
         if data_tumorzellgehalt.is_ok() 
         {
@@ -2155,7 +1926,7 @@ impl SubDataSet<Vec<Therapieplan>> for Therapieplan {
     /// 
     /// * `Ok(data_therapieplan)` - if selecting data_therapieplandata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_therapieplandata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Therapieplan>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Therapieplan>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2163,17 +1934,6 @@ impl SubDataSet<Vec<Therapieplan>> for Therapieplan {
             LevelFilter::Debug,
             &["load_sub_data_models", "Therapieplan"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_therapieplandata: Result<Vec<TherapieplanData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2190,7 +1950,7 @@ impl SubDataSet<Vec<Therapieplan>> for Therapieplan {
                 crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::llg_th_durchgefuert_propcat_version.nullable(),
             ))
             .order_by(crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::datum.nullable().asc())
-            .load::<TherapieplanData>(connector);
+            .load::<TherapieplanData>(connectionResult);
 
         if data_therapieplandata.is_ok() {
 
@@ -2266,7 +2026,7 @@ impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
     /// 
     /// * `Ok(data_therapieempfehlung)` - if selecting data_therapieempfehlungdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_therapieempfehlungdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Therapieempfehlung>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Therapieempfehlung>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2274,17 +2034,6 @@ impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
             LevelFilter::Debug,
             &["load_sub_data_models", "Therapieempfehlung"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_therapieempfehlungdata: Result<Vec<TherapieempfehlungData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2309,7 +2058,7 @@ impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::substanz5_propcat_version.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::priorisierung.nullable(),
             ))
-            .load::<TherapieempfehlungData>(connector);
+            .load::<TherapieempfehlungData>(connectionResult);
         
         if data_therapieempfehlungdata.is_ok() {
 
@@ -2429,7 +2178,7 @@ impl SubDataSet<Evidenzlevel> for Evidenzlevel {
     /// 
     /// * `Ok(data_evidenzlevel)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Evidenzlevel".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Evidenzlevel, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Evidenzlevel, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2437,17 +2186,6 @@ impl SubDataSet<Evidenzlevel> for Evidenzlevel {
             LevelFilter::Debug,
             &["load_sub_data_models", "Evidenzlevel"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if let Ok(mut data_evidenzlevel) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2464,7 +2202,7 @@ impl SubDataSet<Evidenzlevel> for Evidenzlevel {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevelzusatzcode_propcat_version.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung_merkmale::dk_cccf_zpm_empfehlung_merkmale::feldwert.nullable(),
             ))
-            .first::<Evidenzlevel>(connector) {
+            .first::<Evidenzlevel>(connectionResult) {
 
             let mut catalogue_evidenzlevel_option = None;
             let catalogue_evidenzlevel_result = PropertyCatalogue::load_property_catalogue(data_evidenzlevel.graduierung_propcat, data_evidenzlevel.graduierung, connectionResult);
@@ -2512,7 +2250,7 @@ impl SubDataSet<MolekularAlterationen> for MolekularAlterationen {
     /// 
     /// * `Ok(data_molekularealterationen)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the MolekularAlterationen".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<MolekularAlterationen, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MolekularAlterationen, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2520,17 +2258,6 @@ impl SubDataSet<MolekularAlterationen> for MolekularAlterationen {
             LevelFilter::Debug,
             &["load_sub_data_models", "MolekularAlterationen"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         if let Ok(mut data_molekularealterationen) = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2545,7 +2272,7 @@ impl SubDataSet<MolekularAlterationen> for MolekularAlterationen {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::gen.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::variante.nullable(),
             ))
-            .first::<MolekularAlterationen>(connector) {
+            .first::<MolekularAlterationen>(connectionResult) {
 
             let mut catalogue_ergebnis_option = None;
             let catalogue_ergebnis_result = PropertyCatalogue::load_property_catalogue(data_molekularealterationen.ergebnis_propcat, data_molekularealterationen.ergebnis, connectionResult);
@@ -2585,7 +2312,7 @@ impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
     /// 
     /// * `Ok(data_empfehlung)` - if selecting data_empfehlungdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_empfehlungdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Empfehlung>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Empfehlung>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2593,17 +2320,6 @@ impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
             LevelFilter::Debug,
             &["load_sub_data_models", "Empfehlung"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_empfehlungdata: Result<Vec<EmpfehlungData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2620,7 +2336,7 @@ impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::studie.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::studieextern.nullable(),
             ))
-            .load::<EmpfehlungData>(connector);
+            .load::<EmpfehlungData>(connectionResult);
     
         if data_empfehlungdata.is_ok() {
 
@@ -2698,19 +2414,8 @@ impl DataSetStudieIntern<StudieIntern> for StudieIntern
     /// * `Ok(data_studieintern)` - filled with null-values, if data_studieintern is none or an empty string
     /// * `Ok(data_studieintern)` - filled with values of the intern study
     /// * `Err("Failed to load data of interne studie".to_string())` - if selecting data_studieintern from the database failed
-    fn load_studie_intern(_piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<StudieIntern, String> 
-    {
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
-        
+    fn load_studie_intern(_piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<StudieIntern, String> 
+    {        
         if studienkennung.is_none() || studienkennung.as_ref().unwrap().is_empty()
         {    
             return Ok(StudieIntern::default());
@@ -2728,7 +2433,7 @@ impl DataSetStudieIntern<StudieIntern> for StudieIntern
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code.nullable(),
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::note.nullable(),
                 ))
-                .first::<StudieIntern>(connector);
+                .first::<StudieIntern>(connectionResult);
 
             if data_studieintern.is_ok() 
             {
@@ -2756,7 +2461,7 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
     /// 
     /// * `Ok(data_systemischetherapie)` - if selecting data_systemischetherapiedata from the database succeed
     /// * `Err("Failed to load data of the SystmischeTherapie".to_string())` - if selecting data_systemischetherapiedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<SystemischeTherapie>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<SystemischeTherapie>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2764,17 +2469,6 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
             LevelFilter::Debug,
             &["load_sub_data_models", "SystemischeTherapie"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_systemischetherapiedata: Result<Vec<SystemischeTherapieData>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2801,7 +2495,7 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch_propcat_version.nullable(),
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beendigung_sonstige_gruende.nullable()
             ))
-            .load::<SystemischeTherapieData>(connector);
+            .load::<SystemischeTherapieData>(connectionResult);
     
         if data_systemischetherapiedata.is_ok()
         {
@@ -2916,7 +2610,7 @@ impl SubDataSet<Vec<Wirkstoffe>> for Wirkstoffe {
     /// 
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Wirkstoffe".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<Wirkstoffe>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Wirkstoffe>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -2924,17 +2618,6 @@ impl SubDataSet<Vec<Wirkstoffe>> for Wirkstoffe {
             LevelFilter::Debug,
             &["load_sub_data_models", "Wirkstoffe"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_wirkstoffe: Result<Vec<Wirkstoffe>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -2946,7 +2629,7 @@ impl SubDataSet<Vec<Wirkstoffe>> for Wirkstoffe {
                 crate::InternalData::Scheme::substanz::dk_substanz::substanz.nullable(),
                 crate::InternalData::Scheme::substanz::dk_substanz::substanz_propcat_version.nullable(),
             ))
-            .load::<Wirkstoffe>(connector);
+            .load::<Wirkstoffe>(connectionResult);
     
         if data_wirkstoffe.is_ok() 
         {
@@ -2999,7 +2682,7 @@ impl SubDataSet<Vec<FollowUp>> for FollowUp {
     /// 
     /// * `Ok(data_antrag)` - if selecting data_antragdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_antragdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<FollowUp>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<FollowUp>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -3007,17 +2690,6 @@ impl SubDataSet<Vec<FollowUp>> for FollowUp {
             LevelFilter::Debug,
             &["load_sub_data_models", "FollowUp"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_antragdata: Result<Vec<AntragKostenuebernahme>, diesel::result::Error>  = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -3030,7 +2702,7 @@ impl SubDataSet<Vec<FollowUp>> for FollowUp {
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::antragsdatum.nullable(),
             ))
-            .load::<AntragKostenuebernahme>(connector);
+            .load::<AntragKostenuebernahme>(connectionResult);
         
         if data_antragdata.is_ok() 
         {
@@ -3076,7 +2748,7 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
     /// 
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the AntwortKostenuebernahme".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<AntwortKostenuebernahme>, String>
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<AntwortKostenuebernahme>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -3084,17 +2756,6 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
             LevelFilter::Debug,
             &["load_sub_data_models", "AntwortKostenuebernahme"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_antwort: Result<Vec<AntwortKostenuebernahme>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -3109,7 +2770,7 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::grundderablehnung.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::grundderablehnung_propcat_version.nullable(),
             ))
-            .load::<AntwortKostenuebernahme>(connector);
+            .load::<AntwortKostenuebernahme>(connectionResult);
     
         if data_antwort.is_ok()
         {
@@ -3171,7 +2832,7 @@ impl DataSetResponse<ResponseBefund> for ResponseBefund
     /// 
     /// * `Ok(vector)` - if selecting data_responsebefund from the database succeed
     /// * `Err("Failed to load data of the Response Befund".to_string())` - if selecting data_responsebefund from the database failed
-    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut anyhow::Result<MysqlConnection, String>) -> Result<Vec<ResponseBefund>, String>
+    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<ResponseBefund>, String>
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
@@ -3179,17 +2840,6 @@ impl DataSetResponse<ResponseBefund> for ResponseBefund
             LevelFilter::Debug,
             &["load_sub_data_models", "ResponseBefund"],
         );
-
-        let ref mut connector: MysqlConnection;
-
-        if let Ok(connection) = connectionResult
-        {
-            connector = connection;
-        }
-        else 
-        {
-            return Err(connectionResult.as_ref().err().unwrap().to_string());
-        }
         
         let data_responsebefund: Result<Vec<ResponseBefund>, diesel::result::Error> = patient
             .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
@@ -3202,7 +2852,7 @@ impl DataSetResponse<ResponseBefund> for ResponseBefund
                 crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
                 crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
             ))
-        .load::<ResponseBefund>(connector);
+        .load::<ResponseBefund>(connectionResult);
 
         if data_responsebefund.is_ok()
         {

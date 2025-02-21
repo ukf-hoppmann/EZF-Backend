@@ -97,10 +97,10 @@ pub mod ConnectionFactory {
         })
     }
 
-    pub fn establishConnector() -> anyhow::Result<*const MysqlConnection, String> {
+    pub fn establishConnector() -> anyhow::Result<MysqlConnection, String> {
         let mut counter: u16 = 0;
         let maxLoop;
-        let mut err;
+        let mut err = "Configuration of sql connection is invalid.".to_string();
 
         let result = super::ConfigFactory::get();
         if let Ok(config) = result {
@@ -109,23 +109,13 @@ pub mod ConnectionFactory {
                 let result = fetchMysqlConnection();
                 let s = getInstance();
                 let data = s.inner.lock().unwrap();
-                if result && data.connected {
-                    let conn = data.connector.as_ref().unwrap().as_ref().unwrap() as *const MysqlConnection;
-                    return Ok(conn);
-                } else {
-                    if data.connector.is_some() {
-                        let error = data.connector.as_ref().unwrap();
-                        err = error.as_ref().err().as_ref().unwrap().to_string();
-                    }
-                    else {
-                        err = diesel::ConnectionError::CouldntSetupConfiguration(diesel::result::Error::NotFound).to_string();
-                    }
+                if data.connected {
+                    return result;
                 }
-                // if connectionResult.is_some() {
-                //     return Ok(connectionResult.unwrap().unwrap());
-                // } else {
-                //     err = "Sql connection could not fetched".to_string();
-                // }
+
+                if result.is_err() {
+                    err = result.err().as_ref().unwrap().to_string();
+                }
 
                 counter += 1;
                 if counter >= maxLoop {
@@ -146,9 +136,6 @@ pub mod ConnectionFactory {
         let mut data = s.inner.lock().unwrap();
 
         if data.connected {
-            let connector = data.connector.as_ref().unwrap().as_ref().unwrap();
-            let _ = connector;
-            data.connector = None;
             data.connected = false;
             return Ok(());
         }
@@ -161,22 +148,22 @@ pub mod ConnectionFactory {
     /// # Return
     ///
     /// * `connection` - as a MysqlConnection
-    fn fetchMysqlConnection() -> bool {
+    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
         let connectionResult = data.establish_connection();
         data.connected = connectionResult.is_ok();
-        data.connector = Some(connectionResult);
 
-        // if data.connected {s
-        //     result = Ok(connectionResult.unwrap());
-        //     return result;
-        // } else {
-        //     let errStr = connectionResult.err().unwrap().to_string();
-        //     result = Err(errStr);
-        // }
+        let result;
 
-        data.connected
+        if data.connected {
+            result = Ok(connectionResult.unwrap());
+        } else {
+            let errStr = connectionResult.err().unwrap().to_string();
+            result = Err(errStr);
+        }
+
+        result
     }
 }

@@ -6,6 +6,7 @@ use std::{
     any::Any,
     io::{Error, ErrorKind},
     path::PathBuf,
+    sync::Arc,
 };
 use Common::{
     Database::{
@@ -26,6 +27,7 @@ use UseCases::{
     },
 };
 
+pub(crate) mod DataAccess;
 pub(crate) mod InternalData;
 pub(crate) mod LoadResponse;
 
@@ -36,7 +38,7 @@ pub struct Onkostar {
     loaded: bool,
     configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<anyhow::Result<&'static MysqlConnection, String>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<MysqlConnection, String>>>,
 }
 
 /*
@@ -139,9 +141,7 @@ impl IPlugin for Onkostar {
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        if !self.loaded
-        /*&& self.connector.is_none()*/
-        {
+        if !self.loaded {
             let result = Common::Helper::Functions::readfiletostring(&self.configfile);
             if let Ok(json) = result.as_ref() {
                 let path = PathBuf::from(&self.configfile)
@@ -151,12 +151,10 @@ impl IPlugin for Onkostar {
                     .to_string();
                 let result = Common::Database::Sql::ConfigFactory::create(&path, json).is_ok();
                 if result {
-                    let connectionResult = establishConnector();
+                    let connectionResult: Result<MysqlConnection, String> = establishConnector();
                     self.loaded = connectionResult.is_ok();
                     if self.loaded {
-                        if let Some(connector) = unsafe { connectionResult.unwrap().as_ref() } {
-                            self.connector = Some(Ok(connector));
-                        }
+                        self.connector = Some(Arc::new(connectionResult));
                     }
                 }
             }
@@ -216,15 +214,31 @@ impl IDataSource for Onkostar {
         match op {
             KindOfOperation::Load => {
                 if self.loaded {
-                    let connector = self.connector.as_ref().unwrap();
-                    let response = LoadResponse::LoadResponse::build(connector, request.to_box());
-                    return Ok(Box::new(response));
+                    let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
+                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
+                        as *const MysqlConnection
+                        as *mut MysqlConnection;
+                    if let Some(connector) = unsafe { connectorRef.as_mut() } {
+                        let response =
+                            LoadResponse::LoadResponse::build(connector, request.to_box());
+                        return Ok(Box::new(response));
+                    }
+                    // let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
+                    // if let Ok(connectorMut) = Arc::try_unwrap(connectorResult).as_mut() {
+                    //     if let Ok(connector) = connectorMut {
+                    //         let response =
+                    //             LoadResponse::LoadResponse::build(connector, request.to_box());
+                    //         return Ok(Box::new(response));
+                    //     }
+                    // }
                 } else {
                     return Err(Error::from(ErrorKind::NotConnected).into());
                 }
             }
             _ => unimplemented!(),
         }
+
+        Err(Error::from(ErrorKind::NotConnected).into())
     }
 
     /*
