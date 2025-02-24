@@ -7,6 +7,7 @@ use Entities::{
     Protocol::Parser::parseProtocol,
 };
 
+#[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct LoadDatabaseRequest {
     pub queries: Vec<String>,

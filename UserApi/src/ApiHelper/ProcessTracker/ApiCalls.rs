@@ -35,28 +35,22 @@ pub(crate) fn processGetPatientList() -> anyhow::Result<Vec<PatientCore>> {
     // If the datasource is not None, then apply the sequence manager to the datasource and return the data
     if let Some(datasourceRef) = datasource {
         let operation = UseCases::BuildOperation(datasourceRef);
-        let response = UseCases::ApplySeqManager(operation);
+        let responseResult = UseCases::ApplySeqManager(operation);
 
-        if let Ok(dataRepo) = response {
-            let dataRepo = dataRepo
-                .getRepository()
-                .convert()
-                .downcast_ref::<CoreDataRepository>()
-                .unwrap();
+        if let Ok(response) = responseResult {
+            let jsonOption = response.getRepository().to_json();
+            if let Some(json) = jsonOption.as_ref() {
+                let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
+                if let Ok(coredata) = coredataResult.as_ref() {
+                    let returnData = coredata
+                        .molgenDbData
+                        .iter()
+                        .map(|datum| datum.downcast_ref::<PatientCore>().unwrap().clone())
+                        .collect::<Vec<PatientCore>>();
 
-            let returnData = dataRepo
-                .molgenDbData
-                .iter()
-                .map(|datum| {
-                    datum
-                        .convert()
-                        .downcast_ref::<PatientCore>()
-                        .unwrap()
-                        .clone()
-                })
-                .collect::<Vec<PatientCore>>();
-
-            return Ok(returnData);
+                    return Ok(returnData);
+                }
+            }
         }
     }
 

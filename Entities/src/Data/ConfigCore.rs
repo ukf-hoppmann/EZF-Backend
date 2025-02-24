@@ -4,6 +4,7 @@ use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
+#[repr(C)]
 #[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
     pub field1: String,
@@ -16,6 +17,7 @@ pub struct MainConfig {
     It will be used to identy a patient and to store the basic information of a patient.
     Genetic data will be linked but stored in a different struct.
 */
+#[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ConfigCore {
     #[serde(skip)]
@@ -48,8 +50,13 @@ impl IDynamic for ConfigCore {
     }
 }
 
+#[typetag::serde]
 impl IData for ConfigCore {
     fn getType(&self) -> KindOfDataType {
         KindOfDataType::CoreConfig
+    }
+
+    fn to_box(&self) -> Box<dyn IData> {
+        Box::new(self.clone())
     }
 }

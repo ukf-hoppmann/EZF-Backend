@@ -2,5 +2,5 @@
 
 pub mod Datasource;
 pub mod Interfaces;
-pub(crate) mod Responses;
+pub mod Responses;
 pub(crate) mod Test;

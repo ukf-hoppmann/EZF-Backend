@@ -8,6 +8,7 @@ use Entities::{
 
 use crate::Interfaces::IRequest::IRequest;
 
+#[repr(C)]
 #[derive(Default, Debug, Clone, Hash)]
 pub struct SaveDatabaseRequest {
     pub queries: Vec<String>,

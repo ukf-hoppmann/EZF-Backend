@@ -49,8 +49,8 @@ use log::LevelFilter;
 use serde::Serialize;
 use serde_derive::Deserialize;
 use chrono::Utc;
+use Common::Database::Sql::ConnectionFactory::fetchData;
 use Common::Database::Sql::Engine::QueryFactory::BuildSqlExpression;
-use Common::Database::Sql::Engine::QueryFactory::LoadData;
 use Common::Helper::Functions::readfiletostring;
 
 /// Trait as a Generic to call function load_data_models for the structs Stammdaten, Einwilligung, MTBBehandlungsEpisode, Diagnosen
@@ -259,7 +259,7 @@ impl PizList
                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string(); 
-                            let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
+                            let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                         if let Ok(resultdata) = results.as_ref()
                         {
                             let list = PizList::Convert(resultdata);
@@ -308,7 +308,7 @@ impl PizList
                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string(); 
-                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
+                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                         if let Ok(resultdata) = results.as_ref()
                         {
                             let list = PizList::Convert(resultdata);
@@ -341,7 +341,7 @@ impl PizList
                                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                                             .unwrap()
                                             .to_string(); 
-                                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
+                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
                                         if let Ok(resultdata) = results.as_ref()
                                         {
                                             let list = PizList::Convert(resultdata);
@@ -447,7 +447,7 @@ impl MetaData
                             let ref expression = std::str::from_utf8(resource.data.as_ref())
                                 .unwrap()
                                 .to_string(); 
-                            let results = LoadData::<ResultData>(Some(expression), None, Some(limitaion).as_ref(), connector);
+                            let results = fetchData::<ResultData>(Some(expression), None, Some(limitaion).as_ref(), connector);
                             if let Ok(resultdata) = results.as_ref()
                             {
                                 let metadata = MetaData::Convert(resultdata);
@@ -508,7 +508,7 @@ impl MetaData
                                         let ref expression = std::str::from_utf8(resource.data.as_ref())
                                             .unwrap()
                                             .to_string();
-                                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
+                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
                                         if let Ok(resultdata) = results.as_ref()
                                         {
                                             let metadata = MetaData::Convert(resultdata);
@@ -548,7 +548,7 @@ impl MetaData
                                                             .unwrap()
                                                             .to_string();
             
-                                                        let results = LoadData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
+                                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
                                                         if let Ok(resultdata) = results.as_ref()
                                                         {
                                                             let metadata = MetaData::Convert(resultdata);

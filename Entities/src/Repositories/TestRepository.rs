@@ -1,8 +1,9 @@
-use crate::Interfaces::{IDataRepository::IDataRepository, KindOfRepoType};
-use std::any::Any;
-use Common::Interfaces::IDynamic::IDynamic;
+use serde::{Deserialize, Serialize};
 
-#[derive(Default)]
+use crate::Interfaces::{IDataRepository::IDataRepository, KindOfRepoType};
+
+#[repr(C)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct TestRepository {}
 
 /*
@@ -11,31 +12,13 @@ pub struct TestRepository {}
 unsafe impl Send for TestRepository {}
 unsafe impl Sync for TestRepository {}
 
-/*
- * This implementation is used to implement the IDynamic trait
- */
-impl IDynamic for TestRepository {
-    /*
-     * This function returns the plugin as any
-     */
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    /*
-     * This function returns the plugin as mutable any
-     */
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
+#[typetag::serde]
 impl IDataRepository for TestRepository {
     fn getType(&self) -> KindOfRepoType {
         KindOfRepoType::TESTREPO
     }
 
-    fn to_string(&self) -> Option<String> {
+    fn to_json(&self) -> Option<String> {
         Some("Database connected but no data read!".to_string())
     }
 }

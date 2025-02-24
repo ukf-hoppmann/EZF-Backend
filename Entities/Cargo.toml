@@ -14,10 +14,12 @@ log = "0.4.20"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"
+typetag = "*"
 enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 string-builder = "0.2.0"
 function_name = "0.3.0"
+downcast-rs = "2.0.1"
 chrono = { version = "*", features = ["serde"] }
 uuid = { version = "*", features = ["v4", "serde"] }
 schemars = {version = "0.8.21"}

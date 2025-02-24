@@ -1,13 +1,12 @@
-use crate::{
-    Data::ConfigCore::ConfigCore,
-    Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfDataType, KindOfRepoType},
+use crate::Interfaces::{
+    IData::IData, IDataRepository::IDataRepository, KindOfDataType, KindOfRepoType,
 };
 use ::function_name::named;
-use std::{any::Any, collections::HashMap};
-use string_builder::Builder;
-use Common::Interfaces::IDynamic::IDynamic;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-#[derive(Default)]
+#[repr(C)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct ConfigRepository {
     pub settingsMap: HashMap<KindOfDataType, Box<dyn IData>>,
 }
@@ -18,32 +17,14 @@ pub struct ConfigRepository {
 unsafe impl Send for ConfigRepository {}
 unsafe impl Sync for ConfigRepository {}
 
-/*
- * This implementation is used to implement the IDynamic trait
- */
-impl IDynamic for ConfigRepository {
-    /*
-     * This function returns the plugin as any
-     */
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    /*
-     * This function returns the plugin as mutable any
-     */
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
+#[typetag::serde]
 impl IDataRepository for ConfigRepository {
     fn getType(&self) -> KindOfRepoType {
         KindOfRepoType::CONFIGREPO
     }
 
     #[named]
-    fn to_string(&self) -> Option<String> {
+    fn to_json(&self) -> Option<String> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -51,26 +32,9 @@ impl IDataRepository for ConfigRepository {
             &[&("ConfigRepository::".to_string() + function_name!())],
         );
 
-        if !self.settingsMap.is_empty() {
-            let mut builder = Builder::default();
-            for item in self.settingsMap.iter() {
-                match item.0 {
-                    KindOfDataType::CoreConfig => {
-                        let dataRef = item.1.convert().downcast_ref::<ConfigCore>();
-                        if let Some(config) = dataRef {
-                            let substitute = serde_json::to_string(config);
-                            if let Ok(dataStr) = substitute {
-                                builder.append(dataStr);
-                            }
-                        }
-                    }
-                    _ => unimplemented!(),
-                }
-            }
-
-            if builder.len() > 0 {
-                return Some(builder.string().unwrap());
-            }
+        let result = serde_json::to_string(&self);
+        if let Ok(json) = result {
+            return Some(json);
         }
 
         None

@@ -4,7 +4,7 @@ use uuid::Uuid;
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore},
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::{CoreDataRepository::CoreDataRepository, TestRepository::TestRepository},
+    Repositories::CoreDataRepository::CoreDataRepository,
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -14,6 +14,7 @@ use UseCases::{
 /*
  * This struct represents the database response
  */
+#[repr(C)]
 #[derive(Default)]
 pub(crate) struct LoadResponse {
     /*
@@ -75,10 +76,6 @@ impl LoadResponse {
                         }
                     }
 
-                    this.repository = Some(repository);
-                }
-                KindOfRepoType::TESTREPO => {
-                    let repository = Box::new(TestRepository::default());
                     this.repository = Some(repository);
                 }
 

@@ -5,6 +5,7 @@ use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
+#[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Sex {
     #[default]
@@ -15,6 +16,7 @@ pub enum Sex {
     Female = 0x2,
 }
 
+#[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(skip)]
@@ -30,6 +32,7 @@ pub struct Identifier {
     It will be used to identy a patient and to store the basic information of a patient.
     Genetic data will be linked but stored in a different struct.
 */
+#[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
     #[serde(skip)]
@@ -65,8 +68,13 @@ impl IDynamic for PatientCore {
     }
 }
 
+#[typetag::serde]
 impl IData for PatientCore {
     fn getType(&self) -> KindOfDataType {
         KindOfDataType::CoreData
+    }
+
+    fn to_box(&self) -> Box<dyn IData> {
+        Box::new(self.clone())
     }
 }

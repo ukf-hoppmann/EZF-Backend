@@ -1,7 +1,9 @@
 use chrono::NaiveDate;
 use diesel::{MysqlConnection, Queryable};
 use serde::{Deserialize, Serialize};
-use Common::Database::Sql::Engine::QueryFactory::{BuildSqlExpression, LoadData};
+use Common::Database::Sql::{
+    ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression,
+};
 
 use super::SqlScripts::{self, ResultData};
 
@@ -22,7 +24,7 @@ pub(crate) fn GetConferenceDate(
                     .unwrap()
                     .to_string();
                 let results =
-                    LoadData::<ResultData>(Some(expression), Some(whereClause), None, connector);
+                    fetchData::<ResultData>(Some(expression), Some(whereClause), None, connector);
                 if let Ok(resultData) = results.as_ref() {
                     if let Some(result) = resultData.first() {
                         return result.conferencedate;

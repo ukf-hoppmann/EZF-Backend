@@ -9,6 +9,7 @@ use Common::Interfaces::IDynamic::IDynamic;
     It will be used to identy a patient and to store the basic information of a patient.
     Genetic data will be linked but stored in a different struct.
 */
+#[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Error {
     #[serde(skip)]
@@ -41,9 +42,14 @@ impl IDynamic for Error {
     }
 }
 
+#[typetag::serde]
 impl IData for Error {
     fn getType(&self) -> KindOfDataType {
         KindOfDataType::Error
+    }
+
+    fn to_box(&self) -> Box<dyn IData> {
+        Box::new(self.clone())
     }
 }
 

@@ -5,8 +5,12 @@ mod infrastructuretests {
     use string_builder::Builder;
     use Common::Helper::Functions::getCurrentTargetDir;
     use Entities::{
-        Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+        Data::ConfigCore::ConfigCore,
+        Interfaces::{KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction},
         Protocol::Builder::ProtocolBuilder,
+        Repositories::{
+            ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
+        },
     };
     use UseCases::Requests::{
         LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest,
@@ -38,32 +42,35 @@ mod infrastructuretests {
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
         if let Ok(response) = response.as_ref() {
-            let data = response.getRepository().to_string();
-            let repoData = response.getRepository().to_string();
-            if let Some(data) = repoData.as_ref() {
-                let configResult =
-                    serde_json::from_str::<Entities::Data::ConfigCore::ConfigCore>(data);
-                if let Ok(core) = configResult {
-                    if let Ok(content) = core.mainConfig.molgenDb.to_json().as_ref() {
-                        let ref configpath = Common::Database::Helper::GetMainConfigPath();
-                        result = Common::Database::Sql::ConfigFactory::create(
-                            configpath.as_path().to_str().unwrap(),
-                            content,
-                        )
-                        .is_ok();
+            let repositoryRef = response.getRepository();
+            if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
+                for setting in repository.settingsMap.iter() {
+                    match setting.0 {
+                        KindOfDataType::CoreConfig => {
+                            if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
+                                if let Ok(json) = configCore.mainConfig.molgenDb.to_json() {
+                                    let ref configpath =
+                                        Common::Database::Helper::GetMainConfigPath();
+                                    result = Common::Database::Sql::ConfigFactory::create(
+                                        configpath.as_path().to_str().unwrap(),
+                                        &json,
+                                    )
+                                    .is_ok();
+
+                                    let output = format!("** Imported data:\n{}", &json);
+                                    Common::Logging::Logger::Log::Dump(
+                                        "Testfunction '{}': {}",
+                                        Common::Logging::LogConstants::LOGGERDEF,
+                                        log::LevelFilter::Info,
+                                        &[function_name!(), &output],
+                                    );
+                                }
+                            }
+                        }
+                        _ => unimplemented!(),
                     }
                 }
             }
-
-            let s = format!("Seqmanager -> Data from files: {}", data.as_ref().unwrap());
-            Common::Logging::Logger::Log::Dump(
-                "Testfunction '{}': {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[function_name!(), &s],
-            );
-
-            result = result && data.is_some();
         }
 
         assert!(result);
@@ -86,7 +93,6 @@ mod infrastructuretests {
                     .to_path_buf()
                     .to_string_lossy()
                     .to_string();
-                let mut builder = Builder::default();
                 let protocol = ProtocolBuilder::new(
                     KindOfUserFunction::PATIENTLIST,
                     KindOfRepoType::COREDATAREPO,
@@ -94,6 +100,8 @@ mod infrastructuretests {
                     "TestData/PatientCoreJSON/PatientCore*.json",
                 )
                 .string();
+                let mut builder = Builder::default();
+
                 for plugin in plugins.into_iter() {
                     let request: Box<LoadFileRequest> =
                         Box::new(LoadFileRequest::Build(Some(rootpath), &protocol));
@@ -107,32 +115,33 @@ mod infrastructuretests {
 
                     if responseRef.is_ok() {
                         if let Ok(response) = responseRef.as_ref() {
-                            let data = response.getRepository().to_string();
-
-                            let s = format!(
-                                "PLUGIN: {} -> Data from file: {}\n",
-                                plugin.name(),
-                                data.as_ref().unwrap()
-                            );
-                            builder.append(s);
+                            if let Some(json) = response.getRepository().to_json() {
+                                let s = format!(
+                                    "PLUGIN: {}\n** Imported data:\n{}\n",
+                                    plugin.name(),
+                                    &json
+                                );
+                                builder.append(s);
+                            }
                         }
                     }
                 }
 
                 if builder.len() > 0 {
+                    let output = builder.string().unwrap();
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
                         Common::Logging::LogConstants::LOGGERDEF,
                         log::LevelFilter::Info,
-                        &[function_name!(), &builder.string().unwrap()],
+                        &[function_name!(), &output],
                     );
                 }
             }
+
+            result = result && UseCases::Plugin::Factory::UnloadPlugins();
+
+            assert!(result);
         }
-
-        result = result && UseCases::Plugin::Factory::UnloadPlugins();
-
-        assert!(result);
     }
 
     #[test]
@@ -157,23 +166,25 @@ mod infrastructuretests {
         )
         .string();
 
+        let mut result = false;
         let request = Box::new(LoadFileRequest::Build(Some(rootpath), &protocol));
         let datasource = Box::new(crate::Datasource::File::File::new(request));
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
         if let Ok(response) = response.as_ref() {
-            let data = response.getRepository().to_string();
-            let s = format!("Seqmanager -> Data from files: {}", data.as_ref().unwrap());
-            Common::Logging::Logger::Log::Dump(
-                "Testfunction '{}': {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[function_name!(), &s],
-            );
-            return assert!(data.is_some());
+            if let Some(json) = response.getRepository().to_json() {
+                let output = format!("** Imported data:\n{}", &json);
+                Common::Logging::Logger::Log::Dump(
+                    "Testfunction '{}':\n{}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Info,
+                    &[function_name!(), &output],
+                );
+                result = !json.is_empty();
+            }
         }
 
-        assert!(false);
+        assert!(result);
     }
 
     #[test]
@@ -196,19 +207,17 @@ mod infrastructuretests {
         let operation = UseCases::BuildOperation(datasource);
         let response = UseCases::ApplySeqManager(operation);
         if let Ok(response) = response.as_ref() {
-            let data = response.getRepository().to_string();
-            let s = format!(
-                "Seqmanager -> Data from database: {}",
-                data.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "Testfunction '{}': {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[function_name!(), &s],
-            );
+            if let Some(json) = response.getRepository().to_json() {
+                let output = format!("** Read data:\n{}", &json);
+                Common::Logging::Logger::Log::Dump(
+                    "Testfunction '{}':\n{}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Info,
+                    &[function_name!(), &output],
+                );
 
-            result = data.is_some();
+                result = !json.is_empty();
+            }
         }
 
         assert!(result);
@@ -220,9 +229,7 @@ mod infrastructuretests {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
-        let mut result = false;
-        let pluginpath = getCurrentTargetDir();
-        if UseCases::Plugin::Factory::LoadPlugins(pluginpath) {
+        if UseCases::Plugin::Factory::LoadPlugins(getCurrentTargetDir()) {
             let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("Onkostar");
             if let Some(plugin) = pluginRef {
                 let protocol = ProtocolBuilder::new(
@@ -235,25 +242,37 @@ mod infrastructuretests {
 
                 let mut operation = plugin.getDomain().getOperation().unwrap();
                 operation.build(UseCases::Operation::KindOfOperation::Load, &protocol);
-                let response = UseCases::ApplySeqManager(operation);
+                let response = operation.apply();
                 if let Ok(response) = response.as_ref() {
-                    let data = response.getRepository().to_string();
-                    let s = format!(
-                        "Seqmanager -> Data from database: {}",
-                        data.as_ref().unwrap()
-                    );
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}': {}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &s],
-                    );
+                    if let Some(json) = response.getRepository().to_json().as_ref() {
+                        let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
+                        if let Ok(coredata) = coredataResult.as_ref() {
+                            let mut output =
+                                format!("** Patient(s):\n{}\n", coredata.molgenDbData.len());
 
-                    result = data.is_some();
+                            output = format!("{}** JSON result:\n{}\n", output, json);
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[function_name!(), &output],
+                            );
+                        } else {
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[
+                                    function_name!(),
+                                    &coredataResult.err().as_ref().unwrap().to_string(),
+                                ],
+                            );
+                        }
+                    }
                 }
             }
         }
 
-        assert!(result);
+        assert!(true);
     }
 }

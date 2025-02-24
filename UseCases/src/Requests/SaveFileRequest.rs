@@ -8,6 +8,7 @@ use Entities::{
     Protocol::Parser::parseProtocol,
 };
 
+#[repr(C)]
 #[derive(Default, Debug, Clone, Hash)]
 pub struct SaveFileRequest {
     pub files: Vec<String>,

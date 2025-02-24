@@ -14,8 +14,9 @@ use UseCases::{
 /*
  * This struct represents the database response
  */
+#[repr(C)]
 #[derive(Default)]
-pub(crate) struct LoadDatabaseResponse {
+pub struct LoadDatabaseResponse {
     /*
      * This field is used to store the repository
      */

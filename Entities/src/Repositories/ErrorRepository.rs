@@ -3,10 +3,10 @@ use crate::{
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
 };
 use ::function_name::named;
-use std::any::Any;
-use Common::Interfaces::IDynamic::IDynamic;
+use serde::{Deserialize, Serialize};
 
-#[derive(Default)]
+#[repr(C)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct ErrorRepository {
     pub error: Option<Box<dyn IData>>,
 }
@@ -17,32 +17,14 @@ pub struct ErrorRepository {
 unsafe impl Send for ErrorRepository {}
 unsafe impl Sync for ErrorRepository {}
 
-/*
- * This implementation is used to implement the IDynamic trait
- */
-impl IDynamic for ErrorRepository {
-    /*
-     * This function returns the plugin as any
-     */
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    /*
-     * This function returns the plugin as mutable any
-     */
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
+#[typetag::serde]
 impl IDataRepository for ErrorRepository {
     fn getType(&self) -> KindOfRepoType {
         KindOfRepoType::ERRORREPO
     }
 
     #[named]
-    fn to_string(&self) -> Option<String> {
+    fn to_json(&self) -> Option<String> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -50,16 +32,9 @@ impl IDataRepository for ErrorRepository {
             &[&("ErrorRepository::".to_string() + function_name!())],
         );
 
-        if self.error.is_some() {
-            let error = self
-                .error
-                .as_ref()
-                .unwrap()
-                .convert()
-                .downcast_ref::<Error>();
-            if let Some(err) = error {
-                return Some(err.error.clone());
-            }
+        let result = serde_json::to_string(&self);
+        if let Ok(json) = result {
+            return Some(json);
         }
 
         None

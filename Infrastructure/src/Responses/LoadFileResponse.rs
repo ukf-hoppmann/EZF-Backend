@@ -19,8 +19,9 @@ use UseCases::{
 /*
  * This struct represents the file response
  */
+#[repr(C)]
 #[derive(Default)]
-pub(crate) struct LoadFileResponse {
+pub struct LoadFileResponse {
     /*
      * This field is used to store the repository
      */

@@ -1,9 +1,13 @@
 use std::fmt::Debug;
 
-use Common::Interfaces::IDynamic::IDynamic;
+use downcast_rs::{impl_downcast, DowncastSync};
 
 use super::KindOfDataType;
 
-pub trait IData: IDynamic + Sync + Send + Debug {
+#[typetag::serde(tag = "data")]
+pub trait IData: Sync + Send + Debug + DowncastSync {
     fn getType(&self) -> KindOfDataType;
+
+    fn to_box(&self) -> Box<dyn IData>;
 }
+impl_downcast!(sync IData);

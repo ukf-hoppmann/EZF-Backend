@@ -1,10 +1,13 @@
-use Common::Interfaces::IDynamic::IDynamic;
+use downcast_rs::{impl_downcast, DowncastSync};
 
 use super::KindOfRepoType;
 
-pub trait IDataRepository: IDynamic + Sync + Send {
+#[typetag::serde(tag = "repository")]
+pub trait IDataRepository: Sync + Send + DowncastSync {
     fn getType(&self) -> KindOfRepoType;
-    fn to_string(&self) -> Option<String> {
+
+    fn to_json(&self) -> Option<String> {
         None
     }
 }
+impl_downcast!(sync IDataRepository);

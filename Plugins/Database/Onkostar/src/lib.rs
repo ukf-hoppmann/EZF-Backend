@@ -2,12 +2,7 @@
 
 use diesel::{ConnectionError, MysqlConnection};
 use function_name::named;
-use std::{
-    any::Any,
-    io::{Error, ErrorKind},
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{any::Any, path::PathBuf, sync::Arc};
 use Common::{
     Database::{
         Helper::GetPluginDatabaseConfigPath,
@@ -15,6 +10,7 @@ use Common::{
     },
     Interfaces::IDynamic::IDynamic,
 };
+use Infrastructure::Responses::ErrorResponse::ErrorResponse;
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -38,7 +34,7 @@ pub struct Onkostar {
     loaded: bool,
     configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<Arc<anyhow::Result<*mut MysqlConnection, ConnectionError>>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<MysqlConnection, ConnectionError>>>,
 }
 
 /*
@@ -141,27 +137,25 @@ impl IPlugin for Onkostar {
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
+        let mut result = false;
         if !self.loaded {
-            let result = Common::Helper::Functions::readfiletostring(&self.configfile);
-            if let Ok(json) = result.as_ref() {
+            let readResult = Common::Helper::Functions::readfiletostring(&self.configfile);
+            if let Ok(json) = readResult.as_ref() {
                 let path = PathBuf::from(&self.configfile)
                     .parent()
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                let result = Common::Database::Sql::ConfigFactory::create(&path, json).is_ok();
-                if result {
-                    let connectionResult: Result<*mut MysqlConnection, ConnectionError> =
-                        establishConnector();
-                    self.loaded = connectionResult.is_ok();
-                    if self.loaded {
-                        self.connector = Some(Arc::new(connectionResult));
-                    }
-                }
+                result = Common::Database::Sql::ConfigFactory::create(&path, json).is_ok();
+                let connectionResult: Result<MysqlConnection, ConnectionError> =
+                    establishConnector();
+                self.loaded = connectionResult.is_ok();
+                self.connector = Some(Arc::new(connectionResult));
+                result = result && self.loaded;
             }
         }
 
-        self.loaded
+        result
     }
 
     /*
@@ -174,7 +168,7 @@ impl IPlugin for Onkostar {
             }
         }
 
-        !self.loaded
+        true
     }
 
     /*
@@ -214,30 +208,28 @@ impl IDataSource for Onkostar {
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                if self.loaded {
-                    let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
-                    let connectorRef = connectorResult.as_ref().as_ref().unwrap();
+                let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
+                if self.loaded && connectorResult.is_ok() {
+                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
+                        as *const MysqlConnection
+                        as *mut MysqlConnection;
                     if let Some(connector) = unsafe { connectorRef.as_mut() } {
                         let response =
                             LoadResponse::LoadResponse::build(connector, request.to_box());
                         return Ok(Box::new(response));
                     }
-                    // let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
-                    // if let Ok(connectorMut) = Arc::try_unwrap(connectorResult).as_mut() {
-                    //     if let Ok(connector) = connectorMut {
-                    //         let response =
-                    //             LoadResponse::LoadResponse::build(connector, request.to_box());
-                    //         return Ok(Box::new(response));
-                    //     }
-                    // }
-                } else {
-                    return Err(Error::from(ErrorKind::NotConnected).into());
+                } else if let Err(err) = connectorResult.as_ref() {
+                    let error = ConnectionError::BadConnection(err.to_string());
+                    let response = ErrorResponse::build::<ConnectionError>(&error);
+                    return Ok(Box::new(response));
                 }
             }
             _ => unimplemented!(),
         }
 
-        Err(Error::from(ErrorKind::NotConnected).into())
+        Err(anyhow::Error::new(ConnectionError::BadConnection(
+            "Configuration setup failed".to_string(),
+        )))
     }
 
     /*

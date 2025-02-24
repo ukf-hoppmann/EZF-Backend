@@ -73,6 +73,7 @@ pub mod ConnectionFactory {
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
 
+    use diesel::prelude::QueryableByName;
     use diesel::result::Error;
     use diesel::{ConnectionError, MysqlConnection};
 
@@ -98,7 +99,7 @@ pub mod ConnectionFactory {
         })
     }
 
-    pub fn establishConnector() -> anyhow::Result<*mut MysqlConnection, ConnectionError> {
+    pub fn establishConnector() -> anyhow::Result<MysqlConnection, ConnectionError> {
         let mut counter: u16 = 0;
         let maxLoop;
         let mut err = Err(ConnectionError::CouldntSetupConfiguration(Error::NotFound));
@@ -110,22 +111,15 @@ pub mod ConnectionFactory {
                 let result = fetchMysqlConnection();
                 let s = getInstance();
                 let data = s.inner.lock().unwrap();
-                if result && data.connector.is_some() {
-                    let connectionResult = data.connector.as_ref().unwrap();
-                    if connectionResult.is_ok() && data.connected {
-                        let connector = connectionResult.as_ref().unwrap() as *const MysqlConnection
-                            as *mut MysqlConnection;
+                if result.is_ok() {
+                    if data.connected {
+                        let connector = result.unwrap();
                         return Ok(connector);
-                    } else {
-                        err = Err(ConnectionError::BadConnection(
-                            connectionResult
-                                .as_ref()
-                                .err()
-                                .as_ref()
-                                .unwrap()
-                                .to_string(),
-                        ));
                     }
+                } else {
+                    err = Err(ConnectionError::BadConnection(
+                        result.as_ref().err().as_ref().unwrap().to_string(),
+                    ));
                 }
 
                 counter += 1;
@@ -144,24 +138,36 @@ pub mod ConnectionFactory {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
-        let err;
-
         if data.connected {
-            let _ = data.connector.as_ref().unwrap().as_ref().unwrap();
             data.connected = false;
             return Ok(());
-        } else {
-            err = data
-                .connector
-                .as_ref()
-                .unwrap()
-                .as_ref()
-                .err()
-                .unwrap()
-                .to_string();
         }
 
-        Err(err)
+        Err("Database already closed.".to_string())
+    }
+
+    /// Getter-function for database fetch data
+    ///
+    /// # Return
+    ///
+    /// * `connector` - as a MysqlConnection
+    pub fn fetchData<'query, T>(
+        resourceOption: Option<&String>,
+        sqlWhereclauseOption: Option<&String>,
+        sqlLimitOption: Option<&String>,
+        connector: &mut MysqlConnection,
+    ) -> anyhow::Result<Vec<T>, diesel::result::Error>
+    where
+        T: QueryableByName<diesel::mysql::Mysql> + 'static,
+    {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+        super::Engine::QueryFactory::LoadData::<T>(
+            resourceOption,
+            sqlWhereclauseOption,
+            sqlLimitOption,
+            connector,
+        )
     }
 
     /// Getter-function for the database connection to read it from all over the code by calling the singelton
@@ -169,20 +175,17 @@ pub mod ConnectionFactory {
     /// # Return
     ///
     /// * `connection` - as a MysqlConnection
-    //    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
-    fn fetchMysqlConnection() -> bool {
+    fn fetchMysqlConnection() -> anyhow::Result<MysqlConnection, String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
         let connectionResult = data.establish_connection();
-
         data.connected = connectionResult.is_ok();
-        if data.connected {
-            data.connector = Some(Ok(connectionResult.unwrap()));
-        } else {
-            data.connector = Some(Err(connectionResult.err().unwrap()));
-        }
 
-        data.connected
+        if data.connected {
+            return Ok(connectionResult.unwrap());
+        } else {
+            return Err(connectionResult.err().unwrap().to_string());
+        }
     }
 }
