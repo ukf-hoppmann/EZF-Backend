@@ -1,8 +1,10 @@
+use std::result;
+
 use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::PatientCore::PatientCore;
 
-use crate::ApiHelper::ProcessTracker::ApiCalls::processGetPatientList;
+use crate::ApiHelper::ProcessTracker::{ApiCalls::{processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz}, TempHelper::{Patient, Process}};
 
 
 
@@ -38,6 +40,37 @@ pub fn getTest() -> Json<bool>{
     return returnData;
 }
 
+
+
+
+/*
+    This Api endpoint is used to get the process list basded on the piz of the corresponging patient
+*/
+#[openapi]
+#[get("/getProcessListByPiz/<piz>")]
+pub fn getProcessListByPiz(piz: &str) -> Json<Patient> {
+    let result = processGetProcessListByPiz(piz);
+    let rerturnData = match result {
+        Ok(data) => Json(data),
+        Err(_) => Json(Patient::new()),
+    };
+
+    return rerturnData;
+}
+
+
+
+#[openapi]
+#[get("/getProcessByProcessId/<processId>")]
+pub fn getProcessByProcessId(processId: &str) -> Json<Process> {
+    let result = processGetProcessByProcessId(processId);
+    let rerturnData = match result {
+        Ok(data) => Json(data),
+        Err(_) => Json(Process::new()),
+    };
+
+    return rerturnData;
+}
 
 
 

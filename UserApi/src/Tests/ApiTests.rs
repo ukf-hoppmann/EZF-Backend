@@ -3,7 +3,53 @@
 mod tests {
     use rocket::uri;
 
-    use crate::{ApiHelper::ApiStartUp, RestApi::UiApi::{self}, Tests::ApiTestHelper};
+    use crate::{ApiHelper::{ApiStartUp, ProcessTracker::ApiCalls::processGetProcessByProcessId}, RestApi::UiApi::{self}, Tests::ApiTestHelper};
+
+
+
+
+
+    #[test]
+    fn misc() {
+        // let ret = processGetProcessListByPiz("123");
+        // println!("ReturnData: {:?}", ret);
+
+        let ret = processGetProcessByProcessId("123");
+        println!("ReturnData: {:?}", ret);
+    }
+
+
+
+
+    #[test]
+    fn test_getProcessById() {
+        let client = ApiTestHelper::getClient();
+        let process_id = "123";
+        let mut request = client.get(uri!(UiApi::getProcessByProcessId(process_id)));
+        request = ApiTestHelper::prepareHeader(request);
+        let response = request.dispatch();
+
+        println!("Response: {:?}", response.status());
+        assert_eq!(response.status(), rocket::http::Status::Ok);
+        println!("Response: {:#?}", response.into_string());
+    }
+
+
+    #[test]
+    fn test_getProcessListByPiz() {
+
+        let client = ApiTestHelper::getClient();
+        let piz = "123";
+        let mut request = client.get(uri!(UiApi::getProcessListByPiz(piz)));
+        request = ApiTestHelper::prepareHeader(request);
+        let response = request.dispatch();
+
+        println!("Response: {:?}", response.status());
+        // assert_eq!(response.status(), rocket::http::Status::Ok);
+        println!("Response: {:#?}", response.into_string());
+
+
+    }
 
 
     
@@ -20,7 +66,7 @@ mod tests {
         let response = request.dispatch();
 
         assert_eq!(response.status(), rocket::http::Status::Ok);
-
+        
     }
 
 
