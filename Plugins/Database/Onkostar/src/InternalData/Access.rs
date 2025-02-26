@@ -49,9 +49,11 @@ use log::LevelFilter;
 use serde::Serialize;
 use serde_derive::Deserialize;
 use chrono::Utc;
-use Common::Database::Sql::ConnectionFactory::fetchData;
+use welds::connections::mysql::MysqlClient;
 use Common::Database::Sql::Engine::QueryFactory::BuildSqlExpression;
 use Common::Helper::Functions::readfiletostring;
+use Common::Database::MySql::ConnectionFactory::fetchData;
+use Common::Database::MySql::ConfigFactory;
 
 /// Trait as a Generic to call function load_data_models for the structs Stammdaten, Einwilligung, MTBBehandlungsEpisode, Diagnosen
 pub trait DataSet<T> {
@@ -65,7 +67,7 @@ pub trait DataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose,...
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
+    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<T, String>;
 }
 
 
@@ -82,23 +84,23 @@ pub trait SubDataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
+    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<T, String>;
 }
 
 pub trait DataSetKrankenkasse<T> {
-    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<T, String> ;
+    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlClient) -> Result<T, String> ;
 }
 pub trait DataSetOrganisation<T> {
-    fn load_organisation(piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
+    fn load_organisation(piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlClient) -> Result<T, String>;
 }
 pub trait DataSetStudieIntern<T> {
-    fn load_studie_intern(piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<T, String>;
+    fn load_studie_intern(piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlClient) -> Result<T, String>;
 }
 pub trait DataSetResponseLetzteLeitlinienTherapie<T> {
-    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlConnection) -> Result<T, String>;
+    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlClient) -> Result<T, String>;
 }
 pub trait DataSetResponse<T> {
-    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlConnection) -> Result<Vec<T>, String>;
+    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlClient) -> Result<Vec<T>, String>;
 }
 
 
@@ -227,7 +229,7 @@ impl PizList
     /// * `Ok(list)` - as the struct PizList, filled with a empty vector because there are no new patient after the timestamp
     /// * `Err("Could not load piz list")` - if loading the piz from the database failed
     /// * `Err("Timestamp is in the future")` - if the timestamp is in the future
-    pub fn load_piz_list(connectionResult: &mut MysqlConnection, timestampfileResult: &anyhow::Result<String, ()>, calculatedTimestamp: NaiveDateTime) -> Result<PizList, String>{
+    pub fn load_piz_list(connectionResult: &mut MysqlClient, timestampfileResult: &anyhow::Result<String, ()>, calculatedTimestamp: NaiveDateTime) -> Result<PizList, String>{
        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -412,7 +414,7 @@ impl MetaData
     /// * `Ok(s.geandert_am)` - if there is a later change of a existing patient instead of a new patient
     /// * `Ok(s.angelegt_am)` - if the last change is a new patient
     /// * `Err("Could not load meta data")` - if loading metadata from the database failed
-    pub fn load_meta_data(connectionResult: &mut MysqlConnection, timestampfileResult: &anyhow::Result<String, ()>)-> Result<Option<NaiveDateTime>, String> 
+    pub fn load_meta_data(connectionResult: &mut MysqlClient, timestampfileResult: &anyhow::Result<String, ()>)-> Result<Option<NaiveDateTime>, String> 
     {    
        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
@@ -437,7 +439,7 @@ impl MetaData
                 let ref expression = std::str::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string(); 
-                let configResult = Common::Database::Sql::ConfigFactory::get();
+                let configResult = ConfigFactory::get();
                 if let Ok(config) = configResult {
                     let limitationResult = BuildSqlExpression(Some(expression), vec![config.limit_patients.to_string().as_str()]);
                     if let Ok(limitaion) = limitationResult
@@ -488,7 +490,7 @@ impl MetaData
                     let ref expression = std::str::from_utf8(resource.data.as_ref())
                         .unwrap()
                         .to_string(); 
-                    let configResult = Common::Database::Sql::ConfigFactory::get();
+                    let configResult = Common::Database::MySql::ConfigFactory::get();
                     if let Ok(config) = configResult {
                         let limitationResult = BuildSqlExpression(Some(expression), vec![config.limit_patients.to_string().as_str()]);
                         if let Ok(limitaion) = limitationResult.as_ref()
@@ -595,8 +597,6 @@ impl MetaData
     }
 }
 
-
-
 impl DataSet<Stammdaten> for Stammdaten {
     /// Implementation of the generic function for type Stammdaten.
     /// After selecting the data, the krankenkassennummer will be replaced by the name of the health insurance by calling the function load_krankenkasse
@@ -609,7 +609,7 @@ impl DataSet<Stammdaten> for Stammdaten {
     /// 
     /// * `Ok(data_stammdaten)` - if selecting data from the database succeed
     /// * `Err("Failed to load data of Stammdaten".to_string()` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Stammdaten, String> 
+    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<Stammdaten, String> 
     {
        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",

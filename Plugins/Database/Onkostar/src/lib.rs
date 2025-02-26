@@ -1,15 +1,9 @@
 #![allow(non_snake_case)]
 
-use diesel::{ConnectionError, MysqlConnection};
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
-use Common::{
-    Database::{
-        Helper::GetPluginDatabaseConfigPath,
-        Sql::ConnectionFactory::{establishConnector, removeConnector},
-    },
-    Interfaces::IDynamic::IDynamic,
-};
+use welds::connections::mysql::MysqlClient;
+use Common::{Database::Helper::GetPluginDatabaseConfigPath, Interfaces::IDynamic::IDynamic};
 use Infrastructure::Responses::ErrorResponse::ErrorResponse;
 use UseCases::{
     declare_plugin,
@@ -34,7 +28,7 @@ pub struct Onkostar {
     loaded: bool,
     configfile: String,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<Arc<anyhow::Result<MysqlConnection, ConnectionError>>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<MysqlClient, welds::connections::Error>>>,
 }
 
 /*
@@ -146,9 +140,9 @@ impl IPlugin for Onkostar {
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                result = Common::Database::Sql::ConfigFactory::create(&path, json).is_ok();
-                let connectionResult: Result<MysqlConnection, ConnectionError> =
-                    establishConnector();
+                result = Common::Database::MySql::ConfigFactory::create(&path, json).is_ok();
+                let connectionResult =
+                    Common::Database::MySql::ConnectionFactory::establishConnector();
                 self.loaded = connectionResult.is_ok();
                 self.connector = Some(Arc::new(connectionResult));
                 result = result && self.loaded;
@@ -163,7 +157,7 @@ impl IPlugin for Onkostar {
      */
     fn on_unload(&mut self) -> bool {
         if self.loaded {
-            if removeConnector().is_ok() {
+            if Common::Database::MySql::ConnectionFactory::removeConnector().is_ok() {
                 self.loaded = false;
             }
         }
@@ -211,25 +205,25 @@ impl IDataSource for Onkostar {
                 let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
                 if self.loaded && connectorResult.is_ok() {
                     let connectorRef = connectorResult.as_ref().as_ref().unwrap()
-                        as *const MysqlConnection
-                        as *mut MysqlConnection;
+                        as *const MysqlClient
+                        as *mut MysqlClient;
                     if let Some(connector) = unsafe { connectorRef.as_mut() } {
                         let response =
                             LoadResponse::LoadResponse::build(connector, request.to_box());
                         return Ok(Box::new(response));
                     }
                 } else if let Err(err) = connectorResult.as_ref() {
-                    let error = ConnectionError::BadConnection(err.to_string());
-                    let response = ErrorResponse::build::<ConnectionError>(&error);
+                    let error = welds::connections::Error::ColumnNotFound(err.to_string());
+                    let response = ErrorResponse::build::<welds::connections::Error>(&error);
                     return Ok(Box::new(response));
                 }
             }
             _ => unimplemented!(),
         }
 
-        Err(anyhow::Error::new(ConnectionError::BadConnection(
-            "Configuration setup failed".to_string(),
-        )))
+        Err(anyhow::Error::new(
+            welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string()),
+        ))
     }
 
     /*

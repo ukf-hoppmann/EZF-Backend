@@ -59,10 +59,10 @@ impl LoadDatabaseResponse {
                     // for testing only
                     let mut result;
                     let connectionResult =
-                        Common::Database::Sql::ConnectionFactory::establishConnector();
+                        Common::Database::MySql::ConnectionFactory::establishConnector();
                     result = connectionResult.is_ok();
                     result = result
-                        && Common::Database::Sql::ConnectionFactory::removeConnector().is_ok();
+                        && Common::Database::MySql::ConnectionFactory::removeConnector().is_ok();
 
                     let repository: Option<Box<dyn IDataRepository>>;
 

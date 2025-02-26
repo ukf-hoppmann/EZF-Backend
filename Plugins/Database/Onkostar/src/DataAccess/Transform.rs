@@ -6,16 +6,13 @@ extern crate serde;
 extern crate serde_derive;
 extern crate serde_json;
 
-use crate::InternalData::{
-    Access::{DataSet, MetaData, PizList},
-    Clinical::Stammdaten,
-};
+use crate::InternalData::{Clinical::Stammdaten, Scheme::MetaData};
 use anyhow::Result;
 use chrono::NaiveDateTime;
-use diesel::MysqlConnection;
 use log::LevelFilter;
 use serde_derive::Serialize;
 use serde_json::Value;
+use welds::connections::mysql::MysqlClient;
 use Common::Logging::Logger::Log;
 use JsonSchemaFactory::get_json_schema;
 
@@ -26,7 +23,7 @@ use JsonSchemaFactory::get_json_schema;
 /// * `Ok(pizlist_as_json)`- if function  `laod_piz_list` is ok
 /// * `Err("Could not return pizlist")` - if function  `load_piz_list` is not ok
 pub fn get_piz_list(
-    connectionResult: &mut MysqlConnection,
+    connectionResult: &mut MysqlClient,
     timestampfileResult: &anyhow::Result<String, ()>,
     calculatedTimestamp: NaiveDateTime,
 ) -> Result<Vec<String>, String> {
@@ -40,8 +37,11 @@ pub fn get_piz_list(
     let mut vector: Vec<String> = Vec::new();
     let mut error = String::default();
 
-    let pizlist_result =
-        PizList::load_piz_list(connectionResult, timestampfileResult, calculatedTimestamp);
+    let pizlist_result = crate::InternalData::PizList::load_piz_list(
+        connectionResult,
+        timestampfileResult,
+        calculatedTimestamp,
+    );
     let result = pizlist_result.is_ok();
 
     if result {
@@ -84,7 +84,7 @@ pub fn get_piz_list(
 /// * `Ok(metadata_as_string)`- if function  `load_meta_data` is ok
 /// * `Err("Could not return metadata")` - if function  `load_meta_data` is not ok
 pub fn get_meta_data(
-    connectionResult: &mut MysqlConnection,
+    connectionResult: &mut MysqlClient,
     timestampfileResult: &anyhow::Result<String, ()>,
 ) -> Result<String, String> {
     let metadata = MetaData::load_meta_data(connectionResult, timestampfileResult);
@@ -117,147 +117,147 @@ impl DataPerPatient {
     ///
     /// * `Ok(data_as_json)` - if Patient-ID is not null
     /// * `Ok(data_as_json)`- if Patient-ID is null
-    pub fn get_data_per_patient(
-        piz: Option<&String>,
-        connectionResult: &mut MysqlConnection,
-    ) -> Result<String, String> {
-        Log::Dump(
-            "Begin function {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Debug,
-            &["get_data_per_patient"],
-        );
+    // pub fn get_data_per_patient(
+    //     piz: Option<&String>,
+    //     connectionResult: &mut MysqlClient,
+    // ) -> Result<String, String> {
+    //     Log::Dump(
+    //         "Begin function {}",
+    //         Common::Logging::LogConstants::LOGGERDEF,
+    //         LevelFilter::Debug,
+    //         &["get_data_per_patient"],
+    //     );
 
-        let mut result = false;
-        let mut error = String::default();
-        let mut jsondata = String::default();
+    //     let mut result = false;
+    //     let mut error = String::default();
+    //     let mut jsondata = String::default();
 
-        if piz.is_some() {
-            let mut stammdaten_option = None;
-            // let mut einwilligung_option = None;
-            // let mut mtbbehandlungsepisode_option = None;
-            // let mut diagnosen_option = None;
+    //     if piz.is_some() {
+    //         let mut stammdaten_option = None;
+    //         // let mut einwilligung_option = None;
+    //         // let mut mtbbehandlungsepisode_option = None;
+    //         // let mut diagnosen_option = None;
 
-            let stammdaten_result = Stammdaten::load_data_models(piz, None, connectionResult);
-            if let Ok(stammdaten) = stammdaten_result {
-                stammdaten_option = Some(stammdaten);
-            } else {
-                error = stammdaten_result.as_ref().err().unwrap().to_string();
-            }
+    //         let stammdaten_result = Stammdaten::load_data_models(piz, None, connectionResult);
+    //         if let Ok(stammdaten) = stammdaten_result {
+    //             stammdaten_option = Some(stammdaten);
+    //         } else {
+    //             error = stammdaten_result.as_ref().err().unwrap().to_string();
+    //         }
 
-            result = stammdaten_option.is_some();
-            if result {
-                let data = DataPerPatient {
-                    Stammdaten: stammdaten_option,
-                    // Einwilligung: einwilligung_option,
-                    // MTBBehandlungsEpisode: mtbbehandlungsepisode_option,
-                    // Diagnosen: diagnosen_option,
-                };
+    //         result = stammdaten_option.is_some();
+    //         if result {
+    //             let data = DataPerPatient {
+    //                 Stammdaten: stammdaten_option,
+    //                 // Einwilligung: einwilligung_option,
+    //                 // MTBBehandlungsEpisode: mtbbehandlungsepisode_option,
+    //                 // Diagnosen: diagnosen_option,
+    //             };
 
-                let data_as_json_result = serde_json::to_string(&data);
-                result = data_as_json_result.is_ok();
+    //             let data_as_json_result = serde_json::to_string(&data);
+    //             result = data_as_json_result.is_ok();
 
-                if result {
-                    jsondata = data_as_json_result.unwrap();
-                } else {
-                    error = data_as_json_result.as_ref().err().unwrap().to_string();
-                }
-            }
-            // if result {
-            //     let mut einwilligung_result =
-            //         Einwilligung::load_data_models(piz, pdata, None, connectionResult);
-            //     if let Ok(einwilligung) = einwilligung_result.as_mut() {
-            //         let consent = true;
-            //         // if let Some(status) = einwilligung.status {
-            //         //     consent = !status;
-            //         // }
-            //         einwilligung.status = Some(consent);
-            //         einwilligung_option = Some(einwilligung.clone());
-            //     } else {
-            //         error = einwilligung_result.as_ref().err().unwrap().to_string();
-            //     }
-            // }
+    //             if result {
+    //                 jsondata = data_as_json_result.unwrap();
+    //             } else {
+    //                 error = data_as_json_result.as_ref().err().unwrap().to_string();
+    //             }
+    //         }
+    //         // if result {
+    //         //     let mut einwilligung_result =
+    //         //         Einwilligung::load_data_models(piz, pdata, None, connectionResult);
+    //         //     if let Ok(einwilligung) = einwilligung_result.as_mut() {
+    //         //         let consent = true;
+    //         //         // if let Some(status) = einwilligung.status {
+    //         //         //     consent = !status;
+    //         //         // }
+    //         //         einwilligung.status = Some(consent);
+    //         //         einwilligung_option = Some(einwilligung.clone());
+    //         //     } else {
+    //         //         error = einwilligung_result.as_ref().err().unwrap().to_string();
+    //         //     }
+    //         // }
 
-            // result = result && einwilligung_option.is_some();
-            // if result {
-            //     if pdata.is_some() {
-            //         let msg: &'static str = HelperFunctions::to_static_str(format!(
-            //             "loading MTB treatment episode for PID: {}",
-            //             pizStr
-            //         ));
-            //         ProgressInfo::SetMessage(pdata.unwrap(), msg);
-            //     }
+    //         // result = result && einwilligung_option.is_some();
+    //         // if result {
+    //         //     if pdata.is_some() {
+    //         //         let msg: &'static str = HelperFunctions::to_static_str(format!(
+    //         //             "loading MTB treatment episode for PID: {}",
+    //         //             pizStr
+    //         //         ));
+    //         //         ProgressInfo::SetMessage(pdata.unwrap(), msg);
+    //         //     }
 
-            //     let mtbbehandlungsepisode_result =
-            //         MTBBehandlungsEpisode::load_data_models(piz, pdata, None, connectionResult);
-            //     if let Ok(mtbbehandlungsepisode) = mtbbehandlungsepisode_result {
-            //         mtbbehandlungsepisode_option = Some(mtbbehandlungsepisode);
-            //     } else {
-            //         error = mtbbehandlungsepisode_result
-            //             .as_ref()
-            //             .err()
-            //             .unwrap()
-            //             .to_string();
-            //     }
-            // }
+    //         //     let mtbbehandlungsepisode_result =
+    //         //         MTBBehandlungsEpisode::load_data_models(piz, pdata, None, connectionResult);
+    //         //     if let Ok(mtbbehandlungsepisode) = mtbbehandlungsepisode_result {
+    //         //         mtbbehandlungsepisode_option = Some(mtbbehandlungsepisode);
+    //         //     } else {
+    //         //         error = mtbbehandlungsepisode_result
+    //         //             .as_ref()
+    //         //             .err()
+    //         //             .unwrap()
+    //         //             .to_string();
+    //         //     }
+    //         // }
 
-            // result = result && mtbbehandlungsepisode_option.is_some();
-            // if result {
-            //     if pdata.is_some() {
-            //         let msg: &'static str = HelperFunctions::to_static_str(format!(
-            //             "loading diagnose(s) for PID: {}",
-            //             pizStr
-            //         ));
-            //         ProgressInfo::SetMessage(pdata.unwrap(), msg);
-            //     }
+    //         // result = result && mtbbehandlungsepisode_option.is_some();
+    //         // if result {
+    //         //     if pdata.is_some() {
+    //         //         let msg: &'static str = HelperFunctions::to_static_str(format!(
+    //         //             "loading diagnose(s) for PID: {}",
+    //         //             pizStr
+    //         //         ));
+    //         //         ProgressInfo::SetMessage(pdata.unwrap(), msg);
+    //         //     }
 
-            //     let diagnosen_result = Diagnosen::load_data_models(
-            //         piz,
-            //         pdata,
-            //         mtbbehandlungsepisode_option.as_ref().unwrap().anmeldedatum,
-            //         connectionResult,
-            //     );
+    //         //     let diagnosen_result = Diagnosen::load_data_models(
+    //         //         piz,
+    //         //         pdata,
+    //         //         mtbbehandlungsepisode_option.as_ref().unwrap().anmeldedatum,
+    //         //         connectionResult,
+    //         //     );
 
-            //     if let Ok(diagnosen) = diagnosen_result {
-            //         diagnosen_option = Some(diagnosen);
-            //     } else {
-            //         error = diagnosen_result.as_ref().err().unwrap().to_string();
-            //     }
-            // }
+    //         //     if let Ok(diagnosen) = diagnosen_result {
+    //         //         diagnosen_option = Some(diagnosen);
+    //         //     } else {
+    //         //         error = diagnosen_result.as_ref().err().unwrap().to_string();
+    //         //     }
+    //         // }
 
-            // result = result && diagnosen_option.is_some();
-            // if result {
-            //     let data = DataPerPatient {
-            //         Stammdaten: stammdaten_option,
-            //         Einwilligung: einwilligung_option,
-            //         MTBBehandlungsEpisode: mtbbehandlungsepisode_option,
-            //         Diagnosen: diagnosen_option,
-            //     };
+    //         // result = result && diagnosen_option.is_some();
+    //         // if result {
+    //         //     let data = DataPerPatient {
+    //         //         Stammdaten: stammdaten_option,
+    //         //         Einwilligung: einwilligung_option,
+    //         //         MTBBehandlungsEpisode: mtbbehandlungsepisode_option,
+    //         //         Diagnosen: diagnosen_option,
+    //         //     };
 
-            //     let data_as_json_result = serde_json::to_string(&data);
-            //     result = data_as_json_result.is_ok();
+    //         //     let data_as_json_result = serde_json::to_string(&data);
+    //         //     result = data_as_json_result.is_ok();
 
-            //     if result {
-            //         jsondata = data_as_json_result.unwrap();
-            //     } else {
-            //         error = data_as_json_result.as_ref().err().unwrap().to_string();
-            //     }
-            // }
-        }
+    //         //     if result {
+    //         //         jsondata = data_as_json_result.unwrap();
+    //         //     } else {
+    //         //         error = data_as_json_result.as_ref().err().unwrap().to_string();
+    //         //     }
+    //         // }
+    //     }
 
-        Log::Dump(
-            "End function {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Debug,
-            &["get_data_per_patient"],
-        );
+    //     Log::Dump(
+    //         "End function {}",
+    //         Common::Logging::LogConstants::LOGGERDEF,
+    //         LevelFilter::Debug,
+    //         &["get_data_per_patient"],
+    //     );
 
-        if result {
-            return Ok(jsondata);
-        }
+    //     if result {
+    //         return Ok(jsondata);
+    //     }
 
-        Err(error)
-    }
+    //     Err(error)
+    // }
 
     /// Function that implement struct DataPerPatient to validate the data per patient against the json schema.
     ///
@@ -341,52 +341,52 @@ impl DataPerPatient {
 ///
 /// * `Ok(data_per_patient)` - as String if function  `validate_data` is true
 /// * `Err("Could not validate data per patient")` - if function  `validate_data` is false
-pub fn _get_validated_data(
-    piz: Option<&String>,
-    connectionResult: &mut MysqlConnection,
-) -> Result<String, String> {
-    Log::Dump(
-        "Begin function {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        LevelFilter::Debug,
-        &["get_validated_data"],
-    );
+// pub fn _get_validated_data(
+//     piz: Option<&String>,
+//     connectionResult: &mut MysqlClient,
+// ) -> Result<String, String> {
+//     Log::Dump(
+//         "Begin function {}",
+//         Common::Logging::LogConstants::LOGGERDEF,
+//         LevelFilter::Debug,
+//         &["get_validated_data"],
+//     );
 
-    let mut result = false;
-    let mut error = String::default();
-    let mut resultdata = String::default();
+//     let mut result = false;
+//     let mut error = String::default();
+//     let mut resultdata = String::default();
 
-    let data_per_patient_result = DataPerPatient::get_data_per_patient(piz, connectionResult);
-    if let Ok(data_per_patient) = data_per_patient_result {
-        let data_as_value_result = serde_json::from_str(data_per_patient.as_str());
-        if let Ok(data_as_value) = data_as_value_result {
-            let validate_result = DataPerPatient::validate_data(data_as_value, piz);
-            result = validate_result.is_ok();
-            if result {
-                resultdata = data_per_patient;
-            } else {
-                error = validate_result.as_ref().err().unwrap().to_string();
-            }
-        } else {
-            error = data_as_value_result.as_ref().err().unwrap().to_string();
-        }
-    } else {
-        error = data_per_patient_result.as_ref().err().unwrap().to_string();
-    }
+//     let data_per_patient_result = DataPerPatient::get_data_per_patient(piz, connectionResult);
+//     if let Ok(data_per_patient) = data_per_patient_result {
+//         let data_as_value_result = serde_json::from_str(data_per_patient.as_str());
+//         if let Ok(data_as_value) = data_as_value_result {
+//             let validate_result = DataPerPatient::validate_data(data_as_value, piz);
+//             result = validate_result.is_ok();
+//             if result {
+//                 resultdata = data_per_patient;
+//             } else {
+//                 error = validate_result.as_ref().err().unwrap().to_string();
+//             }
+//         } else {
+//             error = data_as_value_result.as_ref().err().unwrap().to_string();
+//         }
+//     } else {
+//         error = data_per_patient_result.as_ref().err().unwrap().to_string();
+//     }
 
-    Log::Dump(
-        "End function {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        LevelFilter::Debug,
-        &["get_validated_data"],
-    );
+//     Log::Dump(
+//         "End function {}",
+//         Common::Logging::LogConstants::LOGGERDEF,
+//         LevelFilter::Debug,
+//         &["get_validated_data"],
+//     );
 
-    if result {
-        return Ok(resultdata);
-    }
+//     if result {
+//         return Ok(resultdata);
+//     }
 
-    Err(error)
-}
+//     Err(error)
+// }
 
 /// Struct for the json schema file
 pub struct JsonSchema {

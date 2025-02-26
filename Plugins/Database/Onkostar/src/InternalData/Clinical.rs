@@ -1,15 +1,15 @@
 use chrono::NaiveDate;
-use diesel::{MysqlConnection, Queryable};
 use serde::{Deserialize, Serialize};
-use Common::Database::Sql::{
-    ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression,
+use welds::connections::mysql::MysqlClient;
+use Common::Database::{
+    MySql::ConnectionFactory::fetchData, Sql::Engine::QueryFactory::BuildSqlExpression,
 };
 
-use super::SqlScripts::{self, ResultData};
+use super::{Scheme::ResultData, SqlScripts};
 
 pub(crate) fn GetConferenceDate(
     piz: Option<&String>,
-    connector: &mut MysqlConnection,
+    connector: &mut MysqlClient,
 ) -> Option<NaiveDate> {
     let mut resourceOption = SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_PATIENT_ID);
     if let Some(resource) = resourceOption.as_ref() {
@@ -37,7 +37,7 @@ pub(crate) fn GetConferenceDate(
     None
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct Stammdaten {
     pub patienten_id: Option<String>,
     pub geschlecht: Option<String>,
@@ -47,19 +47,19 @@ pub(crate) struct Stammdaten {
     pub bezeichnung_kk: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct Einwilligung {
     pub status: Option<bool>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize)]
 pub(crate) struct Krankenkasse {
     pub krankenkassennummer: Option<String>,
     pub bezeichnung: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
-#[diesel(table_name = dk_cccf_zpm_tumorkonferenz)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+//#[diesel(table_name = dk_cccf_zpm_tumorkonferenz)]
 pub(crate) struct MTBBehandlungsEpisode {
     pub anmeldedatum: Option<NaiveDate>,
 }
@@ -77,7 +77,7 @@ pub(crate) struct Diagnosen {
     pub therapieplaene: Vec<Therapieplan>,
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Queryable, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct DiagnoseData {
     #[serde(skip)]
     pub tumor_identifier: Option<i32>,
@@ -102,14 +102,14 @@ pub(crate) struct Stadien {
     pub whogradZNS: Vec<WhoGradZNS>,
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Queryable, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Stadium {
     #[serde(skip)]
     pub id: Option<i32>,
     pub datum: Option<NaiveDate>,
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Queryable, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WhoGradZNS {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -117,7 +117,7 @@ pub(crate) struct WhoGradZNS {
     pub wert: Option<String>,
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Queryable, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Tumorausbreitung {
     pub zeitpunkt: Option<NaiveDate>,
     pub gesamtbeurteilung: Option<String>,
@@ -147,7 +147,7 @@ pub(crate) struct Verwandte {
     pub diagnose: Vec<Begleiterkrankung>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct VerwandteData {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -156,7 +156,7 @@ pub(crate) struct VerwandteData {
     pub familienanamnese_propcat: Option<i32>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct Begleiterkrankung {
     pub diagnose_verwandte_code: Option<String>,
     pub diagnose_verwandte: Option<String>,
@@ -171,7 +171,7 @@ pub(crate) struct LetzteLeitlinienTherapie {
     pub response_befund: Option<ResponseBefund>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct LetzteLeitlinienTherapieData {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -184,7 +184,7 @@ pub(crate) struct LetzteLeitlinienTherapieData {
     pub grund_abbruch_propcat: Option<i32>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct EcogStatus {
     pub zeitpunkt: Option<NaiveDate>,
     pub wert: Option<String>,
@@ -192,7 +192,7 @@ pub(crate) struct EcogStatus {
     pub wert_propcat: Option<i32>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct Histologie {
     pub erstellungsdatum: Option<NaiveDate>,
     pub massgeblicher_befund: Option<String>,
@@ -208,7 +208,7 @@ pub(crate) struct Tumorprobe {
     pub tumorzellgehalt: Option<Tumorzellgehalt>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct TumorprobeData {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -226,7 +226,7 @@ pub(crate) struct TumorprobeData {
     pub entnahmemethode_propcat: Option<i32>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct MolekularPathologieBefund {
     #[serde(skip)]
     pub fachabteilung: Option<i32>,
@@ -235,13 +235,13 @@ pub(crate) struct MolekularPathologieBefund {
     pub text: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize)]
 pub(crate) struct Organisation {
     pub identifikation: Option<i32>,
     pub beschreibung: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) struct Tumorzellgehalt {
     pub wert: Option<f64>,
 }
@@ -253,7 +253,7 @@ pub(crate) struct Therapieplan {
     pub follow_up: Vec<FollowUp>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct TherapieplanData {
     #[serde(skip)]
     pub molekular_tumorboard_id: Option<i32>,
@@ -271,7 +271,7 @@ pub(crate) struct Therapieempfehlung {
     pub empfehlungen: Vec<Empfehlung>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct TherapieempfehlungData {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -295,7 +295,7 @@ pub(crate) struct TherapieempfehlungData {
     pub prioritaet: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct Evidenzlevel {
     pub graduierung_code: Option<String>,
     pub graduierung: Option<String>,
@@ -306,7 +306,7 @@ pub(crate) struct Evidenzlevel {
     pub zusatz: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct MolekularAlterationen {
     pub ergebnis: Option<String>,
     #[serde(skip)]
@@ -322,7 +322,7 @@ pub(crate) struct Empfehlung {
     pub systemische_therapie: Vec<SystemischeTherapie>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct EmpfehlungData {
     #[serde(skip)]
     pub therapie_id: Option<i32>,
@@ -334,7 +334,7 @@ pub(crate) struct EmpfehlungData {
     pub externe_studie: Option<bool>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct StudieIntern {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -351,7 +351,7 @@ pub(crate) struct SystemischeTherapie {
     pub response_befund: Vec<ResponseBefund>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) struct SystemischeTherapieData {
     #[serde(skip)]
     pub id: Option<i32>,
@@ -377,7 +377,7 @@ pub(crate) struct SystemischeTherapieData {
     pub sonstige_gruende_abbruch: Option<String>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) struct Wirkstoffe {
     pub wirkstoffe: Option<String>,
     #[serde(skip)]
@@ -390,14 +390,14 @@ pub(crate) struct FollowUp {
     pub antwort: Vec<AntwortKostenuebernahme>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct AntragKostenuebernahme {
     #[serde(skip)]
     pub id: Option<i32>,
     pub austellungsdatum: Option<NaiveDate>,
 }
 
-#[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) struct AntwortKostenuebernahme {
     pub datum: Option<NaiveDate>,
     pub status: Option<String>,
@@ -408,7 +408,7 @@ pub(crate) struct AntwortKostenuebernahme {
     pub grund_propcat: Option<i32>,
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Queryable, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ResponseBefund {
     pub zeitpunkt: Option<NaiveDate>,
     pub gesamtbeurteilung: Option<String>,

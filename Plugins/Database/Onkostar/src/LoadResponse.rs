@@ -1,6 +1,6 @@
-use diesel::MysqlConnection;
 use function_name::named;
 use uuid::Uuid;
+use welds::connections::mysql::MysqlClient;
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore},
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
@@ -38,7 +38,7 @@ impl IResponse for LoadResponse {
 
 impl LoadResponse {
     #[named]
-    pub(crate) fn build(connector: &mut MysqlConnection, requestRef: Box<dyn IRequest>) -> Self {
+    pub(crate) fn build(connector: &mut MysqlClient, requestRef: Box<dyn IRequest>) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,

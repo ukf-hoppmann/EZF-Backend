@@ -1,8 +1,8 @@
 use super::Handling::PatientIdentifier;
-use diesel::MysqlConnection;
 use log::LevelFilter;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
+use welds::connections::mysql::MysqlClient;
 use Common::{Database::Helper::GetPluginDatabaseConfigPath, Logging::Logger::Log};
 
 const TIMESTAMP_FILE: &'static str = "timestamp.json";
@@ -20,7 +20,7 @@ impl PatientReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) fn get_patientIdentifier(
-        connectionResult: &mut MysqlConnection,
+        connectionResult: &mut MysqlClient,
         timestampfileResult: &anyhow::Result<String, ()>,
         pizlist: Option<&String>,
     ) -> anyhow::Result<Self, ()> {
@@ -96,7 +96,7 @@ impl Patients {
     /// * `patients` - as `String`
     pub(crate) fn get_patients(
         totals: &mut usize,
-        connectionResult: &mut MysqlConnection,
+        connectionResult: &mut MysqlClient,
         timestampfileResult: &anyhow::Result<String, ()>,
         precalculatedtimestamp: &mut chrono::NaiveDateTime,
         pizlist: Option<&String>,
@@ -123,7 +123,7 @@ impl Patients {
 
 pub(crate) fn loadPizList(
     pizlistArg: Option<&String>,
-    connectionResult: &mut MysqlConnection,
+    connectionResult: &mut MysqlClient,
 ) -> Option<String> {
     let mut totals: usize = 0;
     let ref mut precalculatedTimestamp = chrono::NaiveDateTime::default();
@@ -150,14 +150,14 @@ pub(crate) fn loadPizList(
     None
 }
 
-pub(crate) fn _loadPatientPayload(
-    piz: Option<&String>,
-    connectionResult: &mut MysqlConnection,
-) -> Option<String> {
-    let result = super::Transform::_get_validated_data(piz, connectionResult);
-    if let Ok(data) = result {
-        return Some(data);
-    }
+// pub(crate) fn _loadPatientPayload(
+//     piz: Option<&String>,
+//     connectionResult: &mut MysqlClient,
+// ) -> Option<String> {
+//     let result = super::Transform::_get_validated_data(piz, connectionResult);
+//     if let Ok(data) = result {
+//         return Some(data);
+//     }
 
-    None
-}
+//     None
+// }

@@ -51,7 +51,7 @@ mod infrastructuretests {
                                 if let Ok(json) = configCore.mainConfig.molgenDb.to_json() {
                                     let ref configpath =
                                         Common::Database::Helper::GetMainConfigPath();
-                                    result = Common::Database::Sql::ConfigFactory::create(
+                                    result = Common::Database::MySql::ConfigFactory::create(
                                         configpath.as_path().to_str().unwrap(),
                                         &json,
                                     )

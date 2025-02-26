@@ -9,7 +9,7 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct MainConfig {
     pub field1: String,
     pub field2: String,
-    pub molgenDb: Common::Database::Sql::Config::Config,
+    pub molgenDb: Common::Database::MySql::Config::Config,
 }
 
 /*
