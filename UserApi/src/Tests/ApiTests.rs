@@ -3,7 +3,7 @@
 mod tests {
     use rocket::uri;
 
-    use crate::{ApiHelper::{ApiStartUp, ProcessTracker::ApiCalls::processGetProcessByProcessId}, RestApi::UiApi::{self}, Tests::ApiTestHelper};
+    use crate::{ApiHelper::{ApiStartUp, ProcessTracker::ApiCalls::{processGetFormByFormId, processGetProcessByProcessId, processGetProcessListByPiz}}, RestApi::UiApi::{self}, Tests::ApiTestHelper};
 
 
 
@@ -12,10 +12,12 @@ mod tests {
     #[test]
     fn misc() {
         // let ret = processGetProcessListByPiz("123");
-        // println!("ReturnData: {:?}", ret);
+        // let ret = processGetProcessByProcessId("123");
+        let ret = processGetFormByFormId("123");
 
-        let ret = processGetProcessByProcessId("123");
+
         println!("ReturnData: {:?}", ret);
+
     }
 
 
