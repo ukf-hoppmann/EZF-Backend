@@ -95,15 +95,8 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
 */
 
 pub(crate) fn processGetProcessByProcessId(id: &str) -> Result<Process> {
-    let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
 
-    let path = format!("{}/TestData/ProcessManager/FullProcess.json", rootpath);
+    let path = format!("{}/TestData/ProcessManager/FullProcess.json", getRootDir());
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
@@ -125,6 +118,7 @@ pub(crate) fn getRootDir() -> String {
     //         .to_string_lossy()
     //         .to_string();
 
-    let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
+    // let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
+    let rootpath = "/Users/jonas/Projects/eazyfindings/EZF-Backend".to_string();
     return rootpath
 }
