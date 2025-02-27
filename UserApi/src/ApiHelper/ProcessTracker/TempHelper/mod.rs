@@ -42,7 +42,7 @@ pub struct Form {
     pub form_id: String,
     pub form_name: String,
     pub form_position: u32,
-    pub form_fields: Vec<Field>,
+    pub form_fields: Option<Vec<Field>>,
 }
 
 impl Form {
@@ -51,7 +51,7 @@ impl Form {
             form_id: "".to_string(),
             form_name: "".to_string(),
             form_position: 0,
-            form_fields: Vec::new(),
+            form_fields: None,
         }
     }
     

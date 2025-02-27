@@ -78,7 +78,6 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
-    println!("File: {:?}", contents);
     file.read_to_string(&mut contents)?;
     let patient: Patient = serde_json::from_str(&contents).unwrap();
 
@@ -96,17 +95,39 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
 
 pub(crate) fn processGetProcessByProcessId(id: &str) -> Result<Process> {
 
-    let path = format!("{}/TestData/ProcessManager/FullProcess.json", getRootDir());
+    let path = format!("{}/TestData/ProcessManager/FormList.json", getRootDir());
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
-    println!("File: {:?}", contents);
     file.read_to_string(&mut contents)?;
     let process: Process = serde_json::from_str(&contents).unwrap();
 
     return  Ok(process);
 
 }
+
+
+/*
+    This function is used to process the get form by form id from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
+
+pub(crate) fn processGetFormByFormId(id: &str) -> Result<Form> {
+
+    let path = format!("{}/TestData/ProcessManager/FieldList.json", getRootDir());
+    let mut file = File::open(path)?;
+    let mut contents = String::new();
+
+    file.read_to_string(&mut contents)?;
+    let form: Form = serde_json::from_str(&contents).unwrap();
+
+    return  Ok(form);
+
+}
+
+
+
+
 
 
 pub(crate) fn getRootDir() -> String {
@@ -118,7 +139,7 @@ pub(crate) fn getRootDir() -> String {
     //         .to_string_lossy()
     //         .to_string();
 
-    // let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
-    let rootpath = "/Users/jonas/Projects/eazyfindings/EZF-Backend".to_string();
+    let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
+    // let rootpath = "/Users/jonas/Projects/eazyfindings/EZF-Backend".to_string();
     return rootpath
 }
