@@ -32,7 +32,7 @@ pub mod QueryFactory {
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,
         connector: &mut MysqlClient,
-    ) -> anyhow::Result<Vec<T>, sqlx::Error>
+    ) -> anyhow::Result<Vec<T>, welds_connections::Error>
     where
         T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
     {
@@ -60,10 +60,10 @@ pub mod QueryFactory {
             if let Ok(pizData) = results {
                 return Ok(pizData);
             } else {
-                return Err(results.err().unwrap());
+                return Err(results.err().unwrap().into());
             }
         }
 
-        Err(sqlx::Error::RowNotFound)
+        Err(welds_connections::Error::RowNowFound)
     }
 }

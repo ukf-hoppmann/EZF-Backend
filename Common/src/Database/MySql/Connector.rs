@@ -80,14 +80,10 @@ impl DbConnection {
                 db_database, db_user, db_password, db_server, db_port, db_database_name, ssl_mode
             );
 
-            let connectorResult = sqlx::mysql::MySqlPoolOptions::new()
-                .max_connections(5)
-                .acquire_slow_level(LevelFilter::Warn)
-                .acquire_slow_threshold(Duration::from_secs(3))
-                .connect(&db_url)
-                .await;
-            if let Ok(connector) = connectorResult {
-                let connectorOptionsRef = connector.connect_options();
+            let clientResult = welds::connections::mysql::connect(&db_url).await;
+            if let Ok(client) = clientResult {
+                let pool = client.as_sqlx_pool();
+                let connectorOptionsRef = pool.connect_options();
                 let connectorOptions = connectorOptionsRef.as_ref()
                     as *const sqlx::mysql::MySqlConnectOptions
                     as *mut sqlx::mysql::MySqlConnectOptions;
@@ -95,13 +91,8 @@ impl DbConnection {
                     let opts = options
                         .clone()
                         .log_slow_statements(LevelFilter::Warn, Duration::from_secs(5));
-                    connector.set_connect_options(opts);
-                }
-                return Ok(connector.into());
-            } else {
-                let clientResult = welds::connections::mysql::connect(&db_url).await;
-                if let Ok(client) = clientResult {
-                    return Ok(client);
+                    pool.set_connect_options(opts);
+                    return Ok(pool.clone().into());
                 }
             }
         }

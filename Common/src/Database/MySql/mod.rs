@@ -69,13 +69,11 @@ pub mod ConfigFactory {
 }
 
 pub mod ConnectionFactory {
+    use super::Connector::DbConnection;
+    use sqlx::prelude::FromRow;
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
-
-    use sqlx::prelude::FromRow;
     use welds_connections::mysql::MysqlClient;
-
-    use super::Connector::DbConnection;
 
     /*
      * This struct represents the singleton reader
@@ -161,7 +159,7 @@ pub mod ConnectionFactory {
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,
         connector: &mut MysqlClient,
-    ) -> anyhow::Result<Vec<T>, sqlx::Error>
+    ) -> anyhow::Result<Vec<T>, welds_connections::Error>
     where
         T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
     {
