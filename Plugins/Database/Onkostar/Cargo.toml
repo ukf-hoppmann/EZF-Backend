@@ -22,6 +22,7 @@ rust-embed = "8.2.0"
 function_name = "0.3.0"
 chrono = { version = "*", features = ["serde"] }
 uuid = { version = "*", features = ["v4", "serde"] }
+async-std = { version = "1", features = ["attributes"] }
 diesel = { version = "=2.1.6", features = ["mysql", "32-column-tables", "chrono"] }
 welds = { version = "0.4.11", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
 sqlx = { version = "0.8", features = [ "runtime-async-std", "tls-rustls", "macros", "chrono"] }

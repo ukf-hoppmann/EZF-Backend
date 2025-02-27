@@ -158,6 +158,14 @@ impl IPlugin for Onkostar {
     fn on_unload(&mut self) -> bool {
         if self.loaded {
             if Common::Database::MySql::ConnectionFactory::removeConnector().is_ok() {
+                if let Some(connector) = self.connector.as_ref() {
+                    let connRef = connector.as_ref();
+                    if let Ok(client) = connRef {
+                        async_std::task::block_on(async {
+                            client.as_sqlx_pool().close().await;
+                        });
+                    }
+                }
                 self.loaded = false;
             }
         }

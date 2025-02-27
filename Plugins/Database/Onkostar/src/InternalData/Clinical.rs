@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use welds::connections::mysql::MysqlClient;
-use Common::Database::{
-    MySql::ConnectionFactory::fetchData, Sql::Engine::QueryFactory::BuildSqlExpression,
+use Common::Database::MySql::{
+    ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression,
 };
 
 use super::{Scheme::ResultData, SqlScripts};

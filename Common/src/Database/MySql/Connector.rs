@@ -1,14 +1,14 @@
 #![allow(non_snake_case)]
 
-use std::path::PathBuf;
-
+use log::LevelFilter;
+use sqlx::ConnectOptions;
+use std::{path::PathBuf, time::Duration};
 use welds_connections::{mysql::MysqlClient, Error};
 
 /// Struct for the database connection
 #[derive(Default)]
 pub(crate) struct DbConnection {
     pub(crate) connected: bool,
-    //pub(crate) connector: Option<ConnectionResult<MysqlConnection>>,
 }
 
 impl DbConnection {
@@ -80,15 +80,29 @@ impl DbConnection {
                 db_database, db_user, db_password, db_server, db_port, db_database_name, ssl_mode
             );
 
-            let clientResult = welds::connections::mysql::connect(&db_url).await;
-            if clientResult.is_err() {
-                let connectorResult = sqlx::MySqlPool::connect(&db_url).await;
-                if let Ok(connector) = connectorResult {
-                    let client: MysqlClient = connector.into();
+            let connectorResult = sqlx::mysql::MySqlPoolOptions::new()
+                .max_connections(5)
+                .acquire_slow_level(LevelFilter::Warn)
+                .acquire_slow_threshold(Duration::from_secs(3))
+                .connect(&db_url)
+                .await;
+            if let Ok(connector) = connectorResult {
+                let connectorOptionsRef = connector.connect_options();
+                let connectorOptions = connectorOptionsRef.as_ref()
+                    as *const sqlx::mysql::MySqlConnectOptions
+                    as *mut sqlx::mysql::MySqlConnectOptions;
+                if let Some(options) = unsafe { connectorOptions.as_mut() } {
+                    let opts = options
+                        .clone()
+                        .log_slow_statements(LevelFilter::Warn, Duration::from_secs(5));
+                    connector.set_connect_options(opts);
+                }
+                return Ok(connector.into());
+            } else {
+                let clientResult = welds::connections::mysql::connect(&db_url).await;
+                if let Ok(client) = clientResult {
                     return Ok(client);
                 }
-            } else {
-                return Ok(clientResult.unwrap());
             }
         }
 

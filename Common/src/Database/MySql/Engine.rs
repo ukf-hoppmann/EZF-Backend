@@ -1,7 +1,6 @@
 pub mod QueryFactory {
-    use std::collections::HashMap;
-
     use sqlx::prelude::FromRow;
+    use std::collections::HashMap;
     use strfmt::strfmt;
     use welds_connections::mysql::MysqlClient;
 
@@ -54,14 +53,14 @@ pub mod QueryFactory {
             vars.insert(LIMIT_PLACEHOLDER.to_string(), limitation);
             let queryTemplate = strfmt(resource, &vars).unwrap();
 
-            let conn = connector.as_sqlx_pool();
-            if !conn.is_closed() {
-                let results = sqlx::query_as::<_, T>(&queryTemplate).fetch_all(conn).await;
-                if let Ok(pizdDta) = results {
-                    return Ok(pizdDta);
-                } else {
-                    return Err(results.err().unwrap());
-                }
+            let connector = connector.as_sqlx_pool();
+            let results = sqlx::query_as::<_, T>(&queryTemplate)
+                .fetch_all(connector)
+                .await;
+            if let Ok(pizData) = results {
+                return Ok(pizData);
+            } else {
+                return Err(results.err().unwrap());
             }
         }
 
