@@ -55,6 +55,8 @@ pub fn getProcessListByPiz(piz: &str) -> Json<Patient> {
         Err(_) => Json(Patient::new()),
     };
 
+    println!("ReturnData: {:?}", rerturnData);
+
     return rerturnData;
 }
 

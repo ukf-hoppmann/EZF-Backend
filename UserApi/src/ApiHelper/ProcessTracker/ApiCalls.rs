@@ -14,10 +14,9 @@ use super::TempHelper::{Form, Patient, Process};
     It is the concrete implementation of the Api call
 */
 pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
-    let ref rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
     let dataResource = format!(
         "files={}/TestData/PatientCoreJSON/PatientCore*.json",
-        rootpath
+        getRootDir()
     );
 
     let protocol = format!("PatientList|CoreDataRepo|{}", dataResource);
@@ -66,19 +65,16 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
 
 
 
-
+/*
+    This function is used to process the get process list by piz from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
 
 
 pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
-    let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
+    let path = format!("{}/TestData/ProcessManager/ProcessList.json", getRootDir());
 
-    let path = format!("{}/TestData/ProcessTracker/ProcessList.json", rootpath);
+    println!("Path: {:?}", path);
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
@@ -91,6 +87,13 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
 }
 
 
+
+
+/*
+    This function is used to process the get process by process id from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
+
 pub(crate) fn processGetProcessByProcessId(id: &str) -> Result<Process> {
     let ref rootpath = std::env::current_dir()
             .unwrap()
@@ -100,7 +103,7 @@ pub(crate) fn processGetProcessByProcessId(id: &str) -> Result<Process> {
             .to_string_lossy()
             .to_string();
 
-    let path = format!("{}/TestData/ProcessTracker/FullProcess.json", rootpath);
+    let path = format!("{}/TestData/ProcessManager/FullProcess.json", rootpath);
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
@@ -113,11 +116,15 @@ pub(crate) fn processGetProcessByProcessId(id: &str) -> Result<Process> {
 }
 
 
+pub(crate) fn getRootDir() -> String {
+    // let ref rootpath = std::env::current_dir()
+    //         .unwrap()
+    //         .parent()
+    //         .unwrap()
+    //         .to_path_buf()
+    //         .to_string_lossy()
+    //         .to_string();
 
-
-// pub(crate) fn processGetFormListById(id: &str) -> Result<Vec<Form>> {
-
-
-
-
-// }
+    let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
+    return rootpath
+}
