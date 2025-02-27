@@ -16,7 +16,7 @@
             "field_id": "00-00-00-04",
             "field_name": "External",
             "field_type": "Bool",
-            "field_value": "true",
+            "field_value": true,
             "field_mandatory": false,
             "field_order": 2
         },
@@ -33,7 +33,7 @@
             "field_id": "00-00-00-07",
             "field_name": "Number of Sequences",
             "field_type": "number",
-            "field_value": 3,
+            "field_value": 3.0,
             "field_mandatory": false,
             "field_order": 4
         },

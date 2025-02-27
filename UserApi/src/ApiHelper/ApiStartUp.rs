@@ -21,7 +21,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getTest,
         UiApi::getPatientList,
         UiApi::getProcessListByPiz,
-        UiApi::getFormListProcessId,
+        UiApi::getFormListByProcessId,
         UiApi::getFieldListByFormId,
     ];
     

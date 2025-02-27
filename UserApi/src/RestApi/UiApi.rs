@@ -63,8 +63,8 @@ pub fn getProcessListByPiz(piz: &str) -> Json<Patient> {
 
 
 #[openapi]
-#[get("/getFormListProcessId/<processId>")]
-pub fn getFormListProcessId(processId: &str) -> Json<Process> {
+#[get("/getFormListByProcessId/<processId>")]
+pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
     let result = processGetProcessByProcessId(processId);
     let rerturnData = match result {
         Ok(data) => Json(data),
