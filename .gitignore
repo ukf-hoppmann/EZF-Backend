@@ -1,5 +1,4 @@
 .git
 *.lock
 target
-ezf_prod.ini
-ezf_test.ini
+*.ini

@@ -103,6 +103,7 @@ pub mod ConnectionFactory {
         let result = super::ConfigFactory::get();
         if let Ok(config) = result {
             maxLoop = config.max_connection_trials;
+
             loop {
                 let result = async_std::task::block_on(async {
                     let result = fetchMssqlConnection().await;

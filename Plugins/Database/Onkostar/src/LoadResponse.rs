@@ -52,8 +52,6 @@ impl LoadResponse {
             .convert()
             .downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
-            // let connectorRef = connection as *const MysqlConnection as *mut MysqlConnection;
-            // if let Some(connector) = unsafe { connectorRef.as_mut() } {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
                     // TODO gko implement the data access here ...

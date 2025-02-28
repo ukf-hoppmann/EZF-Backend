@@ -71,7 +71,7 @@ fn GetLimitExpression() -> Option<String> {
         if let Ok(config) = configResult {
             let limitationResult = BuildSqlExpression(
                 Some(expression),
-                vec![config.limit_patients.to_string().as_str()],
+                vec![config.limitation.to_string().as_str()],
             );
             if let Ok(limitation) = limitationResult {
                 return Some(limitation);

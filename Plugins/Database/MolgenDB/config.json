@@ -1,0 +1,11 @@
+{
+  "user": "{USERNAME}",
+  "password": "{PASSWORD}",
+  "dbserver": "{DBSERVER}",
+  "port": "1433",
+  "tls": 2,
+  "database_name": "{DATABASENAME}",
+  "placeholderinifile": "database.ini",
+  "limitation": 30,
+  "max_connection_trials": 3
+}

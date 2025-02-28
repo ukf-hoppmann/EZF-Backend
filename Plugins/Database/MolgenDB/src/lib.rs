@@ -1,0 +1,271 @@
+#![allow(non_snake_case)]
+
+use function_name::named;
+use std::{any::Any, path::PathBuf, sync::Arc};
+use welds::connections::mssql::MssqlClient;
+use Common::{Database::Helper::GetPluginDatabaseConfigPath, Interfaces::IDynamic::IDynamic};
+use Infrastructure::Responses::ErrorResponse::ErrorResponse;
+use UseCases::{
+    declare_plugin,
+    Interfaces::{
+        IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
+        IRequest::IRequest, IResponse::IResponse,
+    },
+    Operation::{self, KindOfOperation},
+    Requests::{
+        LoadDatabaseRequest::LoadDatabaseRequest, SaveDatabaseRequest::SaveDatabaseRequest,
+    },
+};
+
+pub(crate) mod LoadResponse;
+
+#[repr(C)]
+#[repr(align(1))]
+#[derive(Default)]
+pub struct MolgenDb {
+    loaded: bool,
+    configfile: String,
+    pub(crate) request: Option<Box<dyn IRequest>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<MssqlClient, welds::connections::Error>>>,
+}
+
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for MolgenDb {}
+unsafe impl Sync for MolgenDb {}
+
+/*
+ * This implementation is used to implement the IDynamic trait
+ */
+impl IDynamic for MolgenDb {
+    /*
+     * This function returns the plugin as any
+     */
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    /*
+     * This function returns the plugin as mutable any
+     */
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+impl Clone for MolgenDb {
+    fn clone(&self) -> Self {
+        let mut clonedRequest = None;
+        if self.request.is_some() {
+            clonedRequest = Some(self.request.as_ref().unwrap().to_box());
+        }
+        Self {
+            loaded: self.loaded.clone(),
+            configfile: self.configfile.clone(),
+            request: clonedRequest,
+            connector: self.connector.clone(),
+        }
+    }
+}
+
+impl IOperation for MolgenDb {
+    /*
+     * This function is used to apply the domain
+     */
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_src_box().apply()
+    }
+
+    /*
+        This function get the data source interface
+    */
+    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>> {
+        Some(self.to_src_box())
+    }
+
+    fn build(&mut self, op: Operation::KindOfOperation, protocol: &str) {
+        match op {
+            Operation::KindOfOperation::Load => {
+                self.request = Some(LoadDatabaseRequest::Build(protocol).to_box());
+            }
+            Operation::KindOfOperation::Save => {
+                self.request = Some(SaveDatabaseRequest::Build(protocol).to_box());
+            }
+            _ => unimplemented!(),
+        }
+    }
+
+    /*
+        This function get the operation interface
+    */
+    fn to_op_box(&self) -> Box<dyn IOperation> {
+        let this = self.clone();
+        Box::new(this)
+    }
+}
+
+impl IDomain for MolgenDb {
+    /*
+        This function get the operation interface
+    */
+    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
+        Some(self.to_op_box())
+    }
+}
+
+/*
+ * This implementation is used to implement the IPlugin trait
+*/
+impl IPlugin for MolgenDb {
+    /*
+     * This function returns the name of the plugin
+     */
+    fn name(&self) -> &'static str {
+        "MolgenDB"
+    }
+
+    /*
+     * This function is called when the plugin is loaded
+     */
+    fn on_load(&mut self) -> bool {
+        let mut result = false;
+        if !self.loaded {
+            let readResult = Common::Helper::Functions::readfiletostring(&self.configfile);
+            if let Ok(json) = readResult.as_ref() {
+                let path = PathBuf::from(&self.configfile)
+                    .parent()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string();
+                result = Common::Database::MsSql::ConfigFactory::create(&path, json).is_ok();
+                let connectionResult =
+                    Common::Database::MsSql::ConnectionFactory::establishConnector();
+                self.loaded = connectionResult.is_ok();
+                self.connector = Some(Arc::new(connectionResult));
+                result = result && self.loaded;
+            }
+        }
+
+        result
+    }
+
+    /*
+     * This function is called when the plugin is unloaded
+     */
+    fn on_unload(&mut self) -> bool {
+        if self.loaded {
+            if Common::Database::MsSql::ConnectionFactory::removeConnector().is_ok() {
+                if let Some(connector) = self.connector.as_ref() {
+                    let connRef = connector.as_ref();
+                    if let Ok(client) = connRef {
+                        async_std::task::block_on(async {
+                            let _ = client.as_tiberius_pool().get().await.unwrap();
+                        });
+                    }
+                }
+                self.loaded = false;
+            }
+        }
+
+        true
+    }
+
+    /*
+     * This function returns the domain of the plugin
+     */
+    fn getDomain(&mut self) -> &mut dyn IDomain {
+        self
+    }
+
+    /*
+     * This function is used to setup the domain
+     */
+    fn domainSetup(&mut self, _operation: Box<dyn IOperation>) {}
+
+    /*
+     * This function returns the status of the plugin
+     */
+    fn isLoaded(&self) -> bool {
+        self.loaded
+    }
+}
+
+impl IDataSource for MolgenDb {
+    /*
+        This function applies the domain of the plugin
+    */
+    #[named]
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("MolgenDB::".to_string() + function_name!())],
+        );
+
+        let request = self.getRequest();
+        let op = request.getOperation();
+        match op {
+            KindOfOperation::Load => {
+                let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
+                if self.loaded && connectorResult.is_ok() {
+                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
+                        as *const MssqlClient
+                        as *mut MssqlClient;
+                    if let Some(connector) = unsafe { connectorRef.as_mut() } {
+                        let response =
+                            LoadResponse::LoadResponse::build(connector, request.to_box());
+                        return Ok(Box::new(response));
+                    }
+                } else if let Err(err) = connectorResult.as_ref() {
+                    let error = welds::connections::Error::ColumnNotFound(err.to_string());
+                    let response = ErrorResponse::build::<welds::connections::Error>(&error);
+                    return Ok(Box::new(response));
+                }
+            }
+            _ => unimplemented!(),
+        }
+
+        Err(anyhow::Error::new(
+            welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string()),
+        ))
+    }
+
+    /*
+        This function is used to get the request
+    */
+    fn getRequest(&self) -> &dyn IRequest {
+        let request = self.request.as_ref().unwrap();
+        request.as_ref()
+    }
+
+    fn to_src_box(&self) -> Box<dyn IDataSource> {
+        let this = self.clone();
+        Box::new(this)
+    }
+}
+
+impl MolgenDb {
+    pub(crate) fn new() -> Self {
+        let mut this = MolgenDb::default();
+        let path = GetPluginDatabaseConfigPath(this.name());
+        let absolute_path = path.join(Common::Database::Helper::PLUGIN_CONFIGFILE.to_string());
+        this.configfile = absolute_path.to_str().unwrap().to_string();
+
+        this
+    }
+}
+
+/*
+ * This function creates a new instance of the plugin
+ */
+pub fn CreatePlugin() -> Box<dyn IPlugin> {
+    Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    Box::new(MolgenDb::new())
+}
+
+/*
+ * This macro is used to declare the plugin
+ */
+declare_plugin!(CreatePlugin);

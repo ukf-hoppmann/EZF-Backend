@@ -1,5 +1,6 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
+use serde_json::Error;
 use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -9,7 +10,18 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct MainConfig {
     pub field1: String,
     pub field2: String,
-    pub molgenDb: Common::Database::MySql::Config::Config,
+}
+
+impl MainConfig {
+    /// Function that get
+    ///
+    /// # Return
+    ///
+    /// * `ConfigBuilder`
+    pub fn to_json(&self) -> Result<String, Error> {
+        let result = serde_json::to_string(self);
+        result
+    }
 }
 
 /*

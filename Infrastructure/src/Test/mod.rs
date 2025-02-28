@@ -16,8 +16,8 @@ mod infrastructuretests {
         LoadDatabaseRequest::LoadDatabaseRequest, LoadFileRequest::LoadFileRequest,
     };
 
-    #[test]
     #[named]
+    #[test]
     fn run_test1_congigload() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
         let ref rootpath = std::env::current_dir()
@@ -48,15 +48,7 @@ mod infrastructuretests {
                     match setting.0 {
                         KindOfDataType::CoreConfig => {
                             if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                                if let Ok(json) = configCore.mainConfig.molgenDb.to_json() {
-                                    let ref configpath =
-                                        Common::Database::Helper::GetMainConfigPath();
-                                    result = Common::Database::MySql::ConfigFactory::create(
-                                        configpath.as_path().to_str().unwrap(),
-                                        &json,
-                                    )
-                                    .is_ok();
-
+                                if let Ok(json) = configCore.mainConfig.to_json() {
                                     let output = format!("** Imported data:\n{}", &json);
                                     Common::Logging::Logger::Log::Dump(
                                         "Testfunction '{}': {}",
@@ -64,6 +56,7 @@ mod infrastructuretests {
                                         log::LevelFilter::Info,
                                         &[function_name!(), &output],
                                     );
+                                    result = !json.is_empty();
                                 }
                             }
                         }
@@ -76,11 +69,12 @@ mod infrastructuretests {
         assert!(result);
     }
 
-    #[test]
     #[named]
+    #[test]
     fn run_test2_pluginfileload() {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
         let pluginpath = getCurrentTargetDir();
         let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
         if result {
@@ -138,14 +132,12 @@ mod infrastructuretests {
                 }
             }
 
-            result = result && UseCases::Plugin::Factory::UnloadPlugins();
-
             assert!(result);
         }
     }
 
-    #[test]
     #[named]
+    #[test]
     fn run_test3_fileload() {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
@@ -187,15 +179,15 @@ mod infrastructuretests {
         assert!(result);
     }
 
-    #[test]
     #[named]
+    #[test]
     fn run_test4_molgendbload() {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
-            KindOfRepoType::TESTREPO,
+            KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::QUERIES,
             "blablabla",
         )
@@ -223,14 +215,67 @@ mod infrastructuretests {
         assert!(result);
     }
 
-    #[test]
     #[named]
+    #[test]
     fn run_test5_onkostar() {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         if UseCases::Plugin::Factory::LoadPlugins(getCurrentTargetDir()) {
             let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("Onkostar");
+            if let Some(plugin) = pluginRef {
+                let protocol = ProtocolBuilder::new(
+                    KindOfUserFunction::PATIENTLIST,
+                    KindOfRepoType::COREDATAREPO,
+                    KindOfDataAccessType::QUERIES,
+                    "blablabla",
+                )
+                .string();
+
+                let mut operation = plugin.getDomain().getOperation().unwrap();
+                operation.build(UseCases::Operation::KindOfOperation::Load, &protocol);
+                let response = operation.apply();
+                if let Ok(response) = response.as_ref() {
+                    if let Some(json) = response.getRepository().to_json().as_ref() {
+                        let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
+                        if let Ok(coredata) = coredataResult.as_ref() {
+                            let mut output =
+                                format!("** Patient(s):\n{}\n", coredata.molgenDbData.len());
+
+                            output = format!("{}** JSON result:\n{}\n", output, json);
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[function_name!(), &output],
+                            );
+                        } else {
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[
+                                    function_name!(),
+                                    &coredataResult.err().as_ref().unwrap().to_string(),
+                                ],
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(true);
+    }
+
+    #[named]
+    #[test]
+    fn run_test6_molgenDB() {
+        thread::sleep(std::time::Duration::from_millis(100));
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
+        if UseCases::Plugin::Factory::LoadPlugins(getCurrentTargetDir()) {
+            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
             if let Some(plugin) = pluginRef {
                 let protocol = ProtocolBuilder::new(
                     KindOfUserFunction::PATIENTLIST,

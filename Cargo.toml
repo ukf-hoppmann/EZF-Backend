@@ -8,8 +8,10 @@ members = [
 	"Infrastructure",
     "Plugins/Panels",
     "Plugins/ProcessTracker",
-    "Plugins/Database/Onkostar"
+    "Plugins/Database/Onkostar",
+	"Plugins/Database/MolgenDB"
 ]
+
 resolver = "2"
 
 [workspace.package]

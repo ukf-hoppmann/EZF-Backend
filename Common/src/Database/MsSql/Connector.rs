@@ -9,6 +9,12 @@ pub(crate) struct DbConnection {
     pub(crate) connected: bool,
 }
 
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for DbConnection {}
+unsafe impl Sync for DbConnection {}
+
 impl DbConnection {
     /// Function that implement struct DbConnection to read the URL from the configuration adn establish the connection
     /// by calling the function establish from the singelton ConnectionFactory
@@ -26,9 +32,23 @@ impl DbConnection {
 
         let result = super::ConfigFactory::get();
         if let Ok(config) = result {
-            let ssl_mode = config.ssl;
             let db_port = config.port;
 
+            let encryptionlevel;
+            // match config.tls {
+            //     0 => encryptionlevel = tiberius::EncryptionLevel::Off,
+            //     1 => encryptionlevel = tiberius::EncryptionLevel::On,
+            //     2 => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
+            //     3 => encryptionlevel = tiberius::EncryptionLevel::Required,
+            //     _ => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
+            // }
+            match config.tls {
+                0 => encryptionlevel = "True",
+                1 => encryptionlevel = "True",
+                2 => encryptionlevel = "False",
+                3 => encryptionlevel = "True",
+                _ => encryptionlevel = "False",
+            }
             let mut db_user = "";
             let ref userResult = crate::Helper::Functions::getsubsituteplaceholder(
                 PathBuf::from(&config.placeholderinifile),
@@ -73,15 +93,60 @@ impl DbConnection {
             }
 
             let db_url = format!(
-                //"server={},{};user id={};password={};database={};TrustServerCertificate={};",
+                //"server=localhost;user id={};password={};database={};TrustServerCertificate={};",
                 "server={},{};user id={};password={};database={};Trusted_Connection={};",
-                db_server, db_port, db_user, db_password, db_database_name, ssl_mode
+                db_server, db_port, db_user, db_password, db_database_name, encryptionlevel
             );
 
-            let clientResult = welds::connections::mssql::connect(&db_url).await;
-            if let Ok(client) = clientResult {
-                return Ok(client);
-            }
+            // Using the builder method to construct the options.
+            // let mut config = tiberius::Config::new();
+
+            // config.host("localhost");
+            // config.port(1433);
+            // config.database(db_database_name);
+
+            // // Using SQL Server authentication.
+            // config.authentication(AuthMethod::sql_server(db_user.to_uppercase(), db_password));
+            // config.encryption(encryptionlevel);
+
+            // // on production, it is not a good idea to do this
+            // //config.trust_cert();
+            // config.instance_name("molgendb");
+
+            // // Taking the address from the configuration, using async-std's
+            // // TcpStream to connect to the server.
+            // let tcp = async_std::net::TcpStream::connect(config.get_addr())
+            //     .await
+            //     .unwrap();
+
+            // // We'll disable the Nagle algorithm. Buffering is handled
+            // // internally with a `Sink`.
+            // tcp.set_nodelay(true);
+
+            // // Handling TLS, login and other details related to the SQL Server.
+            // let mut client = tiberius::Client::connect(config, tcp).await;
+            // let result = client.is_ok();
+
+            // Constructing a query object with one parameter annotated with `@P1`.
+            // This requires us to bind a parameter that will then be used in
+            // the statement.
+            // let mut select = Query::new("SELECT @P1");
+            // select.bind(-4i32);
+
+            // // A response to a query is a stream of data, that must be
+            // // polled to the end before querying again. Using streams allows
+            // // fetching data in an asynchronous manner, if needed.
+            // let stream = select.query(&mut client).await?;
+
+            // // In this case, we know we have only one query, returning one row
+            // // and one column, so calling `into_row` will consume the stream
+            // // and return us the first row of the first result.
+            // let row = stream.into_row().await?;
+
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            let _entered = rt.enter();
+            let result = welds::connections::mssql::connect(&db_url).await;
+            return result;
         }
 
         Err(Error::PoolError)

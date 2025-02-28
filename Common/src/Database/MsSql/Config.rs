@@ -14,14 +14,14 @@ pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
 /// Struct to save the data from the configuration file
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Config {
-    pub ssl: String,
+    pub tls: u8,
     pub user: String,
     pub password: String,
     pub dbserver: String,
     pub port: String,
     pub database_name: String,
     pub placeholderinifile: String,
-    pub limit_patients: u16,
+    pub limitation: u16,
     pub max_connection_trials: u16,
 }
 
@@ -49,14 +49,14 @@ impl Config {
 /// Struct as design pattern Builder for the configuration
 #[derive(Default)]
 pub struct ConfigBuilder {
-    pub ssl: String,
+    pub tls: u8,
     pub user: String,
     pub password: String,
     pub dbserver: String,
     pub port: String,
     pub database_name: String,
     pub placeholderinifile: String,
-    pub limit_patients: u16,
+    pub limitation: u16,
     pub max_connection_trials: u16,
 }
 
@@ -68,7 +68,8 @@ impl ConfigBuilder {
     /// * `ConfigBuilder` - with the arguments from the configuration
     pub fn new() -> Self {
         let mut this = Self::default();
-        this.limit_patients = 10;
+        this.tls = tiberius::EncryptionLevel::NotSupported as u8;
+        this.limitation = 10;
         this.max_connection_trials = 3;
         this
     }
@@ -86,14 +87,14 @@ impl ConfigBuilder {
     pub fn read_config(mut self, contents: &str) -> Result<ConfigBuilder, String> {
         let result = serde_json::from_str::<Config>(contents);
         if let Ok(cfgdata) = result {
-            self.ssl = cfgdata.ssl;
+            self.tls = cfgdata.tls;
             self.user = cfgdata.user;
             self.password = cfgdata.password;
             self.dbserver = cfgdata.dbserver;
             self.port = cfgdata.port;
             self.database_name = cfgdata.database_name;
             self.placeholderinifile = cfgdata.placeholderinifile;
-            self.limit_patients = cfgdata.limit_patients;
+            self.limitation = cfgdata.limitation;
             self.max_connection_trials = cfgdata.max_connection_trials;
             Ok(self)
         } else {
@@ -118,14 +119,14 @@ impl ConfigBuilder {
         }
 
         Config {
-            ssl: self.ssl,
+            tls: self.tls,
             user: self.user,
             password: self.password,
             dbserver: self.dbserver,
             port: self.port,
             database_name: self.database_name,
             placeholderinifile,
-            limit_patients: self.limit_patients,
+            limitation: self.limitation,
             max_connection_trials: self.max_connection_trials,
         }
     }
