@@ -32,7 +32,7 @@ impl Config {
     /// # Return
     ///
     /// * `ConfigBuilder`
-    pub(crate) fn builder() -> ConfigBuilder {
+    pub fn builder() -> ConfigBuilder {
         ConfigBuilder::new()
     }
 

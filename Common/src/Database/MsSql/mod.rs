@@ -50,22 +50,6 @@ pub mod ConfigFactory {
             Err(config_mutex.err().unwrap().to_string())
         }
     }
-
-    /// Getter-Function for the configuration to read it from all over the code.
-    ///
-    /// # Return
-    ///
-    /// * `data_config` - as type Config
-    pub fn get() -> Result<Config, String> {
-        let s = getInstance(None, &String::default());
-        let config_mutex = s.inner.lock();
-        if config_mutex.is_ok() {
-            let config = config_mutex.unwrap().to_owned();
-            return Ok(config);
-        } else {
-            Err(config_mutex.err().unwrap().to_string())
-        }
-    }
 }
 
 pub mod ConnectionFactory {
@@ -95,44 +79,43 @@ pub mod ConnectionFactory {
         })
     }
 
-    pub fn establishConnector() -> anyhow::Result<MssqlClient, welds_connections::Error> {
+    pub fn establishConnector(
+        config: &super::Config::Config,
+    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
         let maxLoop;
         let mut err = Err(welds_connections::Error::InvalidDatabaseUrl);
 
-        let result = super::ConfigFactory::get();
-        if let Ok(config) = result {
-            maxLoop = config.max_connection_trials;
+        maxLoop = config.max_connection_trials;
 
-            loop {
-                let result = async_std::task::block_on(async {
-                    let result = fetchMssqlConnection().await;
-                    result
-                });
+        loop {
+            let result = async_std::task::block_on(async {
+                let result = fetchMssqlConnection(config).await;
+                result
+            });
 
-                let s = getInstance();
-                let data = s.inner.lock().unwrap();
+            let s = getInstance();
+            let data = s.inner.lock().unwrap();
 
-                if result.is_ok() {
-                    if data.connected {
-                        let connector = result.unwrap();
-                        return Ok(connector);
-                    }
-                } else {
-                    err = Err(welds_connections::Error::JsonParseError(
-                        "Error".to_string(),
-                        result.as_ref().err().as_ref().unwrap().to_string(),
-                    ));
-                    return err;
+            if result.is_ok() {
+                if data.connected {
+                    let connector = result.unwrap();
+                    return Ok(connector);
                 }
-
-                counter += 1;
-                if counter >= maxLoop {
-                    break;
-                }
-
-                std::thread::sleep(Duration::from_millis(3000));
+            } else {
+                err = Err(welds_connections::Error::JsonParseError(
+                    "Error".to_string(),
+                    result.as_ref().err().as_ref().unwrap().to_string(),
+                ));
+                return err;
             }
+
+            counter += 1;
+            if counter >= maxLoop {
+                break;
+            }
+
+            std::thread::sleep(Duration::from_millis(3000));
         }
 
         err
@@ -179,11 +162,13 @@ pub mod ConnectionFactory {
     /// # Return
     ///
     /// * `connection` - as a MysqlConnection
-    async fn fetchMssqlConnection() -> anyhow::Result<MssqlClient, String> {
+    async fn fetchMssqlConnection(
+        config: &super::Config::Config,
+    ) -> anyhow::Result<MssqlClient, String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
-        let connectionResult = data.establish_connection().await;
+        let connectionResult = data.establish_connection(config).await;
         data.connected = connectionResult.is_ok();
 
         if data.connected {

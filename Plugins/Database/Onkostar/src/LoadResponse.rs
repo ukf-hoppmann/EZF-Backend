@@ -38,7 +38,11 @@ impl IResponse for LoadResponse {
 
 impl LoadResponse {
     #[named]
-    pub(crate) fn build(connector: &mut MysqlClient, requestRef: Box<dyn IRequest>) -> Self {
+    pub(crate) fn build(
+        connector: &mut MysqlClient,
+        config: &Common::Database::MySql::Config::Config,
+        requestRef: Box<dyn IRequest>,
+    ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -56,7 +60,11 @@ impl LoadResponse {
                 KindOfRepoType::COREDATAREPO => {
                     // TODO gko implement the data access here ...
                     let mut repository = Box::new(CoreDataRepository::default());
-                    let result = crate::DataAccess::PatientReader::loadPizList(None, connector);
+                    let result = crate::DataAccess::PatientReader::loadPizList(
+                        config.limitation,
+                        None,
+                        connector,
+                    );
                     if result.is_some() {
                         let convertResult = serde_json::from_str::<
                             crate::DataAccess::PatientReader::Patients,

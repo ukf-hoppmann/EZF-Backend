@@ -3,7 +3,10 @@
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::mysql::MysqlClient;
-use Common::{Database::Helper::GetPluginDatabaseConfigPath, Interfaces::IDynamic::IDynamic};
+use Common::{
+    Database::{Helper::GetPluginDatabaseConfigPath, MySql::Config::Config},
+    Interfaces::IDynamic::IDynamic,
+};
 use Infrastructure::Responses::ErrorResponse::ErrorResponse;
 use UseCases::{
     declare_plugin,
@@ -26,7 +29,7 @@ pub(crate) mod LoadResponse;
 #[derive(Default)]
 pub struct Onkostar {
     loaded: bool,
-    configfile: String,
+    config: Config,
     pub(crate) request: Option<Box<dyn IRequest>>,
     pub(crate) connector: Option<Arc<anyhow::Result<MysqlClient, welds::connections::Error>>>,
 }
@@ -64,7 +67,7 @@ impl Clone for Onkostar {
         }
         Self {
             loaded: self.loaded.clone(),
-            configfile: self.configfile.clone(),
+            config: self.config.clone(),
             request: clonedRequest,
             connector: self.connector.clone(),
         }
@@ -131,18 +134,25 @@ impl IPlugin for Onkostar {
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        let mut result = false;
+        let mut result = true;
         if !self.loaded {
-            let readResult = Common::Helper::Functions::readfiletostring(&self.configfile);
+            let path = GetPluginDatabaseConfigPath(self.name());
+            let absolute_path = path.join(Common::Database::Helper::PLUGIN_CONFIGFILE.to_string());
+            let configfile = absolute_path.to_str().unwrap().to_string();
+
+            let readResult = Common::Helper::Functions::readfiletostring(&configfile);
             if let Ok(json) = readResult.as_ref() {
-                let path = PathBuf::from(&self.configfile)
+                let path = PathBuf::from(&configfile)
                     .parent()
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                result = Common::Database::MySql::ConfigFactory::create(&path, json).is_ok();
+                self.config = Config::builder()
+                    .read_config(json)
+                    .unwrap()
+                    .build(Some(&path));
                 let connectionResult =
-                    Common::Database::MySql::ConnectionFactory::establishConnector();
+                    Common::Database::MySql::ConnectionFactory::establishConnector(&self.config);
                 self.loaded = connectionResult.is_ok();
                 self.connector = Some(Arc::new(connectionResult));
                 result = result && self.loaded;
@@ -216,8 +226,11 @@ impl IDataSource for Onkostar {
                         as *const MysqlClient
                         as *mut MysqlClient;
                     if let Some(connector) = unsafe { connectorRef.as_mut() } {
-                        let response =
-                            LoadResponse::LoadResponse::build(connector, request.to_box());
+                        let response = LoadResponse::LoadResponse::build(
+                            connector,
+                            &self.config,
+                            request.to_box(),
+                        );
                         return Ok(Box::new(response));
                     }
                 } else if let Err(err) = connectorResult.as_ref() {
@@ -250,11 +263,7 @@ impl IDataSource for Onkostar {
 
 impl Onkostar {
     pub(crate) fn new() -> Self {
-        let mut this = Onkostar::default();
-        let path = GetPluginDatabaseConfigPath(this.name());
-        let absolute_path = path.join(Common::Database::Helper::PLUGIN_CONFIGFILE.to_string());
-        this.configfile = absolute_path.to_str().unwrap().to_string();
-
+        let this = Onkostar::default();
         this
     }
 }

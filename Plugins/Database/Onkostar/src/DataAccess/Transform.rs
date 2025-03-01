@@ -24,6 +24,7 @@ use JsonSchemaFactory::get_json_schema;
 /// * `Err("Could not return pizlist")` - if function  `load_piz_list` is not ok
 pub fn get_piz_list(
     connectionResult: &mut MysqlClient,
+    limitation: u16,
     timestampfileResult: &anyhow::Result<String, ()>,
     calculatedTimestamp: NaiveDateTime,
 ) -> Result<Vec<String>, String> {
@@ -39,6 +40,7 @@ pub fn get_piz_list(
 
     let pizlist_result = crate::InternalData::PizList::load_piz_list(
         connectionResult,
+        limitation,
         timestampfileResult,
         calculatedTimestamp,
     );
@@ -85,9 +87,10 @@ pub fn get_piz_list(
 /// * `Err("Could not return metadata")` - if function  `load_meta_data` is not ok
 pub fn get_meta_data(
     connectionResult: &mut MysqlClient,
+    limitation: u16,
     timestampfileResult: &anyhow::Result<String, ()>,
 ) -> Result<String, String> {
-    let metadata = MetaData::load_meta_data(connectionResult, timestampfileResult);
+    let metadata = MetaData::load_meta_data(connectionResult, limitation, timestampfileResult);
     if metadata.is_ok() {
         let data = metadata.unwrap();
         let metadata_as_json = data.unwrap().format("%Y-%m-%dT%H:%M:%S").to_string();

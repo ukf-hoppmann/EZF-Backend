@@ -57,21 +57,13 @@ impl LoadDatabaseResponse {
                 }
                 KindOfRepoType::TESTREPO => {
                     // for testing only
-                    let mut result;
-                    let connectionResult =
-                        Common::Database::MsSql::ConnectionFactory::establishConnector();
-                    result = connectionResult.is_ok();
-                    result = result
-                        && Common::Database::MsSql::ConnectionFactory::removeConnector().is_ok();
-
+                    let result = !request.queries.is_empty();
                     let repository: Option<Box<dyn IDataRepository>>;
 
                     if result {
                         repository = Some(Box::new(TestRepository::default()));
                     } else {
-                        repository = Some(Box::new(ErrorRepository::new(
-                            &connectionResult.err().unwrap().to_string(),
-                        )));
+                        repository = Some(Box::new(ErrorRepository::new("Queries ar empty.")));
                     }
 
                     this.repository = repository;

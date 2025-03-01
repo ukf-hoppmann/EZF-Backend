@@ -21,6 +21,7 @@ impl PatientReader {
     /// * `Self`- as type Patientidentifier
     pub(crate) fn get_patientIdentifier(
         connectionResult: &mut MysqlClient,
+        limitation: u16,
         timestampfileResult: &anyhow::Result<String, ()>,
         pizlist: Option<&String>,
     ) -> anyhow::Result<Self, ()> {
@@ -33,7 +34,7 @@ impl PatientReader {
             pizlistData = list.split(',').map(|s| s.trim().to_string()).collect();
         } else {
             let metadataResult =
-                super::Transform::get_meta_data(connectionResult, timestampfileResult);
+                super::Transform::get_meta_data(connectionResult, limitation, timestampfileResult);
             if metadataResult.as_ref().is_ok() {
                 timestampData = metadataResult.as_ref().unwrap().clone();
                 precalculatedTimestamp =
@@ -41,6 +42,7 @@ impl PatientReader {
 
                 let pizlistResult = super::Transform::get_piz_list(
                     connectionResult,
+                    limitation,
                     timestampfileResult,
                     precalculatedTimestamp,
                 );
@@ -96,6 +98,7 @@ impl Patients {
     /// * `patients` - as `String`
     pub(crate) fn get_patients(
         totals: &mut usize,
+        limitation: u16,
         connectionResult: &mut MysqlClient,
         timestampfileResult: &anyhow::Result<String, ()>,
         precalculatedtimestamp: &mut chrono::NaiveDateTime,
@@ -103,8 +106,12 @@ impl Patients {
     ) -> anyhow::Result<Self, ()> {
         *totals = 0;
 
-        let patientsresult =
-            PatientReader::get_patientIdentifier(connectionResult, timestampfileResult, pizlist);
+        let patientsresult = PatientReader::get_patientIdentifier(
+            connectionResult,
+            limitation,
+            timestampfileResult,
+            pizlist,
+        );
         if let Ok(patients) = patientsresult {
             *totals = patients.identifier.pizlist.len();
 
@@ -122,6 +129,7 @@ impl Patients {
 }
 
 pub(crate) fn loadPizList(
+    limitation: u16,
     pizlistArg: Option<&String>,
     connectionResult: &mut MysqlClient,
 ) -> Option<String> {
@@ -134,6 +142,7 @@ pub(crate) fn loadPizList(
 
     let patientsResult = Patients::get_patients(
         &mut totals,
+        limitation,
         connectionResult,
         timestampfileResult,
         precalculatedTimestamp,

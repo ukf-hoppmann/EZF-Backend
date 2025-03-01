@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use welds::connections::mysql::MysqlClient;
 use Common::{
-    Database::MySql::{
-        ConfigFactory, ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression,
-    },
+    Database::MySql::{ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression},
     Helper::Functions::readfiletostring,
 };
 use Scheme::{MetaData, ResultData};
@@ -61,21 +59,16 @@ pub struct PizList {
 /// # Panics
 ///
 /// Panics if .
-fn GetLimitExpression() -> Option<String> {
+fn GetLimitExpression(limitation: u16) -> Option<String> {
     let ref resourceOption = SqlScripts::Assets::get(SqlScripts::LIMIT);
     if let Some(resource) = resourceOption.as_ref() {
         let ref expression = std::str::from_utf8(resource.data.as_ref())
             .unwrap()
             .to_string();
-        let configResult = ConfigFactory::get();
-        if let Ok(config) = configResult {
-            let limitationResult = BuildSqlExpression(
-                Some(expression),
-                vec![config.limitation.to_string().as_str()],
-            );
-            if let Ok(limitation) = limitationResult {
-                return Some(limitation);
-            }
+        let limitationResult =
+            BuildSqlExpression(Some(expression), vec![limitation.to_string().as_str()]);
+        if let Ok(limitation) = limitationResult {
+            return Some(limitation);
         }
     }
 
@@ -113,6 +106,7 @@ impl PizList {
     /// * `Err("Timestamp is in the future")` - if the timestamp is in the future
     pub fn load_piz_list(
         connectionResult: &mut MysqlClient,
+        limitation: u16,
         timestampfileResult: &anyhow::Result<String, ()>,
         calculatedTimestamp: NaiveDateTime,
     ) -> Result<PizList, String> {
@@ -132,7 +126,7 @@ impl PizList {
         let mySqlCalculatedDatetimeStr =
             calculatedTimestamp.format("%Y-%m-%d %H:%M:%S").to_string();
 
-        let limitation = GetLimitExpression();
+        let limitation = GetLimitExpression(limitation);
 
         if !timestampFile.exists() {
             let ref resourceOption =
@@ -308,6 +302,7 @@ impl MetaData {
     /// * `Err("Could not load meta data")` - if loading metadata from the database failed
     pub fn load_meta_data(
         connectionResult: &mut MysqlClient,
+        limitation: u16,
         timestampfileResult: &anyhow::Result<String, ()>,
     ) -> Result<Option<NaiveDateTime>, String> {
         Common::Logging::Logger::Log::Dump(
@@ -325,7 +320,7 @@ impl MetaData {
             timestampFile = PathBuf::from(timestampfile);
         }
 
-        let limitation = GetLimitExpression();
+        let limitation = GetLimitExpression(limitation);
 
         if !timestampFile.exists() {
             let ref resourceOption = SqlScripts::Assets::get(SqlScripts::PIZ_LIST);

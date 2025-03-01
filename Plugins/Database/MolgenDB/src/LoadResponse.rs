@@ -38,7 +38,11 @@ impl IResponse for LoadResponse {
 
 impl LoadResponse {
     #[named]
-    pub(crate) fn build(connector: &mut MssqlClient, requestRef: Box<dyn IRequest>) -> Self {
+    pub(crate) fn build(
+        _connector: &mut MssqlClient,
+        _config: &Common::Database::MsSql::Config::Config,
+        requestRef: Box<dyn IRequest>,
+    ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
