@@ -5,7 +5,6 @@ use Common::Logging::LogConstants::VALUE_DEF_LOGFILENAME;
 
 pub mod Data;
 pub mod Interfaces;
-pub mod Protocol;
 pub mod Repositories;
 
 #[macro_use]

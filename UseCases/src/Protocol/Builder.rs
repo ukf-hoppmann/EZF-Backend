@@ -1,9 +1,13 @@
-use crate::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
+use crate::Operation::KindOfOperation;
+
+#[derive(Default)]
 pub struct Protocol {
     pub userfunction: KindOfUserFunction,
     pub repoType: KindOfRepoType,
     pub accesstype: KindOfDataAccessType,
+    pub operation: KindOfOperation,
     pub params: String,
 }
 
@@ -20,6 +24,7 @@ pub struct ProtocolBuilder {
     userfunction: KindOfUserFunction,
     repoType: KindOfRepoType,
     accesstype: KindOfDataAccessType,
+    operation: KindOfOperation,
     params: String,
 }
 
@@ -28,6 +33,7 @@ impl ProtocolBuilder {
         userfunction: KindOfUserFunction,
         repoType: KindOfRepoType,
         accesstype: KindOfDataAccessType,
+        operation: KindOfOperation,
         params: &str,
     ) -> ProtocolBuilder {
         // Set the minimally required fields of Foo.
@@ -35,6 +41,7 @@ impl ProtocolBuilder {
             userfunction,
             repoType,
             accesstype,
+            operation,
             params: String::from(params),
         }
     }
@@ -57,6 +64,12 @@ impl ProtocolBuilder {
         self
     }
 
+    pub fn operation(mut self, operation: KindOfOperation) -> ProtocolBuilder {
+        // Set the name on the builder itself, and return the builder by value.
+        self.operation = operation;
+        self
+    }
+
     pub fn args(mut self, params: &str) -> ProtocolBuilder {
         // Set the name on the builder itself, and return the builder by value.
         self.params = String::from(params);
@@ -73,6 +86,7 @@ impl ProtocolBuilder {
             userfunction: self.userfunction,
             repoType: self.repoType,
             accesstype: self.accesstype,
+            operation: self.operation,
             params: self.params,
         }
     }
@@ -81,8 +95,9 @@ impl ProtocolBuilder {
         let usr = self.userfunction.to_string();
         let reop = self.repoType.to_string();
         let access = self.accesstype.to_string();
+        let operation = self.operation;
 
-        let protocolStr = format!("{}|{}|{}={}", usr, reop, access, self.params);
+        let protocolStr = format!("{}|{}|{}|{}={}", usr, reop, access, operation, self.params);
         protocolStr
     }
 }

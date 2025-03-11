@@ -6,12 +6,18 @@ use std::{
 };
 
 use function_name::named;
-use Common::Interfaces::IDynamic::IDynamic;
+use Common::{
+    Helper::Functions::{getCurrentTargetDir, to_static_str},
+    Interfaces::IDynamic::IDynamic,
+};
+use Entities::Interfaces::KindOfDataAccessType;
+use Infrastructure::BuildOperation;
 use UseCases::{
     declare_plugin,
     Interfaces::{
         IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
     },
+    Protocol::Builder::Protocol,
 };
 
 /*
@@ -64,7 +70,7 @@ impl IPlugin for ProcessTracker {
         "ProcessTracker"
     }
 
-    /*
+    /*s
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
@@ -90,8 +96,24 @@ impl IPlugin for ProcessTracker {
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
-        self.operation = Some(operation);
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
+        if protocol.accesstype == KindOfDataAccessType::QUERIES {
+            if !UseCases::Plugin::Factory::FetchPluginByName("MolgenDB").is_some() {
+                let plugindir = to_static_str(format!(
+                    "{}/Plugins/Database/MolgenDB",
+                    getCurrentTargetDir()
+                ));
+                UseCases::Plugin::Factory::LoadPlugins(plugindir);
+            }
+
+            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
+            if let Some(plugin) = pluginRef {
+                plugin.domainSetup(None, protocol);
+            }
+        } else {
+            let operation = BuildOperation(path, protocol);
+            self.operation = Some(operation);
+        }
     }
 
     /*
@@ -118,8 +140,15 @@ impl IDomain for ProcessTracker {
             &[&("ProcessTracker::".to_string() + function_name!())],
         );
 
-        if self.operation.is_some() {
-            return self.operation.as_mut().unwrap().apply();
+        let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
+        if let Some(plugin) = pluginRef {
+            if let Some(op) = plugin.getDomain().getOperation().as_mut() {
+                return op.as_mut().apply();
+            }
+        } else {
+            if self.operation.is_some() {
+                return self.operation.as_mut().unwrap().apply();
+            }
         }
 
         Err(Error::from(ErrorKind::Other).into())

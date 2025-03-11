@@ -1,12 +1,9 @@
-use crate::Interfaces::IRequest::IRequest;
+use crate::{Interfaces::IRequest::IRequest, Protocol::Builder::Protocol};
 use function_name::named;
 use glob::glob;
 use std::{any::Any, path::PathBuf};
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::{
-    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
-    Protocol::Parser::parseProtocol,
-};
+use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
 #[repr(C)]
 #[derive(Default, Debug, Clone)]
@@ -51,7 +48,7 @@ impl IRequest for LoadFileRequest {
 
 impl LoadFileRequest {
     #[named]
-    pub fn Build(rootpath: Option<&str>, protocol: &str) -> Self {
+    pub fn Build(rootpath: Option<&str>, protocol: &Protocol) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -60,13 +57,10 @@ impl LoadFileRequest {
         );
 
         let mut this = LoadFileRequest::default();
-        let protocolRef = parseProtocol(protocol);
-        if let Some(protocol) = protocolRef.as_ref() {
-            this.userFunction = protocol.userfunction;
-            this.repository = protocol.repoType;
-            if protocol.accesstype == KindOfDataAccessType::FILES {
-                this.CreateFileList(rootpath, &protocol.params);
-            }
+        this.userFunction = protocol.userfunction;
+        this.repository = protocol.repoType;
+        if protocol.accesstype == KindOfDataAccessType::FILES {
+            this.CreateFileList(rootpath, &protocol.params);
         }
 
         this

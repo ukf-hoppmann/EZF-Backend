@@ -1,12 +1,9 @@
 use function_name::named;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::{
-    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
-    Protocol::Parser::parseProtocol,
-};
+use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
-use crate::Interfaces::IRequest::IRequest;
+use crate::{Interfaces::IRequest::IRequest, Protocol::Builder::Protocol};
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Hash)]
@@ -51,7 +48,7 @@ impl IRequest for SaveDatabaseRequest {
 
 impl SaveDatabaseRequest {
     #[named]
-    pub fn Build(protocol: &str) -> Self {
+    pub fn Build(protocol: &Protocol) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -60,13 +57,10 @@ impl SaveDatabaseRequest {
         );
 
         let mut this = SaveDatabaseRequest::default();
-        let protocolRef = parseProtocol(protocol);
-        if let Some(protocol) = protocolRef.as_ref() {
-            this.userFunction = protocol.userfunction;
-            this.repository = protocol.repoType;
-            if protocol.accesstype == KindOfDataAccessType::QUERIES {
-                this.CreateQueryList(&protocol.params);
-            }
+        this.userFunction = protocol.userfunction;
+        this.repository = protocol.repoType;
+        if protocol.accesstype == KindOfDataAccessType::QUERIES {
+            this.CreateQueryList(&protocol.params);
         }
 
         this

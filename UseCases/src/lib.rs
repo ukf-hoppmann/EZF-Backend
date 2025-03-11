@@ -3,6 +3,7 @@
 pub mod Interfaces;
 pub mod Operation;
 pub mod Plugin;
+pub mod Protocol;
 pub mod Requests;
 pub mod SeqManager;
 
@@ -10,9 +11,8 @@ use std::{
     io::{Error, ErrorKind},
     sync::{Mutex, OnceLock},
 };
-use Interfaces::{
-    IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IResponse::IResponse,
-};
+use Interfaces::{IDomain::IDomain, IResponse::IResponse};
+use Plugin::Factory::BuildOperationHandler;
 #[macro_use]
 extern crate custom_derive;
 #[macro_use]
@@ -59,25 +59,18 @@ fn getInstance() -> &'static SingletonReader {
 /*
  * This function is used to run the sequence manager action
  */
-pub fn ApplySeqManager(operation: Box<dyn IOperation>) -> anyhow::Result<Box<dyn IResponse>> {
+pub fn ApplySeqManager(
+    path: Option<&str>,
+    protocol: &Protocol::Builder::Protocol,
+    callback: BuildOperationHandler,
+) -> anyhow::Result<Box<dyn IResponse>> {
     let s = getInstance();
     let loader = s.inner.lock().unwrap();
+    let operation = callback(path, protocol);
     let mut domain = loader.seqManager.setup(operation);
     if let Ok(response) = domain.apply() {
         return Ok(response);
     }
 
     Err(Error::from(ErrorKind::PermissionDenied).into())
-}
-
-/*
- * This function is used to create a new operation
- */
-pub fn BuildOperation(dataSource: Box<dyn IDataSource>) -> Box<dyn IOperation> {
-    let request = dataSource.getRequest();
-    match request.getOperation() {
-        Operation::KindOfOperation::Load => Box::new(crate::Operation::Load::Load::new(dataSource)),
-        Operation::KindOfOperation::Save => Box::new(crate::Operation::Save::Save::new(dataSource)),
-        _ => unimplemented!(),
-    }
 }

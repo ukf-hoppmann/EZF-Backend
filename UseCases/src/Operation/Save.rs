@@ -1,12 +1,14 @@
+use crate::{
+    Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse},
+    Protocol::Builder::Protocol,
+};
 use std::io::{Error, ErrorKind};
-
-use crate::Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse};
 
 /*
  * This struct represents the load operation
  */
 #[derive(Default)]
-pub(crate) struct Save {
+pub struct Save {
     /*
      * This field represents the data source
      */
@@ -44,7 +46,7 @@ impl IOperation for Save {
     /*
         This function get the data source interface
     */
-    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>> {
+    fn getDatasource(&self) -> Option<Box<dyn IDataSource>> {
         if let Some(source) = self.dataSource.as_ref() {
             return Some(source.to_src_box());
         }
@@ -60,7 +62,7 @@ impl IOperation for Save {
     /*
         This function builds the operation of the plugin
     */
-    fn build(&mut self, _op: super::KindOfOperation, _protocol: &str) {
+    fn build(&mut self, _protocol: &Protocol) {
         unimplemented!()
     }
 }
@@ -72,7 +74,7 @@ impl Save {
     /*
      * This function is used to setup the domain
      */
-    pub(crate) fn new(dataSource: Box<dyn IDataSource>) -> Self {
+    pub fn new(dataSource: Box<dyn IDataSource>) -> Self {
         let mut this = Self::default();
         this.dataSource = Some(dataSource);
         this.operationSetup();

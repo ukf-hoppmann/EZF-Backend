@@ -64,6 +64,13 @@ impl IDataSource for File {
         request.as_ref()
     }
 
+    /*
+        This function returns if the datasource is a database
+    */
+    fn hasQuery(&self) -> bool {
+        false
+    }
+
     fn to_src_box(&self) -> Box<dyn IDataSource> {
         let this = self.clone();
         Box::new(this)

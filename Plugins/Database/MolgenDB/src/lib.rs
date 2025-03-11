@@ -7,7 +7,7 @@ use Common::{
     Database::{Helper::GetPluginDatabaseConfigPath, MsSql::Config::Config},
     Interfaces::IDynamic::IDynamic,
 };
-use Infrastructure::Responses::ErrorResponse::ErrorResponse;
+use Infrastructure::{BuildOperation, Responses::ErrorResponse::ErrorResponse};
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -15,6 +15,7 @@ use UseCases::{
         IRequest::IRequest, IResponse::IResponse,
     },
     Operation::{self, KindOfOperation},
+    Protocol::Builder::Protocol,
     Requests::{
         LoadDatabaseRequest::LoadDatabaseRequest, SaveDatabaseRequest::SaveDatabaseRequest,
     },
@@ -83,17 +84,17 @@ impl IOperation for MolgenDb {
     /*
         This function get the data source interface
     */
-    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>> {
+    fn getDatasource(&self) -> Option<Box<dyn IDataSource>> {
         Some(self.to_src_box())
     }
 
-    fn build(&mut self, op: Operation::KindOfOperation, protocol: &str) {
-        match op {
+    fn build(&mut self, protocol: &Protocol) {
+        match protocol.operation {
             Operation::KindOfOperation::Load => {
-                self.request = Some(LoadDatabaseRequest::Build(protocol).to_box());
+                self.request = Some(LoadDatabaseRequest::Build(&protocol).to_box());
             }
             Operation::KindOfOperation::Save => {
-                self.request = Some(SaveDatabaseRequest::Build(protocol).to_box());
+                self.request = Some(SaveDatabaseRequest::Build(&protocol).to_box());
             }
             _ => unimplemented!(),
         }
@@ -191,7 +192,10 @@ impl IPlugin for MolgenDb {
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, _operation: Box<dyn IOperation>) {}
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
+        let operation = BuildOperation(path, protocol);
+        self.request = Some(operation.getDatasource().unwrap().getRequest().to_box());
+    }
 
     /*
      * This function returns the status of the plugin
@@ -251,6 +255,13 @@ impl IDataSource for MolgenDb {
     fn getRequest(&self) -> &dyn IRequest {
         let request = self.request.as_ref().unwrap();
         request.as_ref()
+    }
+
+    /*
+        This function returns if the datasource is a database
+    */
+    fn hasQuery(&self) -> bool {
+        true
     }
 
     fn to_src_box(&self) -> Box<dyn IDataSource> {

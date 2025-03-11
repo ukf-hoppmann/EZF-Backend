@@ -1,6 +1,6 @@
-//use Common::Interfaces::IDynamic::IDynamic;
+use crate::Protocol::Builder::Protocol;
 
-use super::{IDomain::IDomain, IOperation::IOperation};
+use super::IDomain::IDomain;
 
 /*
  * This macro is used to declare the plugin
@@ -54,5 +54,5 @@ pub trait IPlugin: /*IDynamic +*/ Send + Sync {
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, operation: Box<dyn IOperation>);
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
 }

@@ -7,11 +7,13 @@ use std::{
 
 use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
+use Infrastructure::BuildOperation;
 use UseCases::{
     declare_plugin,
     Interfaces::{
         IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
     },
+    Protocol::Builder::Protocol,
 };
 
 /*
@@ -90,8 +92,8 @@ impl IPlugin for Panels {
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
-        self.operation = Some(operation);
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
+        self.operation = Some(BuildOperation(path, protocol));
     }
 
     /*

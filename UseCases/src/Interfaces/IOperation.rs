@@ -1,8 +1,7 @@
-use std::io::{Error, ErrorKind};
-
-use crate::Operation;
+use crate::Protocol::Builder::Protocol;
 
 use super::{IDataSource::IDataSource, IResponse::IResponse};
+use std::io::{Error, ErrorKind};
 
 /*
     This trait is used to define the operations that the plugin will have
@@ -18,12 +17,12 @@ pub trait IOperation {
     /*
         This function builds the operation of the plugin
     */
-    fn build(&mut self, op: Operation::KindOfOperation, protocol: &str);
+    fn build(&mut self, protocol: &Protocol);
 
     /*
         This function get the data source interface
     */
-    fn getDatasource(&mut self) -> Option<Box<dyn IDataSource>>;
+    fn getDatasource(&self) -> Option<Box<dyn IDataSource>>;
 
     fn to_op_box(&self) -> Box<dyn IOperation>;
 }

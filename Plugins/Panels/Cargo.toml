@@ -11,6 +11,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 Common = {path = "../../Common"}
 Entities = {path = "../../Entities"}
 UseCases = {path = "../../UseCases"}
+Infrastructure = {path = "../../Infrastructure"}
 anyhow = "1.0.80"
 log = "0.4.20"
 function_name = "0.3.0"

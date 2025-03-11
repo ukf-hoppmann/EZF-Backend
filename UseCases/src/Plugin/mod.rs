@@ -5,11 +5,16 @@ pub mod PluginManager;
  */
 pub mod Factory {
     use super::PluginManager::PluginManager;
-    use crate::Interfaces::{IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse};
+    use crate::{
+        Interfaces::{IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse},
+        Protocol::Builder::Protocol,
+    };
     use std::{
         io::{Error, ErrorKind},
         sync::{Mutex, OnceLock},
     };
+
+    pub type BuildOperationHandler = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     /*
      * This struct represents the singleton reader
@@ -100,7 +105,8 @@ pub mod Factory {
 
     pub fn ApplyPlugin(
         name: &'static str,
-        operation: Box<dyn IOperation>,
+        path: Option<&str>,
+        protocol: &Protocol,
     ) -> anyhow::Result<Box<dyn IResponse>> {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
@@ -117,7 +123,7 @@ pub mod Factory {
             let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
                 as *mut dyn IPlugin;
             if let Some(plugin) = unsafe { pluginRef.as_mut() } {
-                plugin.domainSetup(operation);
+                plugin.domainSetup(path, protocol);
                 let responseResult = plugin.getDomain().apply();
                 if let Ok(response) = responseResult {
                     return Ok(response);

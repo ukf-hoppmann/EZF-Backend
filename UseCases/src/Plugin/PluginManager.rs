@@ -94,6 +94,19 @@ impl PluginManager {
         let absolute_path = base.join(libname);
 
         let mut id = PLUGIN_AREA_ID;
+
+        let mut lowest = 0;
+        let maxId = self.plugins.iter().enumerate().find_map(|r| {
+            if *r.1 .0 > lowest {
+                lowest = *r.1 .0;
+            }
+            return Some(lowest);
+        });
+
+        if maxId.is_some() {
+            id = maxId.unwrap() + 1;
+        }
+
         let plugins = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
         for file in plugins {
             if file.is_ok() {
@@ -115,7 +128,7 @@ impl PluginManager {
                         let path = Path::new(filename.as_os_str());
                         let file = path.file_name().unwrap().to_str().unwrap();
 
-                       Common::Logging::Logger::Log::Dump(
+                        Common::Logging::Logger::Log::Dump(
                             "Plugin '{}' loading with error(s): {}",
                             Common::Logging::LogConstants::LOGGERDEF,
                             log::LevelFilter::Error,
@@ -124,7 +137,7 @@ impl PluginManager {
                     }
                 }
             } else {
-               Common::Logging::Logger::Log::Dump(
+                Common::Logging::Logger::Log::Dump(
                     "Anything was wrong with the plugin: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Error,
@@ -135,7 +148,7 @@ impl PluginManager {
 
         let result = !self.plugins.is_empty();
         if !result {
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "No plugins has been loaded ...",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Warn,
