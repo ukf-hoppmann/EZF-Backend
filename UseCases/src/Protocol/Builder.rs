@@ -2,7 +2,7 @@ use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunct
 
 use crate::Operation::KindOfOperation;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Protocol {
     pub userfunction: KindOfUserFunction,
     pub repoType: KindOfRepoType,

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod infrastructuretests {
+    use crate::BuildOperation;
     use function_name::named;
     use std::thread;
     use string_builder::Builder;
@@ -13,7 +14,9 @@ mod infrastructuretests {
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
-    use crate::BuildOperation;
+    // we have two databases
+    const MOLGEN: &'static str = "MolgenDB";
+    const ONKOSTAR: &'static str = "Onkostar";
 
     #[named]
     #[test]
@@ -27,12 +30,13 @@ mod infrastructuretests {
             .to_string_lossy()
             .to_string();
 
+        let params = "Config/mainconfig.json";
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::CONFIGURATION,
             KindOfRepoType::CONFIGREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            "Config/mainconfig.json",
+            params,
         )
         .build();
 
@@ -80,24 +84,26 @@ mod infrastructuretests {
                 let pluginsRef = UseCases::Plugin::Factory::FetchPluginByName(name);
                 if let Some(plugin) = pluginsRef {
                     let responseRef;
-                    if name == WORKER[0] {
+                    if plugin.name() == WORKER[0] {
+                        let params = &format!("{}|blablabla", ONKOSTAR);
                         let protocol = ProtocolBuilder::new(
                             KindOfUserFunction::PATIENTLIST,
                             KindOfRepoType::COREDATAREPO,
-                            KindOfDataAccessType::QUERIES,
+                            KindOfDataAccessType::DATABASE,
                             KindOfOperation::Load,
-                            "blablabla",
+                            params,
                         )
                         .build();
                         responseRef =
                             UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
                     } else {
+                        let params = "TestData/PatientCoreJSON/PatientCore*.json";
                         let protocol = ProtocolBuilder::new(
                             KindOfUserFunction::PATIENTLIST,
                             KindOfRepoType::COREDATAREPO,
                             KindOfDataAccessType::FILES,
                             KindOfOperation::Load,
-                            "TestData/PatientCoreJSON/PatientCore*.json",
+                            params,
                         )
                         .build();
                         let ref rootpath = std::env::current_dir()
@@ -160,12 +166,13 @@ mod infrastructuretests {
             .to_string_lossy()
             .to_string();
 
+        let params = "TestData/PatientCoreJSON/PatientCore*.json";
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            "TestData/PatientCoreJSON/PatientCore*.json",
+            params,
         )
         .build();
 
@@ -193,12 +200,13 @@ mod infrastructuretests {
         thread::sleep(std::time::Duration::from_millis(100));
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
+        let params = &format!("{}|blablabla", MOLGEN);
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
             KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::QUERIES,
+            KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            "blablabla",
+            params,
         )
         .build();
 
@@ -227,25 +235,26 @@ mod infrastructuretests {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let plugindir = to_static_str(format!(
-            "{}/Plugins/Database/OnkoStar",
-            getCurrentTargetDir()
+            "{}/Plugins/Database/{}",
+            getCurrentTargetDir(),
+            ONKOSTAR
         ));
 
         if UseCases::Plugin::Factory::LoadPlugins(plugindir) {
-            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("Onkostar");
+            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(ONKOSTAR);
             if let Some(plugin) = pluginRef {
+                let params = "blablabla";
                 let protocol = ProtocolBuilder::new(
                     KindOfUserFunction::PATIENTLIST,
                     KindOfRepoType::COREDATAREPO,
-                    KindOfDataAccessType::QUERIES,
+                    KindOfDataAccessType::DATABASE,
                     KindOfOperation::Load,
-                    "blablabla",
+                    params,
                 )
                 .build();
 
-                let mut operation = plugin.getDomain().getOperation().unwrap();
-                operation.build(&protocol);
-                let response = operation.apply();
+                let response =
+                    UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
                 if let Ok(response) = response.as_ref() {
                     if let Some(json) = response.getRepository().to_json().as_ref() {
                         let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
@@ -285,25 +294,26 @@ mod infrastructuretests {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let plugindir = to_static_str(format!(
-            "{}/Plugins/Database/MolgenDB",
-            getCurrentTargetDir()
+            "{}/Plugins/Database/{}",
+            getCurrentTargetDir(),
+            MOLGEN
         ));
 
         if UseCases::Plugin::Factory::LoadPlugins(plugindir) {
-            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
+            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(MOLGEN);
             if let Some(plugin) = pluginRef {
+                let params = "blablabla";
                 let protocol = ProtocolBuilder::new(
                     KindOfUserFunction::PATIENTLIST,
                     KindOfRepoType::COREDATAREPO,
-                    KindOfDataAccessType::QUERIES,
+                    KindOfDataAccessType::DATABASE,
                     KindOfOperation::Load,
-                    "blablabla",
+                    params,
                 )
                 .build();
 
-                let mut operation = plugin.getDomain().getOperation().unwrap();
-                operation.build(&protocol);
-                let response = operation.apply();
+                let response =
+                    UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
                 if let Ok(response) = response.as_ref() {
                     if let Some(json) = response.getRepository().to_json().as_ref() {
                         let coredataResult = serde_json::from_str::<CoreDataRepository>(json);

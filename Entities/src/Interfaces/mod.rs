@@ -46,6 +46,6 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         FILES = 0x1,
-        QUERIES = 0x2,
+        DATABASE = 0x2,
     }
 }

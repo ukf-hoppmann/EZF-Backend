@@ -59,7 +59,7 @@ impl SaveDatabaseRequest {
         let mut this = SaveDatabaseRequest::default();
         this.userFunction = protocol.userfunction;
         this.repository = protocol.repoType;
-        if protocol.accesstype == KindOfDataAccessType::QUERIES {
+        if protocol.accesstype == KindOfDataAccessType::DATABASE {
             this.CreateQueryList(&protocol.params);
         }
 

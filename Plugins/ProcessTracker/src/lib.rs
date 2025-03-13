@@ -1,11 +1,10 @@
 #![allow(non_snake_case)]
 
+use function_name::named;
 use std::{
     any::Any,
     io::{Error, ErrorKind},
 };
-
-use function_name::named;
 use Common::{
     Helper::Functions::{getCurrentTargetDir, to_static_str},
     Interfaces::IDynamic::IDynamic,
@@ -31,6 +30,7 @@ pub(crate) struct ProcessTracker {
      * This field represents the status of the plugin
      */
     loaded: bool,
+    database: String,
     pub(crate) operation: Option<Box<dyn IOperation>>,
 }
 
@@ -97,18 +97,26 @@ impl IPlugin for ProcessTracker {
      * This function is used to setup the domain
      */
     fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        if protocol.accesstype == KindOfDataAccessType::QUERIES {
-            if !UseCases::Plugin::Factory::FetchPluginByName("MolgenDB").is_some() {
-                let plugindir = to_static_str(format!(
-                    "{}/Plugins/Database/MolgenDB",
-                    getCurrentTargetDir()
-                ));
-                UseCases::Plugin::Factory::LoadPlugins(plugindir);
-            }
+        if protocol.accesstype == KindOfDataAccessType::DATABASE {
+            let paramsRef = protocol.params.split_once('|');
+            if let Some(params) = paramsRef {
+                self.database = params.0.to_string();
+                let name = to_static_str(self.database.clone());
+                if !UseCases::Plugin::Factory::FetchPluginByName(name).is_some() {
+                    let plugindir = to_static_str(format!(
+                        "{}/Plugins/Database/{}",
+                        getCurrentTargetDir(),
+                        name
+                    ));
+                    UseCases::Plugin::Factory::LoadPlugins(plugindir);
+                }
 
-            let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
-            if let Some(plugin) = pluginRef {
-                plugin.domainSetup(None, protocol);
+                let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
+                if let Some(plugin) = pluginRef {
+                    let mut protocol = protocol.clone();
+                    protocol.params = params.1.to_string();
+                    plugin.domainSetup(None, &protocol);
+                }
             }
         } else {
             let operation = BuildOperation(path, protocol);
@@ -140,7 +148,8 @@ impl IDomain for ProcessTracker {
             &[&("ProcessTracker::".to_string() + function_name!())],
         );
 
-        let pluginRef = UseCases::Plugin::Factory::FetchPluginByName("MolgenDB");
+        let name = to_static_str(self.database.clone());
+        let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
         if let Some(plugin) = pluginRef {
             if let Some(op) = plugin.getDomain().getOperation().as_mut() {
                 return op.as_mut().apply();

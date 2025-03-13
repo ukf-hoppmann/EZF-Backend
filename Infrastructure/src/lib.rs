@@ -29,7 +29,7 @@ pub fn BuildOperation(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IO
             op = request.getOperation();
             datasource = Box::new(Datasource::File::File::new(request));
         }
-        KindOfDataAccessType::QUERIES => {
+        KindOfDataAccessType::DATABASE => {
             let request = BuildDatabaseRequest(protocol);
             op = request.getOperation();
             datasource = Box::new(Datasource::Database::Database::new(request));
@@ -47,7 +47,7 @@ pub fn BuildOperation(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IO
 /*
  * This function is used to create a new file request
  */
-fn BuildFileRequest(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IRequest> {
+pub fn BuildFileRequest(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IRequest> {
     match protocol.operation {
         KindOfOperation::Load => Box::new(LoadFileRequest::Build(rootpath, &protocol)),
         KindOfOperation::Save => Box::new(SaveFileRequest::Build(rootpath, &protocol)),
@@ -58,7 +58,7 @@ fn BuildFileRequest(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IReq
 /*
  * This function is used to create a new database request
  */
-fn BuildDatabaseRequest(protocol: &Protocol) -> Box<dyn IRequest> {
+pub fn BuildDatabaseRequest(protocol: &Protocol) -> Box<dyn IRequest> {
     match protocol.operation {
         KindOfOperation::Load => Box::new(LoadDatabaseRequest::Build(&protocol)),
         KindOfOperation::Save => Box::new(SaveDatabaseRequest::Build(&protocol)),

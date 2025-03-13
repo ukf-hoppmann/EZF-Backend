@@ -66,8 +66,7 @@ pub fn ApplySeqManager(
 ) -> anyhow::Result<Box<dyn IResponse>> {
     let s = getInstance();
     let loader = s.inner.lock().unwrap();
-    let operation = callback(path, protocol);
-    let mut domain = loader.seqManager.setup(operation);
+    let mut domain = loader.seqManager.setup(callback(path, protocol));
     if let Ok(response) = domain.apply() {
         return Ok(response);
     }

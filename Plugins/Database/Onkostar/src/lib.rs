@@ -7,18 +7,15 @@ use Common::{
     Database::{Helper::GetPluginDatabaseConfigPath, MySql::Config::Config},
     Interfaces::IDynamic::IDynamic,
 };
-use Infrastructure::{BuildOperation, Responses::ErrorResponse::ErrorResponse};
+use Infrastructure::{BuildDatabaseRequest, Responses::ErrorResponse::ErrorResponse};
 use UseCases::{
     declare_plugin,
     Interfaces::{
         IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
         IRequest::IRequest, IResponse::IResponse,
     },
-    Operation::{self, KindOfOperation},
+    Operation::KindOfOperation,
     Protocol::Builder::Protocol,
-    Requests::{
-        LoadDatabaseRequest::LoadDatabaseRequest, SaveDatabaseRequest::SaveDatabaseRequest,
-    },
 };
 
 pub(crate) mod DataAccess;
@@ -90,18 +87,6 @@ impl IOperation for Onkostar {
         Some(self.to_src_box())
     }
 
-    fn build(&mut self, protocol: &Protocol) {
-        match protocol.operation {
-            Operation::KindOfOperation::Load => {
-                self.request = Some(LoadDatabaseRequest::Build(&protocol).to_box());
-            }
-            Operation::KindOfOperation::Save => {
-                self.request = Some(SaveDatabaseRequest::Build(&protocol).to_box());
-            }
-            _ => unimplemented!(),
-        }
-    }
-
     /*
         This function get the operation interface
     */
@@ -117,6 +102,13 @@ impl IDomain for Onkostar {
     */
     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
         Some(self.to_op_box())
+    }
+
+    /*
+        This function applies the domain of the plugin
+    */
+    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_op_box().apply()
     }
 }
 
@@ -194,9 +186,8 @@ impl IPlugin for Onkostar {
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        let operation = BuildOperation(path, protocol);
-        self.request = Some(operation.getDatasource().unwrap().getRequest().to_box());
+    fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
+        self.request = Some(BuildDatabaseRequest(protocol));
     }
 
     /*

@@ -1,7 +1,4 @@
-use crate::{
-    Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse},
-    Protocol::Builder::Protocol,
-};
+use crate::Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse};
 use std::io::{Error, ErrorKind};
 
 /*
@@ -57,13 +54,6 @@ impl IOperation for Save {
     fn to_op_box(&self) -> Box<dyn IOperation> {
         let this = self.clone();
         Box::new(this)
-    }
-
-    /*
-        This function builds the operation of the plugin
-    */
-    fn build(&mut self, _protocol: &Protocol) {
-        unimplemented!()
     }
 }
 
