@@ -4,15 +4,24 @@ use std::{
 };
 
 use function_name::named;
-use Common::Interfaces::IDynamic::IDynamic;
+use Common::{
+    Helper::Functions::{getCurrentTargetDir, to_static_str},
+    Interfaces::IDynamic::IDynamic,
+};
+use Entities::Interfaces::KindOfDataAccessType;
 
-use crate::Interfaces::{IDomain::IDomain, IOperation::IOperation, IResponse::IResponse};
+use crate::{
+    Interfaces::{IDomain::IDomain, IOperation::IOperation, IResponse::IResponse},
+    Plugin::Factory::BuildOperationHandling,
+    Protocol::Builder::Protocol,
+};
 
 /*
  * This struct represents the sequence manager
  */
 #[derive(Default)]
 pub(crate) struct SeqManager {
+    database: String,
     pub(crate) operation: Option<Box<dyn IOperation>>,
 }
 
@@ -57,8 +66,16 @@ impl IDomain for SeqManager {
             &[&("SeqManager::".to_string() + function_name!())],
         );
 
-        if self.operation.is_some() {
-            return self.operation.as_mut().unwrap().apply();
+        let name = to_static_str(self.database.clone());
+        let pluginRef = crate::Plugin::Factory::FetchPluginByName(name);
+        if let Some(plugin) = pluginRef {
+            if let Some(op) = plugin.getDomain().getOperation().as_mut() {
+                return op.as_mut().apply();
+            }
+        } else {
+            if self.operation.is_some() {
+                return self.operation.as_mut().unwrap().apply();
+            }
         }
 
         Err(Error::from(ErrorKind::Other).into())
@@ -84,7 +101,12 @@ impl SeqManager {
      * This function is used to setup the domain
      */
     #[named]
-    pub(crate) fn setup(&self, operation: Box<dyn IOperation>) -> Self {
+    pub(crate) fn setup(
+        &self,
+        path: Option<&str>,
+        protocol: &Protocol,
+        callbackHandler: BuildOperationHandling,
+    ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -93,15 +115,43 @@ impl SeqManager {
         );
 
         let mut this = Self::default();
-        this.domainSetup(operation);
+        this.domainSetup(path, protocol, callbackHandler);
         this
     }
 
     /*
      * This function is used to setup the domain
      */
-    fn domainSetup(&mut self, operation: Box<dyn IOperation>) {
-        // TODO setup internals here ...
-        self.operation = Some(operation);
+    fn domainSetup(
+        &mut self,
+        path: Option<&str>,
+        protocol: &Protocol,
+        callbackHandler: BuildOperationHandling,
+    ) {
+        if protocol.accesstype == KindOfDataAccessType::DATABASE {
+            let paramsRef = protocol.params.split_once('|');
+            if let Some(params) = paramsRef {
+                self.database = params.0.to_string();
+                let name = to_static_str(self.database.clone());
+                if !crate::Plugin::Factory::FetchPluginByName(name).is_some() {
+                    let plugindir = to_static_str(format!(
+                        "{}/Plugins/Database/{}",
+                        getCurrentTargetDir(),
+                        name
+                    ));
+                    crate::Plugin::Factory::LoadPlugins(plugindir);
+                }
+
+                let pluginRef = crate::Plugin::Factory::FetchPluginByName(name);
+                if let Some(plugin) = pluginRef {
+                    let mut protocol = protocol.clone();
+                    protocol.params = params.1.to_string();
+                    plugin.domainSetup(None, &protocol);
+                }
+            }
+        } else {
+            let operation = callbackHandler(path, protocol);
+            self.operation = Some(operation);
+        }
     }
 }

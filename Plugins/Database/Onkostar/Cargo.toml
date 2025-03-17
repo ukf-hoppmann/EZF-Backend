@@ -12,6 +12,7 @@ Common = {path = "../../../Common"}
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
+welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
 anyhow = "1.0.80"
 log = "0.4.20"
 valico = "4.0.0"
@@ -24,7 +25,7 @@ chrono = { version = "*", features = ["serde"] }
 uuid = { version = "*", features = ["v4", "serde"] }
 async-std = { version = "1", features = ["attributes"] }
 diesel = { version = "=2.1.6", features = ["mysql", "32-column-tables", "chrono"] }
-welds = { version = "0.4.11", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
+#welds = { version = "0.4.11", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
 sqlx = { version = "0.8", features = [ "runtime-async-std", "tls-rustls", "macros", "chrono"] }
 
 [lib]

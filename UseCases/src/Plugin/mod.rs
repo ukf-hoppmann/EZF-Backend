@@ -14,7 +14,7 @@ pub mod Factory {
         sync::{Mutex, OnceLock},
     };
 
-    pub type BuildOperationHandler = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
+    pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     /*
      * This struct represents the singleton reader

@@ -1,10 +1,9 @@
+use crate::DataAccess::SqlScripts::GetQueryExpression;
 use function_name::named;
-//use uuid::Uuid;
-use welds::connections::mssql::MssqlClient;
+use welds::{connections::mssql::MssqlClient, WeldsError};
 use Entities::{
-    //Data::PatientCore::{Identifier, PatientCore},
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::CoreDataRepository::CoreDataRepository,
+    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
+    Repositories::{CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository},
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -39,7 +38,7 @@ impl IResponse for LoadResponse {
 impl LoadResponse {
     #[named]
     pub(crate) fn build(
-        _connector: &mut MssqlClient,
+        connector: &mut MssqlClient,
         _config: &Common::Database::MsSql::Config::Config,
         requestRef: Box<dyn IRequest>,
     ) -> Self {
@@ -56,34 +55,40 @@ impl LoadResponse {
             .convert()
             .downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
-            match request.repository {
-                KindOfRepoType::COREDATAREPO => {
-                    // TODO gko implement the data access here ...
-                    let repository = Box::new(CoreDataRepository::default());
-                    // let result = crate::DataAccess::PatientReader::loadPizList(None, connector);
-                    // if result.is_some() {
-                    //     let convertResult = serde_json::from_str::<
-                    //         crate::DataAccess::PatientReader::Patients,
-                    //     >(result.as_ref().unwrap());
-                    //     if let Ok(conversion) = convertResult {
-                    //         for value in conversion.identifier.pizlist.into_iter() {
-                    //             let mut patientCore = PatientCore::default();
-                    //             patientCore.identifiers.push(Identifier {
-                    //                 id: Uuid::default(),
-                    //                 identifierType: "piz".to_string(),
-                    //                 value,
-                    //             });
-                    //             repository.molgenDbData.push(Box::new(patientCore));
-                    //         }
-                    //     }
-                    // }
+            match request.userFunction {
+                KindOfUserFunction::PATIENTLIST => match request.repository {
+                    KindOfRepoType::COREDATAREPO => {
+                        if let Some(expression) = GetQueryExpression(&request.queries) {
+                            let mut repository = Box::new(CoreDataRepository::default());
+                            let result = crate::Transformation::Patientlist::CreatePatientlist(
+                                &expression,
+                                &mut repository,
+                                connector,
+                            );
+                            if result.is_ok() {
+                                this.repository = Some(repository);
+                            } else {
+                                let mut errorRepo = Box::new(ErrorRepository::default());
+                                errorRepo.error =
+                                    Some(Box::new(Entities::Data::Error::Error::new(
+                                        &result.err().unwrap().to_string(),
+                                    )));
+                                this.repository = Some(errorRepo);
+                            }
+                        } else {
+                            let mut errorRepo = Box::new(ErrorRepository::default());
+                            let err = std::io::Error::from(std::io::ErrorKind::ResourceBusy);
+                            errorRepo.error = Some(Box::new(Entities::Data::Error::Error::new(
+                                &WeldsError::Other(err.into()).to_string(),
+                            )));
+                            this.repository = Some(errorRepo);
+                        }
+                    }
 
-                    this.repository = Some(repository);
-                }
-
+                    _ => unimplemented!(),
+                },
                 _ => unimplemented!(),
             }
-            //            }
         }
 
         this

@@ -2,7 +2,6 @@ use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::any::Any;
-use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
@@ -19,9 +18,9 @@ pub enum Sex {
 #[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
-    #[serde(skip)]
+    //#[serde(skip)]
     #[serde(default)]
-    pub id: Uuid,
+    pub id: String,
     #[serde(rename = "type")]
     pub identifierType: String,
     pub value: String,
@@ -35,8 +34,8 @@ pub struct Identifier {
 #[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
-    #[serde(skip)]
-    pub id: Uuid,
+    //#[serde(skip)]
+    pub id: String,
     pub first_name: String,
     pub last_name: String,
     pub sex: Sex,

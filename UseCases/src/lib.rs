@@ -12,7 +12,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 use Interfaces::{IDomain::IDomain, IResponse::IResponse};
-use Plugin::Factory::BuildOperationHandler;
+use Plugin::Factory::BuildOperationHandling;
 #[macro_use]
 extern crate custom_derive;
 #[macro_use]
@@ -25,25 +25,7 @@ struct SingletonReader {
     /*
      * This field represents the inner
      */
-    inner: Mutex<Loader>,
-}
-
-/*
- * This struct represents the loader
- */
-struct Loader {
-    /*
-     * This field represents the sequence manager
-     */
-    seqManager: SeqManager::SeqManager,
-}
-
-impl Loader {
-    pub fn new() -> Self {
-        Self {
-            seqManager: SeqManager::SeqManager::default(),
-        }
-    }
+    inner: Mutex<SeqManager::SeqManager>,
 }
 
 /*
@@ -52,7 +34,7 @@ impl Loader {
 fn getInstance() -> &'static SingletonReader {
     static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
     INSTANCE.get_or_init(|| SingletonReader {
-        inner: Mutex::new(Loader::new()),
+        inner: Mutex::new(SeqManager::SeqManager::default()),
     })
 }
 
@@ -62,11 +44,11 @@ fn getInstance() -> &'static SingletonReader {
 pub fn ApplySeqManager(
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
-    callback: BuildOperationHandler,
+    callbackHandler: BuildOperationHandling,
 ) -> anyhow::Result<Box<dyn IResponse>> {
     let s = getInstance();
-    let loader = s.inner.lock().unwrap();
-    let mut domain = loader.seqManager.setup(callback(path, protocol));
+    let seqManager = s.inner.lock().unwrap();
+    let mut domain = seqManager.setup(path, protocol, callbackHandler);
     if let Ok(response) = domain.apply() {
         return Ok(response);
     }

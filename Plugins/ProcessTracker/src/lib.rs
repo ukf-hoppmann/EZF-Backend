@@ -10,7 +10,7 @@ use Common::{
     Interfaces::IDynamic::IDynamic,
 };
 use Entities::Interfaces::KindOfDataAccessType;
-use Infrastructure::BuildOperation;
+use Infrastructure::BuildOperationHandler;
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -119,7 +119,7 @@ impl IPlugin for ProcessTracker {
                 }
             }
         } else {
-            let operation = BuildOperation(path, protocol);
+            let operation = BuildOperationHandler(path, protocol);
             self.operation = Some(operation);
         }
     }

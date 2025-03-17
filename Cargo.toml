@@ -1,5 +1,7 @@
 [workspace]
 members = [
+	"welds",
+	"welds-connections",
 	"Common",
 	"UserApi",
 	"UseCases",

@@ -66,11 +66,9 @@ impl LoadDatabaseRequest {
     }
 
     fn CreateQueryList(&mut self, params: &str) {
-        let c = params.chars().nth(0);
-        match c {
-            _ => {
-                self.queries.push(params.to_string());
-            }
+        let querylist: Vec<_> = params.split('|').collect();
+        for query in querylist {
+            self.queries.push(query.to_string());
         }
     }
 }

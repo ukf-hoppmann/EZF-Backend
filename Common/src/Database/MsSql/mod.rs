@@ -54,9 +54,10 @@ pub mod ConfigFactory {
 
 pub mod ConnectionFactory {
     use super::Connector::DbConnection;
-    use sqlx::prelude::FromRow;
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
+    use welds::state::DbState;
+    use welds::{Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
 
     /*
@@ -142,9 +143,10 @@ pub mod ConnectionFactory {
         sqlquery: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient,
-    ) -> anyhow::Result<Vec<T>, welds_connections::Error>
+    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
-        T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
+        T: TryFrom<Row>,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();

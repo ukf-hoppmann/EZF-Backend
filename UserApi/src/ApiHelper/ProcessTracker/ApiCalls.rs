@@ -9,7 +9,10 @@ use Entities::{
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::BuildOperation;
+use Infrastructure::{
+    BuildOperationHandler,
+    Datasource::{KindOfDatabase, QueryType},
+};
 use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
 /*
@@ -20,17 +23,20 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::PATIENTLIST,
         KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::FILES,
+        KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        "TestData/PatientCoreJSON/PatientCore*.json",
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            QueryType::QueryPatientlist.to_string()
+        ),
     )
     .build();
 
-    let responseResult = UseCases::ApplySeqManager(Some(&getRootDir()), &protocol, BuildOperation);
-    if let Ok(response) = responseResult {
-        let jsonOption = response.getRepository().to_json();
-        if let Some(json) = jsonOption.as_ref() {
-            let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
+    let responseResult = UseCases::ApplySeqManager(None, &protocol, BuildOperationHandler);
+    if let Ok(response) = responseResult.as_ref() {
+        if let Some(json) = response.getRepository().to_json() {
+            let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
             if let Ok(coredata) = coredataResult.as_ref() {
                 let returnData = coredata
                     .molgenDbData

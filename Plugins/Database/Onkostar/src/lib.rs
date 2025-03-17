@@ -5,9 +5,13 @@ use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::mysql::MysqlClient;
 use Common::{
     Database::{Helper::GetPluginDatabaseConfigPath, MySql::Config::Config},
+    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
-use Infrastructure::{BuildDatabaseRequest, Responses::ErrorResponse::ErrorResponse};
+use Infrastructure::{
+    BuildDatabaseRequestHandler, Datasource::KindOfDatabase,
+    Responses::ErrorResponse::ErrorResponse,
+};
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -120,7 +124,7 @@ impl IPlugin for Onkostar {
      * This function returns the name of the plugin
      */
     fn name(&self) -> &'static str {
-        "Onkostar"
+        to_static_str(KindOfDatabase::OnkoStar.to_string())
     }
 
     /*
@@ -187,7 +191,7 @@ impl IPlugin for Onkostar {
      * This function is used to setup the domain
      */
     fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
-        self.request = Some(BuildDatabaseRequest(protocol));
+        self.request = Some(BuildDatabaseRequestHandler(protocol));
     }
 
     /*
@@ -251,12 +255,8 @@ impl IDataSource for Onkostar {
     }
 
     /*
-        This function returns if the datasource is a database
+        Packed that in a boxed trait
     */
-    fn hasQuery(&self) -> bool {
-        true
-    }
-
     fn to_src_box(&self) -> Box<dyn IDataSource> {
         let this = self.clone();
         Box::new(this)

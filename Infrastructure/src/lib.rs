@@ -1,5 +1,10 @@
 #![allow(non_snake_case)]
 
+#[macro_use]
+extern crate custom_derive;
+#[macro_use]
+extern crate enum_derive;
+
 use Entities::Interfaces::KindOfDataAccessType;
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IRequest::IRequest},
@@ -19,18 +24,18 @@ pub(crate) mod Test;
 /*
  * This function is used to create a new operation
  */
-pub fn BuildOperation(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IOperation> {
+pub fn BuildOperationHandler(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IOperation> {
     let op;
     let datasource: Box<dyn IDataSource>;
 
     match protocol.accesstype {
         KindOfDataAccessType::FILES => {
-            let request = BuildFileRequest(rootpath, protocol);
+            let request = BuildFileRequestHandler(rootpath, protocol);
             op = request.getOperation();
             datasource = Box::new(Datasource::File::File::new(request));
         }
         KindOfDataAccessType::DATABASE => {
-            let request = BuildDatabaseRequest(protocol);
+            let request = BuildDatabaseRequestHandler(protocol);
             op = request.getOperation();
             datasource = Box::new(Datasource::Database::Database::new(request));
         }
@@ -47,7 +52,7 @@ pub fn BuildOperation(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IO
 /*
  * This function is used to create a new file request
  */
-pub fn BuildFileRequest(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IRequest> {
+pub fn BuildFileRequestHandler(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn IRequest> {
     match protocol.operation {
         KindOfOperation::Load => Box::new(LoadFileRequest::Build(rootpath, &protocol)),
         KindOfOperation::Save => Box::new(SaveFileRequest::Build(rootpath, &protocol)),
@@ -58,7 +63,7 @@ pub fn BuildFileRequest(rootpath: Option<&str>, protocol: &Protocol) -> Box<dyn 
 /*
  * This function is used to create a new database request
  */
-pub fn BuildDatabaseRequest(protocol: &Protocol) -> Box<dyn IRequest> {
+pub fn BuildDatabaseRequestHandler(protocol: &Protocol) -> Box<dyn IRequest> {
     match protocol.operation {
         KindOfOperation::Load => Box::new(LoadDatabaseRequest::Build(&protocol)),
         KindOfOperation::Save => Box::new(SaveDatabaseRequest::Build(&protocol)),

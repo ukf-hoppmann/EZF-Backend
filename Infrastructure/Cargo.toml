@@ -16,6 +16,8 @@ log = "0.4.20"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"
+enum_derive = "0.1.7"
+custom_derive = "0.1.7"
 function_name = "0.3.0"
 string-builder = "0.2.0"
 tokio = { version = "1", features = ["full"] }

@@ -2,12 +2,16 @@
 
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
-use welds::connections::mssql::MssqlClient;
+use welds::connections::{mssql::MssqlClient, Error};
 use Common::{
     Database::{Helper::GetPluginDatabaseConfigPath, MsSql::Config::Config},
+    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
-use Infrastructure::{BuildDatabaseRequest, Responses::ErrorResponse::ErrorResponse};
+use Infrastructure::{
+    BuildDatabaseRequestHandler, Datasource::KindOfDatabase,
+    Responses::ErrorResponse::ErrorResponse,
+};
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -18,7 +22,10 @@ use UseCases::{
     Protocol::Builder::Protocol,
 };
 
-pub(crate) mod LoadResponse;
+mod DataAccess;
+mod InternalData;
+mod LoadResponse;
+pub(crate) mod Transformation;
 
 #[repr(C)]
 #[repr(align(1))]
@@ -27,7 +34,7 @@ pub struct MolgenDb {
     loaded: bool,
     config: Config,
     pub(crate) request: Option<Box<dyn IRequest>>,
-    pub(crate) connector: Option<Arc<anyhow::Result<MssqlClient, welds::connections::Error>>>,
+    pub(crate) connector: Option<Arc<anyhow::Result<MssqlClient, Error>>>,
 }
 
 /*
@@ -118,14 +125,14 @@ impl IPlugin for MolgenDb {
      * This function returns the name of the plugin
      */
     fn name(&self) -> &'static str {
-        "MolgenDB"
+        to_static_str(KindOfDatabase::MolgenDB.to_string())
     }
 
     /*
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        let mut result = true;
+        let result = true;
         if !self.loaded {
             let path = GetPluginDatabaseConfigPath(self.name());
             let absolute_path = path.join(Common::Database::Helper::PLUGIN_CONFIGFILE.to_string());
@@ -142,11 +149,7 @@ impl IPlugin for MolgenDb {
                     .read_config(json)
                     .unwrap()
                     .build(Some(&path));
-                let connectionResult =
-                    Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
-                self.loaded = connectionResult.is_ok();
-                self.connector = Some(Arc::new(connectionResult));
-                result = result && self.loaded;
+                self.loaded = true;
             }
         }
 
@@ -185,7 +188,7 @@ impl IPlugin for MolgenDb {
      * This function is used to setup the domain
      */
     fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
-        self.request = Some(BuildDatabaseRequest(protocol));
+        self.request = Some(BuildDatabaseRequestHandler(protocol));
     }
 
     /*
@@ -213,19 +216,17 @@ impl IDataSource for MolgenDb {
         let op = request.getOperation();
         match op {
             KindOfOperation::Load => {
-                let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
-                if self.loaded && connectorResult.is_ok() {
-                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
-                        as *const MssqlClient
-                        as *mut MssqlClient;
-                    if let Some(connector) = unsafe { connectorRef.as_mut() } {
-                        let response = LoadResponse::LoadResponse::build(
-                            connector,
-                            &self.config,
-                            request.to_box(),
-                        );
-                        return Ok(Box::new(response));
-                    }
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                let _entered = rt.enter();
+                let mut connectorResult =
+                    Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
+                if let Ok(connector) = connectorResult.as_mut() {
+                    let response = LoadResponse::LoadResponse::build(
+                        connector,
+                        &self.config,
+                        request.to_box(),
+                    );
+                    return Ok(Box::new(response));
                 } else if let Err(err) = connectorResult.as_ref() {
                     let error = welds::connections::Error::ColumnNotFound(err.to_string());
                     let response = ErrorResponse::build::<welds::connections::Error>(&error);
@@ -249,12 +250,8 @@ impl IDataSource for MolgenDb {
     }
 
     /*
-        This function returns if the datasource is a database
+        Packed that in a boxed trait
     */
-    fn hasQuery(&self) -> bool {
-        true
-    }
-
     fn to_src_box(&self) -> Box<dyn IDataSource> {
         let this = self.clone();
         Box::new(this)

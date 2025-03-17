@@ -7,7 +7,7 @@ use std::{
 
 use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::BuildOperation;
+use Infrastructure::BuildOperationHandler;
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -93,7 +93,7 @@ impl IPlugin for Panels {
      * This function is used to setup the domain
      */
     fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        self.operation = Some(BuildOperation(path, protocol));
+        self.operation = Some(BuildOperationHandler(path, protocol));
     }
 
     /*
@@ -147,18 +147,16 @@ impl Panels {
      * This function is used to setup the plugin
      */
     pub(crate) fn new() -> Self {
-        let mut this = Self::default();
-        this.domainSetup();
-        this
+        Self::default()
     }
 
-    /*
-     * This function is used to setup the domain
-     */
-    fn domainSetup(&mut self) {
-        // TODO setup internals here ...
-        self.operation = None
-    }
+    // /*
+    //  * This function is used to setup the domain
+    //  */
+    // fn domainSetup(&mut self) {
+    //     // TODO setup internals here ...
+    //     self.operation = None
+    // }
 }
 
 /*

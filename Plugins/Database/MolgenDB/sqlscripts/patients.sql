@@ -1,0 +1,18 @@
+WITH patientListResult AS (
+SELECT DISTINCT
+	p.id
+	,pat_id.id AS identifier_id
+	,pat_id.type AS identifier_type	
+	,pat_id.value AS identifier_value
+	,p.first_name
+	,p.last_name
+	,p.sex
+	,p.created_at AS created
+FROM patients p
+INNER JOIN patient_identifiers pat_id ON 
+	pat_id.patient_id = p.id
+WHERE
+	pat_id.patient_id IS NOT NULL
+)
+SELECT * FROM patientListResult
+ORDER BY patientListResult.created ASC

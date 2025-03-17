@@ -73,7 +73,7 @@ impl LoadResponse {
                             for value in conversion.identifier.pizlist.into_iter() {
                                 let mut patientCore = PatientCore::default();
                                 patientCore.identifiers.push(Identifier {
-                                    id: Uuid::default(),
+                                    id: Uuid::default().to_string(),
                                     identifierType: "piz".to_string(),
                                     value,
                                 });

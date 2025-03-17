@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 
 use std::path::PathBuf;
+use tiberius::AuthMethod;
 use welds_connections::{mssql::MssqlClient, Error};
 
 /// Struct for the database connection
@@ -36,20 +37,14 @@ impl DbConnection {
         let db_port = &config.port;
 
         let encryptionlevel;
-        // match config.tls {
-        //     0 => encryptionlevel = tiberius::EncryptionLevel::Off,
-        //     1 => encryptionlevel = tiberius::EncryptionLevel::On,
-        //     2 => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
-        //     3 => encryptionlevel = tiberius::EncryptionLevel::Required,
-        //     _ => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
-        // }
         match config.tls {
-            0 => encryptionlevel = "True",
-            1 => encryptionlevel = "True",
-            2 => encryptionlevel = "False",
-            3 => encryptionlevel = "True",
-            _ => encryptionlevel = "False",
+            0 => encryptionlevel = tiberius::EncryptionLevel::Off,
+            1 => encryptionlevel = tiberius::EncryptionLevel::On,
+            2 => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
+            3 => encryptionlevel = tiberius::EncryptionLevel::Required,
+            _ => encryptionlevel = tiberius::EncryptionLevel::NotSupported,
         }
+
         let mut db_user = "";
         let ref userResult = crate::Helper::Functions::getsubsituteplaceholder(
             PathBuf::from(&config.placeholderinifile),
@@ -93,60 +88,73 @@ impl DbConnection {
             db_database_name = databaseName;
         }
 
-        let db_url = format!(
-            //"server=localhost;user id={};password={};database={};TrustServerCertificate={};",
-            "server={},{};user id={};password={};database={};Trusted_Connection={};",
-            db_server, db_port, db_user, db_password, db_database_name, encryptionlevel
-        );
+        // let db_url = format!(
+        //     //"server=localhost;user id={};password={};database={};TrustServerCertificate={};",
+        //     "server={},{};user id={};password={};database={};TrustServerCertificate=true;",
+        //     db_server, db_port, db_user, db_password, db_database_name
+        // );
 
-        // Using the builder method to construct the options.
-        // let mut config = tiberius::Config::new();
+        // static CONN_STR_PORT: Lazy<String> = Lazy::new(|| {
+        //     "server=tcp:127.0.0.1,1433;user id=sa;password=!Th1515V3ryStr0ng!;database=molgendb;Encrypt=false".to_owned()
+        // });
 
-        // config.host("localhost");
-        // config.port(1433);
-        // config.database(db_database_name);
+        // let mut config = Config::from_ado_string(&CONN_STR_PORT)?;
+        // config.encryption(tiberius::EncryptionLevel::NotSupported);
 
-        // // Using SQL Server authentication.
-        // config.authentication(AuthMethod::sql_server(db_user.to_uppercase(), db_password));
-        // config.encryption(encryptionlevel);
-
-        // // on production, it is not a good idea to do this
-        // //config.trust_cert();
-        // config.instance_name("molgendb");
-
-        // // Taking the address from the configuration, using async-std's
-        // // TcpStream to connect to the server.
         // let tcp = async_std::net::TcpStream::connect(config.get_addr())
         //     .await
         //     .unwrap();
 
-        // // We'll disable the Nagle algorithm. Buffering is handled
-        // // internally with a `Sink`.
+        // let no = tcp.set_nodelay(true).unwrap();
+
+        // // Connect to SQL Server
+        // let client = tiberius::Client::connect(config, tcp).await?;
+        // println!("Successfully connected to server.");
+
+        // client.close().await?;
+
+        // Using the builder method to construct the options.
+        let mut config = tiberius::Config::new();
+
+        config.host(db_server);
+        config.port(db_port.parse::<u16>().unwrap());
+        config.database(db_database_name);
+
+        // // Using SQL Server authentication.
+        config.authentication(AuthMethod::sql_server(db_user.to_uppercase(), db_password));
+        config.encryption(encryptionlevel);
+
+        // // on production, it is not a good idea to do this
+        config.trust_cert();
+        config.instance_name(db_database_name);
+        //config.readonly(true);
+
+        // let tcp = async_std::net::TcpStream::connect(config.get_addr())
+        //     .await
+        //     .unwrap();
+
         // tcp.set_nodelay(true);
 
-        // // Handling TLS, login and other details related to the SQL Server.
-        // let mut client = tiberius::Client::connect(config, tcp).await;
-        // let result = client.is_ok();
+        // let mut client = tiberius::Client::connect(config, tcp).await?;
 
-        // Constructing a query object with one parameter annotated with `@P1`.
-        // This requires us to bind a parameter that will then be used in
-        // the statement.
-        // let mut select = Query::new("SELECT @P1");
-        // select.bind(-4i32);
+        // let mut select = Query::new("SELECT * FROM PATIENTS");
 
-        // // A response to a query is a stream of data, that must be
-        // // polled to the end before querying again. Using streams allows
-        // // fetching data in an asynchronous manner, if needed.
         // let stream = select.query(&mut client).await?;
 
-        // // In this case, we know we have only one query, returning one row
-        // // and one column, so calling `into_row` will consume the stream
-        // // and return us the first row of the first result.
-        // let row = stream.into_row().await?;
+        // let rows = stream.into_first_result().await?;
 
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let _entered = rt.enter();
-        let result = welds::connections::mssql::connect(&db_url).await;
+        // let rt = tokio::runtime::Runtime::new().unwrap();
+        // let _entered = rt.enter();
+
+        // let mgr = bb8_tiberius::ConnectionManager::new(config);
+        // let pool = welds_connections::mssql::pool::Pool::new(mgr);
+        // Ok(MssqlClient { pool })
+
+        // let mgr = bb8_tiberius::ConnectionManager::build(db_url.as_str()).unwrap();
+        // let pool = bb8::Pool::builder().max_size(2).build(mgr).await.unwrap();
+        // let mut client = pool.get_owned().await.unwrap();
+        // let s = client.execute(query, params);
+        let result = welds::connections::mssql::MssqlClient::new(config);
         result
     }
 }

@@ -1,8 +1,7 @@
 pub mod QueryFactory {
-    use sqlx::FromRow;
     use std::collections::HashMap;
     use strfmt::strfmt;
-    use welds::Client;
+    use welds::{state::DbState, Client, Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
 
     const SQL_VALUE_PLACEHOLDER: &'static str = "parameter";
@@ -30,24 +29,17 @@ pub mod QueryFactory {
         sqlquery: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient,
-    ) -> anyhow::Result<Vec<T>, welds_connections::Error>
+    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
-        T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
+        T: TryFrom<Row>,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let results = connector.fetch_rows(sqlquery, params).await;
-        if let Ok(rows) = results {
-            let result = rows
-                .into_iter()
-                .enumerate()
-                .map(|row| {
-                    T::from_row(&row.1.as_mysql_row().unwrap())
-                        .map(|r| r)
-                        .unwrap()
-                })
-                .collect();
-            return Ok(result);
-        } else {
-            return Err(results.err().unwrap());
+        let rows = connector.fetch_rows(sqlquery, params).await?;
+        let mut objs = Vec::default();
+        for row in rows {
+            let obj = T::try_from(row)?;
+            objs.push(DbState::db_loaded(obj));
         }
+        Ok(objs)
     }
 }
