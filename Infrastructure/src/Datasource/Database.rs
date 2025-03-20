@@ -84,8 +84,8 @@ impl Database {
      */
     pub fn new(request: Box<dyn IRequest>) -> Self {
         let mut this = Self::default();
-        let path = Common::Database::Helper::GetMainConfigPath();
-        let absolute_path = path.join("mainconfig".to_string());
+        let path = super::GetMainConfigPath();
+        let absolute_path = path.join(super::PLUGIN_CONFIGFILE);
         this.configfile = absolute_path.to_str().unwrap().to_string();
 
         this.request = Some(request);

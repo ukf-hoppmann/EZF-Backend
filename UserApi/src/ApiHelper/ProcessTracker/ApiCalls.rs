@@ -4,6 +4,7 @@ use std::{
     fs::File,
     io::{Error, ErrorKind, Read},
 };
+use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::PatientCore::PatientCore,
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
@@ -33,7 +34,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     )
     .build();
 
-    let responseResult = UseCases::ApplySeqManager(None, &protocol, BuildOperationHandler);
+    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
         if let Some(json) = response.getRepository().to_json() {
             let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
@@ -58,7 +59,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
 */
 
 pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
-    let path = format!("{}/TestData/ProcessManager/ProcessList.json", getRootDir());
+    let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
 
     println!("Path: {:?}", path);
     let mut file = File::open(path)?;
@@ -76,7 +77,7 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
 */
 
 pub(crate) fn processGetProcessByProcessId(_id: &str) -> Result<Process> {
-    let path = format!("{}/TestData/ProcessManager/FormList.json", getRootDir());
+    let path = format!("{}/TestData/ProcessManager/FormList.json", getHomeDir());
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
@@ -92,7 +93,7 @@ pub(crate) fn processGetProcessByProcessId(_id: &str) -> Result<Process> {
 */
 
 pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
-    let path = format!("{}/TestData/ProcessManager/FieldList.json", getRootDir());
+    let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
     let mut file = File::open(path)?;
     let mut contents = String::new();
 
@@ -100,18 +101,4 @@ pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
     let form: Form = serde_json::from_str(&contents).unwrap();
 
     return Ok(form);
-}
-
-pub(crate) fn getRootDir() -> String {
-    // let ref rootpath = std::env::current_dir()
-    //         .unwrap()
-    //         .parent()
-    //         .unwrap()
-    //         .to_path_buf()
-    //         .to_string_lossy()
-    //         .to_string();
-
-    let rootpath = "/Users/hoppmann/Documents/GitHub/EZF-Backend".to_string();
-    // let rootpath = "/Users/jonas/Projects/eazyfindings/EZF-Backend".to_string();
-    return rootpath;
 }

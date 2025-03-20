@@ -1,5 +1,16 @@
+use std::path::PathBuf;
+use Common::Helper::Functions::getHomeDir;
+
 pub mod Database;
 pub mod File;
+
+pub const PLUGIN_CONFIGFILE: &'static str = "config.json";
+
+pub(crate) fn GetMainConfigPath() -> PathBuf {
+    let mut path = PathBuf::from(getHomeDir());
+    path.push("deployment");
+    path
+}
 
 custom_derive! {
     #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]

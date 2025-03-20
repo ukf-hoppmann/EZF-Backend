@@ -51,6 +51,10 @@ pub const CR: &'static str = "\r";
 /// the carriage return linefeed constant.
 /// </summary>
 pub const CRLF: &'static str = combine!(CR, LF);
+/// <summary>
+/// home path variable
+/// </summary>
+const HOMEPATH: &'static str = "EZFBACKEND_HOME";
 
 /*
  * This module is used to provide helper functions
@@ -60,6 +64,7 @@ pub mod Functions {
     use anyhow::Result;
     use std::{
         collections::HashMap,
+        env,
         fs::File,
         io::{self, Read, Write},
         ops::Deref,
@@ -76,19 +81,25 @@ pub mod Functions {
     }
 
     /*
-     * This function is used to get the current target directory
+     * This function is used to get the backend home directory
      */
-    pub fn getCurrentTargetDir() -> &'static str {
-        let mut path = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf();
-        path.push("target");
+    pub fn getHomeDir() -> &'static str {
+        let envresult = env::var(super::HOMEPATH);
+        let path = PathBuf::from(envresult.unwrap());
+        to_static_str(path.to_str().unwrap().to_string())
+    }
+
+    /*
+     * This function is used to get the backend plugin root directory
+     */
+    pub fn getPluginRootDir() -> &'static str {
+        let mut path = PathBuf::from(getHomeDir());
+        path.push("deployment");
         #[cfg(debug_assertions)]
         path.push("debug");
         #[cfg(not(debug_assertions))]
         path.push("release");
+        path.push("plugins");
         to_static_str(path.to_str().unwrap().to_string())
     }
 

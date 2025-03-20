@@ -6,7 +6,7 @@ mod infrastructuretests {
     };
     use function_name::named;
     use string_builder::Builder;
-    use Common::Helper::Functions::getCurrentTargetDir;
+    use Common::Helper::Functions::{getHomeDir, getPluginRootDir};
     use Entities::{
         Data::ConfigCore::ConfigCore,
         Interfaces::{KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction},
@@ -20,26 +20,19 @@ mod infrastructuretests {
     #[test]
     fn run_test1_congigload() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-        let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
-
-        let params = "Config/mainconfig.json";
+        let params = format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE);
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::CONFIGURATION,
             KindOfRepoType::CONFIGREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
+            &params,
         )
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplySeqManager(Some(rootpath), &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             let repositoryRef = response.getRepository();
             if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
@@ -74,7 +67,7 @@ mod infrastructuretests {
         let WORKER = ["ProcessTracker", "Panels"];
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
-        let pluginpath = getCurrentTargetDir();
+        let pluginpath = getPluginRootDir();
         let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
         if result {
             for name in WORKER.into_iter() {
@@ -106,17 +99,10 @@ mod infrastructuretests {
                             params,
                         )
                         .build();
-                        let ref rootpath = std::env::current_dir()
-                            .unwrap()
-                            .parent()
-                            .unwrap()
-                            .to_path_buf()
-                            .to_string_lossy()
-                            .to_string();
 
                         responseRef = UseCases::Plugin::Factory::ApplyPlugin(
                             plugin.name(),
-                            Some(rootpath),
+                            Some(getHomeDir()),
                             &protocol,
                         );
                     }
@@ -157,14 +143,6 @@ mod infrastructuretests {
     fn run_test3_seqmanager_fileload() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
-        let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
-
         let params = "TestData/PatientCoreJSON/PatientCore*.json";
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
@@ -176,7 +154,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplySeqManager(Some(rootpath), &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Some(json) = response.getRepository().to_json() {
                 let output = format!("** Imported data:\n{}", &json);
@@ -212,7 +191,7 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplySeqManager(None, &protocol, BuildOperationHandler);
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Some(json) = response.getRepository().to_json() {
                 let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
@@ -244,124 +223,4 @@ mod infrastructuretests {
 
         assert!(result);
     }
-
-    // #[named]
-    // #[test]
-    // fn run_test5_onkostar() {
-    //     Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-    //     let database = to_static_str(KindOfDatabase::OnkoStar.to_string());
-    //     let plugindir = to_static_str(format!(
-    //         "{}/Plugins/Database/{}",
-    //         getCurrentTargetDir(),
-    //         database,
-    //     ));
-
-    //     if UseCases::Plugin::Factory::LoadPlugins(plugindir) {
-    //         let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(database);
-    //         if let Some(plugin) = pluginRef {
-    //             let params = QueryType::QueryPatientlist.to_string();
-    //             let protocol = ProtocolBuilder::new(
-    //                 KindOfUserFunction::PATIENTLIST,
-    //                 KindOfRepoType::COREDATAREPO,
-    //                 KindOfDataAccessType::DATABASE,
-    //                 KindOfOperation::Load,
-    //                 &params,
-    //             )
-    //             .build();
-
-    //             let response =
-    //                 UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
-    //             if let Ok(response) = response.as_ref() {
-    //                 if let Some(json) = response.getRepository().to_json().as_ref() {
-    //                     let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
-    //                     if let Ok(coredata) = coredataResult.as_ref() {
-    //                         let mut output =
-    //                             format!("** Patient(s):\n{}\n", coredata.molgenDbData.len());
-
-    //                         output = format!("{}** JSON result:\n{}\n", output, json);
-    //                         Common::Logging::Logger::Log::Dump(
-    //                             "Testfunction '{}':\n{}",
-    //                             Common::Logging::LogConstants::LOGGERDEF,
-    //                             log::LevelFilter::Info,
-    //                             &[function_name!(), &output],
-    //                         );
-    //                     } else {
-    //                         Common::Logging::Logger::Log::Dump(
-    //                             "Testfunction '{}':\n{}",
-    //                             Common::Logging::LogConstants::LOGGERDEF,
-    //                             log::LevelFilter::Info,
-    //                             &[
-    //                                 function_name!(),
-    //                                 &coredataResult.err().as_ref().unwrap().to_string(),
-    //                             ],
-    //                         );
-    //                     }
-    //                 }
-    //             }
-    //         }
-    //     }
-
-    //     assert!(true);
-    // }
-
-    // #[named]
-    // #[test]
-    // fn run_test6_molgenDB() {
-    //     Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-    //     let database = to_static_str(KindOfDatabase::MolgenDB.to_string());
-    //     let plugindir = to_static_str(format!(
-    //         "{}/Plugins/Database/{}",
-    //         getCurrentTargetDir(),
-    //         database
-    //     ));
-
-    //     if UseCases::Plugin::Factory::LoadPlugins(plugindir) {
-    //         let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(database);
-    //         if let Some(plugin) = pluginRef {
-    //             let params = QueryType::QueryPatientlist.to_string();
-    //             let protocol = ProtocolBuilder::new(
-    //                 KindOfUserFunction::PATIENTLIST,
-    //                 KindOfRepoType::COREDATAREPO,
-    //                 KindOfDataAccessType::DATABASE,
-    //                 KindOfOperation::Load,
-    //                 &params,
-    //             )
-    //             .build();
-
-    //             let response =
-    //                 UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
-    //             if let Ok(response) = response.as_ref() {
-    //                 if let Some(json) = response.getRepository().to_json().as_ref() {
-    //                     let coredataResult = serde_json::from_str::<CoreDataRepository>(json);
-    //                     if let Ok(coredata) = coredataResult.as_ref() {
-    //                         let mut output =
-    //                             format!("** Patient(s):\n{}\n", coredata.molgenDbData.len());
-
-    //                         output = format!("{}** JSON result:\n{}\n", output, json);
-    //                         Common::Logging::Logger::Log::Dump(
-    //                             "Testfunction '{}':\n{}",
-    //                             Common::Logging::LogConstants::LOGGERDEF,
-    //                             log::LevelFilter::Info,
-    //                             &[function_name!(), &output],
-    //                         );
-    //                     } else {
-    //                         Common::Logging::Logger::Log::Dump(
-    //                             "Testfunction '{}':\n{}",
-    //                             Common::Logging::LogConstants::LOGGERDEF,
-    //                             log::LevelFilter::Info,
-    //                             &[
-    //                                 function_name!(),
-    //                                 &coredataResult.err().as_ref().unwrap().to_string(),
-    //                             ],
-    //                         );
-    //                     }
-    //                 }
-    //             }
-    //         }
-    //     }
-
-    //     assert!(true);
-    // }
 }

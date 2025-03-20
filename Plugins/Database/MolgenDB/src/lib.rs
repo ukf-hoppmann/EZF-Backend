@@ -4,8 +4,7 @@ use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::{mssql::MssqlClient, Error};
 use Common::{
-    Database::{Helper::GetPluginDatabaseConfigPath, MsSql::Config::Config},
-    Helper::Functions::to_static_str,
+    Database::MsSql::Config::Config, Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
@@ -134,8 +133,9 @@ impl IPlugin for MolgenDb {
     fn on_load(&mut self) -> bool {
         let result = true;
         if !self.loaded {
-            let path = GetPluginDatabaseConfigPath(self.name());
-            let absolute_path = path.join(Common::Database::Helper::PLUGIN_CONFIGFILE.to_string());
+            let path = UseCases::GetPluginDatabaseConfigPath(self.name());
+            let absolute_path =
+                path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
             let configfile = absolute_path.to_str().unwrap().to_string();
 
             let readResult = Common::Helper::Functions::readfiletostring(&configfile);

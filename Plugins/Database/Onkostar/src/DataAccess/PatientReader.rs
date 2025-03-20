@@ -3,7 +3,7 @@ use log::LevelFilter;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use welds::connections::mysql::MysqlClient;
-use Common::{Database::Helper::GetPluginDatabaseConfigPath, Logging::Logger::Log};
+use Common::Logging::Logger::Log;
 
 const TIMESTAMP_FILE: &'static str = "timestamp.json";
 
@@ -135,7 +135,7 @@ pub(crate) fn loadPizList(
 ) -> Option<String> {
     let mut totals: usize = 0;
     let ref mut precalculatedTimestamp = chrono::NaiveDateTime::default();
-    let timestamppath = GetPluginDatabaseConfigPath("Onkostar");
+    let timestamppath = UseCases::GetPluginDatabaseConfigPath("Onkostar");
     let absolute_path = timestamppath.join(TIMESTAMP_FILE.to_string());
     let ref timestampfileResult: anyhow::Result<String, ()> =
         Ok(absolute_path.as_os_str().to_str().unwrap().to_string());

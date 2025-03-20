@@ -5,10 +5,7 @@ use std::{
     any::Any,
     io::{Error, ErrorKind},
 };
-use Common::{
-    Helper::Functions::{getCurrentTargetDir, to_static_str},
-    Interfaces::IDynamic::IDynamic,
-};
+use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
 use Entities::Interfaces::KindOfDataAccessType;
 use Infrastructure::BuildOperationHandler;
 use UseCases::{
@@ -103,11 +100,11 @@ impl IPlugin for ProcessTracker {
                 self.database = params.0.to_string();
                 let name = to_static_str(self.database.clone());
                 if !UseCases::Plugin::Factory::FetchPluginByName(name).is_some() {
-                    let plugindir = to_static_str(format!(
-                        "{}/Plugins/Database/{}",
-                        getCurrentTargetDir(),
-                        name
-                    ));
+                    let plugindir = to_static_str(
+                        UseCases::GetPluginDatabaseConfigPath(name)
+                            .to_string_lossy()
+                            .to_string(),
+                    );
                     UseCases::Plugin::Factory::LoadPlugins(plugindir);
                 }
 

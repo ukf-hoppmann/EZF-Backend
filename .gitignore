@@ -2,3 +2,6 @@
 *.lock
 target
 *.ini
+srvlog*.yml
+deployment
+log

@@ -2,6 +2,7 @@
 
 mod tests {
     use rocket::uri;
+    use Common::Helper::Functions::getHomeDir;
 
     use crate::{
         ApiHelper::{
@@ -66,18 +67,10 @@ mod tests {
 
     #[test]
     fn test_loadPatientList() {
-        let ref rootpath = std::env::current_dir()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-            .to_string_lossy()
-            .to_string();
-
         let client = ApiTestHelper::getClient();
         let dataResource = format!(
             "files={}/TestData/PatientCoreJSON/PatientCore*.json",
-            rootpath
+            getHomeDir()
         );
 
         println!("DataResource: {:?}", dataResource);

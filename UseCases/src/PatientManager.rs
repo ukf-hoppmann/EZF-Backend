@@ -4,10 +4,7 @@ use std::{
 };
 
 use function_name::named;
-use Common::{
-    Helper::Functions::{getCurrentTargetDir, to_static_str},
-    Interfaces::IDynamic::IDynamic,
-};
+use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
 use Entities::Interfaces::KindOfDataAccessType;
 
 use crate::{
@@ -20,7 +17,7 @@ use crate::{
  * This struct represents the sequence manager
  */
 #[derive(Default)]
-pub(crate) struct SeqManager {
+pub(crate) struct PaatientManager {
     database: String,
     pub(crate) operation: Option<Box<dyn IOperation>>,
 }
@@ -28,13 +25,13 @@ pub(crate) struct SeqManager {
 /*
  * This implementation is used to implement the Send and Sync traits
  */
-unsafe impl Send for SeqManager {}
-unsafe impl Sync for SeqManager {}
+unsafe impl Send for PaatientManager {}
+unsafe impl Sync for PaatientManager {}
 
 /*
  * This implementation is used to implement the IDynamic trait
  */
-impl IDynamic for SeqManager {
+impl IDynamic for PaatientManager {
     /*
      * This function returns the plugin as any
      */
@@ -53,7 +50,7 @@ impl IDynamic for SeqManager {
 /*
  * This implementation is used to implement the IDomain trait
  */
-impl IDomain for SeqManager {
+impl IDomain for PaatientManager {
     /*
      * This function is used to apply the domain
      */
@@ -63,7 +60,7 @@ impl IDomain for SeqManager {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("SeqManager::".to_string() + function_name!())],
+            &[&("PaatientManager::".to_string() + function_name!())],
         );
 
         let name = to_static_str(self.database.clone());
@@ -96,7 +93,7 @@ impl IDomain for SeqManager {
 /*
  * This implementation is used to implement the SeqManager struct
  */
-impl SeqManager {
+impl PaatientManager {
     /*
      * This function is used to setup the domain
      */
@@ -111,7 +108,7 @@ impl SeqManager {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("SeqManager::".to_string() + function_name!())],
+            &[&("PaatientManager::".to_string() + function_name!())],
         );
 
         let mut this = Self::default();
@@ -134,11 +131,11 @@ impl SeqManager {
                 self.database = params.0.to_string();
                 let name = to_static_str(self.database.clone());
                 if !crate::Plugin::Factory::FetchPluginByName(name).is_some() {
-                    let plugindir = to_static_str(format!(
-                        "{}/Plugins/Database/{}",
-                        getCurrentTargetDir(),
-                        name
-                    ));
+                    let plugindir = to_static_str(
+                        crate::GetPluginDatabaseConfigPath(name)
+                            .to_string_lossy()
+                            .to_string(),
+                    );
                     crate::Plugin::Factory::LoadPlugins(plugindir);
                 }
 

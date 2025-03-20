@@ -14,7 +14,7 @@ extern crate enum_derive;
 
 #[named]
 pub fn register_test_logger(loglevel: &'static str) -> bool {
-    let ROOT: &'static str = Common::Helper::Functions::getCurrentTargetDir();
+    let ROOT: &'static str = Common::Helper::Functions::getHomeDir();
     const LOGGERCONFIG: &'static str = "srvlog4rs.yml";
     const OUTPUTPATH: &'static str = "log";
 

@@ -58,8 +58,8 @@ impl LoadResponse {
             match request.userFunction {
                 KindOfUserFunction::PATIENTLIST => match request.repository {
                     KindOfRepoType::COREDATAREPO => {
+                        let mut repository = Box::new(CoreDataRepository::default());
                         if let Some(expression) = GetQueryExpression(&request.queries) {
-                            let mut repository = Box::new(CoreDataRepository::default());
                             let result = crate::Transformation::Patientlist::CreatePatientlist(
                                 &expression,
                                 &mut repository,
