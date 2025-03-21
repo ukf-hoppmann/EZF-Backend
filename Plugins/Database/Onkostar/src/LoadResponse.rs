@@ -1,5 +1,4 @@
 use function_name::named;
-use uuid::Uuid;
 use welds::connections::mysql::MysqlClient;
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore},
@@ -73,7 +72,6 @@ impl LoadResponse {
                             for value in conversion.identifier.pizlist.into_iter() {
                                 let mut patientCore = PatientCore::default();
                                 patientCore.identifiers.push(Identifier {
-                                    id: Uuid::default().to_string(),
                                     identifierType: "piz".to_string(),
                                     value,
                                 });

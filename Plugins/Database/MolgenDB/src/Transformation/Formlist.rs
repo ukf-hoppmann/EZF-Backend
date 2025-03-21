@@ -1,0 +1,87 @@
+use crate::{
+    DataAccess::{FormReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
+    InternalData::{
+        process::DBProcess,
+        Scheme::{FieldListResult, FormListResult, SinglePatientResult},
+    },
+};
+use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Entities::{
+    Data::PatientProcess::{Field, Form, PatientProcesses, Process},
+    Repositories::CoreDataRepository::CoreDataRepository,
+};
+
+pub(crate) fn CreateFormlist(
+    expressions: &Vec<String>,
+    repository: &mut Box<CoreDataRepository>,
+    connector: &mut MssqlClient,
+) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
+    let mut patientProcesses = Box::new(PatientProcesses::default());
+    let firstOption = expressions[0].split_once(':');
+    let first = firstOption.as_ref().unwrap();
+    let sqlScripts: Vec<_> = first.1.split(':').collect();
+
+    let processes = async_std::task::block_on(async {
+        let result = readProcessTable(connector).await;
+        result
+    })?;
+
+    if 3 == sqlScripts.len() {
+        patientProcesses.piz = first.0.to_string();
+        let ref singlePatientExpression = GetQueryExpression(sqlScripts[0]).unwrap();
+        let ref formlistExpression = GetQueryExpression(sqlScripts[1]).unwrap();
+        let ref fieldlistExpression = GetQueryExpression(sqlScripts[2]).unwrap();
+
+        let results = fetchData::<SinglePatientResult>(
+            singlePatientExpression,
+            &[&patientProcesses.piz],
+            connector,
+        )?;
+
+        patientProcesses.patient_id = results[0].patient_id.clone();
+
+        let mut procs = Vec::default();
+        for process in processes.iter() {
+            let results =
+                fetchData::<FormListResult>(formlistExpression, &[&process.id], connector)?;
+            let mut proc = Process::default();
+            proc.process_id = process.id.clone();
+            proc.process_name = process.process_name.clone().unwrap();
+            let mut forms = Vec::default();
+            for formResult in results.iter() {
+                let results = fetchData::<FieldListResult>(
+                    fieldlistExpression,
+                    &[&formResult.form_id],
+                    connector,
+                )?;
+                let mut form = Form::default();
+                form.form_id = formResult.form_id.clone();
+                form.form_name = formResult.form_name.clone();
+                form.form_position = formResult.form_position;
+                let mut fields = Vec::default();
+                for fieldResult in results.iter() {
+                    let mut field = Field::default();
+                    field.field_id = fieldResult.id.clone();
+                    field.field_name = fieldResult.field_name.clone();
+                    field.field_type = fieldResult.field_type.clone();
+                    field.field_order = fieldResult.field_order;
+                    field.field_mandatory = fieldResult.field_manatory;
+                    if let Some(_patId) = fieldResult.pat_id.as_ref() {
+                        field.field_value = serde_json::json!(301166);
+                    }
+                    fields.push(field);
+                }
+                form.form_fields = Some(fields);
+                forms.push(form);
+            }
+            proc.forms = Some(forms);
+            procs.push(proc);
+        }
+
+        patientProcesses.processes = Some(procs);
+        repository.molgenDbData.push(patientProcesses);
+    }
+
+    Ok(processes)
+}

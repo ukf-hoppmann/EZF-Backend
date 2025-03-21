@@ -2,6 +2,7 @@
 *.lock
 target
 *.ini
+*_test.json
 srvlog*.yml
 deployment
 log

@@ -85,7 +85,16 @@ where
     T: FromSqlOwned,
 {
     fn read(_col: &Column, value: ColumnData<'static>) -> Result<Self> {
-        Ok(FromSqlOwned::from_sql_owned(value)?)
+        match value {
+            ColumnData::Guid(s) => {
+                if s.is_none() {
+                    return Ok(None);
+                } else {
+                    Ok(FromSqlOwned::from_sql_owned(value)?)
+                }
+            }
+            _ => Ok(FromSqlOwned::from_sql_owned(value)?),
+        }
     }
 }
 
@@ -94,7 +103,8 @@ impl TiberiusDecode for String {
         match value {
             ColumnData::Guid(s) => Ok(s
                 .map(|s| Uuid::from_bytes(s.clone().as_bytes().clone()).to_string())
-                .unwrap()),
+                .unwrap()
+                .to_owned()),
             _ => {
                 let v = FromSqlOwned::from_sql_owned(value)?;
                 v.ok_or_else(|| Error::UnexpectedNoneInColumn(col.name().to_owned()))

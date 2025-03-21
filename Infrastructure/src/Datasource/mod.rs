@@ -18,8 +18,10 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         QueryPatientlist = 0x1,
+        QuerySinglePatient = 0x2,
         // -----------------------
-        QueryPatientlistForm = 0x100,
+        QueryPatientProcessForm = 0x100,
+        QueryPatientProcessFormFields = 0x101,
     }
 }
 

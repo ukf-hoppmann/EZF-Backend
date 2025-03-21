@@ -1,3 +1,4 @@
+use crate::{DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientListResult};
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{
@@ -5,18 +6,16 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
-use crate::InternalData::Scheme::PatientListDataResult;
-
 pub(crate) fn CreatePatientlist(
-    expression: &str,
+    expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
-) -> anyhow::Result<Vec<DbState<PatientListDataResult>>, WeldsError> {
-    let params = &[];
-    let results = fetchData::<PatientListDataResult>(expression, params, connector)?;
+) -> anyhow::Result<Vec<DbState<PatientListResult>>, WeldsError> {
+    let ref expression = GetQueryExpression(&expressions[0]).unwrap();
+    let results = fetchData::<PatientListResult>(expression, &[], connector)?;
     for result in results.iter() {
         let mut patientCore = PatientCore::default();
-        patientCore.id = result.id.clone();
+        patientCore.id = result.identifier_id.clone();
         patientCore.first_name = result.first_name.as_ref().unwrap().clone();
         patientCore.last_name = result.last_name.as_ref().unwrap().clone();
         match result.sex.as_ref().unwrap().as_str() {
@@ -25,7 +24,6 @@ pub(crate) fn CreatePatientlist(
             _ => {}
         }
         patientCore.identifiers.push(Identifier {
-            id: result.identifier_id.clone(),
             identifierType: result.identifier_type.as_ref().unwrap().clone(),
             value: result.identifier_value.as_ref().unwrap().clone(),
         });

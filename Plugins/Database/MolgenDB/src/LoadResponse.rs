@@ -1,6 +1,5 @@
-use crate::DataAccess::SqlScripts::GetQueryExpression;
 use function_name::named;
-use welds::{connections::mssql::MssqlClient, WeldsError};
+use welds::connections::mssql::MssqlClient;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
     Repositories::{CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository},
@@ -55,13 +54,13 @@ impl LoadResponse {
             .convert()
             .downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
-            match request.userFunction {
-                KindOfUserFunction::PATIENTLIST => match request.repository {
-                    KindOfRepoType::COREDATAREPO => {
-                        let mut repository = Box::new(CoreDataRepository::default());
-                        if let Some(expression) = GetQueryExpression(&request.queries) {
+            match request.repository {
+                KindOfRepoType::COREDATAREPO => {
+                    let mut repository = Box::new(CoreDataRepository::default());
+                    match request.userFunction {
+                        KindOfUserFunction::PATIENTLIST => {
                             let result = crate::Transformation::Patientlist::CreatePatientlist(
-                                &expression,
+                                &request.queries,
                                 &mut repository,
                                 connector,
                             );
@@ -75,18 +74,28 @@ impl LoadResponse {
                                     )));
                                 this.repository = Some(errorRepo);
                             }
-                        } else {
-                            let mut errorRepo = Box::new(ErrorRepository::default());
-                            let err = std::io::Error::from(std::io::ErrorKind::ResourceBusy);
-                            errorRepo.error = Some(Box::new(Entities::Data::Error::Error::new(
-                                &WeldsError::Other(err.into()).to_string(),
-                            )));
-                            this.repository = Some(errorRepo);
                         }
-                    }
+                        KindOfUserFunction::PROCESSFORMLIST => {
+                            let result = crate::Transformation::Formlist::CreateFormlist(
+                                &request.queries,
+                                &mut repository,
+                                connector,
+                            );
+                            if result.is_ok() {
+                                this.repository = Some(repository);
+                            } else {
+                                let mut errorRepo = Box::new(ErrorRepository::default());
+                                let errStr = result.err().unwrap().to_string();
+                                errorRepo.error =
+                                    Some(Box::new(Entities::Data::Error::Error::new(&errStr)));
+                                this.repository = Some(errorRepo);
+                                println!("GKO -{}", errStr);
+                            }
+                        }
 
-                    _ => unimplemented!(),
-                },
+                        _ => unimplemented!(),
+                    }
+                }
                 _ => unimplemented!(),
             }
         }

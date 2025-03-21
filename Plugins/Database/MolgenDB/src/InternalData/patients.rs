@@ -3,7 +3,7 @@ use welds::prelude::*;
 
 #[derive(Debug, Clone, WeldsModel, sqlx::FromRow)]
 #[welds(table = "patients")]
-pub(crate) struct Patient {
+pub(crate) struct DBPatient {
     #[welds(primary_key)]
     pub id: String,
     pub first_name: Option<String>,

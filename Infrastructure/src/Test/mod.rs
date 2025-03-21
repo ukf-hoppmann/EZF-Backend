@@ -6,7 +6,7 @@ mod infrastructuretests {
     };
     use function_name::named;
     use string_builder::Builder;
-    use Common::Helper::Functions::{getHomeDir, getPluginRootDir};
+    use Common::Helper::Functions::{getHomeDir, getPluginRootDir, writefilefromstring};
     use Entities::{
         Data::ConfigCore::ConfigCore,
         Interfaces::{KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction},
@@ -178,14 +178,19 @@ mod infrastructuretests {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::PATIENTLIST,
+            KindOfUserFunction::PROCESSFORMLIST,
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
             &format!(
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
-                QueryType::QueryPatientlist.to_string()
+                format!(
+                    "01599846:{}:{}:{}",
+                    QueryType::QuerySinglePatient.to_string(),
+                    QueryType::QueryPatientProcessForm.to_string(),
+                    QueryType::QueryPatientProcessFormFields.to_string()
+                )
             ),
         )
         .build();
@@ -196,7 +201,7 @@ mod infrastructuretests {
             if let Some(json) = response.getRepository().to_json() {
                 let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
                 if let Ok(coredata) = coredataResult.as_ref() {
-                    let mut output = format!("** Patient(s):\n{}\n", coredata.molgenDbData.len());
+                    let mut output = format!("** Forms(s):\n{}\n", coredata.molgenDbData.len());
 
                     output = format!("{}** JSON result:\n{}\n", output, json);
                     Common::Logging::Logger::Log::Dump(
@@ -205,6 +210,14 @@ mod infrastructuretests {
                         log::LevelFilter::Info,
                         &[function_name!(), &output],
                     );
+
+                    let s = serde_json::to_string_pretty(coredata);
+                    if let Ok(data) = s {
+                        let _ = writefilefromstring(
+                            &format!("{}/processforms_test.json", getHomeDir()),
+                            &data,
+                        );
+                    }
                 } else {
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
