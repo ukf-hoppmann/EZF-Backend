@@ -56,6 +56,42 @@ pub struct Process {
     pub forms: Option<Vec<Form>>,
 }
 
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for Process {}
+unsafe impl Sync for Process {}
+
+/*
+ * This implementation is used to implement the IDynamic trait
+ */
+impl IDynamic for Process {
+    /*
+     * This function returns the plugin as any
+     */
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    /*
+     * This function returns the plugin as mutable any
+     */
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+#[typetag::serde]
+impl IData for Process {
+    fn getType(&self) -> KindOfDataType {
+        KindOfDataType::ProcessData
+    }
+
+    fn to_box(&self) -> Box<dyn IData> {
+        Box::new(self.clone())
+    }
+}
+
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Form {

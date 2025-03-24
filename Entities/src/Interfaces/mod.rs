@@ -12,9 +12,10 @@ pub enum KindOfDataType {
     UserData = 0x3,
     SampleData = 0x4,
     CoreData = 0x5,
-    FormData = 0x6,
-    CoreConfig = 0x7,
-    Error = 0x8,
+    ProcessData = 0x6,
+    FormData = 0x7,
+    CoreConfig = 0x8,
+    Error = 0x9,
 }
 
 custom_derive! {

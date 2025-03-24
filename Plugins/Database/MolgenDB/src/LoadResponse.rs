@@ -77,7 +77,6 @@ impl LoadResponse {
                         }
                         KindOfUserFunction::PROCESSTEMPLATEFORMLIST => {
                             let result = crate::Transformation::Formlist::CreateTemplateFormlist(
-                                &request.queries,
                                 &mut repository,
                                 connector,
                             );

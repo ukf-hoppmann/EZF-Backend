@@ -182,16 +182,17 @@ mod infrastructuretests {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            &format!(
-                "{}|{}",
-                KindOfDatabase::MolgenDB.to_string(),
-                format!(
-                    "*:{}:{}:{}",
-                    QueryType::QuerySinglePatient.to_string(),
-                    QueryType::QueryPatientProcessForm.to_string(),
-                    QueryType::QueryPatientProcessFormFields.to_string()
-                )
-            ),
+            // &format!(
+            //     "{}|{}",
+            //     KindOfDatabase::MolgenDB.to_string(),
+            //     format!(
+            //         "*:{}:{}:{}",
+            //         QueryType::QuerySinglePatient.to_string(),
+            //         QueryType::QueryPatientProcessForm.to_string(),
+            //         QueryType::QueryPatientProcessFormFields.to_string()
+            //     )
+            // ),
+            &format!("{}|*", KindOfDatabase::MolgenDB.to_string()),
         )
         .build();
 
