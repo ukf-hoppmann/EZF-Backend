@@ -178,7 +178,7 @@ mod infrastructuretests {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::PROCESSFORMLIST,
+            KindOfUserFunction::PROCESSTEMPLATEFORMLIST,
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
@@ -186,7 +186,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "01599846:{}:{}:{}",
+                    "*:{}:{}:{}",
                     QueryType::QuerySinglePatient.to_string(),
                     QueryType::QueryPatientProcessForm.to_string(),
                     QueryType::QueryPatientProcessFormFields.to_string()

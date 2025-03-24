@@ -38,7 +38,7 @@ custom_derive! {
         CONFIGURATION = 0x1,
         SINGLEPATIENT = 0x2,
         PATIENTLIST = 0x3,
-        PROCESSFORMLIST = 0x4,
+        PROCESSTEMPLATEFORMLIST = 0x4,
     }
 }
 

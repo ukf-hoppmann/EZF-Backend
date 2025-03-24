@@ -75,8 +75,8 @@ impl LoadResponse {
                                 this.repository = Some(errorRepo);
                             }
                         }
-                        KindOfUserFunction::PROCESSFORMLIST => {
-                            let result = crate::Transformation::Formlist::CreateFormlist(
+                        KindOfUserFunction::PROCESSTEMPLATEFORMLIST => {
+                            let result = crate::Transformation::Formlist::CreateTemplateFormlist(
                                 &request.queries,
                                 &mut repository,
                                 connector,

@@ -12,7 +12,7 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
-pub(crate) fn CreateFormlist(
+pub(crate) fn CreateTemplateFormlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
@@ -28,18 +28,19 @@ pub(crate) fn CreateFormlist(
     })?;
 
     if 3 == sqlScripts.len() {
-        patientProcesses.piz = first.0.to_string();
         let ref singlePatientExpression = GetQueryExpression(sqlScripts[0]).unwrap();
         let ref formlistExpression = GetQueryExpression(sqlScripts[1]).unwrap();
         let ref fieldlistExpression = GetQueryExpression(sqlScripts[2]).unwrap();
 
-        let results = fetchData::<SinglePatientResult>(
-            singlePatientExpression,
-            &[&patientProcesses.piz],
-            connector,
-        )?;
-
-        patientProcesses.patient_id = results[0].patient_id.clone();
+        if !first.0.is_empty() && first.0 != "*" {
+            patientProcesses.piz = first.0.to_string();
+            let results = fetchData::<SinglePatientResult>(
+                singlePatientExpression,
+                &[&patientProcesses.piz],
+                connector,
+            )?;
+            patientProcesses.patient_id = results[0].patient_id.clone();
+        }
 
         let mut procs = Vec::default();
         for process in processes.iter() {
@@ -67,9 +68,9 @@ pub(crate) fn CreateFormlist(
                     field.field_type = fieldResult.field_type.clone();
                     field.field_order = fieldResult.field_order;
                     field.field_mandatory = fieldResult.field_manatory;
-                    if let Some(_patId) = fieldResult.pat_id.as_ref() {
-                        field.field_value = serde_json::json!(301166);
-                    }
+                    // if let Some(_patId) = fieldResult.pat_id.as_ref() {
+                    //     field.field_value = serde_json::json!(301166);
+                    // }
                     fields.push(field);
                 }
                 form.form_fields = Some(fields);

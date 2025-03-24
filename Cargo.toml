@@ -1,5 +1,6 @@
 [workspace]
 members = [
+	"welds-macros",
 	"welds",
 	"welds-connections",
 	"Common",
