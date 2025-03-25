@@ -125,17 +125,17 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
 pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
 
 
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::FORMLISTBYFORMID,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryForm.to_string()
-        ),
-    )
+    // let protocol = ProtocolBuilder::new(
+    //     KindOfUserFunction::FORMLISTBYFORMID,
+    //     KindOfRepoType::COREDATAREPO,
+    //     KindOfDataAccessType::DATABASE,
+    //     KindOfOperation::Load,
+    //     &format!(
+    //         "{}|{}",
+    //         KindOfDatabase::MolgenDB.to_string(),
+    //         QueryType::QueryForm.to_string()
+    //     ),
+    // )
 
 
 
