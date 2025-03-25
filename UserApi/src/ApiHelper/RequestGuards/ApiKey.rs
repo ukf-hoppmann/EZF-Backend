@@ -1,8 +1,9 @@
 use rocket::http::Status;
 use rocket::request::{self, FromRequest, Outcome, Request};
-use rocket_okapi::okapi::openapi3::{Object, SecurityRequirement, SecurityScheme, SecuritySchemeData};
+use rocket_okapi::okapi::openapi3::{
+    Object, SecurityRequirement, SecurityScheme, SecuritySchemeData,
+};
 use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
-
 
 /*
     This struct is a request guard for rocket
@@ -18,26 +19,22 @@ pub enum ApiKeyError {
     Invalid,
 }
 
-
 fn getMyKey() -> String {
     return "1234".to_string();
 }
-
 
 #[rocket::async_trait]
 impl<'r> FromRequest<'r> for ApiKey<'r> {
     type Error = ApiKeyError;
 
     async fn from_request(request: &'r Request<'_>) -> request::Outcome<Self, Self::Error> {
-        
         fn isValid(key: &str) -> bool {
             println!("WARNING: API KEY IST FIX SET TO 1234");
             return key == getMyKey();
         }
-        
-        
+
         let apiKey = request.headers().get_one("x-api-key");
-        
+
         match apiKey {
             None => return Outcome::Error((Status::BadRequest, ApiKeyError::Missing)),
 
@@ -45,10 +42,8 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
 
             Some(_) => return Outcome::Error((Status::Unauthorized, ApiKeyError::Invalid)),
         }
-
     }
 }
-
 
 /*
     This function returns the open api request input for the api key
@@ -59,9 +54,7 @@ impl<'a> OpenApiFromRequest<'a> for ApiKey<'a> {
         _name: String,
         _required: bool,
     ) -> rocket_okapi::Result<rocket_okapi::request::RequestHeaderInput> {
-        
         let myKey = getMyKey();
-
 
         let securityScheme = SecurityScheme {
             description: Some(format!("Requires an API key to access, key is: {}", myKey)),
