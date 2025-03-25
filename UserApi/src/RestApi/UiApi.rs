@@ -3,7 +3,7 @@ use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, PatientProcesses, Process}};
 
-use crate::ApiHelper::ProcessTracker::ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList};
+use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList};
 
 
 
