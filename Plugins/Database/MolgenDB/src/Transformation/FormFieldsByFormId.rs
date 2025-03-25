@@ -51,98 +51,105 @@ pub(crate) fn CreateFormFieldsByFormId(
     if let Some(identifier) = identifierOption.as_ref() {
         let processId = identifier.0.trim().to_string();
         let formId = identifier.1.trim().to_string();
-        let foundProcess = processes
-            .iter()
-            .enumerate()
-            .find(|s| *s.1.id == processId)
-            .unwrap();
 
-        let formListResult =
-            fetchData::<FormListResult>(&formlistExpression, &[&foundProcess.1.id], connector)?;
-        let foundForm = formListResult
-            .iter()
-            .enumerate()
-            .find(|s| *s.1.form_id == formId)
-            .unwrap();
+        let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
+        if let Some(foundProcess) = foundProcessOption {
+            let formListResult =
+                fetchData::<FormListResult>(&formlistExpression, &[&foundProcess.1.id], connector)?;
 
-        let mut form = Box::new(Form::default());
-        form.form_id = foundForm.1.id.clone();
-        form.form_name = foundForm.1.form_name.clone();
-        form.form_position = foundForm.1.form_position;
-        let mut fields = Vec::default();
-        let fieldListResult =
-            fetchData::<FieldListResult>(&fieldlistExpression, &[&formId], connector)?;
-        for fieldResult in fieldListResult.iter() {
-            let mut field = Field::default();
-            field.field_id = fieldResult.id.clone();
-            field.field_name = fieldResult.field_name.clone();
-            field.field_type = fieldResult.field_type.clone();
-            field.field_order = fieldResult.field_order;
-            field.field_mandatory = fieldResult.field_manatory;
-            let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
-            if let Ok(fieldEnumType) = fieldEnumTypeResult {
-                match fieldEnumType {
-                    KindOfFieldType::ENUM => {
-                        // GKO this must be implemented with real enumerations
-                        let expression =
-                            GetQueryExpression(&QueryType::QueryEnumOptionsList.to_string())
+            let foundFormOption = formListResult
+                .iter()
+                .enumerate()
+                .find(|s| *s.1.form_id == formId);
+            if let Some(foundForm) = foundFormOption {
+                let mut form = Box::new(Form::default());
+                form.form_id = foundForm.1.id.clone();
+                form.form_name = foundForm.1.form_name.clone();
+                form.form_position = foundForm.1.form_position;
+                let mut fields = Vec::default();
+                let fieldListResult =
+                    fetchData::<FieldListResult>(&fieldlistExpression, &[&formId], connector)?;
+                for fieldResult in fieldListResult.iter() {
+                    let mut field = Field::default();
+                    field.field_id = fieldResult.id.clone();
+                    field.field_name = fieldResult.field_name.clone();
+                    field.field_type = fieldResult.field_type.clone();
+                    field.field_order = fieldResult.field_order;
+                    field.field_mandatory = fieldResult.field_manatory;
+                    let fieldEnumTypeResult =
+                        field.field_type.to_uppercase().parse::<KindOfFieldType>();
+                    if let Ok(fieldEnumType) = fieldEnumTypeResult {
+                        match fieldEnumType {
+                            KindOfFieldType::ENUM => {
+                                // GKO this must be implemented with real enumerations
+                                let expression = GetQueryExpression(
+                                    &QueryType::QueryEnumOptionsList.to_string(),
+                                )
                                 .unwrap();
-                        let enumOptionsResult =
-                            fetchData::<EnumOptionsResult>(&expression, &[&formId], connector)?;
-                        field.enum_values = Some(
-                            enumOptionsResult
-                                .iter()
-                                .enumerate()
-                                .map(|s| s.1.enum_option.clone())
-                                .collect::<Vec<String>>(),
-                        );
-                    }
-                    _ => {
-                        let expression =
-                            GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
-                        let valueResult = fetchData::<ValueResult>(
-                            &expression,
-                            &[&field.field_id, &formId, &processId],
-                            connector,
-                        );
-                        if let Ok(value) = valueResult.as_ref() {
-                            if !value.is_empty() {
-                                let value = value.first().unwrap();
-                                match fieldEnumType {
-                                    KindOfFieldType::STR => {
-                                        field.field_value = serde_json::Value::from(
-                                            value.text_value.as_ref().unwrap().clone(),
-                                        )
+                                let enumOptionsResult = fetchData::<EnumOptionsResult>(
+                                    &expression,
+                                    &[&formId],
+                                    connector,
+                                )?;
+                                field.enum_values = Some(
+                                    enumOptionsResult
+                                        .iter()
+                                        .enumerate()
+                                        .map(|s| s.1.enum_option.clone())
+                                        .collect::<Vec<String>>(),
+                                );
+                            }
+                            _ => {
+                                let expression =
+                                    GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
+                                let valueResult = fetchData::<ValueResult>(
+                                    &expression,
+                                    &[&field.field_id, &formId, &processId],
+                                    connector,
+                                );
+                                if let Ok(value) = valueResult.as_ref() {
+                                    if !value.is_empty() {
+                                        let value = value.first().unwrap();
+                                        match fieldEnumType {
+                                            KindOfFieldType::STR => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.text_value.as_ref().unwrap().clone(),
+                                                )
+                                            }
+                                            KindOfFieldType::INTEGER => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.float_value.unwrap() as i32,
+                                                )
+                                            }
+                                            KindOfFieldType::DATETIME => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.dtstart.unwrap().to_string(),
+                                                );
+                                            }
+                                            KindOfFieldType::BOOL => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.bool_value.unwrap(),
+                                                );
+                                            }
+                                            KindOfFieldType::FLOAT => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.float_value.unwrap(),
+                                                )
+                                            }
+                                            _ => unreachable!(),
+                                        }
                                     }
-                                    KindOfFieldType::INTEGER => {
-                                        field.field_value = serde_json::Value::from(
-                                            value.float_value.unwrap() as i32,
-                                        )
-                                    }
-                                    KindOfFieldType::DATETIME => {
-                                        field.field_value = serde_json::Value::from(
-                                            value.dtstart.unwrap().to_string(),
-                                        );
-                                    }
-                                    KindOfFieldType::BOOL => {
-                                        field.field_value =
-                                            serde_json::Value::from(value.bool_value.unwrap());
-                                    }
-                                    KindOfFieldType::FLOAT => {
-                                        field.field_value =
-                                            serde_json::Value::from(value.float_value.unwrap())
-                                    }
-                                    _ => unreachable!(),
                                 }
                             }
                         }
                     }
+                    fields.push(field);
                 }
+
+                form.form_fields = Some(fields);
+                repository.molgenDbData.push(form);
             }
-            fields.push(field);
         }
-        form.form_fields = Some(fields);
-        repository.molgenDbData.push(form);
     }
 
     Ok(processes)
