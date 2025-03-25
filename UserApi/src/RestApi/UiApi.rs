@@ -4,7 +4,7 @@ use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::PatientCore::PatientCore;
 
-use crate::ApiHelper::ProcessTracker::{ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz}, TempHelper::{Form, Patient, Process}};
+use crate::ApiHelper::ProcessTracker::{ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList}, TempHelper::{Form, Patient, Process}};
 
 
 
@@ -91,6 +91,15 @@ pub fn getFieldListByFormId(formId: &str) -> Json<Form> {
 }
 
 
+
+#[openapi]
+#[get("/getProcessTemplateList")]
+pub fn getProcessTemplateList() -> String {
+
+    processGetProcessTemplateList()
+
+    
+}
 
 
 
