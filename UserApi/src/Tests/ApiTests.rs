@@ -6,10 +6,8 @@ mod tests {
 
     use crate::{
         ApiHelper::{
-            ApiStartUp,
-            ApiCalls::
-                processGetProcessListByPiz
-            ,
+            ApiCalls::{processGetProcessByProcessId, 
+                processGetProcessListByPiz}, ApiStartUp
         },
         RestApi::UiApi::{self},
         Tests::ApiTestHelper,
@@ -17,8 +15,8 @@ mod tests {
 
     #[test]
     fn misc() {
-        let ret = processGetProcessListByPiz("123");
-        // let ret = processGetProcessByProcessId("123");
+        // let ret = processGetProcessListByPiz("123");
+        let ret = processGetProcessByProcessId("c14ca032-aed6-43d5-b190-1854a0c8e262");
         // let ret = processGetFormByFormId("123");
 
         println!("ReturnData: {:?}", ret);
