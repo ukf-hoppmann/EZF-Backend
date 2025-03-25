@@ -1,9 +1,14 @@
-use std::{fs::File, io::{ErrorKind, Read}};
-
 use anyhow::Result;
+use std::{
+    fs::File,
+    io::{ErrorKind, Read},
+};
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
-    Data::{PatientCore::PatientCore, PatientProcess::{Form, Process}},
+    Data::{
+        PatientCore::PatientCore,
+        PatientProcess::{Form, Process},
+    },
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
 use Infrastructure::{
@@ -103,9 +108,6 @@ pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
     return Ok(form);
 }
 
-
-
-
 pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::PROCESSLISTTEMPLATES,
@@ -116,8 +118,8 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     )
     .build();
 
-
-    let mut returnValue: Result<Vec<Process>> = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    let mut returnValue: Result<Vec<Process>> =
+        Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = response.as_ref() {
@@ -130,5 +132,4 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     }
 
     return returnValue;
-
 }

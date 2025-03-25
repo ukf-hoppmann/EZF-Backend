@@ -250,7 +250,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "D77DC8C4-7CBE-4D18-954F-1B7170638456:{}:{}",
+                    "fe355403-c8c7-49db-8c42-84246323af6f:{}:{}",
                     QueryType::QueryPatientProcessForm.to_string(),
                     QueryType::QueryPatientProcessFormFields.to_string()
                 )
@@ -319,7 +319,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "D77DC8C4-7CBE-4D18-954F-1B7170638456;35afed82-e2d8-4322-aae2-e14880044098:{}:{}", // Proc-Id;Form-Id
+                    "fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831:{}:{}", // Proc-Id;Form-Id
                     QueryType::QueryPatientProcessForm.to_string(),
                     QueryType::QueryPatientProcessFormFields.to_string()
                 )

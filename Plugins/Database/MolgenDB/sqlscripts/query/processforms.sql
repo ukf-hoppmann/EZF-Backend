@@ -10,7 +10,7 @@ INNER JOIN processes procs ON
 INNER JOIN forms frms ON
 	frms.id = prc_forms.form_id
 WHERE
-	prc_forms.process_id = @P1
+	prc_forms.process_id = @p1
 )
 SELECT * FROM formListResultData
 ORDER BY formListResultData.form_position ASC

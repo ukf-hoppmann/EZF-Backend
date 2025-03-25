@@ -1,5 +1,5 @@
 use crate::{
-    DataAccess::{FormReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
+    DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
         process::DBProcess,
         Scheme::{FieldListResult, FormListResult},

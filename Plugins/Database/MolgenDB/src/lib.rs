@@ -21,6 +21,11 @@ use UseCases::{
     Protocol::Builder::Protocol,
 };
 
+#[macro_use]
+extern crate custom_derive;
+#[macro_use]
+extern crate enum_derive;
+
 mod DataAccess;
 mod InternalData;
 mod LoadResponse;

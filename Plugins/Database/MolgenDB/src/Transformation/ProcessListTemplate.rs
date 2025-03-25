@@ -1,5 +1,5 @@
 use crate::{
-    DataAccess::FormReader::PatientReader::readProcessTable, InternalData::process::DBProcess,
+    DataAccess::ProcessReader::PatientReader::readProcessTable, InternalData::process::DBProcess,
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Entities::{

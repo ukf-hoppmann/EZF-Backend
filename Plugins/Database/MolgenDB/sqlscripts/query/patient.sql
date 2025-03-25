@@ -6,7 +6,7 @@ FROM patients p
 INNER JOIN patient_identifiers pat_id ON 
 	pat_id.patient_id = p.id
 WHERE
-	pat_id.[type] = 'piz'
-	AND pat_id.value = @P1
+	pat_id.[type] = @p1  -- should be a 'piz'
+	AND pat_id.value = @p2
 )
 SELECT * FROM singlePatientResult

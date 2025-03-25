@@ -22,6 +22,8 @@ custom_derive! {
         // -----------------------
         QueryPatientProcessForm = 0x100,
         QueryPatientProcessFormFields = 0x101,
+        QueryEnumOptionsList = 0x102,
+        QueryValue = 0x103,
     }
 }
 

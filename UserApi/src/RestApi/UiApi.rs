@@ -1,26 +1,24 @@
-
 use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
-use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, Process}};
+use Entities::Data::{
+    PatientCore::PatientCore,
+    PatientProcess::{Form, Process},
+};
 
-use crate::ApiHelper::ProcessTracker::ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList};
-
-
-
+use crate::ApiHelper::ProcessTracker::ApiCalls::{
+    processGetFormByFormId, processGetPatientList, processGetProcessByProcessId,
+    processGetProcessListByPiz, processGetProcessTemplateList,
+};
 
 #[options("/<_..>")]
 pub fn all_options() {}
 
-
-
 #[openapi]
 #[get("/test")]
 // pub fn getTest(_key: ApiKey) -> Json<bool>{
-pub fn getTest() -> Json<bool>{
+pub fn getTest() -> Json<bool> {
     Json(true)
 }
-
-
 
 /*
     This Api endpoint is used to get the patient list
@@ -28,8 +26,7 @@ pub fn getTest() -> Json<bool>{
 #[openapi]
 #[get("/getPatientList")]
 // pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<Vec<PatientCore>>{
-    pub fn getPatientList() -> Json<Vec<PatientCore>>{
-
+pub fn getPatientList() -> Json<Vec<PatientCore>> {
     let result = processGetPatientList();
     let returnData = match result {
         Ok(data) => Json(data),
@@ -38,9 +35,6 @@ pub fn getTest() -> Json<bool>{
     // println!("ReturnData: {:?}", returnData);
     return returnData;
 }
-
-
-
 
 /*
     This Api endpoint is used to get the process list basded on the piz of the corresponging patient
@@ -59,8 +53,6 @@ pub fn getProcessListByPiz(piz: &str) -> Json<PatientCore> {
     return rerturnData;
 }
 
-
-
 #[openapi]
 #[get("/getFormListByProcessId/<processId>")]
 pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
@@ -72,10 +64,6 @@ pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
 
     return rerturnData;
 }
-
-
-
-
 
 #[openapi]
 #[get("/getFieldListByFormId/<formId>")]
@@ -89,12 +77,9 @@ pub fn getFieldListByFormId(formId: &str) -> Json<Form> {
     return rerturnData;
 }
 
-
-
 #[openapi]
 #[get("/getProcessTemplateList")]
 pub fn getProcessTemplateList() -> Json<Vec<Process>> {
-
     // let result = processGetProcessTemplateList();
     let returnValue = match processGetProcessTemplateList() {
         Ok(data) => data,
@@ -102,13 +87,7 @@ pub fn getProcessTemplateList() -> Json<Vec<Process>> {
     };
 
     Json(returnValue)
-    
 }
-
-
-
-
-
 
 // /*
 //     This Api endpoint is used to get the patient list
@@ -118,7 +97,6 @@ pub fn getProcessTemplateList() -> Json<Vec<Process>> {
 // // pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<Vec<PatientCore>>{
 //     pub fn getPatientList(dataOption:  &str) -> Json<Vec<PatientCore>>{
 
-
 //     let result = processGetPatientList(dataOption);
 //     let returnData = match result {
 //         Ok(data) => Json(data),
@@ -127,4 +105,3 @@ pub fn getProcessTemplateList() -> Json<Vec<Process>> {
 
 //     return returnData;
 // }
-
