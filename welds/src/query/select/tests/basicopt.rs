@@ -12,13 +12,13 @@ use crate::query::clause::BasicOpt;
 // model with option
 
 struct Product2 {
-    pub name: Option<String>,
+    pub _name: Option<String>,
 }
 
 impl TryFrom<Row> for Product2 {
     type Error = crate::WeldsError;
     fn try_from(_value: Row) -> std::result::Result<Self, Self::Error> {
-        Ok(Product2 { name: None })
+        Ok(Product2 { _name: None })
     }
 }
 

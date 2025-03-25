@@ -1,5 +1,6 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
+use serde_json::error;
 use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -50,6 +51,11 @@ impl IData for Error {
 
     fn to_box(&self) -> Box<dyn IData> {
         Box::new(self.clone())
+    }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
     }
 }
 

@@ -1,6 +1,6 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
-use serde_json::Error;
+use serde_json::{error, Error};
 use std::any::Any;
 use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -70,5 +70,10 @@ impl IData for ConfigCore {
 
     fn to_box(&self) -> Box<dyn IData> {
         Box::new(self.clone())
+    }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
     }
 }

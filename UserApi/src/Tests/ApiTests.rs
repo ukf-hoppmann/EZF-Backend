@@ -24,20 +24,6 @@ mod tests {
         println!("ReturnData: {:?}", ret);
     }
 
-    // GKO !! not compilable !!
-    // #[test]
-    // fn test_getProcessById() {
-    //     let client = ApiTestHelper::getClient();
-    //     let process_id = "123";
-    //     let mut request = client.get(uri!(UiApi::getProcessByProcessId(process_id)));
-    //     request = ApiTestHelper::prepareHeader(request);
-    //     let response = request.dispatch();
-
-    //     println!("Response: {:?}", response.status());
-    //     assert_eq!(response.status(), rocket::http::Status::Ok);
-    //     println!("Response: {:#?}", response.into_string());
-    // }
-
     #[test]
     fn test_getProcessListByPiz() {
         let client = ApiTestHelper::getClient();

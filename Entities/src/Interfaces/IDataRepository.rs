@@ -1,4 +1,5 @@
 use downcast_rs::{impl_downcast, DowncastSync};
+use serde_json::error;
 
 use super::KindOfRepoType;
 
@@ -6,8 +7,6 @@ use super::KindOfRepoType;
 pub trait IDataRepository: Sync + Send + DowncastSync {
     fn getType(&self) -> KindOfRepoType;
 
-    fn to_json(&self) -> Option<String> {
-        None
-    }
+    fn to_json(&self, inner: bool) -> error::Result<String>;
 }
 impl_downcast!(sync IDataRepository);

@@ -1,6 +1,7 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::error;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -40,11 +41,16 @@ impl IDynamic for PatientProcesses {
 #[typetag::serde]
 impl IData for PatientProcesses {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::FormData
+        KindOfDataType::PatientProcessData
     }
 
     fn to_box(&self) -> Box<dyn IData> {
         Box::new(self.clone())
+    }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
     }
 }
 
@@ -90,6 +96,11 @@ impl IData for Process {
     fn to_box(&self) -> Box<dyn IData> {
         Box::new(self.clone())
     }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
+    }
 }
 
 #[repr(C)]
@@ -99,6 +110,47 @@ pub struct Form {
     pub form_name: String,
     pub form_position: i32,
     pub form_fields: Option<Vec<Field>>,
+}
+
+/*
+ * This implementation is used to implement the Send and Sync traits
+ */
+unsafe impl Send for Form {}
+unsafe impl Sync for Form {}
+
+/*
+ * This implementation is used to implement the IDynamic trait
+ */
+impl IDynamic for Form {
+    /*
+     * This function returns the plugin as any
+     */
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    /*
+     * This function returns the plugin as mutable any
+     */
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+#[typetag::serde]
+impl IData for Form {
+    fn getType(&self) -> KindOfDataType {
+        KindOfDataType::FormData
+    }
+
+    fn to_box(&self) -> Box<dyn IData> {
+        Box::new(self.clone())
+    }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
+    }
 }
 
 #[repr(C)]

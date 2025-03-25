@@ -1,6 +1,7 @@
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
 use ::function_name::named;
 use serde::{Deserialize, Serialize};
+use serde_json::error;
 
 #[repr(C)]
 #[derive(Default, Debug, Serialize, Deserialize)]
@@ -21,7 +22,7 @@ impl IDataRepository for CoreDataRepository {
     }
 
     #[named]
-    fn to_json(&self) -> Option<String> {
+    fn to_json(&self, inner: bool) -> error::Result<String> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -29,11 +30,14 @@ impl IDataRepository for CoreDataRepository {
             &[&("CoreDataRepository::".to_string() + function_name!())],
         );
 
-        let result = serde_json::to_string(&self);
-        if let Ok(json) = result {
-            return Some(json);
+        let result: String;
+
+        if inner {
+            result = serde_json::to_string(&self.molgenDbData)?;
+        } else {
+            result = serde_json::to_string(&self)?;
         }
 
-        None
+        Ok(result)
     }
 }

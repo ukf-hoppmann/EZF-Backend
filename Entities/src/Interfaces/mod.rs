@@ -12,10 +12,11 @@ pub enum KindOfDataType {
     UserData = 0x3,
     SampleData = 0x4,
     CoreData = 0x5,
-    ProcessData = 0x6,
-    FormData = 0x7,
-    CoreConfig = 0x8,
-    Error = 0x9,
+    CoreConfig = 0x6,
+    PatientProcessData = 0x7,
+    ProcessData = 0x8,
+    FormData = 0x9,
+    Error = 0x100,
 }
 
 custom_derive! {
@@ -39,7 +40,9 @@ custom_derive! {
         CONFIGURATION = 0x1,
         SINGLEPATIENT = 0x2,
         PATIENTLIST = 0x3,
-        PROCESSTEMPLATEFORMLIST = 0x4,
+        PROCESSLISTTEMPLATES = 0x4,
+        FORMLISTBYPROCESSID = 0x5,
+        FORMFIELDSBYFORMID = 0x6,
     }
 }
 

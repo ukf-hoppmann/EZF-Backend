@@ -75,11 +75,12 @@ impl LoadResponse {
                                 this.repository = Some(errorRepo);
                             }
                         }
-                        KindOfUserFunction::PROCESSTEMPLATEFORMLIST => {
-                            let result = crate::Transformation::Formlist::CreateTemplateFormlist(
-                                &mut repository,
-                                connector,
-                            );
+                        KindOfUserFunction::PROCESSLISTTEMPLATES => {
+                            let result =
+                                crate::Transformation::ProcessListTemplate::CreateTemplateProcessList(
+                                    &mut repository,
+                                    connector,
+                                );
                             if result.is_ok() {
                                 this.repository = Some(repository);
                             } else {
@@ -88,7 +89,40 @@ impl LoadResponse {
                                 errorRepo.error =
                                     Some(Box::new(Entities::Data::Error::Error::new(&errStr)));
                                 this.repository = Some(errorRepo);
-                                println!("GKO -{}", errStr);
+                            }
+                        }
+                        KindOfUserFunction::FORMLISTBYPROCESSID => {
+                            let result =
+                                crate::Transformation::FormListByProcessId::CreateFormlistByProcessId(
+                                    &request.queries,
+                                    &mut repository,
+                                    connector,
+                                );
+                            if result.is_ok() {
+                                this.repository = Some(repository);
+                            } else {
+                                let mut errorRepo = Box::new(ErrorRepository::default());
+                                let errStr = result.err().unwrap().to_string();
+                                errorRepo.error =
+                                    Some(Box::new(Entities::Data::Error::Error::new(&errStr)));
+                                this.repository = Some(errorRepo);
+                            }
+                        }
+                        KindOfUserFunction::FORMFIELDSBYFORMID => {
+                            let result =
+                                crate::Transformation::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                    &request.queries,
+                                    &mut repository,
+                                    connector,
+                                );
+                            if result.is_ok() {
+                                this.repository = Some(repository);
+                            } else {
+                                let mut errorRepo = Box::new(ErrorRepository::default());
+                                let errStr = result.err().unwrap().to_string();
+                                errorRepo.error =
+                                    Some(Box::new(Entities::Data::Error::Error::new(&errStr)));
+                                this.repository = Some(errorRepo);
                             }
                         }
 

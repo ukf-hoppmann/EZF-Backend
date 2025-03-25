@@ -8,7 +8,6 @@ use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::PatientCore::PatientCore,
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
-    Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::{
     BuildOperationHandler,
@@ -36,18 +35,22 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
 
     let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
-        if let Some(json) = response.getRepository().to_json() {
-            let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
-            if let Ok(coredata) = coredataResult.as_ref() {
-                let returnData = coredata
-                    .molgenDbData
-                    .iter()
-                    .map(|datum| datum.downcast_ref::<PatientCore>().unwrap().clone())
-                    .collect::<Vec<PatientCore>>();
-
-                return Ok(returnData);
-            }
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let patientsResult = serde_json::from_str::<Vec<PatientCore>>(&json)?;
+            return Ok(patientsResult);
         }
+        // if let Ok(json) = response.getRepository().to_json(false) {
+        //     let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
+        //     if let Ok(coredata) = coredataResult.as_ref() {
+        //         let returnData = coredata
+        //             .molgenDbData
+        //             .iter()
+        //             .map(|datum| datum.downcast_ref::<PatientCore>().unwrap().clone())
+        //             .collect::<Vec<PatientCore>>();
+
+        //         return Ok(returnData);
+        //     }
+        // }
     }
 
     return Err(Error::from(ErrorKind::NotFound).into());

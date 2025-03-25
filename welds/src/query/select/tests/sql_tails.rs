@@ -10,14 +10,14 @@ use crate::query::clause::NumericOpt;
 // Limits / skips / orders
 
 struct Product {
-    pub a: i32,
-    pub b: i32,
+    pub _a: i32,
+    pub _b: i32,
 }
 
 impl TryFrom<Row> for Product {
     type Error = crate::WeldsError;
     fn try_from(_value: Row) -> std::result::Result<Self, Self::Error> {
-        Ok(Product { a: 0, b: 0 })
+        Ok(Product { _a: 0, _b: 0 })
     }
 }
 

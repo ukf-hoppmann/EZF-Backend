@@ -9,10 +9,10 @@ mod infrastructuretests {
     use Common::Helper::Functions::{getHomeDir, getPluginRootDir, writefilefromstring};
     use Entities::{
         Data::ConfigCore::ConfigCore,
-        Interfaces::{KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction},
-        Repositories::{
-            ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
+        Interfaces::{
+            IData::IData, KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction,
         },
+        Repositories::ConfigRepository::ConfigRepository,
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
@@ -111,7 +111,7 @@ mod infrastructuretests {
 
                     if responseRef.is_ok() {
                         if let Ok(response) = responseRef.as_ref() {
-                            if let Some(json) = response.getRepository().to_json() {
+                            if let Ok(json) = response.getRepository().to_json(false) {
                                 let s = format!(
                                     "PLUGIN: {}\n** Imported data:\n{}\n",
                                     plugin.name(),
@@ -157,7 +157,7 @@ mod infrastructuretests {
         let response =
             UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Some(json) = response.getRepository().to_json() {
+            if let Ok(json) = response.getRepository().to_json(false) {
                 let output = format!("** Imported data:\n{}", &json);
                 Common::Logging::Logger::Log::Dump(
                     "Testfunction '{}':\n{}",
@@ -174,24 +174,14 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test4_seqmanager_databaseload() {
+    fn run_test4_seqmanager_processtemplates() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::PROCESSTEMPLATEFORMLIST,
+            KindOfUserFunction::PROCESSLISTTEMPLATES,
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            // &format!(
-            //     "{}|{}",
-            //     KindOfDatabase::MolgenDB.to_string(),
-            //     format!(
-            //         "*:{}:{}:{}",
-            //         QueryType::QuerySinglePatient.to_string(),
-            //         QueryType::QueryPatientProcessForm.to_string(),
-            //         QueryType::QueryPatientProcessFormFields.to_string()
-            //     )
-            // ),
             &format!("{}|*", KindOfDatabase::MolgenDB.to_string()),
         )
         .build();
@@ -199,12 +189,18 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Some(json) = response.getRepository().to_json() {
-                let coredataResult = serde_json::from_str::<CoreDataRepository>(&json);
-                if let Ok(coredata) = coredataResult.as_ref() {
-                    let mut output = format!("** Forms(s):\n{}\n", coredata.molgenDbData.len());
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let patientResult =
+                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                if let Ok(processes) = patientResult.as_ref() {
+                    let mut output = format!("** Patient(s):\n{}\n", processes.len());
 
-                    output = format!("{}** JSON result:\n{}\n", output, json);
+                    let o = serde_json::to_string::<Vec<Entities::Data::PatientProcess::Process>>(
+                        &processes,
+                    )
+                    .unwrap();
+
+                    output = format!("{}** JSON result:\n{}\n", output, &o);
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
                         Common::Logging::LogConstants::LOGGERDEF,
@@ -212,7 +208,78 @@ mod infrastructuretests {
                         &[function_name!(), &output],
                     );
 
-                    let s = serde_json::to_string_pretty(coredata);
+                    let o = serde_json::to_string_pretty::<
+                        Vec<Entities::Data::PatientProcess::Process>,
+                    >(&processes)
+                    .unwrap();
+
+                    let _ = writefilefromstring(
+                        &format!("{}/processforms_test.json", getHomeDir()),
+                        &o,
+                    );
+                } else {
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[
+                            function_name!(),
+                            &patientResult.err().as_ref().unwrap().to_string(),
+                        ],
+                    );
+                }
+            }
+
+            result = true;
+        }
+
+        assert!(result);
+    }
+
+    #[named]
+    #[test]
+    fn run_test5_seqmanager_formlistbyprocessid() {
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::FORMLISTBYPROCESSID,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "D77DC8C4-7CBE-4D18-954F-1B7170638456:{}:{}",
+                    QueryType::QueryPatientProcessForm.to_string(),
+                    QueryType::QueryPatientProcessFormFields.to_string()
+                )
+            ),
+        )
+        .build();
+
+        let mut result = false;
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let processResult =
+                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                if let Ok(processes) = processResult.as_ref() {
+                    let mut output = format!("** Process(es):\n{}\n", processes.len());
+
+                    output = format!(
+                        "{}** JSON result:\n{}\n",
+                        output,
+                        processes[0].to_json().unwrap()
+                    );
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &output],
+                    );
+
+                    let s = serde_json::to_string_pretty(&processes[0]);
                     if let Ok(data) = s {
                         let _ = writefilefromstring(
                             &format!("{}/processforms_test.json", getHomeDir()),
@@ -226,7 +293,76 @@ mod infrastructuretests {
                         log::LevelFilter::Info,
                         &[
                             function_name!(),
-                            &coredataResult.err().as_ref().unwrap().to_string(),
+                            &processResult.err().as_ref().unwrap().to_string(),
+                        ],
+                    );
+                }
+            }
+
+            result = true;
+        }
+
+        assert!(result);
+    }
+
+    #[named]
+    #[test]
+    fn run_test6_seqmanager_formfieldsbyformid() {
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::FORMFIELDSBYFORMID,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "D77DC8C4-7CBE-4D18-954F-1B7170638456;35afed82-e2d8-4322-aae2-e14880044098:{}:{}", // Proc-Id;Form-Id
+                    QueryType::QueryPatientProcessForm.to_string(),
+                    QueryType::QueryPatientProcessFormFields.to_string()
+                )
+            ),
+        )
+        .build();
+
+        let mut result = false;
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let formsResult =
+                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Form>>(&json);
+                if let Ok(forms) = formsResult.as_ref() {
+                    let mut output = format!("** Forms(s):\n{}\n", forms.len());
+
+                    output = format!(
+                        "{}** JSON result:\n{}\n",
+                        output,
+                        forms[0].to_json().unwrap()
+                    );
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &output],
+                    );
+
+                    let s = serde_json::to_string_pretty(&forms[0]);
+                    if let Ok(data) = s {
+                        let _ = writefilefromstring(
+                            &format!("{}/processforms_test.json", getHomeDir()),
+                            &data,
+                        );
+                    }
+                } else {
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[
+                            function_name!(),
+                            &formsResult.err().as_ref().unwrap().to_string(),
                         ],
                     );
                 }

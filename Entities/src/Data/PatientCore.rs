@@ -1,6 +1,7 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::error;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -72,5 +73,10 @@ impl IData for PatientCore {
 
     fn to_box(&self) -> Box<dyn IData> {
         Box::new(self.clone())
+    }
+
+    fn to_json(&self) -> error::Result<String> {
+        let result = serde_json::to_string(&self)?;
+        Ok(result)
     }
 }

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::error;
 
 use crate::Interfaces::{IDataRepository::IDataRepository, KindOfRepoType};
 
@@ -18,7 +19,7 @@ impl IDataRepository for TestRepository {
         KindOfRepoType::TESTREPO
     }
 
-    fn to_json(&self) -> Option<String> {
-        Some("Database connected but no data read!".to_string())
+    fn to_json(&self, _inner: bool) -> error::Result<String> {
+        Ok("Database connected but no data read!".to_string())
     }
 }
