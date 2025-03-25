@@ -1,8 +1,9 @@
 use crate::{
-    DataAccess::{FormReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
+    DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
         process::DBProcess,
-        Scheme::{FieldListResult, FormListResult},
+        KindOfFieldType,
+        Scheme::{EnumOptionsResult, FieldListResult, FormListResult, ValueResult},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -78,9 +79,66 @@ pub(crate) fn CreateFormFieldsByFormId(
             field.field_type = fieldResult.field_type.clone();
             field.field_order = fieldResult.field_order;
             field.field_mandatory = fieldResult.field_manatory;
-            // if let Some(_patId) = fieldResult.pat_id.as_ref() {
-            //     field.field_value = serde_json::json!(301166);
-            // }
+            let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
+            if let Ok(fieldEnumType) = fieldEnumTypeResult {
+                match fieldEnumType {
+                    KindOfFieldType::ENUM => {
+                        // GKO this must be implemented with real enumerations
+                        let expression =
+                            GetQueryExpression(&QueryType::QueryEnumOptionsList.to_string())
+                                .unwrap();
+                        let enumOptionsResult =
+                            fetchData::<EnumOptionsResult>(&expression, &[&formId], connector)?;
+                        field.enum_values = Some(
+                            enumOptionsResult
+                                .iter()
+                                .enumerate()
+                                .map(|s| s.1.enum_option.clone())
+                                .collect::<Vec<String>>(),
+                        );
+                    }
+                    _ => {
+                        let expression =
+                            GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
+                        let valueResult = fetchData::<ValueResult>(
+                            &expression,
+                            &[&field.field_id, &formId, &processId],
+                            connector,
+                        );
+                        if let Ok(value) = valueResult.as_ref() {
+                            if !value.is_empty() {
+                                let value = value.first().unwrap();
+                                match fieldEnumType {
+                                    KindOfFieldType::STR => {
+                                        field.field_value = serde_json::Value::from(
+                                            value.text_value.as_ref().unwrap().clone(),
+                                        )
+                                    }
+                                    KindOfFieldType::INTEGER => {
+                                        field.field_value = serde_json::Value::from(
+                                            value.float_value.unwrap() as i32,
+                                        )
+                                    }
+                                    KindOfFieldType::DATETIME => {
+                                        field.field_value = serde_json::Value::from(
+                                            value.dtstart.unwrap().to_string(),
+                                        );
+                                    }
+                                    KindOfFieldType::BOOL => {
+                                        field.field_value =
+                                            serde_json::Value::from(value.bool_value.unwrap());
+                                    }
+                                    KindOfFieldType::FLOAT => {
+                                        field.field_value =
+                                            serde_json::Value::from(value.float_value.unwrap())
+                                    }
+                                    _ => unreachable!(),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             fields.push(field);
         }
         form.form_fields = Some(fields);

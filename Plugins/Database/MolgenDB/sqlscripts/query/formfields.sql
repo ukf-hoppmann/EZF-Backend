@@ -14,7 +14,7 @@ INNER JOIN fields flds ON
 LEFT JOIN form_values frm_values ON 
 	frm_values.form_id = form_flds.form_id
 WHERE
-	form_flds.form_id = @P1
+	form_flds.form_id = @p1
 )
 SELECT * FROM fieldListResultData
 ORDER BY fieldListResultData.field_order ASC
