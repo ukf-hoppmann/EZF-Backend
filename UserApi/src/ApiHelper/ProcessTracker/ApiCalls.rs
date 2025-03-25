@@ -1,12 +1,9 @@
-use super::TempHelper::{Form, Patient, Process};
+use std::{fs::File, io::{ErrorKind, Read}};
+
 use anyhow::Result;
-use std::{
-    fs::File,
-    io::{Error, ErrorKind, Read},
-};
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
-    Data::PatientCore::PatientCore,
+    Data::{PatientCore::PatientCore, PatientProcess::{Form, Process}},
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
 use Infrastructure::{
@@ -53,7 +50,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
         // }
     }
 
-    return Err(Error::from(ErrorKind::NotFound).into());
+    return Err(std::io::Error::from(ErrorKind::NotFound).into());
 }
 
 /*
@@ -61,7 +58,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
+pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientCore> {
     let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
 
     println!("Path: {:?}", path);
@@ -69,7 +66,7 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<Patient> {
     let mut contents = String::new();
 
     file.read_to_string(&mut contents)?;
-    let patient: Patient = serde_json::from_str(&contents).unwrap();
+    let patient: PatientCore = serde_json::from_str(&contents).unwrap();
 
     return Ok(patient);
 }
@@ -109,7 +106,7 @@ pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
 
 
 
-pub(crate) fn processGetProcessTemplateList() -> String {
+pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::PROCESSLISTTEMPLATES,
         KindOfRepoType::COREDATAREPO,
@@ -119,24 +116,19 @@ pub(crate) fn processGetProcessTemplateList() -> String {
     )
     .build();
 
-    let mut output = String::default();
+
+    let mut returnValue: Result<Vec<Process>> = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
     let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
-            let patientResult =
-                serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+            let patientResult = serde_json::from_str::<Vec<Process>>(&json);
             if let Ok(processes) = patientResult.as_ref() {
-                output = serde_json::to_string::<Vec<Entities::Data::PatientProcess::Process>>(
-                    &processes,
-                )
-                .unwrap();
-            }
-            else {
-                output = patientResult.err().unwrap().to_string();
+                returnValue = Ok(processes.clone());
             }
         }
     }
 
-    output
+    return returnValue;
 
 }

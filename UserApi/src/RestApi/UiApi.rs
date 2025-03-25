@@ -1,10 +1,9 @@
-use std::result;
 
 use rocket::{get, options, serde::json::Json};
 use rocket_okapi::openapi;
-use Entities::Data::PatientCore::PatientCore;
+use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, Process}};
 
-use crate::ApiHelper::ProcessTracker::{ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList}, TempHelper::{Form, Patient, Process}};
+use crate::ApiHelper::ProcessTracker::ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList};
 
 
 
@@ -36,7 +35,7 @@ pub fn getTest() -> Json<bool>{
         Ok(data) => Json(data),
         Err(_) => Json(Vec::new()),
     };
-    println!("ReturnData: {:?}", returnData);
+    // println!("ReturnData: {:?}", returnData);
     return returnData;
 }
 
@@ -48,14 +47,14 @@ pub fn getTest() -> Json<bool>{
 */
 #[openapi]
 #[get("/getProcessListByPiz/<piz>")]
-pub fn getProcessListByPiz(piz: &str) -> Json<Patient> {
+pub fn getProcessListByPiz(piz: &str) -> Json<PatientCore> {
     let result = processGetProcessListByPiz(piz);
     let rerturnData = match result {
         Ok(data) => Json(data),
-        Err(_) => Json(Patient::new()),
+        Err(_) => Json(PatientCore::default()),
     };
 
-    println!("ReturnData: {:?}", rerturnData);
+    // println!("ReturnData: {:?}", rerturnData);
 
     return rerturnData;
 }
@@ -68,7 +67,7 @@ pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
     let result = processGetProcessByProcessId(processId);
     let rerturnData = match result {
         Ok(data) => Json(data),
-        Err(_) => Json(Process::new()),
+        Err(_) => Json(Process::default()),
     };
 
     return rerturnData;
@@ -84,7 +83,7 @@ pub fn getFieldListByFormId(formId: &str) -> Json<Form> {
     let result = processGetFormByFormId(formId);
     let rerturnData = match result {
         Ok(data) => Json(data),
-        Err(_) => Json(Form::new()),
+        Err(_) => Json(Form::default()),
     };
 
     return rerturnData;
@@ -94,10 +93,15 @@ pub fn getFieldListByFormId(formId: &str) -> Json<Form> {
 
 #[openapi]
 #[get("/getProcessTemplateList")]
-pub fn getProcessTemplateList() -> String {
+pub fn getProcessTemplateList() -> Json<Vec<Process>> {
 
-    processGetProcessTemplateList()
+    // let result = processGetProcessTemplateList();
+    let returnValue = match processGetProcessTemplateList() {
+        Ok(data) => data,
+        Err(_) => Vec::new(),
+    };
 
+    Json(returnValue)
     
 }
 
