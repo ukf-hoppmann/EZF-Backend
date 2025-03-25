@@ -3,7 +3,7 @@ use std::{fs::File, io::{ErrorKind, Read}};
 use anyhow::Result;
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
-    Data::{PatientCore::PatientCore, PatientProcess::{Form, Process}},
+    Data::{PatientCore::PatientCore, PatientProcess::{self, Form, PatientProcesses, Process}},
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
 use Infrastructure::{
@@ -58,7 +58,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientCore> {
+pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientProcesses> {
     let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
 
     println!("Path: {:?}", path);
@@ -66,7 +66,7 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientCore> {
     let mut contents = String::new();
 
     file.read_to_string(&mut contents)?;
-    let patient: PatientCore = serde_json::from_str(&contents).unwrap();
+    let patient: PatientProcesses = serde_json::from_str(&contents).unwrap();
 
     return Ok(patient);
 }

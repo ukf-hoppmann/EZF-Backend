@@ -17,9 +17,9 @@ mod tests {
 
     #[test]
     fn misc() {
-        // let ret = processGetProcessListByPiz("123");
+        let ret = processGetProcessListByPiz("123");
         // let ret = processGetProcessByProcessId("123");
-        let ret = processGetFormByFormId("123");
+        // let ret = processGetFormByFormId("123");
 
         println!("ReturnData: {:?}", ret);
     }
