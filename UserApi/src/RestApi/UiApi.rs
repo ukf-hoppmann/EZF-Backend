@@ -78,8 +78,8 @@ pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
 
 
 #[openapi]
-#[get("/getFieldListByFormId/<formId>")]
-pub fn getFieldListByFormId(formId: &str) -> Json<Form> {
+#[get("/getFieldListByFormId/<processId>/<formId>")]
+pub fn getFieldListByFormId(processId: &str, formId: &str) -> Json<Form> {
     let result = processGetFormByFormId(formId);
     let rerturnData = match result {
         Ok(data) => Json(data),

@@ -115,28 +115,6 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
 
     returnValue
 
-    // if let Ok(response) = response.as_ref() {
-    //     if let Ok(json) = response.getRepository().to_json(true) {
-    //         let patientResult = serde_json::from_str::<Process>(&json);
-    //         if let Ok(process) = patientResult.as_ref() {
-    //             returnValue = Ok(process.clone());
-    //         }
-    //     }
-    // }
-
-
-
-
-
-
-//     let path = format!("{}/TestData/ProcessManager/FormList.json", getHomeDir());
-//     let mut file = File::open(path)?;
-//     let mut contents = String::new();
-
-//     file.read_to_string(&mut contents)?;
-//     let process: Process = serde_json::from_str(&contents).unwrap();
-
-//     return Ok(process);
 }
 
 /*
@@ -145,6 +123,23 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
 */
 
 pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
+
+
+    let protocol = ProtocolBuilder::new(
+        KindOfUserFunction::FORMLISTBYFORMID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            QueryType::QueryForm.to_string()
+        ),
+    )
+
+
+
+
     let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
     let mut file = File::open(path)?;
     let mut contents = String::new();
