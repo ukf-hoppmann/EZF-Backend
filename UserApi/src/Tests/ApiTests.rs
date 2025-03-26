@@ -1,12 +1,12 @@
 #[cfg(test)]
 
 mod tests {
-    use rocket::uri;
+    use rocket::{serde::json::Json, uri};
     use Common::Helper::Functions::getHomeDir;
 
     use crate::{
         ApiHelper::{
-            ApiCalls::{processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz}, ApiStartUp
+            ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz}, ApiStartUp
         },
         RestApi::UiApi::{self},
         Tests::ApiTestHelper,
@@ -16,10 +16,12 @@ mod tests {
     fn misc() {
         // let ret = processGetProcessListByPiz("123");
         // let ret = processGetProcessByProcessId("c14ca032-aed6-43d5-b190-1854a0c8e262");
-        // let ret = processGetFormByFormId("123");
-        let ret = processGetPatientList();
+        let ret = processGetFormByFormId("c14ca032-aed6-43d5-b190-1854a0c8e262", "e884a718-953d-4e25-a9ee-c47af221f3bd");
+        // let ret = processGetPatientList();
 
-        println!("ReturnData: {:?}", ret);
+
+
+        println!("ReturnData: {:#?}", Json(ret));
     }
 
     #[test]
