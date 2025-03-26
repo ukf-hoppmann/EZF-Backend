@@ -1,5 +1,5 @@
 use crate::{
-    Data::Error::Error,
+    Data::Error::ErrorData,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
 };
 use ::function_name::named;
@@ -48,7 +48,7 @@ impl IDataRepository for ErrorRepository {
 impl ErrorRepository {
     pub fn new(error: &str) -> Self {
         let mut this = ErrorRepository::default();
-        this.error = Some(Box::new(Error::new(error)));
+        this.error = Some(Box::new(ErrorData::new(error)));
         this
     }
 }

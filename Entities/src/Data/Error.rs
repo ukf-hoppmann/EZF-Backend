@@ -12,7 +12,7 @@ use Common::Interfaces::IDynamic::IDynamic;
 */
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
-pub struct Error {
+pub struct ErrorData {
     #[serde(skip)]
     pub id: Uuid,
     pub error: String,
@@ -21,13 +21,13 @@ pub struct Error {
 /*
  * This implementation is used to implement the Send and Sync traits
  */
-unsafe impl Send for Error {}
-unsafe impl Sync for Error {}
+unsafe impl Send for ErrorData {}
+unsafe impl Sync for ErrorData {}
 
 /*
  * This implementation is used to implement the IDynamic trait
  */
-impl IDynamic for Error {
+impl IDynamic for ErrorData {
     /*
      * This function returns the plugin as any
      */
@@ -44,7 +44,7 @@ impl IDynamic for Error {
 }
 
 #[typetag::serde]
-impl IData for Error {
+impl IData for ErrorData {
     fn getType(&self) -> KindOfDataType {
         KindOfDataType::Error
     }
@@ -59,9 +59,9 @@ impl IData for Error {
     }
 }
 
-impl Error {
+impl ErrorData {
     pub fn new(error: &str) -> Self {
-        let mut this = Error::default();
+        let mut this = ErrorData::default();
         this.error = error.to_string();
         this
     }

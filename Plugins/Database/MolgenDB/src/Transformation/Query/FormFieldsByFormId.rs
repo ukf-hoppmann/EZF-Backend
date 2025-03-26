@@ -121,6 +121,11 @@ pub(crate) fn CreateFormFieldsByFormId(
                                                     value.float_value.unwrap() as i32,
                                                 )
                                             }
+                                            KindOfFieldType::DATE => {
+                                                field.field_value = serde_json::Value::from(
+                                                    value.dtstart.unwrap().date().to_string(),
+                                                );
+                                            }
                                             KindOfFieldType::DATETIME => {
                                                 field.field_value = serde_json::Value::from(
                                                     value.dtstart.unwrap().to_string(),

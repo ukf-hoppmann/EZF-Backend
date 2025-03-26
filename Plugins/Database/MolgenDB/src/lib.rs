@@ -29,7 +29,10 @@ extern crate enum_derive;
 mod DataAccess;
 mod InternalData;
 mod LoadResponse;
+mod SaveResponse;
 pub(crate) mod Transformation;
+
+pub(crate) const CURRENT_USERNAME: &'static str = "test_generator";
 
 #[repr(C)]
 #[repr(align(1))]
@@ -227,6 +230,24 @@ impl IDataSource for MolgenDb {
                     Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
                     let response = LoadResponse::LoadResponse::build(
+                        connector,
+                        &self.config,
+                        request.to_box(),
+                    );
+                    return Ok(Box::new(response));
+                } else if let Err(err) = connectorResult.as_ref() {
+                    let error = welds::connections::Error::ColumnNotFound(err.to_string());
+                    let response = ErrorResponse::build::<welds::connections::Error>(&error);
+                    return Ok(Box::new(response));
+                }
+            }
+            KindOfOperation::Save => {
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                let _entered = rt.enter();
+                let mut connectorResult =
+                    Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
+                if let Ok(connector) = connectorResult.as_mut() {
+                    let response = SaveResponse::SaveResponse::build(
                         connector,
                         &self.config,
                         request.to_box(),

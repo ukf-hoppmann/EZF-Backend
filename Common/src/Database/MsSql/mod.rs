@@ -59,6 +59,7 @@ pub mod ConnectionFactory {
     use welds::state::DbState;
     use welds::{Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
+    use welds_connections::ExecuteResult;
 
     /*
      * This struct represents the singleton reader
@@ -138,9 +139,9 @@ pub mod ConnectionFactory {
     ///
     /// # Return
     ///
-    /// * `connector` - as a MysqlConnection
+    /// * `connector` - as a MssqlConnection
     pub fn fetchData<T>(
-        sqlquery: &str,
+        sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
@@ -151,8 +152,27 @@ pub mod ConnectionFactory {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
-            let result =
-                super::Engine::QueryFactory::LoadData::<T>(sqlquery, params, connector).await;
+            let result = super::Engine::QueryFactory::LoadData::<T>(sql, params, connector).await;
+            result
+        });
+
+        result
+    }
+
+    /// Execute function for database include transaction mechanism
+    ///
+    /// # Return
+    ///
+    /// * `connector` - as a MssqlConnection
+    pub fn executeScript(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &mut MssqlClient,
+    ) -> anyhow::Result<ExecuteResult, WeldsError> {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+        let result = async_std::task::block_on(async {
+            let result = super::Engine::QueryFactory::Execute(sql, params, connector).await;
             result
         });
 
@@ -163,7 +183,7 @@ pub mod ConnectionFactory {
     ///
     /// # Return
     ///
-    /// * `connection` - as a MysqlConnection
+    /// * `connection` - as a MssqlConnection
     async fn fetchMssqlConnection(
         config: &super::Config::Config,
     ) -> anyhow::Result<MssqlClient, String> {

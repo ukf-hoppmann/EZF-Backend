@@ -1,4 +1,2 @@
-pub(crate) mod FormFieldsByFormId;
-pub(crate) mod FormListByProcessId;
-pub(crate) mod Patientlist;
-pub(crate) mod ProcessListTemplate;
+pub(crate) mod Query;
+pub(crate) mod Write;

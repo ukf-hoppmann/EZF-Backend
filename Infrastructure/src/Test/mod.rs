@@ -2,11 +2,13 @@
 mod infrastructuretests {
     use crate::{
         BuildOperationHandler,
-        Datasource::{KindOfDatabase, QueryType},
+        Datasource::{KindOfDatabase, QueryType, WriteToDBType},
     };
     use function_name::named;
     use string_builder::Builder;
-    use Common::Helper::Functions::{getHomeDir, getPluginRootDir, writefilefromstring};
+    use Common::Helper::Functions::{
+        getHomeDir, getPluginRootDir, readfiletostring, writefilefromstring,
+    };
     use Entities::{
         Data::ConfigCore::ConfigCore,
         Interfaces::{
@@ -363,6 +365,70 @@ mod infrastructuretests {
                         &[
                             function_name!(),
                             &formsResult.err().as_ref().unwrap().to_string(),
+                        ],
+                    );
+                }
+            }
+
+            result = true;
+        }
+
+        assert!(result);
+    }
+
+    #[named]
+    #[test]
+    fn run_test7_seqmanager_saveformbypatient() {
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
+        let json = readfiletostring(&format!("{}/#processforms_test.json", getHomeDir())).unwrap();
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::FORMBYPATIENTID,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Save,
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831;DCAD1A89-6735-41A5-B399-A798A46E5F72;{}:{}", // Proc-Id;Form-Id;Patient-Id
+                    json,
+                    WriteToDBType::InsertOrUpdateFormValues.to_string(),
+                )
+            ),
+        )
+        .build();
+
+        let mut result = false;
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let resultData = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                if let Ok(result) = resultData.as_ref() {
+                    let output = format!("** JSON result:\n{}\n", result.to_json().unwrap());
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &output],
+                    );
+
+                    let s = serde_json::to_string_pretty(&result);
+                    if let Ok(data) = s {
+                        let _ = writefilefromstring(
+                            &format!("{}/result_test.json", getHomeDir()),
+                            &data,
+                        );
+                    }
+                } else {
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[
+                            function_name!(),
+                            &resultData.err().as_ref().unwrap().to_string(),
                         ],
                     );
                 }
