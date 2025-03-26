@@ -104,7 +104,7 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
 
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
-            let processResult = serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+            let processResult = serde_json::from_str::<Vec<Process>>(&json);
             if let Ok(processes) = processResult.as_ref() {
                 if processes.len() > 0 {
                     returnValue = Ok(processes[0].clone());
@@ -122,32 +122,52 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetFormByFormId(_id: &str) -> Result<Form> {
+pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Form> {
 
 
-    // let protocol = ProtocolBuilder::new(
-    //     KindOfUserFunction::FORMLISTBYFORMID,
-    //     KindOfRepoType::COREDATAREPO,
-    //     KindOfDataAccessType::DATABASE,
-    //     KindOfOperation::Load,
-    //     &format!(
-    //         "{}|{}",
-    //         KindOfDatabase::MolgenDB.to_string(),
-    //         QueryType::QueryForm.to_string()
-    //     ),
-    // )
+    let protocol = ProtocolBuilder::new(
+        KindOfUserFunction::FORMFIELDSBYFORMID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            format!(
+                "{};{}:{}:{}",
+                processId,
+                formId,
+                QueryType::QueryPatientProcessForm.to_string(),
+                QueryType::QueryPatientProcessFormFields.to_string(),
+            )
+        ),
+    ).build();
+
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    if let Ok(response) = response.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let formResult = serde_json::from_str::<Vec<Form>>(&json);
+            if let Ok(form) = formResult.as_ref() {
+                if form.len() > 0 {
+                    returnValue = Ok(form[0].clone());
+                }
+            }
+        }
+    }
+
+    returnValue
 
 
 
+    // let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
+    // let mut file = File::open(path)?;
+    // let mut contents = String::new();
 
-    let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
-    let mut file = File::open(path)?;
-    let mut contents = String::new();
+    // file.read_to_string(&mut contents)?;
+    // let form: Form = serde_json::from_str(&contents).unwrap();
 
-    file.read_to_string(&mut contents)?;
-    let form: Form = serde_json::from_str(&contents).unwrap();
-
-    return Ok(form);
+    // return Ok(form);
 }
 
 
