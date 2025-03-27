@@ -16,6 +16,7 @@ pub enum KindOfDataType {
     PatientProcessData = 0x7,
     ProcessData = 0x8,
     FormData = 0x9,
+    ResultData = 0xa,
     Error = 0x100,
 }
 
@@ -28,6 +29,7 @@ custom_derive! {
         CONFIGREPO = 0x2,
         PANELREPO = 0x3,
         ERRORREPO = 0x4,
+        RESULTREPO = 0x5,
         TESTREPO = 0x100,
     }
 }
@@ -43,6 +45,8 @@ custom_derive! {
         PROCESSLISTTEMPLATES = 0x4,
         FORMLISTBYPROCESSID = 0x5,
         FORMFIELDSBYFORMID = 0x6,
+        // ----------------------
+        FORMBYPATIENTID = 0x10
     }
 }
 
