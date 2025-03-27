@@ -18,12 +18,14 @@ use super::ApiFairings::ApiCors;
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     
     let routesVec = openapi_get_routes![
-        UiApi::getTest,
         UiApi::getPatientList,
+
+        // ProcessManger api endpoints
+        UiApi::getProcessTemplateList,
         UiApi::getProcessListByPiz,
         UiApi::getFormListByProcessId,
-        UiApi::getFieldListByFormId,
-        UiApi::getProcessTemplateList,
+        UiApi::getFieldListByProcessIdAndFormId,
+        UiApi::persistProcessForm
     ];
     
     let mut openApiRouteMap = HashMap::new();
