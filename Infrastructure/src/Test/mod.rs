@@ -4,6 +4,7 @@ mod infrastructuretests {
         BuildOperationHandler,
         Datasource::{KindOfDatabase, QueryType, WriteToDBType},
     };
+    use base64::{engine::general_purpose, Engine};
     use function_name::named;
     use string_builder::Builder;
     use Common::Helper::Functions::{
@@ -215,10 +216,8 @@ mod infrastructuretests {
                     >(&processes)
                     .unwrap();
 
-                    let _ = writefilefromstring(
-                        &format!("{}/processforms_test.json", getHomeDir()),
-                        &o,
-                    );
+                    let _ =
+                        writefilefromstring(&format!("{}/processtemplate_test.json", "/tmp"), &o);
                 } else {
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
@@ -252,9 +251,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "fe355403-c8c7-49db-8c42-84246323af6f:{}:{}",
+                    "fe355403-c8c7-49db-8c42-84246323af6f:{}",
                     QueryType::QueryPatientProcessForm.to_string(),
-                    QueryType::QueryPatientProcessFormFields.to_string()
                 )
             ),
         )
@@ -284,7 +282,7 @@ mod infrastructuretests {
                     let s = serde_json::to_string_pretty(&processes[0]);
                     if let Ok(data) = s {
                         let _ = writefilefromstring(
-                            &format!("{}/processforms_test.json", getHomeDir()),
+                            &format!("{}/formlistbyprocessId_test.json", "/tmp"),
                             &data,
                         );
                     }
@@ -321,8 +319,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    // "fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831:{}:{}", // Proc-Id;Form-Id
-                    "c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
+                    "fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831:{}:{}", // Proc-Id;Form-Id
+                    //"c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
                     QueryType::QueryPatientProcessForm.to_string(),
                     QueryType::QueryPatientProcessFormFields.to_string()
                 )
@@ -354,7 +352,7 @@ mod infrastructuretests {
                     let s = serde_json::to_string_pretty(&forms[0]);
                     if let Ok(data) = s {
                         let _ = writefilefromstring(
-                            &format!("{}/processforms_test.json", getHomeDir()),
+                            &format!("{}/formfieldsbyformId_test.json", "/tmp"),
                             &data,
                         );
                     }
@@ -382,7 +380,7 @@ mod infrastructuretests {
     fn run_test7_seqmanager_saveformbypatient() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
-        let json = readfiletostring(&format!("{}/#processforms_test.json", getHomeDir())).unwrap();
+        let json = readfiletostring(&format!("{}/formfieldsbyformId_test.json", "/tmp")).unwrap();
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMBYPATIENTID,
@@ -393,8 +391,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831;DCAD1A89-6735-41A5-B399-A798A46E5F72;{}:{}", // Proc-Id;Form-Id;Patient-Id
-                    json,
+                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;fe355403-c8c7-49db-8c42-84246323af6f;{}:{}", // Patient-Id;Proc-Id
+                    general_purpose::STANDARD.encode(&json),
                     WriteToDBType::InsertOrUpdateFormValues.to_string(),
                 )
             ),
@@ -417,10 +415,7 @@ mod infrastructuretests {
 
                     let s = serde_json::to_string_pretty(&result);
                     if let Ok(data) = s {
-                        let _ = writefilefromstring(
-                            &format!("{}/result_test.json", getHomeDir()),
-                            &data,
-                        );
+                        let _ = writefilefromstring(&format!("{}/result_test.json", "/tmp"), &data);
                     }
                 } else {
                     Common::Logging::Logger::Log::Dump(

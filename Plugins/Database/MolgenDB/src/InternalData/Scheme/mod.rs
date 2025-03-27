@@ -38,7 +38,6 @@ pub(crate) struct FormListResult {
 pub(crate) struct FieldListResult {
     #[welds(primary_key)]
     pub id: String,
-    pub pat_id: Option<String>,
     pub field_name: String,
     pub field_type: String,
     pub field_manatory: bool,
@@ -58,9 +57,10 @@ pub(crate) struct EnumOptionsResult {
 
 #[derive(Debug, WeldsModel)]
 #[welds(table = "formValuenResultData")]
-pub(crate) struct ValueResult {
+pub(crate) struct FormValueResult {
     #[welds(primary_key)]
     pub id: String,
+    pub enum_id: Option<String>,
     pub bool_value: Option<bool>,
     pub dtstart: Option<NaiveDateTime>,
     pub dtend: Option<NaiveDateTime>,

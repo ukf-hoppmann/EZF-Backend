@@ -73,6 +73,26 @@ use tiberius::ColumnData;
 use tiberius::FromSqlOwned;
 use tiberius::Uuid;
 
+// pub trait TiberiusOptionDecode
+// where
+//     Self: Sized,
+// {
+//     fn read(col: &Column, value: ColumnData<'static>) -> Result<Self>;
+// }
+
+// impl TiberiusOptionDecode for Option<Uuid> {
+//     fn read(_col: &Column, value: ColumnData<'static>) -> Result<Option<String>> {
+//         match value {
+//             ColumnData::Guid(s) => Ok(s
+//                 .map(|s| Uuid::from_bytes(s.clone().as_bytes().clone()).to_string())
+//                 .unwrap()
+//                 .to_owned())
+//             }
+//             _ => Ok(FromSqlOwned::from_sql_owned(value)?),
+//         }
+//     }
+// }
+
 pub trait TiberiusDecode
 where
     Self: Sized,

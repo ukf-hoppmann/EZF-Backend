@@ -3,7 +3,7 @@ use crate::{
     InternalData::{
         process::DBProcess,
         KindOfFieldType,
-        Scheme::{EnumOptionsResult, FieldListResult, FormListResult, ValueResult},
+        Scheme::{EnumOptionsResult, FieldListResult, FormListResult, FormValueResult},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -63,7 +63,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                 .find(|s| *s.1.form_id == formId);
             if let Some(foundForm) = foundFormOption {
                 let mut form = Box::new(Form::default());
-                form.form_id = foundForm.1.id.clone();
+                form.form_id = foundForm.1.form_id.clone();
                 form.form_name = foundForm.1.form_name.clone();
                 form.form_position = foundForm.1.form_position;
                 let mut fields = Vec::default();
@@ -78,76 +78,72 @@ pub(crate) fn CreateFormFieldsByFormId(
                     field.field_mandatory = fieldResult.field_manatory;
                     let fieldEnumTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
-                    if let Ok(fieldEnumType) = fieldEnumTypeResult {
-                        match fieldEnumType {
-                            KindOfFieldType::ENUM => {
-                                // GKO this must be implemented with real enumerations
-                                let expression = GetQueryExpression(
-                                    &QueryType::QueryEnumOptionsList.to_string(),
-                                )
+                    let fieldEnumType = fieldEnumTypeResult.unwrap();
+                    if KindOfFieldType::ENUM == fieldEnumType {
+                        let expression =
+                            GetQueryExpression(&QueryType::QueryEnumOptionsList.to_string())
                                 .unwrap();
-                                let enumOptionsResult = fetchData::<EnumOptionsResult>(
-                                    &expression,
-                                    &[&formId],
-                                    connector,
-                                )?;
-                                field.enum_values = Some(
-                                    enumOptionsResult
-                                        .iter()
-                                        .enumerate()
-                                        .map(|s| s.1.enum_option.clone())
-                                        .collect::<Vec<String>>(),
-                                );
-                            }
-                            _ => {
-                                let expression =
-                                    GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
-                                let valueResult = fetchData::<ValueResult>(
-                                    &expression,
-                                    &[&field.field_id, &formId, &processId],
-                                    connector,
-                                );
-                                if let Ok(value) = valueResult.as_ref() {
-                                    if !value.is_empty() {
-                                        let value = value.first().unwrap();
-                                        match fieldEnumType {
-                                            KindOfFieldType::STR => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.text_value.as_ref().unwrap().clone(),
-                                                )
-                                            }
-                                            KindOfFieldType::INTEGER => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.float_value.unwrap() as i32,
-                                                )
-                                            }
-                                            KindOfFieldType::DATE => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.dtstart.unwrap().date().to_string(),
-                                                );
-                                            }
-                                            KindOfFieldType::DATETIME => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.dtstart.unwrap().to_string(),
-                                                );
-                                            }
-                                            KindOfFieldType::BOOL => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.bool_value.unwrap(),
-                                                );
-                                            }
-                                            KindOfFieldType::FLOAT => {
-                                                field.field_value = serde_json::Value::from(
-                                                    value.float_value.unwrap(),
-                                                )
-                                            }
-                                            _ => unreachable!(),
-                                        }
-                                    }
+                        let enumOptionsResult = fetchData::<EnumOptionsResult>(
+                            &expression,
+                            &[&formId, &field.field_id],
+                            connector,
+                        )?;
+                        field.enum_values = Some(
+                            enumOptionsResult
+                                .iter()
+                                .enumerate()
+                                .map(|s| s.1.enum_option.clone())
+                                .collect::<Vec<String>>(),
+                        );
+                    }
+
+                    let expression =
+                        GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
+                    let valueResult = fetchData::<FormValueResult>(
+                        &expression,
+                        &[&field.field_id, &formId, &processId],
+                        connector,
+                    );
+                    if let Ok(value) = valueResult.as_ref() {
+                        if !value.is_empty() {
+                            let value = value.first().unwrap();
+                            match fieldEnumType {
+                                KindOfFieldType::ENUM => {
+                                    field.field_value = serde_json::Value::from(
+                                        value.enum_id.as_ref().unwrap().clone(),
+                                    );
                                 }
+                                KindOfFieldType::STR => {
+                                    field.field_value = serde_json::Value::from(
+                                        value.text_value.as_ref().unwrap().clone(),
+                                    )
+                                }
+                                KindOfFieldType::INTEGER => {
+                                    field.field_value =
+                                        serde_json::Value::from(value.float_value.unwrap() as i32)
+                                }
+                                KindOfFieldType::DATE => {
+                                    field.field_value = serde_json::Value::from(
+                                        value.dtstart.unwrap().date().to_string(),
+                                    );
+                                }
+                                KindOfFieldType::DATETIME => {
+                                    field.field_value =
+                                        serde_json::Value::from(value.dtstart.unwrap().to_string());
+                                }
+                                KindOfFieldType::BOOL => {
+                                    field.field_value =
+                                        serde_json::Value::from(value.bool_value.unwrap());
+                                }
+                                KindOfFieldType::FLOAT => {
+                                    field.field_value =
+                                        serde_json::Value::from(value.float_value.unwrap())
+                                }
+                                _ => unreachable!(),
                             }
                         }
                     }
+
                     fields.push(field);
                 }
 

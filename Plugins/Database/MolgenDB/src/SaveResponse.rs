@@ -60,7 +60,7 @@ impl SaveResponse {
                     match request.userFunction {
                         KindOfUserFunction::FORMBYPATIENTID => {
                             let result =
-                                crate::Transformation::Write::Form::InsertOrUpdateFormValues(
+                                crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
                                     &request.queries,
                                     &mut repository,
                                     connector,

@@ -12,6 +12,7 @@ LEFT JOIN enum_values enumvalues ON
 	enumvalues.enum_id = enumoptions.id
 WHERE
 	form_flds.form_id = @p1
+	AND enumoptions.field_id = @p2
 )
 SELECT * FROM enumValueResultData
 ORDER BY enumValueResultData.position ASC
