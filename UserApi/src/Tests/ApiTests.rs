@@ -6,7 +6,7 @@ mod tests {
 
     use crate::{
         ApiHelper::{
-            ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz}, ApiStartUp
+            ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessListByPiz}, ApiStartUp
         },
         RestApi::UiApi::{self},
         Tests::ApiTestHelper,

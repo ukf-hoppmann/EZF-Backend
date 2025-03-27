@@ -1,9 +1,9 @@
 
-use rocket::{get, options, serde::json::Json};
+use rocket::{form, get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, PatientProcesses, Process}};
 
-use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessByProcessId, processGetProcessListByPiz, processGetProcessTemplateList};
+use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetFormListByProcessId, processGetPatientList, processGetProcessListByPiz, processGetProcessTemplateList};
 
 
 
@@ -64,7 +64,7 @@ pub fn getProcessListByPiz(piz: &str) -> Json<PatientProcesses> {
 #[openapi]
 #[get("/getFormListByProcessId/<processId>")]
 pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
-    let result = processGetProcessByProcessId(processId);
+    let result = processGetFormListByProcessId(processId);
     let rerturnData = match result {
         Ok(data) => Json(data),
         Err(_) => Json(Process::default()),
@@ -79,7 +79,7 @@ pub fn getFormListByProcessId(processId: &str) -> Json<Process> {
 
 #[openapi]
 #[get("/getFieldListByFormId/<processId>/<formId>")]
-pub fn getFieldListByFormId(processId: &str, formId: &str) -> Json<Form> {
+pub fn getFieldListByProcessIdAndFormId(processId: &str, formId: &str) -> Json<Form> {
     let result = processGetFormByFormId(processId, formId);
     println!("Result: {:?}", result);
     let rerturnData = match result {
@@ -106,6 +106,20 @@ pub fn getProcessTemplateList() -> Json<Vec<Process>> {
     
 }
 
+
+
+
+#[openapi]
+#[post("/persistProcessForm/<patId>/<procId>", format="json", data="<form>")]
+pub fn persistProcessForm(patId: String, procId: String, form: Json<Form>) -> Json<bool> {
+
+
+    println!("Received form for patient ID: {}, process ID: {}", patId, procId);
+    let form_data: Form = form.into_inner();
+    println!("{:#?}", form_data);
+
+    Json(true)
+}
 
 
 

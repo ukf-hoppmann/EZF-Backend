@@ -79,7 +79,7 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientProcesses>
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
+pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> {
 
         let protocol = ProtocolBuilder::new(
         KindOfUserFunction::FORMLISTBYPROCESSID,
@@ -90,10 +90,10 @@ pub(crate) fn processGetProcessByProcessId(processId: &str) -> Result<Process> {
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             format!(
-                "{}:{}:{}",
+                "{}:{}",
                 processId,
                 QueryType::QueryPatientProcessForm.to_string(),
-                QueryType::QueryPatientProcessFormFields.to_string(),
+                // QueryType::QueryPatientProcessFormFields.to_string(),
             )
     )
     ).build();
