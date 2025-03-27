@@ -1,9 +1,15 @@
-use std::{fs::File, io::{ErrorKind, Read}};
+use std::{
+    fs::File,
+    io::{ErrorKind, Read},
+};
 
 use anyhow::Result;
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
-    Data::{PatientCore::PatientCore, PatientProcess::{Form, PatientProcesses, Process}},
+    Data::{
+        PatientCore::PatientCore,
+        PatientProcess::{Form, PatientProcesses, Process},
+    },
     Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
 use Infrastructure::{
@@ -25,7 +31,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryPatientlist.to_string()
+            QueryType::QueryPatientListResultData.to_string()
         ),
     )
     .build();
@@ -42,19 +48,12 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     returnValue
 }
 
-
-
-
-
-
-
 /*
     This function is used to process the get process list by piz from the Api endpoint
     It is the concrete implementation of the Api call
 */
 
 pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientProcesses> {
-
     let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
 
     println!("Path: {:?}", path);
@@ -67,21 +66,13 @@ pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientProcesses>
     return Ok(patient);
 }
 
-
-
-
-
-
-
-
 /*
     This function is used to process the get process by process id from the Api endpoint
     It is the concrete implementation of the Api call
 */
 
 pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> {
-
-        let protocol = ProtocolBuilder::new(
+    let protocol = ProtocolBuilder::new(
         KindOfUserFunction::FORMLISTBYPROCESSID,
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
@@ -92,15 +83,16 @@ pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> 
             format!(
                 "{}:{}",
                 processId,
-                QueryType::QueryPatientProcessForm.to_string(),
+                QueryType::QueryFormListResultData.to_string(),
                 // QueryType::QueryPatientProcessFormFields.to_string(),
             )
+        ),
     )
-    ).build();
+    .build();
 
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let response = UseCases::ApplyPatientManager(None, &protocol,BuildOperationHandler);
+    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
 
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
@@ -114,7 +106,6 @@ pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> 
     }
 
     returnValue
-
 }
 
 /*
@@ -123,8 +114,6 @@ pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> 
 */
 
 pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Form> {
-
-
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::FORMFIELDSBYFORMID,
         KindOfRepoType::COREDATAREPO,
@@ -137,11 +126,12 @@ pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Fo
                 "{};{}:{}:{}",
                 processId,
                 formId,
-                QueryType::QueryPatientProcessForm.to_string(),
-                QueryType::QueryPatientProcessFormFields.to_string(),
+                QueryType::QueryFormListResultData.to_string(),
+                QueryType::QueryFieldListResultData.to_string(),
             )
         ),
-    ).build();
+    )
+    .build();
 
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
     let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
@@ -158,8 +148,6 @@ pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Fo
 
     returnValue
 
-
-
     // let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
     // let mut file = File::open(path)?;
     // let mut contents = String::new();
@@ -169,9 +157,6 @@ pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Fo
 
     // return Ok(form);
 }
-
-
-
 
 pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     let protocol = ProtocolBuilder::new(
@@ -183,8 +168,8 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     )
     .build();
 
-
-    let mut returnValue: Result<Vec<Process>> = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    let mut returnValue: Result<Vec<Process>> =
+        Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = response.as_ref() {
@@ -197,5 +182,4 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     }
 
     returnValue
-
 }

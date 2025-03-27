@@ -1,4 +1,4 @@
-WITH patientListResult AS (
+WITH patientListResultData AS (
 SELECT DISTINCT
 	p.id AS id
 	,pat_id.patient_id AS identifier_id
@@ -14,5 +14,5 @@ INNER JOIN patient_identifiers pat_id ON
 WHERE
 	pat_id.patient_id IS NOT NULL
 )
-SELECT * FROM patientListResult
-ORDER BY patientListResult.created ASC
+SELECT * FROM patientListResultData
+ORDER BY patientListResultData.created ASC

@@ -1,4 +1,6 @@
-use crate::{DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientListResult};
+use crate::{
+    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientListResultData,
+};
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{
@@ -10,9 +12,9 @@ pub(crate) fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
-) -> anyhow::Result<Vec<DbState<PatientListResult>>, WeldsError> {
+) -> anyhow::Result<Vec<DbState<PatientListResultData>>, WeldsError> {
     let ref expression = GetQueryExpression(&expressions[0]).unwrap();
-    let results = fetchData::<PatientListResult>(expression, &[], connector)?;
+    let results = fetchData::<PatientListResultData>(expression, &[], connector)?;
     for result in results.iter() {
         let mut patientCore = PatientCore::default();
         patientCore.id = result.identifier_id.clone();

@@ -17,14 +17,16 @@ custom_derive! {
     pub enum QueryType {
         #[default]
         Unknown = 0x0,
-        QueryPatientlist = 0x1,
-        QuerySinglePatient = 0x2,
+        QueryUser = 0x1,
+        QueryPatientListResultData = 0x2,
+        QueryPatientResultData = 0x3,
         // -----------------------
-        QueryPatientProcessForm = 0x100,
-        QueryPatientProcessFormFields = 0x101,
-        QueryEnumOptionsList = 0x102,
-        QueryValue = 0x103,
-        QueryUser = 0x104,
+        QueryFormListResultData = 0x100,
+        QueryFieldListResultData = 0x101,
+        QueryEnumOptionsResultData = 0x102,
+        QueryFormValueResultData = 0x103,
+        QueryEnumValueResultData = 0x104,
+        QueryFormValueIdResultData = 0x105,
     }
 }
 

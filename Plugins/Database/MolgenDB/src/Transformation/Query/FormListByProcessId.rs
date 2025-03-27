@@ -2,7 +2,7 @@ use crate::{
     DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
         process::DBProcess,
-        Scheme::{FieldListResult, FormListResult},
+        Scheme::{FieldListResultData, FormListResultData},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -34,10 +34,10 @@ pub(crate) fn CreateFormlistByProcessId(
         let expressionEnum = expression.parse::<QueryType>();
         if let Ok(expr) = expressionEnum {
             match expr {
-                QueryType::QueryPatientProcessForm => {
+                QueryType::QueryFormListResultData => {
                     formlistExpression = GetQueryExpression(expression).unwrap();
                 }
-                QueryType::QueryPatientProcessFormFields => {
+                QueryType::QueryFieldListResultData => {
                     fieldlistExpression = GetQueryExpression(expression).unwrap();
                 }
                 _ => unimplemented!(),
@@ -49,13 +49,13 @@ pub(crate) fn CreateFormlistByProcessId(
     let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
     if let Some(foundProcess) = foundProcessOption {
         let formListResult =
-            fetchData::<FormListResult>(&formlistExpression, &[&processId], connector)?;
+            fetchData::<FormListResultData>(&formlistExpression, &[&processId], connector)?;
         let mut proc = Box::new(Process::default());
         proc.process_id = foundProcess.1.id.clone();
         proc.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         let mut forms = Vec::default();
         for formResult in formListResult.iter() {
-            let fieldListResult = fetchData::<FieldListResult>(
+            let fieldListResult = fetchData::<FieldListResultData>(
                 &fieldlistExpression,
                 &[&formResult.form_id],
                 connector,

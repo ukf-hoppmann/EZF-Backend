@@ -3,7 +3,9 @@ use crate::{
     InternalData::{
         process::DBProcess,
         KindOfFieldType,
-        Scheme::{EnumOptionsResult, FieldListResult, FormListResult, FormValueResult},
+        Scheme::{
+            EnumOptionsResultData, FieldListResultData, FormListResultData, FormValueResultData,
+        },
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -35,10 +37,10 @@ pub(crate) fn CreateFormFieldsByFormId(
         let expressionEnum = expression.parse::<QueryType>();
         if let Ok(expr) = expressionEnum {
             match expr {
-                QueryType::QueryPatientProcessForm => {
+                QueryType::QueryFormListResultData => {
                     formlistExpression = GetQueryExpression(expression).unwrap();
                 }
-                QueryType::QueryPatientProcessFormFields => {
+                QueryType::QueryFieldListResultData => {
                     fieldlistExpression = GetQueryExpression(expression).unwrap();
                 }
                 _ => unimplemented!(),
@@ -54,8 +56,11 @@ pub(crate) fn CreateFormFieldsByFormId(
 
         let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
         if let Some(foundProcess) = foundProcessOption {
-            let formListResult =
-                fetchData::<FormListResult>(&formlistExpression, &[&foundProcess.1.id], connector)?;
+            let formListResult = fetchData::<FormListResultData>(
+                &formlistExpression,
+                &[&foundProcess.1.id],
+                connector,
+            )?;
 
             let foundFormOption = formListResult
                 .iter()
@@ -68,7 +73,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                 form.form_position = foundForm.1.form_position;
                 let mut fields = Vec::default();
                 let fieldListResult =
-                    fetchData::<FieldListResult>(&fieldlistExpression, &[&formId], connector)?;
+                    fetchData::<FieldListResultData>(&fieldlistExpression, &[&formId], connector)?;
                 for fieldResult in fieldListResult.iter() {
                     let mut field = Field::default();
                     field.field_id = fieldResult.id.clone();
@@ -81,9 +86,9 @@ pub(crate) fn CreateFormFieldsByFormId(
                     let fieldEnumType = fieldEnumTypeResult.unwrap();
                     if KindOfFieldType::ENUM == fieldEnumType {
                         let expression =
-                            GetQueryExpression(&QueryType::QueryEnumOptionsList.to_string())
+                            GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string())
                                 .unwrap();
-                        let enumOptionsResult = fetchData::<EnumOptionsResult>(
+                        let enumOptionsResult = fetchData::<EnumOptionsResultData>(
                             &expression,
                             &[&formId, &field.field_id],
                             connector,
@@ -98,8 +103,9 @@ pub(crate) fn CreateFormFieldsByFormId(
                     }
 
                     let expression =
-                        GetQueryExpression(&QueryType::QueryValue.to_string()).unwrap();
-                    let valueResult = fetchData::<FormValueResult>(
+                        GetQueryExpression(&QueryType::QueryFormValueResultData.to_string())
+                            .unwrap();
+                    let valueResult = fetchData::<FormValueResultData>(
                         &expression,
                         &[&field.field_id, &formId, &processId],
                         connector,

@@ -2,16 +2,16 @@ use chrono::NaiveDateTime;
 use welds::WeldsModel;
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "singlePatientResult")]
-pub(crate) struct SinglePatientResult {
+#[welds(table = "patientResultData")]
+pub(crate) struct PatientResultData {
     #[welds(primary_key)]
     pub id: String,
     pub patient_id: String,
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "patientListResult")]
-pub(crate) struct PatientListResult {
+#[welds(table = "patientListResultData")]
+pub(crate) struct PatientListResultData {
     #[welds(primary_key)]
     pub id: String,
     pub identifier_id: String,
@@ -25,7 +25,7 @@ pub(crate) struct PatientListResult {
 
 #[derive(Debug, WeldsModel)]
 #[welds(table = "formListResultData")]
-pub(crate) struct FormListResult {
+pub(crate) struct FormListResultData {
     #[welds(primary_key)]
     pub id: String,
     pub form_id: String,
@@ -35,7 +35,7 @@ pub(crate) struct FormListResult {
 
 #[derive(Debug, WeldsModel)]
 #[welds(table = "fieldListResultData")]
-pub(crate) struct FieldListResult {
+pub(crate) struct FieldListResultData {
     #[welds(primary_key)]
     pub id: String,
     pub field_name: String,
@@ -45,19 +45,25 @@ pub(crate) struct FieldListResult {
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "enumValueResultData")]
-pub(crate) struct EnumOptionsResult {
+#[welds(table = "enumOptionsResultData")]
+pub(crate) struct EnumOptionsResultData {
     #[welds(primary_key)]
     pub id: String,
-    pub enum_id: Option<String>,
     pub enum_option: String,
     pub position: i32,
-    pub form_value_id: Option<String>,
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "formValuenResultData")]
-pub(crate) struct FormValueResult {
+#[welds(table = "enumValueResultData")]
+pub(crate) struct EnumValueResult {
+    #[welds(primary_key)]
+    pub id: String,
+    pub enum_option: String,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "formValueResultData")]
+pub(crate) struct FormValueResultData {
     #[welds(primary_key)]
     pub id: String,
     pub enum_id: Option<String>,
@@ -66,4 +72,11 @@ pub(crate) struct FormValueResult {
     pub dtend: Option<NaiveDateTime>,
     pub float_value: Option<f32>,
     pub text_value: Option<String>,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "formValueIdResultData")]
+pub(crate) struct FormValueIdResultData {
+    #[welds(primary_key)]
+    pub id: String,
 }

@@ -1,6 +1,6 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{users::DBUser, KindOfFieldType},
+    InternalData::{users::DBUser, KindOfFieldType, Scheme::FormValueIdResultData},
 };
 use base64::{engine::general_purpose, Engine};
 use uuid::Uuid;
@@ -62,6 +62,17 @@ pub(crate) fn InsertOrUpdateForm(
                     &[&processId, &form.form_id, &patientId, &userId],
                     connector,
                 )?;
+
+                // get the form value id of the form values mapping table
+                let expression =
+                    GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+                let formValueIdResult = fetchData::<FormValueIdResultData>(
+                    &expression,
+                    &[&patientId, &form.form_id],
+                    connector,
+                )?;
+
+                let form_value_id = formValueIdResult.first().unwrap().id.clone();
 
                 let fields = form.form_fields.unwrap();
                 for field in fields.iter() {

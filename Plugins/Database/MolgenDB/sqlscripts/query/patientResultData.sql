@@ -1,4 +1,4 @@
-WITH singlePatientResult AS (
+WITH patientResultData AS (
 SELECT DISTINCT
 	p.id AS id
 	,pat_id.patient_id AS patient_id
@@ -12,4 +12,4 @@ WHERE
 		AND pat_id.value = @p2
 	)
 )
-SELECT * FROM singlePatientResult
+SELECT * FROM patientResultData

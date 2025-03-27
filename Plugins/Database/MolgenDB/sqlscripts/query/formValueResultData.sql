@@ -1,4 +1,4 @@
-WITH formValuenResultData AS (
+WITH formValueResultData AS (
 SELECT DISTINCT
 	formvalues.id AS id
 	,ev.enum_id AS enum_id
@@ -27,4 +27,4 @@ WHERE
 	AND formvalues.form_id = @p2
 	AND formvalues.process_id = @p3
 )
-SELECT * FROM formValuenResultData
+SELECT * FROM formValueResultData

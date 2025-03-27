@@ -14,12 +14,14 @@ pub(crate) mod SqlScripts {
 
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
-    const QUERY_PATIENT: &'static str = "patient.sql";
-    const QUERY_PATIENTLIST: &'static str = "patients.sql";
-    const QUERY_PROCESFORMLIST: &'static str = "processforms.sql";
-    const QUERY_FORMFIELDSLIST: &'static str = "formfields.sql";
-    const QUERY_ENUMOPTIONSLIST: &'static str = "enumoptions.sql";
-    const QUERY_FIELDVALUERESULT: &'static str = "values.sql";
+    const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
+    const QUERY_PATIENTLISTRESULTDATA: &'static str = "patientListResultData.sql";
+    const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
+    const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
+    const QUERY_FORMVALUERESULTDATA: &'static str = "formValueResultData.sql";
+    const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
+    const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
+    const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
 
     // Insert or update ------------------
     const INSERT_OR_UPDATE_FORMVALUES: &'static str = "formvalues.sql";
@@ -28,60 +30,6 @@ pub(crate) mod SqlScripts {
         let test = query.parse::<QueryType>();
         if let Ok(query) = test {
             match query {
-                QueryType::QuerySinglePatient => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PATIENT);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryPatientlist => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTLIST);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryPatientProcessForm => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PROCESFORMLIST);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryPatientProcessFormFields => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FORMFIELDSLIST);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryEnumOptionsList => {
-                    let ref resourceOption = QueryAssets::get(QUERY_ENUMOPTIONSLIST);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryValue => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FIELDVALUERESULT);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
                 QueryType::QueryUser => {
                     let ref resourceOption = QueryAssets::get(QUERY_USER);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -91,8 +39,80 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                QueryType::QueryPatientResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryPatientListResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTLISTRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormListResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMLISTRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFieldListResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDLISTRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryEnumOptionsResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_ENUMOPTIONSRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormValueResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryEnumValueResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_ENUMVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormValueIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMVALUEIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
 
-                _ => unimplemented!(),
+                _ => unreachable!(),
             }
         }
 
