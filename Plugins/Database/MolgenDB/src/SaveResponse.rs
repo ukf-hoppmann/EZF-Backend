@@ -69,6 +69,7 @@ impl SaveResponse {
                                 this.repository = Some(repository);
                             } else {
                                 let mut errorRepo = Box::new(ErrorRepository::default());
+                                println!("GKO {:?}", &result.as_ref().err().unwrap().to_string());
                                 errorRepo.error =
                                     Some(Box::new(Entities::Data::Error::ErrorData::new(
                                         &result.err().unwrap().to_string(),

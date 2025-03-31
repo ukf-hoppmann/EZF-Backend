@@ -1,0 +1,22 @@
+WITH datetimeValueResultData AS (
+SELECT DISTINCT
+	dattimevalues.id AS id
+	,dattimevalues.start AS [timestamp]
+FROM datetime_values dattimevalues
+INNER JOIN form_values fv ON
+	fv.id = dattimevalues.form_value_id
+INNER JOIN form_fields fields ON
+	fields.form_id = fv.form_id
+INNER JOIN processes procs ON
+	procs.id = fv.process_id
+   	AND procs.active = 1
+INNER JOIN patient_identifiers patidentifiers ON
+	patidentifiers.patient_id = fv.patient_id
+WHERE
+	dattimevalues.field_id = @p1
+	AND fv.patient_id = @p2
+	AND fv.process_id = @p3
+	AND fv.form_id = @p4
+  	AND fv.active = 1
+)
+SELECT * FROM datetimeValueResultData

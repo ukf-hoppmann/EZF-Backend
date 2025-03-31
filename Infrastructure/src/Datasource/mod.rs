@@ -24,9 +24,14 @@ custom_derive! {
         QueryFormListResultData = 0x100,
         QueryFieldListResultData = 0x101,
         QueryEnumOptionsResultData = 0x102,
-        QueryFormValueResultData = 0x103,
-        QueryEnumValueResultData = 0x104,
-        QueryFormValueIdResultData = 0x105,
+        QueryEnumValueResultData = 0x103,
+        QueryFormValueIdResultData = 0x104,
+        // Values ----------------
+        QueryEnumOptionResultData = 0x200,
+        QueryTextValueResultData = 0x201,
+        QueryNumberValueResultData = 0x202,
+        QueryDatetimeValueResultData = 0x203,
+        QueryBooleanValueResultData = 0x204,
     }
 }
 
@@ -36,6 +41,15 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         InsertOrUpdateFormValues = 0x1,
+        // -----------------------
+        InsertOrUpdateEnumValue = 0x2,
+        InsertOrUpdateDatetimeValue = 0x3,
+        InsertOrUpdateTextValue = 0x4,
+        InsertOrUpdateNumberValue = 0x5,
+        InsertOrUpdateBooleanValue = 0x6,
+
+        // -----------------------
+        DeactivateEnumValue = 0x7,
     }
 }
 

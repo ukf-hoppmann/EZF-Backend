@@ -1,34 +1,11 @@
 pub mod QueryFactory {
-    use std::collections::HashMap;
-    use strfmt::strfmt;
     use welds::{state::DbState, Client, Row, WeldsError};
-    use welds_connections::{mssql::MssqlClient, ExecuteResult};
-
-    const SQL_VALUE_PLACEHOLDER: &'static str = "parameter";
-
-    pub fn BuildSqlExpression(
-        resourceOption: Option<&String>,
-        params: Vec<&str>,
-    ) -> anyhow::Result<String, ()> {
-        if let Some(resource) = resourceOption {
-            let mut index: usize = 1;
-            let mut vars = HashMap::default();
-            for param in params.iter() {
-                vars.insert(format!("{}{}", SQL_VALUE_PLACEHOLDER, index), *param);
-                index += 1;
-            }
-
-            let queryTemplate = strfmt(resource, &vars).unwrap();
-            return Ok(queryTemplate);
-        }
-
-        Err(())
-    }
+    use welds_connections::ExecuteResult;
 
     pub(crate) async fn LoadData<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
+        connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
         T: TryFrom<Row>,
@@ -46,9 +23,9 @@ pub mod QueryFactory {
     pub(crate) async fn Execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
+        client: &dyn Client,
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        let result = connector.execute(sql, params).await?;
+        let result = client.execute(sql, params).await?;
         Ok(result)
     }
 }

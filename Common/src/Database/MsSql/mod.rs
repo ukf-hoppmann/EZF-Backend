@@ -57,7 +57,7 @@ pub mod ConnectionFactory {
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
     use welds::state::DbState;
-    use welds::{Row, WeldsError};
+    use welds::{Client, Row, TransactStart, WeldsError};
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
 
@@ -143,7 +143,7 @@ pub mod ConnectionFactory {
     pub fn fetchData<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
+        connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
         T: TryFrom<Row>,
@@ -159,12 +159,32 @@ pub mod ConnectionFactory {
         result
     }
 
+    /// Getter-function for database fetch data asynchronous
+    ///
+    /// # Return
+    ///
+    /// * `connector` - as a MssqlConnection
+    pub async fn fetchDataAsync<T>(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &dyn Client,
+    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    where
+        T: TryFrom<Row>,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+        let result = super::Engine::QueryFactory::LoadData::<T>(sql, params, connector).await;
+        result
+    }
+
     /// Execute function for database include transaction mechanism
     ///
     /// # Return
     ///
     /// * `connector` - as a MssqlConnection
-    pub fn executeScript(
+    pub fn execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient,
@@ -172,10 +192,32 @@ pub mod ConnectionFactory {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
-            let result = super::Engine::QueryFactory::Execute(sql, params, connector).await;
+            let transaction = connector.begin().await?;
+            let result = super::Engine::QueryFactory::Execute(sql, params, &transaction).await;
+            if result.is_ok() {
+                transaction.commit().await?;
+            } else {
+                transaction.rollback().await?;
+            }
             result
         });
 
+        result
+    }
+
+    /// Execute function for database asynchronous
+    ///
+    /// # Return
+    ///s
+    /// * `connector` - as a MssqlConnection
+    pub async fn executeAsync(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &dyn Client,
+    ) -> anyhow::Result<ExecuteResult, WeldsError> {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+        let result = super::Engine::QueryFactory::Execute(sql, params, connector).await;
         result
     }
 

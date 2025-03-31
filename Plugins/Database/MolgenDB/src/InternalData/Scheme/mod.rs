@@ -54,29 +54,59 @@ pub(crate) struct EnumOptionsResultData {
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "enumValueResultData")]
-pub(crate) struct EnumValueResult {
-    #[welds(primary_key)]
-    pub id: String,
-    pub enum_option: String,
-}
-
-#[derive(Debug, WeldsModel)]
-#[welds(table = "formValueResultData")]
-pub(crate) struct FormValueResultData {
-    #[welds(primary_key)]
-    pub id: String,
-    pub enum_id: Option<String>,
-    pub bool_value: Option<bool>,
-    pub dtstart: Option<NaiveDateTime>,
-    pub dtend: Option<NaiveDateTime>,
-    pub float_value: Option<f32>,
-    pub text_value: Option<String>,
-}
-
-#[derive(Debug, WeldsModel)]
 #[welds(table = "formValueIdResultData")]
 pub(crate) struct FormValueIdResultData {
     #[welds(primary_key)]
     pub id: String,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "enumValueResultData")]
+pub(crate) struct EnumValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub enum_id: String,
+    pub option: String,
+}
+
+// -- Values ----------------
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "enumOptionResultData")]
+pub(crate) struct EnumOptionResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub option: String,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "textValueResultData")]
+pub(crate) struct TextValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "numberValueResultData")]
+pub(crate) struct NumberValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub value: Option<f64>,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "datetimeValueResultData")]
+pub(crate) struct DatetimeValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub timestamp: Option<NaiveDateTime>,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "booleanValueResultData")]
+pub(crate) struct BooleanValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub value: Option<bool>,
 }

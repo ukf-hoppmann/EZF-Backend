@@ -1,14 +1,20 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{users::DBUser, KindOfFieldType, Scheme::FormValueIdResultData},
+    InternalData::{
+        users::DBUser,
+        KindOfFieldType,
+        Scheme::{
+            EnumOptionResultData, EnumOptionsResultData, EnumValueResultData, FormValueIdResultData,
+        },
+    },
 };
 use base64::{engine::general_purpose, Engine};
 use uuid::Uuid;
 use welds::{
     connections::{mssql::MssqlClient, ExecuteResult},
-    WeldsError,
+    TransactStart, WeldsError,
 };
-use Common::Database::MsSql::ConnectionFactory::{executeScript, fetchData};
+use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -57,44 +63,267 @@ pub(crate) fn InsertOrUpdateForm(
 
             let formResult = serde_json::from_str::<Entities::Data::PatientProcess::Form>(&json);
             if let Ok(form) = formResult {
-                result = executeScript(
-                    &formvaluesExpression,
-                    &[&processId, &form.form_id, &patientId, &userId],
-                    connector,
-                )?;
+                result = async_std::task::block_on(async {
+                    let transaction = connector.begin().await?;
+                    let mut transactionResult = executeAsync(
+                        &formvaluesExpression,
+                        &[&processId, &form.form_id, &patientId, &userId],
+                        &transaction,
+                    )
+                    .await;
 
-                // get the form value id of the form values mapping table
-                let expression =
-                    GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
-                let formValueIdResult = fetchData::<FormValueIdResultData>(
-                    &expression,
-                    &[&patientId, &form.form_id],
-                    connector,
-                )?;
+                    let mut affectedRows = transactionResult.as_ref().unwrap().rows_affected();
 
-                let form_value_id = formValueIdResult.first().unwrap().id.clone();
+                    // get the form value id of the form values mapping table
+                    let expression =
+                        GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string())
+                            .unwrap();
+                    let formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
+                        &expression,
+                        &[&patientId, &form.form_id, &processId],
+                        &transaction,
+                    )
+                    .await?;
 
-                let fields = form.form_fields.unwrap();
-                for field in fields.iter() {
-                    let fieldEnumTypeResult =
-                        field.field_type.to_uppercase().parse::<KindOfFieldType>();
-                    if let Ok(fieldEnumType) = fieldEnumTypeResult {
-                        match fieldEnumType {
-                            KindOfFieldType::ENUM => {}
-                            KindOfFieldType::STR => {}
-                            KindOfFieldType::INTEGER => {}
-                            KindOfFieldType::DATE => {}
-                            KindOfFieldType::DATETIME => {}
-                            KindOfFieldType::BOOL => {}
-                            KindOfFieldType::FLOAT => {
-                                // field.field_value =
-                                //     serde_json::Value::from(value.float_value.unwrap())
+                    let form_value_id = formValueIdResult.first().unwrap().id.clone();
+
+                    let fields = form.form_fields.unwrap();
+                    for field in fields.iter() {
+                        let fieldEnumTypeResult =
+                            field.field_type.to_uppercase().parse::<KindOfFieldType>();
+                        if let Ok(fieldEnumType) = fieldEnumTypeResult {
+                            match fieldEnumType {
+                                KindOfFieldType::ENUM => {
+                                    if !field.field_value.is_null() {
+                                        let enum_option =
+                                            field.field_value.as_str().unwrap().to_lowercase();
+
+                                        // first get all enum ids belongs to the form and field
+                                        let expression = GetQueryExpression(
+                                            &QueryType::QueryEnumValueResultData.to_string(),
+                                        )
+                                        .unwrap();
+                                        let enumOptionsResult = fetchData::<EnumValueResultData>(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &patientId,
+                                                &form.form_id,
+                                                &processId,
+                                                &field.field_id,
+                                            ],
+                                            &transaction,
+                                        )?;
+
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::DeactivateEnumValue.to_string(),
+                                        )
+                                        .unwrap();
+
+                                        // then set all these found items to non active
+                                        for enumOption in enumOptionsResult.iter() {
+                                            transactionResult = executeAsync(
+                                                &expression,
+                                                &[&form_value_id, &enumOption.enum_id, &userId],
+                                                &transaction,
+                                            )
+                                            .await;
+                                            affectedRows +=
+                                                transactionResult.as_ref().unwrap().rows_affected();
+                                        }
+
+                                        // then get the enum id of the enum option
+                                        // that is selected in the form
+                                        let expression = GetQueryExpression(
+                                            &QueryType::QueryEnumOptionsResultData.to_string(),
+                                        )
+                                        .unwrap();
+                                        let enumOptionsResult = fetchData::<EnumOptionsResultData>(
+                                            &expression,
+                                            &[&form.form_id, &field.field_id],
+                                            &transaction,
+                                        )?;
+                                        let enumOptionResultData =
+                                            enumOptionsResult.iter().enumerate().find(|s| {
+                                                s.1.enum_option.to_lowercase().eq(&enum_option)
+                                            });
+
+                                        if let Some(enumOption) = enumOptionResultData.as_ref() {
+                                            let expression = GetWriteExpression(
+                                                &WriteToDBType::InsertOrUpdateEnumValue.to_string(),
+                                            )
+                                            .unwrap();
+
+                                            transactionResult = executeAsync(
+                                                &expression,
+                                                &[&form_value_id, &enumOption.1.id, &userId],
+                                                &transaction,
+                                            )
+                                            .await;
+                                            affectedRows +=
+                                                transactionResult.as_ref().unwrap().rows_affected();
+                                        }
+                                    }
+                                }
+                                KindOfFieldType::STR => {
+                                    if !field.field_value.is_null() {
+                                        let value = field.field_value.as_str();
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateTextValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap().to_string(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+                                KindOfFieldType::INTEGER => {
+                                    if !field.field_value.is_null() {
+                                        let value = field.field_value.as_i64();
+
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateNumberValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+                                KindOfFieldType::DATE => {
+                                    if !field.field_value.is_null() {
+                                        let value = chrono::NaiveDate::parse_from_str(
+                                            field.field_value.as_str().unwrap(),
+                                            "%Y-%m-%d",
+                                        );
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateDatetimeValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+                                KindOfFieldType::DATETIME => {
+                                    if !field.field_value.is_null() {
+                                        let value = chrono::NaiveDateTime::parse_from_str(
+                                            field.field_value.as_str().unwrap(),
+                                            "%Y-%m-%d %H:%M:%S",
+                                        );
+
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateDatetimeValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+                                KindOfFieldType::BOOL => {
+                                    if !field.field_value.is_null() {
+                                        let value = field.field_value.as_bool();
+
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateBooleanValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+                                KindOfFieldType::FLOAT => {
+                                    if !field.field_value.is_null() {
+                                        let value = field.field_value.as_f64();
+
+                                        let expression = GetWriteExpression(
+                                            &WriteToDBType::InsertOrUpdateNumberValue.to_string(),
+                                        )
+                                        .unwrap();
+                                        transactionResult = executeAsync(
+                                            &expression,
+                                            &[
+                                                &form_value_id,
+                                                &field.field_id,
+                                                &value.unwrap(),
+                                                &userId,
+                                            ],
+                                            &transaction,
+                                        )
+                                        .await;
+                                        affectedRows +=
+                                            transactionResult.as_ref().unwrap().rows_affected();
+                                    }
+                                }
+
+                                _ => unreachable!(),
                             }
-
-                            _ => unreachable!(),
                         }
                     }
-                }
+
+                    if transactionResult.is_ok() {
+                        transaction.commit().await?;
+                    } else {
+                        transaction.rollback().await?;
+                    }
+
+                    let result: Result<ExecuteResult, WeldsError> =
+                        Ok(ExecuteResult::new(affectedRows));
+                    result
+                })?;
+
                 let res = Box::new(ResultData {
                     id: Uuid::default(),
                     result: format!("{} rows affected.", result.rows_affected()),

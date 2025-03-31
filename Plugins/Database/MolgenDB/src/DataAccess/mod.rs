@@ -9,6 +9,10 @@ pub(crate) mod SqlScripts {
     struct QueryAssets;
 
     #[derive(RustEmbed)]
+    #[folder = "sqlscripts/query/values/"]
+    struct QueryValueAssets;
+
+    #[derive(RustEmbed)]
     #[folder = "sqlscripts/update_insert/"]
     struct InsertOrUpdateAssets;
 
@@ -18,13 +22,25 @@ pub(crate) mod SqlScripts {
     const QUERY_PATIENTLISTRESULTDATA: &'static str = "patientListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
-    const QUERY_FORMVALUERESULTDATA: &'static str = "formValueResultData.sql";
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
 
+    const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
+    const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
+    const QUERY_NUMBERVALUERESULTDATA: &'static str = "numberValueResultData.sql";
+    const QUERY_DATETIMEVALUERESULTDATA: &'static str = "datetimeValueResultData.sql";
+    const QUERY_BOOLEANVALUERESULTDATA: &'static str = "booleanValueResultData.sql";
+
     // Insert or update ------------------
     const INSERT_OR_UPDATE_FORMVALUES: &'static str = "formvalues.sql";
+    const INSERT_OR_UPDATE_ENUMVALUE: &'static str = "enumvalue.sql";
+    const INSERT_OR_UPDATE_DATETIMEVALUE: &'static str = "datetimevalue.sql";
+    const INSERT_OR_UPDATE_TEXTVALUE: &'static str = "textvalue.sql";
+    const INSERT_OR_UPDATE_NUMBERVALUE: &'static str = "numbervalue.sql";
+    const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql.sql";
+
+    const DEACTIVATE_ENUMVALUE: &'static str = "deactivateenumvalue.sql";
 
     pub(crate) fn GetQueryExpression(query: &str) -> Option<String> {
         let test = query.parse::<QueryType>();
@@ -84,15 +100,6 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFormValueResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FORMVALUERESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
                 QueryType::QueryEnumValueResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_ENUMVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -104,6 +111,51 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMVALUEIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryEnumOptionResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_ENUMOPTIONRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryTextValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_TEXTVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryNumberValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_NUMBERVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryDatetimeValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_DATETIMEVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryBooleanValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_BOOLEANVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -132,7 +184,64 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                _ => unimplemented!(),
+                WriteToDBType::InsertOrUpdateEnumValue => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_OR_UPDATE_ENUMVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertOrUpdateDatetimeValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateAssets::get(INSERT_OR_UPDATE_DATETIMEVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertOrUpdateTextValue => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_OR_UPDATE_TEXTVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertOrUpdateNumberValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateAssets::get(INSERT_OR_UPDATE_NUMBERVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertOrUpdateBooleanValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateAssets::get(INSERT_OR_UPDATE_BOOLEANVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateEnumValue => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(DEACTIVATE_ENUMVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                _ => unreachable!(),
             }
         }
 
