@@ -23,9 +23,11 @@ pub(crate) fn GetFloatValue(
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
-        let value = valueVec.first().unwrap();
-        if let Some(value) = value.value {
-            return serde_json::Value::from(value);
+        if !valueVec.is_empty() {
+            let value = valueVec.first().unwrap();
+            if let Some(value) = value.value {
+                return serde_json::Value::from(value);
+            }
         }
     }
 

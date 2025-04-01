@@ -26,7 +26,7 @@ custom_derive! {
         QueryEnumOptionsResultData = 0x102,
         QueryEnumValueResultData = 0x103,
         QueryFormValueIdResultData = 0x104,
-        QueryFormValueResultData = 0x105,
+        QueryProcessListByPatientIdResultData = 0x105,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,

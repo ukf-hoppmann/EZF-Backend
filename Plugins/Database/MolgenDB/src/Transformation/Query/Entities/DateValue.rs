@@ -23,9 +23,11 @@ pub(crate) fn GetDateValue(
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
-        let value = valueVec.first().unwrap();
-        if let Some(timestamp) = value.timestamp {
-            return serde_json::Value::from(timestamp.date().to_string());
+        if !valueVec.is_empty() {
+            let value = valueVec.first().unwrap();
+            if let Some(timestamp) = value.timestamp {
+                return serde_json::Value::from(timestamp.date().to_string());
+            }
         }
     }
 

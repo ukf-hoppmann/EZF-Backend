@@ -61,12 +61,10 @@ pub(crate) struct FormValueIdResultData {
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "formValueResultData")]
-pub(crate) struct FormValueResultData {
+#[welds(table = "processListByPatientIdResultData")]
+pub(crate) struct ProcessListByPatientIdResultData {
     #[welds(primary_key)]
-    pub id: String,
     pub processId: String,
-    pub formId: String,
 }
 
 #[derive(Debug, WeldsModel)]

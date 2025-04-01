@@ -1,5 +1,5 @@
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData};
+use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 use crate::{
@@ -18,11 +18,12 @@ pub(crate) async fn SetEnumValue(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
-    let enumOptionsResult = fetchData::<EnumValueResultData>(
+    let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
         &expression,
         &[fieldId, patientId, processId, formId, formValueId, userId],
         transaction,
-    )?;
+    )
+    .await?;
 
     let mut affectedRows = 0;
     let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();

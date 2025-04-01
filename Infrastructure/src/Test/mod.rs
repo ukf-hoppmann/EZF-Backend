@@ -239,7 +239,7 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test4_seqmanager_processlistbypatientid() {
+    fn run_test5_seqmanager_processlistbypatientid() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
@@ -248,7 +248,7 @@ mod infrastructuretests {
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
             &format!(
-                "{}|DCAD1A89-6735-41A5-B399-A798A46E5F72",
+                "{}|5B9E780A-4C18-491F-9A43-774D35DBCD0E",
                 KindOfDatabase::MolgenDB.to_string()
             ),
         )
@@ -304,7 +304,7 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test5_seqmanager_formlistbyprocessid() {
+    fn run_test6_seqmanager_formlistbyprocessid() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
@@ -372,7 +372,7 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test6_seqmanager_formfieldsbyformid() {
+    fn run_test7_seqmanager_formfieldsbyformid() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
@@ -384,7 +384,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;fe355403-c8c7-49db-8c42-84246323af6f;189273d7-73bb-46bf-8b62-8cde55bb0831:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
+                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;a3f4dd27-ae31-4076-abec-d508db627ae8;242fc512-c009-4788-9a97-1fc7bd4b42eb:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
                     //"c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()
@@ -442,10 +442,14 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test7_seqmanager_saveformbypatient() {
+    fn run_test8_seqmanager_saveformbypatient() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
-        let json = readfiletostring(&format!("{}/formfieldsbyformId_test.json", "/tmp")).unwrap();
+        let json = readfiletostring(&format!(
+            "{}/a3f4dd27-ae31-4076-abec-d508db627ae8_response_1743519380353.json",
+            "/tmp"
+        ))
+        .unwrap();
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMBYPATIENTID,
@@ -456,7 +460,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;fe355403-c8c7-49db-8c42-84246323af6f;{}:{}", // Patient-Id;Proc-Id
+                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;a3f4dd27-ae31-4076-abec-d508db627ae8;{}:{}", // Patient-Id;Proc-Id
                     general_purpose::STANDARD.encode(&json),
                     WriteToDBType::InsertOrUpdateFormValues.to_string(),
                 )

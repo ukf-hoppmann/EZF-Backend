@@ -25,7 +25,8 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
-    const QUERY_FORMVALUERESULTDATA: &'static str = "formValueResultData.sql";
+    const QUERY_PROCESSLISTBYPATIENTIDRESULTDATA: &'static str =
+        "processListByPatientIdResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -119,8 +120,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFormValueResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FORMVALUERESULTDATA);
+                QueryType::QueryProcessListByPatientIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PROCESSLISTBYPATIENTIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
