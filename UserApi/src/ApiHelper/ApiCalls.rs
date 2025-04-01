@@ -113,7 +113,15 @@ pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> 
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Form> {
+pub(crate) fn processGetFormByFormId(patientId: Option<&str>, processId: &str, formId: &str) -> Result<Form> {
+    
+
+    let patId: &str = match patientId {
+        Some(patId) => patId,
+        None => "*",
+    };
+
+
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::FORMFIELDSBYFORMID,
         KindOfRepoType::COREDATAREPO,
@@ -123,7 +131,8 @@ pub(crate) fn processGetFormByFormId(processId: &str, formId: &str) -> Result<Fo
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             format!(
-                "{};{}:{}:{}",
+                "{};{};{}:{}:{}",
+                patId,
                 processId,
                 formId,
                 QueryType::QueryFormListResultData.to_string(),
