@@ -9,11 +9,12 @@ INNER JOIN enum_options enumoptions ON
 INNER JOIN form_values formvalues ON
 	formvalues.id = enumvalues.form_value_id
 WHERE
-	enumvalues.form_value_id = @p1
+	enumoptions.field_id = @p1
 	AND formvalues.patient_id = @p2
-	AND formvalues.form_id = @p3
-	AND formvalues.process_id = @p4
-	AND enumoptions.field_id = @p5
+	AND formvalues.process_id = @p3
+	AND formvalues.form_id = @p4
+	AND enumvalues.form_value_id = @p5
+	AND formvalues.created_by = @p6
 	AND enumvalues.active = 1
 )
 SELECT * FROM enumValueResultData

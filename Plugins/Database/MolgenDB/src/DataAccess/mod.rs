@@ -25,6 +25,7 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
+    const QUERY_FORMVALUERESULTDATA: &'static str = "formValueResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -38,7 +39,7 @@ pub(crate) mod SqlScripts {
     const INSERT_OR_UPDATE_DATETIMEVALUE: &'static str = "datetimevalue.sql";
     const INSERT_OR_UPDATE_TEXTVALUE: &'static str = "textvalue.sql";
     const INSERT_OR_UPDATE_NUMBERVALUE: &'static str = "numbervalue.sql";
-    const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql.sql";
+    const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
 
     const DEACTIVATE_ENUMVALUE: &'static str = "deactivateenumvalue.sql";
 
@@ -111,6 +112,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMVALUEIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormValueResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

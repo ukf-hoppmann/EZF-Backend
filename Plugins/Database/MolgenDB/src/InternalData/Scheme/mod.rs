@@ -61,6 +61,15 @@ pub(crate) struct FormValueIdResultData {
 }
 
 #[derive(Debug, WeldsModel)]
+#[welds(table = "formValueResultData")]
+pub(crate) struct FormValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub processId: String,
+    pub formId: String,
+}
+
+#[derive(Debug, WeldsModel)]
 #[welds(table = "enumValueResultData")]
 pub(crate) struct EnumValueResultData {
     #[welds(primary_key)]

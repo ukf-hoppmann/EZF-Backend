@@ -4,11 +4,7 @@ use crate::{
         process::DBProcess,
         users::DBUser,
         KindOfFieldType,
-        Scheme::{
-            BooleanValueResultData, DatetimeValueResultData, EnumOptionResultData,
-            EnumOptionsResultData, FieldListResultData, FormListResultData, NumberValueResultData,
-            TextValueResultData,
-        },
+        Scheme::{FieldListResultData, FormListResultData},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -73,8 +69,11 @@ pub(crate) fn CreateFormFieldsByFormId(
 
     let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
     if let Some(foundProcess) = foundProcessOption {
-        let formListResult =
-            fetchData::<FormListResultData>(&formlistExpression, &[&foundProcess.1.id], connector)?;
+        let formListResult = fetchData::<FormListResultData>(
+            &formlistExpression,
+            &[&foundProcess.1.id, &userId],
+            connector,
+        )?;
 
         let foundFormOption = formListResult
             .iter()
@@ -86,8 +85,11 @@ pub(crate) fn CreateFormFieldsByFormId(
             form.form_name = foundForm.1.form_name.clone();
             form.form_position = foundForm.1.form_position;
             let mut fields = Vec::default();
-            let fieldListResult =
-                fetchData::<FieldListResultData>(&fieldlistExpression, &[&formId], connector)?;
+            let fieldListResult = fetchData::<FieldListResultData>(
+                &fieldlistExpression,
+                &[&formId, &userId],
+                connector,
+            )?;
 
             // let mut form_value_id = String::default();
             // if patientId != "*" {
@@ -114,163 +116,89 @@ pub(crate) fn CreateFormFieldsByFormId(
                 let fieldEnumTypeResult =
                     field.field_type.to_uppercase().parse::<KindOfFieldType>();
                 let fieldEnumType = fieldEnumTypeResult.unwrap();
+
+                // get options for enumerations
                 if KindOfFieldType::ENUM == fieldEnumType {
-                    let expression =
-                        GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string())
-                            .unwrap();
-                    let enumOptionsResult = fetchData::<EnumOptionsResultData>(
-                        &expression,
-                        &[&formId, &field.field_id],
+                    field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
+                        &field.field_id,
+                        &formId,
+                        &userId,
                         connector,
-                    )?;
-                    field.enum_values = Some(
-                        enumOptionsResult
-                            .iter()
-                            .enumerate()
-                            .map(|s| s.1.enum_option.clone())
-                            .collect::<Vec<String>>(),
                     );
                 }
 
+                // get values from database
                 if patientId != "*" {
                     match fieldEnumType {
                         KindOfFieldType::ENUM => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryEnumOptionResultData.to_string(),
-                            )
-                            .unwrap();
-                            let enumOptionResult = fetchData::<EnumOptionResultData>(
-                                &expression,
-                                &[
-                                    &field.field_id,
-                                    &patientId,
-                                    &processId,
-                                    &form.form_id,
-                                    &userId,
-                                ],
+                            field.field_value = super::Entities::EnumValue::GetEnumValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(enumOptionVec) = enumOptionResult.as_ref() {
-                                if !enumOptionVec.is_empty() {
-                                    let enumOption = enumOptionVec.first().unwrap();
-                                    field.field_value =
-                                        serde_json::Value::from(enumOption.option.clone());
-                                }
-                            }
                         }
                         KindOfFieldType::STR => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryTextValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let valueResult = fetchData::<TextValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::TextValue::GetTextValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(valueVec) = valueResult.as_ref() {
-                                let value = valueVec.first().unwrap();
-                                field.field_value = serde_json::Value::from(value.value.clone());
-                            }
                         }
                         KindOfFieldType::INTEGER => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryNumberValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let valueResult = fetchData::<NumberValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::IntegerValue::GetIntValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(valueVec) = valueResult.as_ref() {
-                                let value = valueVec.first().unwrap();
-                                if let Some(val) = value.value {
-                                    field.field_value = serde_json::Value::from(val as i64);
-                                } else {
-                                    field.field_value = serde_json::Value::Null;
-                                }
-                            }
                         }
                         KindOfFieldType::DATE => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryDatetimeValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let valueResult = fetchData::<DatetimeValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::DateValue::GetDateValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(valueVec) = valueResult.as_ref() {
-                                let value = valueVec.first().unwrap();
-                                if let Some(timestamp) = value.timestamp {
-                                    field.field_value =
-                                        serde_json::Value::from(timestamp.date().to_string());
-                                } else {
-                                    field.field_value = serde_json::Value::Null;
-                                }
-                            } else {
-                                println!("GKO {:?}", valueResult.err().unwrap().to_string());
-                            }
                         }
                         KindOfFieldType::DATETIME => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryDatetimeValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let valueResult = fetchData::<DatetimeValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::DatetimeValue::GetDatetimeValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(valueVec) = valueResult.as_ref() {
-                                let value = valueVec.first().unwrap();
-                                if let Some(timestamp) = value.timestamp {
-                                    field.field_value =
-                                        serde_json::Value::from(timestamp.to_string());
-                                } else {
-                                    field.field_value = serde_json::Value::Null;
-                                }
-                            }
                         }
                         KindOfFieldType::BOOL => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryBooleanValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let valueResult = fetchData::<BooleanValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::BooleanValue::GetBoolValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(valueVec) = valueResult.as_ref() {
-                                let value = valueVec.first().unwrap();
-                                if let Some(val) = value.value {
-                                    field.field_value = serde_json::Value::from(val);
-                                } else {
-                                    field.field_value = serde_json::Value::Null;
-                                }
-                            }
                         }
                         KindOfFieldType::FLOAT => {
-                            let expression = GetQueryExpression(
-                                &QueryType::QueryNumberValueResultData.to_string(),
-                            )
-                            .unwrap();
-                            let numberValueResult = fetchData::<NumberValueResultData>(
-                                &expression,
-                                &[&field.field_id, &patientId, &processId, &form.form_id],
+                            field.field_value = super::Entities::FloatingValue::GetFloatValue(
+                                &field.field_id,
+                                &patientId,
+                                &processId,
+                                &formId,
+                                &userId,
                                 connector,
                             );
-                            if let Ok(numberValueVec) = numberValueResult.as_ref() {
-                                let numberValue = numberValueVec.first().unwrap();
-                                if let Some(val) = numberValue.value {
-                                    field.field_value = serde_json::Value::from(val as f64);
-                                } else {
-                                    field.field_value = serde_json::Value::Null;
-                                }
-                            }
                         }
                         _ => unreachable!(),
                     }

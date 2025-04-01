@@ -92,6 +92,23 @@ impl LoadResponse {
                                 this.repository = Some(errorRepo);
                             }
                         }
+                        KindOfUserFunction::PROCESSLISTBYPATIENTID => {
+                            let result =
+                                crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
+                                    &request.queries,
+                                    &mut repository,
+                                    connector,
+                                );
+                            if result.is_ok() {
+                                this.repository = Some(repository);
+                            } else {
+                                let mut errorRepo = Box::new(ErrorRepository::default());
+                                let errStr = result.err().unwrap().to_string();
+                                errorRepo.error =
+                                    Some(Box::new(Entities::Data::Error::ErrorData::new(&errStr)));
+                                this.repository = Some(errorRepo);
+                            }
+                        }
                         KindOfUserFunction::FORMLISTBYPROCESSID => {
                             let result =
                                 crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(

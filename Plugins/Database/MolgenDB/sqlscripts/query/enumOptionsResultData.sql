@@ -9,8 +9,9 @@ INNER JOIN form_fields form_flds ON
 --LEFT JOIN enum_values enumvalues ON
 --	enumvalues.enum_id = enumoptions.id
 WHERE
-	form_flds.form_id = @p1
-	AND enumoptions.field_id = @p2
+	enumoptions.field_id = @p1
+	AND form_flds.form_id = @p2
+	AND enumoptions.created_by = @p3
 	AND enumoptions.active = 1
 )
 SELECT * FROM enumOptionsResultData

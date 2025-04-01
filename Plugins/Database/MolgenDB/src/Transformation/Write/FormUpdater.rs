@@ -1,12 +1,6 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{
-        users::DBUser,
-        KindOfFieldType,
-        Scheme::{
-            EnumOptionResultData, EnumOptionsResultData, EnumValueResultData, FormValueIdResultData,
-        },
-    },
+    InternalData::{users::DBUser, KindOfFieldType, Scheme::FormValueIdResultData},
 };
 use base64::{engine::general_purpose, Engine};
 use uuid::Uuid;
@@ -80,7 +74,7 @@ pub(crate) fn InsertOrUpdateForm(
                             .unwrap();
                     let formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
                         &expression,
-                        &[&patientId, &form.form_id, &processId],
+                        &[&patientId, &processId, &form.form_id, &userId],
                         &transaction,
                     )
                     .await?;
@@ -98,71 +92,84 @@ pub(crate) fn InsertOrUpdateForm(
                                         let enum_option =
                                             field.field_value.as_str().unwrap().to_lowercase();
 
+                                        affectedRows = super::Entities::EnumValue::SetEnumValue(
+                                            &field.field_id,
+                                            &patientId,
+                                            &processId,
+                                            &form.form_id,
+                                            &form_value_id,
+                                            &userId,
+                                            &enum_option,
+                                            &transaction,
+                                        )
+                                        .await?;
+
                                         // first get all enum ids belongs to the form and field
-                                        let expression = GetQueryExpression(
-                                            &QueryType::QueryEnumValueResultData.to_string(),
-                                        )
-                                        .unwrap();
-                                        let enumOptionsResult = fetchData::<EnumValueResultData>(
-                                            &expression,
-                                            &[
-                                                &form_value_id,
-                                                &patientId,
-                                                &form.form_id,
-                                                &processId,
-                                                &field.field_id,
-                                            ],
-                                            &transaction,
-                                        )?;
+                                        // let expression = GetQueryExpression(
+                                        //     &QueryType::QueryEnumValueResultData.to_string(),
+                                        // )
+                                        // .unwrap();
+                                        // let enumOptionsResult = fetchData::<EnumValueResultData>(
+                                        //     &expression,
+                                        //     &[
+                                        //         &field.field_id,
+                                        //         &patientId,
+                                        //         &processId,
+                                        //         &form.form_id,
+                                        //         &form_value_id,
+                                        //         &userId,
+                                        //     ],
+                                        //     &transaction,
+                                        // )?;
 
-                                        let expression = GetWriteExpression(
-                                            &WriteToDBType::DeactivateEnumValue.to_string(),
-                                        )
-                                        .unwrap();
+                                        // let expression = GetWriteExpression(
+                                        //     &WriteToDBType::DeactivateEnumValue.to_string(),
+                                        // )
+                                        // .unwrap();
 
-                                        // then set all these found items to non active
-                                        for enumOption in enumOptionsResult.iter() {
-                                            transactionResult = executeAsync(
-                                                &expression,
-                                                &[&form_value_id, &enumOption.enum_id, &userId],
-                                                &transaction,
-                                            )
-                                            .await;
-                                            affectedRows +=
-                                                transactionResult.as_ref().unwrap().rows_affected();
-                                        }
+                                        // // then set all these found items to non active
+                                        // for enumOption in enumOptionsResult.iter() {
+                                        //     transactionResult = executeAsync(
+                                        //         &expression,
+                                        //         &[&form_value_id, &enumOption.enum_id, &userId],
+                                        //         &transaction,
+                                        //     )
+                                        //     .await;
+                                        //     affectedRows +=
+                                        //         transactionResult.as_ref().unwrap().rows_affected();
+                                        // }
 
-                                        // then get the enum id of the enum option
-                                        // that is selected in the form
-                                        let expression = GetQueryExpression(
-                                            &QueryType::QueryEnumOptionsResultData.to_string(),
-                                        )
-                                        .unwrap();
-                                        let enumOptionsResult = fetchData::<EnumOptionsResultData>(
-                                            &expression,
-                                            &[&form.form_id, &field.field_id],
-                                            &transaction,
-                                        )?;
-                                        let enumOptionResultData =
-                                            enumOptionsResult.iter().enumerate().find(|s| {
-                                                s.1.enum_option.to_lowercase().eq(&enum_option)
-                                            });
+                                        // // then get the enum id of the enum option
+                                        // // that is selected in the form
+                                        // let expression = GetQueryExpression(
+                                        //     &QueryType::QueryEnumOptionsResultData.to_string(),
+                                        // )
+                                        // .unwrap();
+                                        // let enumOptionsResult = fetchData::<EnumOptionsResultData>(
+                                        //     &expression,
+                                        //     &[&field.field_id, &form.form_id, &userId],
+                                        //     &transaction,
+                                        // )?;
+                                        // let enumOptionResultData =
+                                        //     enumOptionsResult.iter().enumerate().find(|s| {
+                                        //         s.1.enum_option.to_lowercase().eq(&enum_option)
+                                        //     });
 
-                                        if let Some(enumOption) = enumOptionResultData.as_ref() {
-                                            let expression = GetWriteExpression(
-                                                &WriteToDBType::InsertOrUpdateEnumValue.to_string(),
-                                            )
-                                            .unwrap();
+                                        // if let Some(enumOption) = enumOptionResultData.as_ref() {
+                                        //     let expression = GetWriteExpression(
+                                        //         &WriteToDBType::InsertOrUpdateEnumValue.to_string(),
+                                        //     )
+                                        //     .unwrap();
 
-                                            transactionResult = executeAsync(
-                                                &expression,
-                                                &[&form_value_id, &enumOption.1.id, &userId],
-                                                &transaction,
-                                            )
-                                            .await;
-                                            affectedRows +=
-                                                transactionResult.as_ref().unwrap().rows_affected();
-                                        }
+                                        //     transactionResult = executeAsync(
+                                        //         &expression,
+                                        //         &[&form_value_id, &enumOption.1.id, &userId],
+                                        //         &transaction,
+                                        //     )
+                                        //     .await;
+                                        //     affectedRows +=
+                                        //         transactionResult.as_ref().unwrap().rows_affected();
+                                        // }
                                     }
                                 }
                                 KindOfFieldType::STR => {

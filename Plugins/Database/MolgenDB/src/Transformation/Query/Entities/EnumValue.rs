@@ -1,0 +1,32 @@
+use serde_json::Value;
+use welds::connections::mssql::MssqlClient;
+use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Infrastructure::Datasource::QueryType;
+
+use crate::{
+    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionResultData,
+};
+
+pub(crate) fn GetEnumValue(
+    fieldId: &String,
+    patientId: &String,
+    processId: &String,
+    formId: &String,
+    userId: &String,
+    connector: &mut MssqlClient,
+) -> Value {
+    let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
+    let enumOptionResult = fetchData::<EnumOptionResultData>(
+        &expression,
+        &[fieldId, patientId, processId, formId, userId],
+        connector,
+    );
+    if let Ok(enumOptionVec) = enumOptionResult.as_ref() {
+        if !enumOptionVec.is_empty() {
+            let enumOption = enumOptionVec.first().unwrap();
+            return serde_json::Value::from(enumOption.option.clone());
+        }
+    }
+
+    serde_json::Value::Null
+}

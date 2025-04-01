@@ -12,6 +12,7 @@ INNER JOIN fields flds ON
 	flds.id = form_flds.field_id
 WHERE
 	form_flds.form_id = @p1
+	AND frms.created_by = @p2
 )
 SELECT * FROM fieldListResultData
 ORDER BY fieldListResultData.field_order ASC

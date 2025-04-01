@@ -177,7 +177,7 @@ mod infrastructuretests {
 
     #[named]
     #[test]
-    fn run_test4_seqmanager_processtemplates() {
+    fn run_test4_seqmanager_processlisttemplates() {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
@@ -186,6 +186,71 @@ mod infrastructuretests {
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
             &format!("{}|*", KindOfDatabase::MolgenDB.to_string()),
+        )
+        .build();
+
+        let mut result = false;
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let patientResult =
+                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                if let Ok(processes) = patientResult.as_ref() {
+                    let mut output = format!("** Patient(s):\n{}\n", processes.len());
+
+                    let o = serde_json::to_string::<Vec<Entities::Data::PatientProcess::Process>>(
+                        &processes,
+                    )
+                    .unwrap();
+
+                    output = format!("{}** JSON result:\n{}\n", output, &o);
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &output],
+                    );
+
+                    let o = serde_json::to_string_pretty::<
+                        Vec<Entities::Data::PatientProcess::Process>,
+                    >(&processes)
+                    .unwrap();
+
+                    let _ =
+                        writefilefromstring(&format!("{}/processtemplate_test.json", "/tmp"), &o);
+                } else {
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[
+                            function_name!(),
+                            &patientResult.err().as_ref().unwrap().to_string(),
+                        ],
+                    );
+                }
+            }
+
+            result = true;
+        }
+
+        assert!(result);
+    }
+
+    #[named]
+    #[test]
+    fn run_test4_seqmanager_processlistbypatientid() {
+        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::PROCESSLISTBYPATIENTID,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            &format!(
+                "{}|DCAD1A89-6735-41A5-B399-A798A46E5F72",
+                KindOfDatabase::MolgenDB.to_string()
+            ),
         )
         .build();
 
@@ -251,7 +316,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "fe355403-c8c7-49db-8c42-84246323af6f:{}",
+                    "fe355403-c8c7-49db-8c42-84246323af6f:{}", // proc-Id
                     QueryType::QueryFormListResultData.to_string(),
                 )
             ),

@@ -2,6 +2,7 @@ use crate::{
     DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
         process::DBProcess,
+        users::DBUser,
         Scheme::{FieldListResultData, FormListResultData},
     },
 };
@@ -18,6 +19,14 @@ pub(crate) fn CreateFormlistByProcessId(
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
+    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
+    let user = fetchData::<DBUser>(
+        &userExpression,
+        &[&crate::CURRENT_USERNAME.to_string()],
+        connector,
+    )?;
+
+    let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
         result
@@ -48,8 +57,11 @@ pub(crate) fn CreateFormlistByProcessId(
     let processId = first.0.to_lowercase().trim().to_string();
     let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
     if let Some(foundProcess) = foundProcessOption {
-        let formListResult =
-            fetchData::<FormListResultData>(&formlistExpression, &[&processId], connector)?;
+        let formListResult = fetchData::<FormListResultData>(
+            &formlistExpression,
+            &[&processId, &userId],
+            connector,
+        )?;
         let mut proc = Box::new(Process::default());
         proc.process_id = foundProcess.1.id.clone();
         proc.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
@@ -57,7 +69,7 @@ pub(crate) fn CreateFormlistByProcessId(
         for formResult in formListResult.iter() {
             let fieldListResult = fetchData::<FieldListResultData>(
                 &fieldlistExpression,
-                &[&formResult.form_id],
+                &[&formResult.form_id, &userId],
                 connector,
             )?;
             let mut form = Form::default();
@@ -72,9 +84,6 @@ pub(crate) fn CreateFormlistByProcessId(
                 field.field_type = fieldResult.field_type.clone();
                 field.field_order = fieldResult.field_order;
                 field.field_mandatory = fieldResult.field_manatory;
-                // if let Some(_patId) = fieldResult.pat_id.as_ref() {
-                //     field.field_value = serde_json::json!(301166);
-                // }
                 fields.push(field);
             }
             form.form_fields = Some(fields);

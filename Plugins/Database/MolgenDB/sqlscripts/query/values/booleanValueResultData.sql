@@ -17,6 +17,7 @@ WHERE
 	AND fv.patient_id = @p2
 	AND fv.process_id = @p3
 	AND fv.form_id = @p4
+	AND fv.created_by = @p5
   	AND fv.active = 1
 )
 SELECT * FROM booleanValueResultData

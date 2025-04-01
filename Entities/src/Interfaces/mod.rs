@@ -43,8 +43,9 @@ custom_derive! {
         SINGLEPATIENT = 0x2,
         PATIENTLIST = 0x3,
         PROCESSLISTTEMPLATES = 0x4,
-        FORMLISTBYPROCESSID = 0x5,
-        FORMFIELDSBYFORMID = 0x6,
+        PROCESSLISTBYPATIENTID = 0x5,
+        FORMLISTBYPROCESSID = 0x6,
+        FORMFIELDSBYFORMID = 0x7,
         // ----------------------
         FORMBYPATIENTID = 0x10
     }
