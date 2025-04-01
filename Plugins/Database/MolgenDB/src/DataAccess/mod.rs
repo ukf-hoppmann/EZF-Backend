@@ -38,7 +38,7 @@ pub(crate) mod SqlScripts {
     const INSERT_OR_UPDATE_DATETIMEVALUE: &'static str = "datetimevalue.sql";
     const INSERT_OR_UPDATE_TEXTVALUE: &'static str = "textvalue.sql";
     const INSERT_OR_UPDATE_NUMBERVALUE: &'static str = "numbervalue.sql";
-    const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql.sql";
+    const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
 
     const DEACTIVATE_ENUMVALUE: &'static str = "deactivateenumvalue.sql";
 

@@ -3,7 +3,7 @@ use rocket::{form, get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, PatientProcesses, Process}};
 
-use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetFormListByProcessId, processGetPatientList, processGetProcessListByPiz, processGetProcessTemplateList};
+use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetFormListByProcessId, processGetPatientList, processGetProcessListByPiz, processGetProcessTemplateList, processPersistProcessForm};
 
 
 
@@ -46,9 +46,18 @@ pub fn getTest() -> Json<bool>{
     This Api endpoint is used to get the process list basded on the piz of the corresponging patient
 */
 #[openapi]
-#[get("/getProcessListByPiz/<piz>")]
-pub fn getProcessListByPiz(piz: &str) -> Json<PatientProcesses> {
-    let result = processGetProcessListByPiz(piz);
+#[get("/getProcessListByPatientId/<patientId>")]
+pub fn getProcessListByPatientId(patientId: &str) -> Json<PatientProcesses> {
+    
+    // let result = processGetProcessTemplateList();
+    // let returnValue = match result {
+    //     Ok(data) => data,
+    //     Err(_) => Vec::new(),
+    // };
+
+    // Json(returnValue)
+    
+    let result = processGetProcessListByPiz(patientId);
     let rerturnData = match result {
         Ok(data) => Json(data),
         Err(_) => Json(PatientProcesses::default()),
@@ -110,15 +119,13 @@ pub fn getProcessTemplateList() -> Json<Vec<Process>> {
 
 
 #[openapi]
-#[post("/persistProcessForm/<patId>/<procId>", format="json", data="<form>")]
-pub fn persistProcessForm(patId: String, procId: String, form: Json<Form>) -> Json<bool> {
+#[post("/persistProcessForm/<patientId>/<processId>", format="json", data="<form>")]
+pub fn persistProcessForm(patientId: String, processId: String, form: Json<Form>) -> Json<bool> {
 
-
-    println!("Received form for patient ID: {}, process ID: {}", patId, procId);
     let form_data: Form = form.into_inner();
-    println!("{:#?}", form_data);
+    let sccess = processPersistProcessForm(patientId, processId, form_data);
 
-    Json(true)
+    Json(sccess)
 }
 
 

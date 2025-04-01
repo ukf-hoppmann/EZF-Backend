@@ -4,17 +4,19 @@ use std::{
 };
 
 use anyhow::Result;
+use base64::{engine::general_purpose, Engine};
+use rocket::serde::json::{self, Json};
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::{
         PatientCore::PatientCore,
         PatientProcess::{Form, PatientProcesses, Process},
     },
-    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Interfaces::{IData::IData, KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
 use Infrastructure::{
     BuildOperationHandler,
-    Datasource::{KindOfDatabase, QueryType},
+    Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
 use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
@@ -156,15 +158,6 @@ pub(crate) fn processGetFormByFormId(patientId: Option<&str>, processId: &str, f
     }
 
     returnValue
-
-    // let path = format!("{}/TestData/ProcessManager/FieldList.json", getHomeDir());
-    // let mut file = File::open(path)?;
-    // let mut contents = String::new();
-
-    // file.read_to_string(&mut contents)?;
-    // let form: Form = serde_json::from_str(&contents).unwrap();
-
-    // return Ok(form);
 }
 
 pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
@@ -191,4 +184,49 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     }
 
     returnValue
+}
+
+
+
+
+
+/*
+    
+*/
+
+pub(crate) fn processPersistProcessForm(patientId: String, processId: String, form: Form) -> bool {
+
+    let mut result = false;
+    if let Ok(formAsJson) = form.to_json() {
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::FORMBYPATIENTID, 
+            KindOfRepoType::RESULTREPO, 
+            KindOfDataAccessType::DATABASE, 
+            KindOfOperation::Save, 
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "{};{};{}:{}",
+                    patientId,
+                    processId,
+                    general_purpose::STANDARD.encode(formAsJson),
+                    WriteToDBType::InsertOrUpdateFormValues.to_string(),
+                )
+            )
+        ).build();
+
+
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json){
+                    result = true
+                } 
+            }
+        }
+
+    }
+
+    result
 }

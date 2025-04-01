@@ -3,6 +3,7 @@
 mod tests {
     use rocket::{serde::json::Json, uri};
     use Common::Helper::Functions::getHomeDir;
+    use Entities::Data::PatientProcess::{Field, Form};
 
     use crate::{
         ApiHelper::{
@@ -28,7 +29,7 @@ mod tests {
     fn test_getProcessListByPiz() {
         let client = ApiTestHelper::getClient();
         let piz = "123";
-        let mut request = client.get(uri!(UiApi::getProcessListByPiz(piz)));
+        let mut request = client.get(uri!(UiApi::getProcessListByPatientId(piz)));
         request = ApiTestHelper::prepareHeader(request);
         let response = request.dispatch();
 
@@ -74,8 +75,100 @@ mod tests {
        This test starts the api
     */
     #[test]
-    fn _00_start_api() {
-        let thread = ApiStartUp::startApi();
-        let _ = thread.unwrap().join();
+    fn test_persistProcessForm() {
+        // let form = Form {
+        //     form_id: "e884a718-953d-4e25-a9ee-c47af221f3bd".to_string(),
+        //     form_name: "05dfaea5-84f3-431c-8a15-6e5cae4af3c9".to_string(),
+        //     form_position: 0,
+        //     form_fields: Some(
+        //         [
+        //             Field {
+        //                 field_id: "6e8620f8-c655-493d-8aa8-9d1d4edd0f09".to_string(),
+        //                 field_name: "0bb7d37d-3a6e-4302-a5ea-ef13fbf4b12f".to_string(),
+        //                 field_type: "bool".to_string(),
+        //                 field_value: Null,
+        //                 field_mandatory: true,
+        //                 field_order: 0,
+        //                 enum_values: None,
+        //             },
+        //             Field {
+        //                 field_id: "9eb261fe-d917-43b1-9809-41167fcb047a",
+        //                 field_name: "de7d2d6e-6672-4fdc-a687-56adc083ee55",
+        //                 field_type: "date",
+        //                 field_value: Null,
+        //                 field_mandatory: true,
+        //                 field_order: 1,
+        //                 enum_values: None,
+        //             },
+        //             Field {
+        //                 field_id: "8adac199-c815-46c3-ba8d-e3fe569aa43c",
+        //                 field_name: "b1e2ff8d-6551-4a7e-8907-825e9fd0e361",
+        //                 field_type: "date",
+        //                 field_value: Null,
+        //                 field_mandatory: false,
+        //                 field_order: 2,
+        //                 enum_values: None,
+        //             },
+        //             Field {
+        //                 field_id: "8368648e-366c-47da-b175-3c9352e3da61",
+        //                 field_name: "776cc0b3-8cc4-4283-b7f7-1c190c9ef360",
+        //                 field_type: "integer",
+        //                 field_value: Null,
+        //                 field_mandatory: false,
+        //                 field_order: 3,
+        //                 enum_values: None,
+        //             },
+        //             Field {
+        //                 field_id: "7d7fa28f-0622-40ec-80d9-aa7bcbdd1333",
+        //                 field_name: "7b61da09-dcd9-4850-817b-6f0dabd437e1",
+        //                 field_type: "enum",
+        //                 field_value: Null,
+        //                 field_mandatory: false,
+        //                 field_order: 4,
+        //                 enum_values: Some(
+        //                     [
+        //                         "0640fa12-000d-4b27-a5f4-13d2b07d16fb",
+        //                         "b6976c3d-ab66-454e-a19c-3def7b9de095",
+        //                         "f24b27e8-d94b-4d10-92af-6794adce6083",
+        //                         "63d8d980-0cfa-41fe-9ac8-5952675ad8e8",
+        //                         "1cd2ed2e-d8fe-41e8-869a-a2763aea70dc",
+        //                     ],
+        //                 ),
+        //             },
+        //             Field {
+        //                 field_id: "481683d4-2b03-42c3-94a0-a765f976e630",
+        //                 field_name: "ca1a5948-7292-427a-befc-98429a727474",
+        //                 field_type: "enum",
+        //                 field_value: Null,
+        //                 field_mandatory: false,
+        //                 field_order: 5,
+        //                 enum_values: Some(
+        //                     [
+        //                         "f2f7c802-db78-4f68-870d-a31303d28a18",
+        //                         "50372c4c-0034-4a7f-8451-d7d75a906489",
+        //                         "ab63a629-e70f-474c-b7cb-b5e74cde9e23",
+        //                         "aec21391-ee0d-4bcc-9de2-1b4f54557fad",
+        //                         "f15e9be7-3f3e-4687-ad3d-89f2c67e6f6e",
+        //                     ],
+        //                 ),
+        //             },
+        //             Field {
+        //                 field_id: "3f83ad54-1f47-4042-ba9c-8551a3c707ac",
+        //                 field_name: "cfd42dde-0a73-42ff-b8e4-8d65c15b2561",
+        //                 field_type: "float",
+        //                 field_value: Null,
+        //                 field_mandatory: false,
+        //                 field_order: 6,
+        //                 enum_values: None,
+        //             },
+        //         ],
+        //     ),
+        // }
+
     }
+
+
+
+
+
 }
