@@ -7,6 +7,33 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
 };
 
+pub(crate) fn GetIntValue(
+    fieldId: &String,
+    patientId: &String,
+    processId: &String,
+    formId: &String,
+    userId: &String,
+    connector: &mut MssqlClient,
+) -> Value {
+    let expression =
+        GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
+    let valueResult = fetchData::<NumberValueResultData>(
+        &expression,
+        &[fieldId, patientId, processId, formId, userId],
+        connector,
+    );
+    if let Ok(valueVec) = valueResult.as_ref() {
+        if !valueVec.is_empty() {
+            let value = valueVec.first().unwrap();
+            if let Some(value) = value.value {
+                return serde_json::Value::from(value as i64);
+            }
+        }
+    }
+
+    serde_json::Value::Null
+}
+
 pub(crate) fn GetFloatValue(
     fieldId: &String,
     patientId: &String,
