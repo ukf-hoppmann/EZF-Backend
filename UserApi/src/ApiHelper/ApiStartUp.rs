@@ -21,10 +21,13 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getPatientList,
 
         // ProcessManger api endpoints
-        UiApi::getProcessTemplateList,
+        UiApi::getTemplateProcessList,
+        UiApi::getTemplateProcess,
+        UiApi::getTemplateForm,
+
         UiApi::getProcessListByPatientId,
-        UiApi::getFormListByProcessId,
-        UiApi::getFieldListByProcessIdAndFormId,
+        UiApi::getProcessByPatientId,
+        UiApi::getFormByPatientId,
         UiApi::persistProcessForm
     ];
     

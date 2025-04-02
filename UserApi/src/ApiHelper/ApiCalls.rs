@@ -1,16 +1,13 @@
-use std::{
-    fs::File,
-    io::{ErrorKind, Read},
-};
+use std::
+    io::ErrorKind
+;
 
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
-use rocket::serde::json::{self, Json};
-use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::{
         PatientCore::PatientCore,
-        PatientProcess::{Form, PatientProcesses, Process},
+        PatientProcess::{Form, Process},
     },
     Interfaces::{IData::IData, KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
@@ -86,16 +83,6 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
 
     returnValue
 
-    // let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
-
-    // println!("Path: {:?}", path);
-    // let mut file = File::open(path)?;
-    // let mut contents = String::new();
-
-    // file.read_to_string(&mut contents)?;
-    // let patient: PatientProcesses = serde_json::from_str(&contents).unwrap();
-
-    // return Ok(patient);
 }
 
 /*
@@ -103,7 +90,9 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetFormListByProcessId(processId: &str) -> Result<Process> {
+pub(crate) fn processGetProcessByProcessId(patientId: Option<&str>, processId: &str) -> Result<Process> {
+    
+    
     let protocol = ProtocolBuilder::new(
         KindOfUserFunction::FORMLISTBYPROCESSID,
         KindOfRepoType::COREDATAREPO,
