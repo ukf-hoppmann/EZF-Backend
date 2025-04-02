@@ -55,17 +55,47 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     It is the concrete implementation of the Api call
 */
 
-pub(crate) fn processGetProcessListByPiz(_piz: &str) -> Result<PatientProcesses> {
-    let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
+pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Process>> {
 
-    println!("Path: {:?}", path);
-    let mut file = File::open(path)?;
-    let mut contents = String::new();
+    let protocol = ProtocolBuilder::new(
+        KindOfUserFunction::PROCESSLISTBYPATIENTID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            patientId
+        ),
+    )
+    .build();
 
-    file.read_to_string(&mut contents)?;
-    let patient: PatientProcesses = serde_json::from_str(&contents).unwrap();
+    let mut returnValue: Result<Vec<Process>> =
+        Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    return Ok(patient);
+    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    if let Ok(response) = response.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+            if let Ok(processes) = patientResult.as_ref() {
+                returnValue = Ok(processes.clone());
+            }
+        }
+    }
+
+
+    returnValue
+
+    // let path = format!("{}/TestData/ProcessManager/ProcessList.json", getHomeDir());
+
+    // println!("Path: {:?}", path);
+    // let mut file = File::open(path)?;
+    // let mut contents = String::new();
+
+    // file.read_to_string(&mut contents)?;
+    // let patient: PatientProcesses = serde_json::from_str(&contents).unwrap();
+
+    // return Ok(patient);
 }
 
 /*

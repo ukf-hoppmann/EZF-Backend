@@ -3,7 +3,7 @@ use rocket::{form, get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::{PatientCore::PatientCore, PatientProcess::{Form, PatientProcesses, Process}};
 
-use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetFormListByProcessId, processGetPatientList, processGetProcessListByPiz, processGetProcessTemplateList, processPersistProcessForm};
+use crate::ApiHelper::ApiCalls::{processGetFormByFormId, processGetFormListByProcessId, processGetPatientList, processGetProcessListByPatientId, processGetProcessTemplateList, processPersistProcessForm};
 
 
 
@@ -47,8 +47,10 @@ pub fn getTest() -> Json<bool>{
 */
 #[openapi]
 #[get("/getProcessListByPatientId/<patientId>")]
-pub fn getProcessListByPatientId(patientId: &str) -> Json<PatientProcesses> {
+pub fn getProcessListByPatientId(patientId: &str) -> Json<Vec<Process>> {
     
+
+
     // let result = processGetProcessTemplateList();
     // let returnValue = match result {
     //     Ok(data) => data,
@@ -56,16 +58,23 @@ pub fn getProcessListByPatientId(patientId: &str) -> Json<PatientProcesses> {
     // };
 
     // Json(returnValue)
-    
-    let result = processGetProcessListByPiz(patientId);
-    let rerturnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(PatientProcesses::default()),
+    let result = processGetProcessListByPatientId(patientId);
+    let returnValue = match result {
+        Ok(data) => data,
+        Err(_) => Vec::new(),
     };
 
-    // println!("ReturnData: {:?}", rerturnData);
+    Json(returnValue)
 
-    return rerturnData;
+    // let result = processGetProcessListByPiz(patientId);
+    // let rerturnData = match result {
+    //     Ok(data) => Json(data),
+    //     Err(_) => Json(PatientProcesses::default()),
+    // };
+
+    // // println!("ReturnData: {:?}", rerturnData);
+
+    // return rerturnData;
 }
 
 
