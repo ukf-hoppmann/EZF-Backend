@@ -22,8 +22,10 @@ pub(crate) fn GetTextValue(
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
-        let value = valueVec.first().unwrap();
-        return serde_json::Value::from(value.value.clone());
+        if !valueVec.is_empty() {
+            let value = valueVec.first().unwrap();
+            return serde_json::Value::from(value.value.clone());
+        }
     }
 
     serde_json::Value::Null
