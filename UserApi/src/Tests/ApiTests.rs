@@ -1,29 +1,82 @@
 #[cfg(test)]
 
 mod tests {
+    use std::io::ErrorKind;
+
     use rocket::{serde::json::Json, uri};
     use Common::Helper::Functions::getHomeDir;
-    use Entities::Data::PatientProcess::{Field, Form};
+    use Entities::{Data::PatientProcess::Process, Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction}};
+    use Infrastructure::{BuildOperationHandler, Datasource::{KindOfDatabase, QueryType}};
+    use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
     use crate::{
-        ApiHelper::{
-            ApiCalls::{processGetFormByFormId, processGetPatientList, processGetProcessListByPiz}, ApiStartUp
-        },
+        ApiHelper::
+            ApiCalls::{processGetFormByFormId, processGetProcessByProcessId, processGetProcessListByPatientId, processGetProcessTemplateList}
+        ,
         RestApi::UiApi::{self},
         Tests::ApiTestHelper,
     };
 
     #[test]
     fn misc() {
-        // let ret = processGetProcessListByPiz("123");
-        // let ret = processGetProcessByProcessId("c14ca032-aed6-43d5-b190-1854a0c8e262");
-        let ret = processGetFormByFormId(None, "c14ca032-aed6-43d5-b190-1854a0c8e262", "e884a718-953d-4e25-a9ee-c47af221f3bd");
+
+        let patientId = "2755f677-63e6-456a-a1e6-98b917bd81a0";
+        let processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
+
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::FORMLISTBYPROCESSID,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "{}:{}",
+                    processId,
+                    QueryType::QueryFormListResultData.to_string(),
+                    // QueryType::QueryPatientProcessFormFields.to_string(),
+                )
+            ),
+        )
+        .build();
+    
+        let mut returnValue: Process = Process::default();
+    
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                if let Ok(processes) = processResult.as_ref() {
+                    if processes.len() > 0 {
+                        returnValue = processes[0].clone();
+                    }
+                }
+            }
+        }
+        println!("{:#?}", returnValue);
+    }
+
+
+
+    #[test] 
+    fn test_ApiCalls() {
+        let _patientId = "2755f677-63e6-456a-a1e6-98b917bd81a0";
+        let _processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
+        let _formId = "e884a718-953d-4e25-a9ee-c47af221f3bd";
+
+        // let ret = processGetProcessTemplateList();
+        // let ret = processGetProcessListByPatientId(_patientId);
+        let ret = processGetProcessByProcessId(Some(_patientId), _processId);
+        // let ret = processGetFormByFormId(None, _processId, _formId);
         // let ret = processGetPatientList();
 
 
 
         println!("ReturnData: {:#?}", Json(ret));
     }
+
 
     #[test]
     fn test_getProcessListByPiz() {
