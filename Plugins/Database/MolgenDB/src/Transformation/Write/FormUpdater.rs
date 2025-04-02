@@ -92,7 +92,7 @@ pub(crate) fn InsertOrUpdateForm(
                                         let enum_option =
                                             field.field_value.as_str().unwrap().to_lowercase();
 
-                                        affectedRows = super::Entities::EnumValue::SetEnumValue(
+                                        affectedRows += super::Entities::EnumValue::SetEnumValue(
                                             &field.field_id,
                                             &patientId,
                                             &processId,

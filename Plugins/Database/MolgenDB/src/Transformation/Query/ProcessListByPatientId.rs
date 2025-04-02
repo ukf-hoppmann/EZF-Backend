@@ -7,7 +7,7 @@ use Infrastructure::Datasource::QueryType;
 
 use crate::{
     DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
-    InternalData::{process::DBProcess, users::DBUser, Scheme::FormValueResultData},
+    InternalData::{process::DBProcess, users::DBUser, Scheme::ProcessListByPatientIdResultData},
 };
 
 pub(crate) fn CreateProcessListByPatientId(
@@ -31,9 +31,13 @@ pub(crate) fn CreateProcessListByPatientId(
     if !expressions.is_empty() {
         let patientId = expressions[0].clone();
         let expression =
-            GetQueryExpression(&QueryType::QueryFormValueResultData.to_string()).unwrap();
-        let formValues =
-            fetchData::<FormValueResultData>(&expression, &[&patientId, &userId], connector)?;
+            GetQueryExpression(&QueryType::QueryProcessListByPatientIdResultData.to_string())
+                .unwrap();
+        let formValues = fetchData::<ProcessListByPatientIdResultData>(
+            &expression,
+            &[&patientId, &userId],
+            connector,
+        )?;
         for formValue in formValues.iter() {
             let processId = formValue.processId.clone();
             let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);

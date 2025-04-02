@@ -9,4 +9,4 @@ WHERE
 	AND formvalues.created_by = @p2
 	AND formvalues.active = 1
 )
-SELECT * FROM formValueResultData
+SELECT DISTINCT processId FROM formValueResultData
