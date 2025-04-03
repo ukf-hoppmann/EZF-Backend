@@ -384,7 +384,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;a3f4dd27-ae31-4076-abec-d508db627ae8;242fc512-c009-4788-9a97-1fc7bd4b42eb:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
+                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;d499531f-7042-4e38-a16c-a5287e8e4aa5;38d398ee-3f4d-4a1d-9b59-c4f282e47081:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
                     //"c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()
@@ -446,7 +446,7 @@ mod infrastructuretests {
         Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let json = readfiletostring(&format!(
-            "{}/a3f4dd27-ae31-4076-abec-d508db627ae8_response_1743519380353.json",
+            "{}/d499531f-7042-4e38-a16c-a5287e8e4aa5_response_1743519599806.json",
             "/tmp"
         ))
         .unwrap();
@@ -460,7 +460,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;a3f4dd27-ae31-4076-abec-d508db627ae8;{}:{}", // Patient-Id;Proc-Id
+                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;d499531f-7042-4e38-a16c-a5287e8e4aa5;{}:{}", // Patient-Id;Proc-Id
                     general_purpose::STANDARD.encode(&json),
                     WriteToDBType::InsertOrUpdateFormValues.to_string(),
                 )

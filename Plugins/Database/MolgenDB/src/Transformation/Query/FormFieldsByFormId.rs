@@ -151,7 +151,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             );
                         }
                         KindOfFieldType::INTEGER => {
-                            field.field_value = super::Entities::IntegerValue::GetIntValue(
+                            field.field_value = super::Entities::NumberValue::GetIntValue(
                                 &field.field_id,
                                 &patientId,
                                 &processId,
@@ -161,7 +161,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             );
                         }
                         KindOfFieldType::DATE => {
-                            field.field_value = super::Entities::DateValue::GetDateValue(
+                            field.field_value = super::Entities::DatetimeValue::GetDateValue(
                                 &field.field_id,
                                 &patientId,
                                 &processId,
@@ -191,7 +191,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             );
                         }
                         KindOfFieldType::FLOAT => {
-                            field.field_value = super::Entities::FloatingValue::GetFloatValue(
+                            field.field_value = super::Entities::NumberValue::GetFloatValue(
                                 &field.field_id,
                                 &patientId,
                                 &processId,

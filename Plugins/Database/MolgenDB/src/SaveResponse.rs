@@ -1,6 +1,8 @@
 use function_name::named;
-use welds::connections::mssql::MssqlClient;
+use uuid::Uuid;
+use welds::{connections::mssql::MssqlClient, TransactStart};
 use Entities::{
+    Data::Result::ResultData,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
     Repositories::{ErrorRepository::ErrorRepository, ResultDataRepository::ResultDataRepository},
 };
@@ -56,27 +58,53 @@ impl SaveResponse {
         if let Some(request) = requestOption {
             match request.repository {
                 KindOfRepoType::RESULTREPO => {
+                    let affectedRows;
                     let mut repository = Box::new(ResultDataRepository::default());
                     match request.userFunction {
                         KindOfUserFunction::FORMBYPATIENTID => {
-                            let result =
-                                crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                                    &request.queries,
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                        &result.err().unwrap().to_string(),
-                                    )));
-                                this.repository = Some(errorRepo);
-                            }
+                            affectedRows = async_std::task::block_on(async {
+                                let mut affRows = 0xffffffff;
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let updatingResult =
+                                    crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                                        &request.queries,
+                                        &transaction,
+                                    )
+                                    .await;
+                                    if let Ok(updatedRows) = updatingResult {
+                                        let _ = transaction.commit().await;
+                                        affRows = updatedRows;
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &updatingResult.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                } else {
+                                    let mut errorRepo = Box::new(ErrorRepository::default());
+                                    errorRepo.error =
+                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                            &transactionResult.err().unwrap().to_string(),
+                                        )));
+                                    this.repository = Some(errorRepo);
+                                }
+                                affRows
+                            });
                         }
                         _ => unimplemented!(),
+                    }
+
+                    if affectedRows != 0xffffffff {
+                        let resultData = Box::new(ResultData {
+                            id: Uuid::default(),
+                            result: format!("{} rows affected.", affectedRows),
+                        });
+                        repository.result = Some(resultData);
+                        this.repository = Some(repository);
                     }
                 }
                 _ => unimplemented!(),

@@ -6,6 +6,32 @@ use Infrastructure::Datasource::QueryType;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
 };
+pub(crate) fn GetDateValue(
+    fieldId: &String,
+    patientId: &String,
+    processId: &String,
+    formId: &String,
+    userId: &String,
+    connector: &mut MssqlClient,
+) -> Value {
+    let expression =
+        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
+    let valueResult = fetchData::<DatetimeValueResultData>(
+        &expression,
+        &[fieldId, patientId, processId, formId, userId],
+        connector,
+    );
+    if let Ok(valueVec) = valueResult.as_ref() {
+        if !valueVec.is_empty() {
+            let value = valueVec.first().unwrap();
+            if let Some(timestamp) = value.timestamp {
+                return serde_json::Value::from(timestamp.date().to_string());
+            }
+        }
+    }
+
+    serde_json::Value::Null
+}
 
 pub(crate) fn GetDatetimeValue(
     fieldId: &String,

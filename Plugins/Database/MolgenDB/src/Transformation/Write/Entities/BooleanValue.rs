@@ -1,33 +1,29 @@
+use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSql::ConnectionFactory::fetchData;
-use Infrastructure::Datasource::QueryType;
+use welds::{Client, WeldsError};
+use Common::Database::MsSql::ConnectionFactory::executeAsync;
+use Infrastructure::Datasource::WriteToDBType;
 
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::BooleanValueResultData,
-};
-
-pub(crate) fn GetBoolValue(
+pub(crate) async fn SetBoolValue(
+    formValueId: &String,
     fieldId: &String,
-    patientId: &String,
-    processId: &String,
-    formId: &String,
     userId: &String,
-    connector: &mut MssqlClient,
-) -> Value {
-    let expression =
-        GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<BooleanValueResultData>(
-        &expression,
-        &[fieldId, patientId, processId, formId, userId],
-        connector,
-    );
-    if let Ok(valueVec) = valueResult.as_ref() {
-        let value = valueVec.first().unwrap();
-        if let Some(val) = value.value {
-            return serde_json::Value::from(val);
-        }
+    value: &Value,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    if let Some(boolValue) = value.as_bool() {
+        let expression =
+            GetWriteExpression(&WriteToDBType::InsertOrUpdateBooleanValue.to_string()).unwrap();
+        let transactionResult = executeAsync(
+            &expression,
+            &[formValueId, fieldId, &boolValue, userId],
+            transaction,
+        )
+        .await?;
+
+        affectedRows += transactionResult.rows_affected();
     }
 
-    serde_json::Value::Null
+    Ok(affectedRows)
 }

@@ -1,33 +1,61 @@
+use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSql::ConnectionFactory::fetchData;
-use Infrastructure::Datasource::QueryType;
+use welds::{Client, WeldsError};
+use Common::Database::MsSql::ConnectionFactory::executeAsync;
+use Infrastructure::Datasource::WriteToDBType;
 
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
-};
-
-pub(crate) fn GetDatetimeValue(
+pub(crate) async fn SetDateValue(
+    formValueId: &String,
     fieldId: &String,
-    patientId: &String,
-    processId: &String,
-    formId: &String,
     userId: &String,
-    connector: &mut MssqlClient,
-) -> Value {
-    let expression =
-        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<DatetimeValueResultData>(
-        &expression,
-        &[fieldId, patientId, processId, formId, userId],
-        connector,
-    );
-    if let Ok(valueVec) = valueResult.as_ref() {
-        let value = valueVec.first().unwrap();
-        if let Some(timestamp) = value.timestamp {
-            return serde_json::Value::from(timestamp.to_string());
+    value: &Value,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    if let Some(dateStr) = value.as_str() {
+        let valueResult = chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d");
+        if let Ok(date) = valueResult.as_ref() {
+            let expression =
+                GetWriteExpression(&WriteToDBType::InsertOrUpdateDatetimeValue.to_string())
+                    .unwrap();
+            let transactionResult = executeAsync(
+                &expression,
+                &[formValueId, fieldId, date, userId],
+                transaction,
+            )
+            .await?;
+
+            affectedRows += transactionResult.rows_affected();
         }
     }
 
-    serde_json::Value::Null
+    Ok(affectedRows)
+}
+
+pub(crate) async fn SetDatetimeValue(
+    formValueId: &String,
+    fieldId: &String,
+    userId: &String,
+    value: &Value,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    if let Some(dateStr) = value.as_str() {
+        let valueResult = chrono::NaiveDateTime::parse_from_str(dateStr, "%Y-%m-%d %H:%M:%S");
+        if let Ok(timestamp) = valueResult.as_ref() {
+            let expression =
+                GetWriteExpression(&WriteToDBType::InsertOrUpdateDatetimeValue.to_string())
+                    .unwrap();
+            let transactionResult = executeAsync(
+                &expression,
+                &[formValueId, fieldId, timestamp, userId],
+                transaction,
+            )
+            .await?;
+
+            affectedRows += transactionResult.rows_affected();
+        }
+    }
+
+    Ok(affectedRows)
 }
