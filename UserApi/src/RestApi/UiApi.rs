@@ -121,7 +121,7 @@ pub fn getProcessByPatientId(processId: &str, patientId: &str) -> Json<Process> 
 
 
 #[openapi]
-#[get("/getFormByPatientIdA/<patientId>/<processId>/<formId>")]
+#[get("/getFormByPatientId/<patientId>/<processId>/<formId>")]
 pub fn getFormByPatientId(patientId: &str, processId: &str, formId: &str) -> Json<Form> {
     let result = processGetFormByFormId(Some(patientId), processId, formId);
     println!("Result: {:?}", result);
