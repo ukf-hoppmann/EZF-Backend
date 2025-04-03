@@ -23,8 +23,9 @@ pub(crate) fn GetTextValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            return serde_json::Value::from(value.value.clone());
+            if let Some(value) = valueVec.first() {
+                return serde_json::Value::from(value.value.clone());
+            }
         }
     }
 

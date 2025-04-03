@@ -24,9 +24,10 @@ pub(crate) fn GetBoolValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            if let Some(val) = value.value {
-                return serde_json::Value::from(val);
+            if let Some(value) = valueVec.first() {
+                if let Some(val) = value.value {
+                    return serde_json::Value::from(val);
+                }
             }
         }
     }

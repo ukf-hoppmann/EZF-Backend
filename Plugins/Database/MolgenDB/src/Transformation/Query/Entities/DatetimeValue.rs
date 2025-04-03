@@ -23,9 +23,10 @@ pub(crate) fn GetDateValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            if let Some(timestamp) = value.timestamp {
-                return serde_json::Value::from(timestamp.date().to_string());
+            if let Some(value) = valueVec.first() {
+                if let Some(timestamp) = value.timestamp {
+                    return serde_json::Value::from(timestamp.date().to_string());
+                }
             }
         }
     }
@@ -50,9 +51,10 @@ pub(crate) fn GetDatetimeValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            if let Some(timestamp) = value.timestamp {
-                return serde_json::Value::from(timestamp.to_string());
+            if let Some(value) = valueVec.first() {
+                if let Some(timestamp) = value.timestamp {
+                    return serde_json::Value::from(timestamp.to_string());
+                }
             }
         }
     }

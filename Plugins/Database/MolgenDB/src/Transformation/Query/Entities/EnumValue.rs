@@ -23,8 +23,9 @@ pub(crate) fn GetEnumValue(
     );
     if let Ok(enumOptionVec) = enumOptionResult.as_ref() {
         if !enumOptionVec.is_empty() {
-            let enumOption = enumOptionVec.first().unwrap();
-            return serde_json::Value::from(enumOption.option.clone());
+            if let Some(enumOption) = enumOptionVec.first() {
+                return serde_json::Value::from(enumOption.option.clone());
+            }
         }
     }
 

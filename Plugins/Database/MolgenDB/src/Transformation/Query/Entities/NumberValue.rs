@@ -24,9 +24,10 @@ pub(crate) fn GetIntValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            if let Some(value) = value.value {
-                return serde_json::Value::from(value as i64);
+            if let Some(value) = valueVec.first() {
+                if let Some(value) = value.value {
+                    return serde_json::Value::from(value as i64);
+                }
             }
         }
     }
@@ -51,9 +52,10 @@ pub(crate) fn GetFloatValue(
     );
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
-            let value = valueVec.first().unwrap();
-            if let Some(value) = value.value {
-                return serde_json::Value::from(value);
+            if let Some(value) = valueVec.first() {
+                if let Some(value) = value.value {
+                    return serde_json::Value::from(value);
+                }
             }
         }
     }
