@@ -13,10 +13,23 @@ pub(crate) mod PatientReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) async fn readProcessTable(
+        userId: &String,
         connector: &MssqlClient,
     ) -> Result<Vec<DbState<DBProcess>>, WeldsError> {
         let query = DBProcess::all();
-        let processes = query.run(connector).await?.into_iter().collect();
+        let processResults: Vec<_> = query.run(connector).await?.into_iter().collect();
+        let processes = processResults
+            .into_iter()
+            .enumerate()
+            .filter_map(|s| {
+                if s.1.created_by.eq(userId) {
+                    Some(s.1)
+                } else {
+                    None
+                }
+            })
+            .into_iter()
+            .collect::<Vec<_>>();
         Ok(processes)
     }
 }

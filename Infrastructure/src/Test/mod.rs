@@ -19,6 +19,9 @@ mod infrastructuretests {
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
+    //const patId: &'static str = "DCAD1A89-6735-41A5-B399-A798A46E5F72";
+    const PAT_ID: &'static str = "9AE5FEE1-43AB-41B0-BFCE-D322C512304E";
+
     #[named]
     #[test]
     fn run_test1_congigload() {
@@ -216,8 +219,7 @@ mod infrastructuretests {
                     >(&processes)
                     .unwrap();
 
-                    let _ =
-                        writefilefromstring(&format!("{}/processtemplate_test.json", "/tmp"), &o);
+                    let _ = writefilefromstring(&format!("{}/processtemplate.json", "/tmp"), &o);
                 } else {
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
@@ -247,10 +249,7 @@ mod infrastructuretests {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            &format!(
-                "{}|5B9E780A-4C18-491F-9A43-774D35DBCD0E",
-                KindOfDatabase::MolgenDB.to_string()
-            ),
+            &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), PAT_ID),
         )
         .build();
 
@@ -282,7 +281,7 @@ mod infrastructuretests {
                     .unwrap();
 
                     let _ =
-                        writefilefromstring(&format!("{}/processtemplate_test.json", "/tmp"), &o);
+                        writefilefromstring(&format!("{}/processlistbypatientid.json", "/tmp"), &o);
                 } else {
                     Common::Logging::Logger::Log::Dump(
                         "Testfunction '{}':\n{}",
@@ -316,7 +315,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "fe355403-c8c7-49db-8c42-84246323af6f:{}", // proc-Id
+                    "d499531f-7042-4e38-a16c-a5287e8e4aa5:{}", // proc-Id
                     QueryType::QueryFormListResultData.to_string(),
                 )
             ),
@@ -347,7 +346,7 @@ mod infrastructuretests {
                     let s = serde_json::to_string_pretty(&processes[0]);
                     if let Ok(data) = s {
                         let _ = writefilefromstring(
-                            &format!("{}/formlistbyprocessId_test.json", "/tmp"),
+                            &format!("{}/formlistbyprocessId.json", "/tmp"),
                             &data,
                         );
                     }
@@ -384,8 +383,9 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;d499531f-7042-4e38-a16c-a5287e8e4aa5;38d398ee-3f4d-4a1d-9b59-c4f282e47081:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
+                    "{};d499531f-7042-4e38-a16c-a5287e8e4aa5;38d398ee-3f4d-4a1d-9b59-c4f282e47081:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
                     //"c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
+                    PAT_ID,
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()
                 )
@@ -417,7 +417,7 @@ mod infrastructuretests {
                     let s = serde_json::to_string_pretty(&forms[0]);
                     if let Ok(data) = s {
                         let _ = writefilefromstring(
-                            &format!("{}/formfieldsbyformId_test.json", "/tmp"),
+                            &format!("{}/formfieldsbyformId.json", "/tmp"),
                             &data,
                         );
                     }
@@ -460,7 +460,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "DCAD1A89-6735-41A5-B399-A798A46E5F72;d499531f-7042-4e38-a16c-a5287e8e4aa5;{}:{}", // Patient-Id;Proc-Id
+                    "{};d499531f-7042-4e38-a16c-a5287e8e4aa5;{}:{}", //is new process;Patient-Id;Proc-Id
+                    PAT_ID,
                     general_purpose::STANDARD.encode(&json),
                     WriteToDBType::InsertOrUpdateFormValues.to_string(),
                 )
@@ -484,7 +485,10 @@ mod infrastructuretests {
 
                     let s = serde_json::to_string_pretty(&result);
                     if let Ok(data) = s {
-                        let _ = writefilefromstring(&format!("{}/result_test.json", "/tmp"), &data);
+                        let _ = writefilefromstring(
+                            &format!("{}/saveformbypatient.json", "/tmp"),
+                            &data,
+                        );
                     }
                 } else {
                     Common::Logging::Logger::Log::Dump(

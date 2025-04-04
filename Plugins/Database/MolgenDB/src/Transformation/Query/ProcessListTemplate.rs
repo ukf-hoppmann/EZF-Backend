@@ -1,25 +1,36 @@
 use crate::{
-    DataAccess::ProcessReader::PatientReader::readProcessTable, InternalData::process::DBProcess,
+    DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
+    InternalData::{process::DBProcess, users::DBUser},
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{
     Data::PatientProcess::Process, Repositories::CoreDataRepository::CoreDataRepository,
 };
+use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn CreateTemplateProcessList(
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
+    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
+    let user = fetchData::<DBUser>(
+        &userExpression,
+        &[&crate::CURRENT_USERNAME.to_string()],
+        connector,
+    )?;
+
+    let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
+        let result = readProcessTable(&userId, connector).await;
         result
     })?;
 
-    for process in processes.iter() {
-        let mut proc = Box::new(Process::default());
-        proc.process_id = process.id.clone();
-        proc.process_name = process.process_name.clone().unwrap();
-        repository.molgenDbData.push(proc);
+    for processItem in processes.iter() {
+        let mut process = Box::new(Process::default());
+        process.process_id = processItem.id.clone();
+        process.process_name = processItem.process_name.as_ref().unwrap().clone();
+        repository.molgenDbData.push(process);
     }
 
     Ok(processes)

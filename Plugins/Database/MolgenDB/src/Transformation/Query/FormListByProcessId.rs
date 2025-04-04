@@ -28,7 +28,7 @@ pub(crate) fn CreateFormlistByProcessId(
 
     let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
+        let result = readProcessTable(&userId, connector).await;
         result
     })?;
 
@@ -62,9 +62,9 @@ pub(crate) fn CreateFormlistByProcessId(
             &[&processId, &userId],
             connector,
         )?;
-        let mut proc = Box::new(Process::default());
-        proc.process_id = foundProcess.1.id.clone();
-        proc.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+        let mut process = Box::new(Process::default());
+        process.process_id = foundProcess.1.id.clone();
+        process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         let mut forms = Vec::default();
         for formResult in formListResult.iter() {
             let fieldListResult = fetchData::<FieldListResultData>(
@@ -90,8 +90,8 @@ pub(crate) fn CreateFormlistByProcessId(
             forms.push(form);
         }
 
-        proc.forms = Some(forms);
-        repository.molgenDbData.push(proc);
+        process.forms = Some(forms);
+        repository.molgenDbData.push(process);
     }
 
     Ok(processes)

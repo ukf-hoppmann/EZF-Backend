@@ -29,7 +29,7 @@ pub(crate) fn CreateFormFieldsByFormId(
 
     let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
+        let result = readProcessTable(&userId, connector).await;
         result
     })?;
 
