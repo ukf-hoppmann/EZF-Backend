@@ -1,4 +1,3 @@
 {
-  "field1": "bla bla ...",
-  "field2": "hulle pulle"
+  "modules": ["ProcessTracker"]
 }

@@ -4,9 +4,7 @@ use crate::{
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
-use Entities::{
-    Data::PatientProcess::Process, Repositories::CoreDataRepository::CoreDataRepository,
-};
+use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn CreateTemplateProcessList(

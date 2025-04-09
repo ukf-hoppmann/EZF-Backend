@@ -1,39 +1,29 @@
-use std::
-    io::ErrorKind
-;
+use std::io::ErrorKind;
 
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use Entities::{
-    Data::{
-        PatientCore::PatientCore,
-        PatientProcess::{Form, Process},
-    },
-    Interfaces::{IData::IData, KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
+    Interfaces::IData::IData,
 };
 use Infrastructure::{
     BuildOperationHandler,
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
-use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
 /*
     This function is used to process the get patient list from the Api endpoint
     It is the concrete implementation of the Api call
 */
 pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::PATIENTLIST,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
+    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+        &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             QueryType::QueryPatientListResultData.to_string()
         ),
-    )
-    .build();
+    );
 
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
     let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
@@ -48,29 +38,20 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
 }
 
 /*
-    This function is used to process the get process list by piz from the Api endpoint
+    This function is used to process the get process template list from the Api endpoint
     It is the concrete implementation of the Api call
 */
-
-pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Process>> {
-
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::PROCESSLISTBYPATIENTID,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            patientId
-        ),
-    )
-    .build();
-
+pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let params = "*".to_string();
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string(),
+        &params,
+    );
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
             let patientResult = serde_json::from_str::<Vec<Process>>(&json);
@@ -80,40 +61,27 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
         }
     }
 
-
     returnValue
-
 }
 
 /*
     This function is used to process the get process by process id from the Api endpoint
     It is the concrete implementation of the Api call
 */
-
-pub(crate) fn processGetProcessByProcessId(patientId: Option<&str>, processId: &str) -> Result<Process> {
-    
-    
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::FORMLISTBYPROCESSID,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            format!(
-                "{}:{}",
-                processId,
-                QueryType::QueryFormListResultData.to_string(),
-                // QueryType::QueryPatientProcessFormFields.to_string(),
-            )
-        ),
-    )
-    .build();
-
+pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let params = format!(
+        "*;{}:{}",
+        processId,
+        QueryType::QueryFormListResultData.to_string(),
+    );
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string(),
+        &params,
+    );
 
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
@@ -133,38 +101,24 @@ pub(crate) fn processGetProcessByProcessId(patientId: Option<&str>, processId: &
     This function is used to process the get form by form id from the Api endpoint
     It is the concrete implementation of the Api call
 */
-
-pub(crate) fn processGetFormByFormId(patientId: Option<&str>, processId: &str, formId: &str) -> Result<Form> {
-    
-
-    let patId: &str = match patientId {
-        Some(patId) => patId,
-        None => "*",
-    };
-
-
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::FORMFIELDSBYFORMID,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            format!(
-                "{};{};{}:{}:{}",
-                patId,
-                processId,
-                formId,
-                QueryType::QueryFormListResultData.to_string(),
-                QueryType::QueryFieldListResultData.to_string(),
-            )
-        ),
-    )
-    .build();
-
+pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+
+    let params = format!(
+        "*;{};{}:{}:{}",
+        processId,
+        formId,
+        QueryType::QueryFormListResultData.to_string(),
+        QueryType::QueryFieldListResultData.to_string(),
+    );
+
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string(),
+        &params,
+    );
+
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
             let formResult = serde_json::from_str::<Vec<Form>>(&json);
@@ -179,20 +133,97 @@ pub(crate) fn processGetFormByFormId(patientId: Option<&str>, processId: &str, f
     returnValue
 }
 
-pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
-    let protocol = ProtocolBuilder::new(
-        KindOfUserFunction::PROCESSLISTTEMPLATES,
-        KindOfRepoType::COREDATAREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Load,
-        &format!("{}|*", KindOfDatabase::MolgenDB.to_string()),
-    )
-    .build();
+/*
+    This function is used to process the get form by form id from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
+pub(crate) fn processGetFormByFormId(
+    patientId: &str,
+    processId: &str,
+    formId: &str,
+) -> Result<Form> {
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
+    let params = format!(
+        "{};{};{}:{}:{}",
+        patientId,
+        processId,
+        formId,
+        QueryType::QueryFormListResultData.to_string(),
+        QueryType::QueryFieldListResultData.to_string(),
+    );
+
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string(),
+        &params,
+    );
+
+    if let Ok(response) = response.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let formResult = serde_json::from_str::<Vec<Form>>(&json);
+            if let Ok(form) = formResult.as_ref() {
+                if form.len() > 0 {
+                    returnValue = Ok(form[0].clone());
+                }
+            }
+        }
+    }
+
+    returnValue
+}
+
+/*
+    This function is used to process the get process by process id from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
+pub(crate) fn processGetProcessByPatientId(patientId: &str, processId: &str) -> Result<Process> {
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let params = format!(
+        "{};{}:{}",
+        patientId,
+        processId,
+        QueryType::QueryFormListResultData.to_string(),
+    );
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string(),
+        &params,
+    );
+
+    if let Ok(response) = response.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let processResult = serde_json::from_str::<Vec<Process>>(&json);
+            if let Ok(processes) = processResult.as_ref() {
+                if processes.len() > 0 {
+                    returnValue = Ok(processes[0].clone());
+                }
+            }
+        }
+    }
+
+    returnValue
+}
+
+/*
+    This function is used to process the get process list by patient id from the Api endpoint
+    It is the concrete implementation of the Api call
+*/
+pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let params = patientId;
+    let response = UseCases::Plugin::Factory::ApplyPlugin(
+        "ProcessTracker",
+        None,
+        &UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string(),
+        params,
+    );
+
     if let Ok(response) = response.as_ref() {
         if let Ok(json) = response.getRepository().to_json(true) {
             let patientResult = serde_json::from_str::<Vec<Process>>(&json);
@@ -205,46 +236,47 @@ pub(crate) fn processGetProcessTemplateList() -> Result<Vec<Process>> {
     returnValue
 }
 
-
-
-
-
 /*
-    
+    This function is used to process the persist process form from the Api endpoint
+    It is the concrete implementation of the Api call
 */
-
-pub(crate) fn processPersistProcessForm(patientId: String, processId: String, form: Form) -> bool {
-
+pub(crate) fn processPersistProcessForm(
+    processValueId: Option<&str>,
+    patientId: &str,
+    processId: &str,
+    form: Form,
+) -> bool {
     let mut result = false;
     if let Ok(formAsJson) = form.to_json() {
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::FORMBYPATIENTID, 
-            KindOfRepoType::RESULTREPO, 
-            KindOfDataAccessType::DATABASE, 
-            KindOfOperation::Save, 
-            &format!(
-                "{}|{}",
-                KindOfDatabase::MolgenDB.to_string(),
-                format!(
-                    "{};{};{}:{}",
-                    patientId,
-                    processId,
-                    general_purpose::STANDARD.encode(formAsJson),
-                    WriteToDBType::InsertOrUpdateFormValues.to_string(),
-                )
-            )
-        ).build();
+        let optProcessValueId: &str = match processValueId {
+            Some(optProcessValueId) => optProcessValueId,
+            None => "*",
+        };
 
+        let params = format!(
+            "{};{};{};{}:{}:{}:{}",
+            optProcessValueId,
+            patientId,
+            processId,
+            general_purpose::STANDARD.encode(formAsJson),
+            WriteToDBType::InsertProcessValues.to_string(),
+            WriteToDBType::UpdateProcessValues.to_string(),
+            WriteToDBType::InsertOrUpdateFormValues.to_string(),
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            "ProcessTracker",
+            None,
+            &UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string(),
+            &params,
+        );
 
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json){
+                if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json) {
                     result = true
-                } 
+                }
             }
         }
-
     }
 
     result

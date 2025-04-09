@@ -10,7 +10,7 @@ use crate::{
 pub(crate) fn GetEnumValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -18,7 +18,7 @@ pub(crate) fn GetEnumValue(
     let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
     let enumOptionResult = fetchData::<EnumOptionResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(enumOptionVec) = enumOptionResult.as_ref() {

@@ -35,7 +35,8 @@ if cargo "$@"; then
 
         mv $PWD/target/debug/libMolgenDB.dylib $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.        
         mv $PWD/target/debug/libOnkostar.dylib $DEPLOYMENT_DIR/debug/plugins/database/OnkoStar/.
-        mv $PWD/target/debug/*.dylib $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libProcessTracker.dylib $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libPanels.dylib $DEPLOYMENT_DIR/debug/plugins/.
     elif [ "$#" -ne 3 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
@@ -59,6 +60,8 @@ if cargo "$@"; then
 
         mv $PWD/target/release/libMolgenDB.dylib $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.        
         mv $PWD/target/release/libOnkostar.dylib $DEPLOYMENT_DIR/release/plugins/database/OnkoStar/.
-        mv $PWD/target/release/*.dylib $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libProcessTracker.dylib $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libPanels.dylib $DEPLOYMENT_DIR/release/plugins/.
+
     fi
 fi

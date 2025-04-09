@@ -11,7 +11,7 @@ mod infrastructuretests {
         getHomeDir, getPluginRootDir, readfiletostring, writefilefromstring,
     };
     use Entities::{
-        Data::ConfigCore::ConfigCore,
+        Data::{ConfigCore::ConfigCore, FormData::Form, ProcessCore::Process},
         Interfaces::{
             IData::IData, KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction,
         },
@@ -19,13 +19,15 @@ mod infrastructuretests {
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
-    //const patId: &'static str = "DCAD1A89-6735-41A5-B399-A798A46E5F72";
-    const PAT_ID: &'static str = "9AE5FEE1-43AB-41B0-BFCE-D322C512304E";
+    const TEST_PAT_ID: &'static str = "30BA693B-DDB3-475B-851B-64D54AA206C8";
+    const TEST_PROC_ID: &'static str = "d6b56bf9-42a0-4da0-a336-7dcf129c26de";
+    const TEST_FORM_ID: &'static str = "812ab2a0-3cfa-4e68-8613-c76aa5079764";
+    const TEST_PVAL_ID: &'static str = "31DF6543-059F-4B13-A358-5A1D367A7CEE";
 
     #[named]
     #[test]
     fn run_test1_congigload() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
         let params = format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE);
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::CONFIGURATION,
@@ -70,8 +72,8 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test2_pluginload() {
-        let WORKER = ["ProcessTracker", "Panels"];
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        let WORKER = ["ProcessTracker"];
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let pluginpath = getPluginRootDir();
         let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
@@ -81,35 +83,26 @@ mod infrastructuretests {
                 if let Some(plugin) = pluginsRef {
                     let responseRef;
                     if plugin.name() == WORKER[0] {
-                        let protocol = ProtocolBuilder::new(
-                            KindOfUserFunction::PATIENTLIST,
-                            KindOfRepoType::COREDATAREPO,
-                            KindOfDataAccessType::DATABASE,
-                            KindOfOperation::Load,
-                            &format!(
-                                "{}|{}",
-                                KindOfDatabase::MolgenDB.to_string(),
-                                QueryType::QueryPatientListResultData.to_string()
-                            ),
-                        )
-                        .build();
-                        responseRef =
-                            UseCases::Plugin::Factory::ApplyPlugin(plugin.name(), None, &protocol);
+                        let params = format!(
+                            "{}|{}",
+                            KindOfDatabase::MolgenDB.to_string(),
+                            QueryType::QueryPatientListResultData.to_string()
+                        );
+                        responseRef = UseCases::Plugin::Factory::ApplyPlugin(
+                            plugin.name(),
+                            None,
+                            &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase
+                                .to_string(),
+                            &params,
+                        );
                     } else {
-                        let params = "TestData/PatientCoreJSON/PatientCore*.json";
-                        let protocol = ProtocolBuilder::new(
-                            KindOfUserFunction::PATIENTLIST,
-                            KindOfRepoType::COREDATAREPO,
-                            KindOfDataAccessType::FILES,
-                            KindOfOperation::Load,
-                            params,
-                        )
-                        .build();
-
+                        let params = "TestData/PatientCoreJSON/PatientCore*.json".to_string();
                         responseRef = UseCases::Plugin::Factory::ApplyPlugin(
                             plugin.name(),
                             Some(getHomeDir()),
-                            &protocol,
+                            &UseCases::Protocol::GeneralFuncton::GetPatientListFromFiles
+                                .to_string(),
+                            &params,
                         );
                     }
                     let mut builder = Builder::default();
@@ -147,7 +140,7 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test3_seqmanager_fileload() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let params = "TestData/PatientCoreJSON/PatientCore*.json";
         let protocol = ProtocolBuilder::new(
@@ -181,7 +174,7 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test4_seqmanager_processlisttemplates() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PROCESSLISTTEMPLATES,
@@ -196,15 +189,11 @@ mod infrastructuretests {
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult =
-                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
                 if let Ok(processes) = patientResult.as_ref() {
                     let mut output = format!("** Patient(s):\n{}\n", processes.len());
 
-                    let o = serde_json::to_string::<Vec<Entities::Data::PatientProcess::Process>>(
-                        &processes,
-                    )
-                    .unwrap();
+                    let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
 
                     output = format!("{}** JSON result:\n{}\n", output, &o);
                     Common::Logging::Logger::Log::Dump(
@@ -214,10 +203,7 @@ mod infrastructuretests {
                         &[function_name!(), &output],
                     );
 
-                    let o = serde_json::to_string_pretty::<
-                        Vec<Entities::Data::PatientProcess::Process>,
-                    >(&processes)
-                    .unwrap();
+                    let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
 
                     let _ = writefilefromstring(&format!("{}/processtemplate.json", "/tmp"), &o);
                 } else {
@@ -242,14 +228,14 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test5_seqmanager_processlistbypatientid() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::PROCESSLISTBYPATIENTID,
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), PAT_ID),
+            &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), TEST_PAT_ID),
         )
         .build();
 
@@ -257,15 +243,11 @@ mod infrastructuretests {
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult =
-                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
                 if let Ok(processes) = patientResult.as_ref() {
                     let mut output = format!("** Patient(s):\n{}\n", processes.len());
 
-                    let o = serde_json::to_string::<Vec<Entities::Data::PatientProcess::Process>>(
-                        &processes,
-                    )
-                    .unwrap();
+                    let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
 
                     output = format!("{}** JSON result:\n{}\n", output, &o);
                     Common::Logging::Logger::Log::Dump(
@@ -275,10 +257,7 @@ mod infrastructuretests {
                         &[function_name!(), &output],
                     );
 
-                    let o = serde_json::to_string_pretty::<
-                        Vec<Entities::Data::PatientProcess::Process>,
-                    >(&processes)
-                    .unwrap();
+                    let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
 
                     let _ =
                         writefilefromstring(&format!("{}/processlistbypatientid.json", "/tmp"), &o);
@@ -304,7 +283,7 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test6_seqmanager_formlistbyprocessid() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMLISTBYPROCESSID,
@@ -315,7 +294,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "d499531f-7042-4e38-a16c-a5287e8e4aa5:{}", // proc-Id
+                    "*;{}:{}", // Patient Id; Process Id
+                    TEST_PROC_ID,
                     QueryType::QueryFormListResultData.to_string(),
                 )
             ),
@@ -326,29 +306,30 @@ mod infrastructuretests {
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let processResult =
-                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Process>>(&json);
+                let processResult = serde_json::from_str::<Vec<Process>>(&json);
                 if let Ok(processes) = processResult.as_ref() {
                     let mut output = format!("** Process(es):\n{}\n", processes.len());
 
-                    output = format!(
-                        "{}** JSON result:\n{}\n",
-                        output,
-                        processes[0].to_json().unwrap()
-                    );
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output],
-                    );
-
-                    let s = serde_json::to_string_pretty(&processes[0]);
-                    if let Ok(data) = s {
-                        let _ = writefilefromstring(
-                            &format!("{}/formlistbyprocessId.json", "/tmp"),
-                            &data,
+                    if !processes.is_empty() {
+                        output = format!(
+                            "{}** JSON result:\n{}\n",
+                            output,
+                            processes[0].to_json().unwrap()
                         );
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[function_name!(), &output],
+                        );
+
+                        let s = serde_json::to_string_pretty(&processes[0]);
+                        if let Ok(data) = s {
+                            let _ = writefilefromstring(
+                                &format!("{}/formlistbyprocessId.json", "/tmp"),
+                                &data,
+                            );
+                        }
                     }
                 } else {
                     Common::Logging::Logger::Log::Dump(
@@ -372,7 +353,7 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test7_seqmanager_formfieldsbyformid() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMFIELDSBYFORMID,
@@ -383,9 +364,10 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};d499531f-7042-4e38-a16c-a5287e8e4aa5;38d398ee-3f4d-4a1d-9b59-c4f282e47081:{}:{}", // [*]oder[PatientId];Proc-Id;Form-Id
-                    //"c14ca032-aed6-43d5-b190-1854a0c8e262;e884a718-953d-4e25-a9ee-c47af221f3bd:{}:{}", // Proc-Id;Form-Id
-                    PAT_ID,
+                    "{};{};{}:{}:{}", // Patient Id;Process Id;Form Id
+                    TEST_PAT_ID,
+                    TEST_PROC_ID,
+                    TEST_FORM_ID,
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()
                 )
@@ -397,8 +379,7 @@ mod infrastructuretests {
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let formsResult =
-                    serde_json::from_str::<Vec<Entities::Data::PatientProcess::Form>>(&json);
+                let formsResult = serde_json::from_str::<Vec<Form>>(&json);
                 if let Ok(forms) = formsResult.as_ref() {
                     let mut output = format!("** Forms(s):\n{}\n", forms.len());
 
@@ -443,10 +424,10 @@ mod infrastructuretests {
     #[named]
     #[test]
     fn run_test8_seqmanager_saveformbypatient() {
-        Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let json = readfiletostring(&format!(
-            "{}/d499531f-7042-4e38-a16c-a5287e8e4aa5_response_1743519599806.json",
+            "{}/d6b56bf9-42a0-4da0-a336-7dcf129c26de_response_1744037738899.json",
             "/tmp"
         ))
         .unwrap();
@@ -460,9 +441,13 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};d499531f-7042-4e38-a16c-a5287e8e4aa5;{}:{}", //is new process;Patient-Id;Proc-Id
-                    PAT_ID,
+                    "{};{};{};{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
+                    TEST_PVAL_ID,
+                    TEST_PAT_ID,
+                    TEST_PROC_ID,
                     general_purpose::STANDARD.encode(&json),
+                    WriteToDBType::InsertProcessValues.to_string(),
+                    WriteToDBType::UpdateProcessValues.to_string(),
                     WriteToDBType::InsertOrUpdateFormValues.to_string(),
                 )
             ),

@@ -8,8 +8,7 @@ use Common::Interfaces::IDynamic::IDynamic;
 #[repr(C)]
 #[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
-    pub field1: String,
-    pub field2: String,
+    pub modules: Vec<String>,
 }
 
 impl MainConfig {

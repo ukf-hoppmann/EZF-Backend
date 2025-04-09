@@ -274,7 +274,7 @@ impl Onkostar {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
     Box::new(Onkostar::new())
 }
 

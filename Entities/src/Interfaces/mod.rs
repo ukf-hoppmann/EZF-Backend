@@ -13,7 +13,7 @@ pub enum KindOfDataType {
     SampleData = 0x4,
     CoreData = 0x5,
     CoreConfig = 0x6,
-    PatientProcessData = 0x7,
+    ProcessCoreData = 0x7,
     ProcessData = 0x8,
     FormData = 0x9,
     ResultData = 0xa,

@@ -2,9 +2,10 @@
 
 use UserApi::ApiHelper::ApiStartUp;
 
-fn main() {
+mod setup;
 
+fn main() {
+    setup::prepareStartup();
     let apiThread = ApiStartUp::startApi();
     let _ = apiThread.unwrap().join();
-
 }

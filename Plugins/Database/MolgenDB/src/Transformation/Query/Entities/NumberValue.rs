@@ -10,7 +10,7 @@ use crate::{
 pub(crate) fn GetIntValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -19,7 +19,7 @@ pub(crate) fn GetIntValue(
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
@@ -38,7 +38,7 @@ pub(crate) fn GetIntValue(
 pub(crate) fn GetFloatValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -47,7 +47,7 @@ pub(crate) fn GetFloatValue(
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

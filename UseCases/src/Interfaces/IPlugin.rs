@@ -55,4 +55,10 @@ pub trait IPlugin: /*IDynamic +*/ Send + Sync {
      * This function is used to setup the domain
      */
     fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
+
+    /*
+     * This function returns the protocol of the plugin
+     */
+    fn buildProtocol(&mut self, _function: &str, _params: &str) -> Protocol { unimplemented!() }
+    
 }

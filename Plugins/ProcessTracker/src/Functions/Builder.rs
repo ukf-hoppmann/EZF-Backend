@@ -1,0 +1,61 @@
+use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+use Infrastructure::Datasource::KindOfDatabase;
+use UseCases::{
+    Operation::KindOfOperation,
+    Protocol::Builder::{Protocol, ProtocolBuilder},
+};
+
+pub(crate) fn BuildTemplateProcessList(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::PROCESSLISTTEMPLATES,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildFormListByProcessId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::FORMLISTBYPROCESSID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildFormFieldsByFormId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::FORMFIELDSBYFORMID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::PROCESSLISTBYPATIENTID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildSavingProcessForm(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::FORMBYPATIENTID,
+        KindOfRepoType::RESULTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}

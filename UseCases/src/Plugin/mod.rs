@@ -106,7 +106,8 @@ pub mod Factory {
     pub fn ApplyPlugin(
         name: &'static str,
         path: Option<&str>,
-        protocol: &Protocol,
+        function: &str,
+        params: &str,
     ) -> anyhow::Result<Box<dyn IResponse>> {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
@@ -123,7 +124,8 @@ pub mod Factory {
             let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
                 as *mut dyn IPlugin;
             if let Some(plugin) = unsafe { pluginRef.as_mut() } {
-                plugin.domainSetup(path, protocol);
+                let protocol = plugin.buildProtocol(function, params);
+                plugin.domainSetup(path, &protocol);
                 let responseResult = plugin.getDomain().apply();
                 if let Ok(response) = responseResult {
                     return Ok(response);

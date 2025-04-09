@@ -7,6 +7,7 @@ use std::{
 };
 use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
 use Entities::Interfaces::KindOfDataAccessType;
+use Functions::FunctionFactory;
 use Infrastructure::BuildOperationHandler;
 use UseCases::{
     declare_plugin,
@@ -15,6 +16,13 @@ use UseCases::{
     },
     Protocol::Builder::Protocol,
 };
+
+// #[macro_use]
+// extern crate custom_derive;
+// #[macro_use]
+// extern crate enum_derive;
+
+pub(crate) mod Functions;
 
 /*
  * This struct represents the plugin
@@ -127,6 +135,13 @@ impl IPlugin for ProcessTracker {
     fn isLoaded(&self) -> bool {
         self.loaded
     }
+
+    /*
+     * This function returns the protocol of the plugin
+     */
+    fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol {
+        FunctionFactory::CreateProtocol(function, params)
+    }
 }
 
 /*
@@ -188,7 +203,7 @@ impl ProcessTracker {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::register_test_logger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
     Box::new(ProcessTracker::new())
 }
 

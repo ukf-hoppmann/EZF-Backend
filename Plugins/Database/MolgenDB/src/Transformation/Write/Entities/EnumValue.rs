@@ -9,7 +9,7 @@ use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn SetEnumValue(
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     formValueId: &String,
     fieldId: &String,
@@ -20,7 +20,14 @@ pub(crate) async fn SetEnumValue(
     let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
     let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, formValueId, userId],
+        &[
+            fieldId,
+            patientId,
+            processValueId,
+            formId,
+            formValueId,
+            userId,
+        ],
         transaction,
     )
     .await?;
@@ -54,7 +61,7 @@ pub(crate) async fn SetEnumValue(
 
         if let Some(enumOption) = enumOptionResultData.as_ref() {
             let expression =
-                GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValue.to_string()).unwrap();
+                GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValues.to_string()).unwrap();
 
             let transactionResult = executeAsync(
                 &expression,

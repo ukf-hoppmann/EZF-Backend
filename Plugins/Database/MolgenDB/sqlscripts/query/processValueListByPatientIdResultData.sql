@@ -1,0 +1,12 @@
+WITH processValueListByPatientIdResultData AS (
+SELECT DISTINCT
+	processvalues.id AS id
+	,processvalues.patient_id AS patientId
+	,processvalues.process_id AS processId
+FROM process_values processvalues
+WHERE
+	processvalues.patient_id = @p1
+	AND processvalues.created_by = @p2
+	AND processvalues.active = 1
+)
+SELECT DISTINCT id, patientId, processId FROM processValueListByPatientIdResultData

@@ -7,15 +7,18 @@ INNER JOIN form_values fv ON
 	fv.id = booleanvalues.form_value_id
 INNER JOIN form_fields fields ON
 	fields.form_id = fv.form_id
+INNER JOIN process_values processvalues ON
+	processvalues.id = fv.process_value_id
+   	AND processvalues.active = 1
 INNER JOIN processes procs ON
-	procs.id = fv.process_id
+	procs.id = processvalues.process_id
    	AND procs.active = 1
 INNER JOIN patient_identifiers patidentifiers ON
 	patidentifiers.patient_id = fv.patient_id
 WHERE
 	booleanvalues.field_id = @p1
 	AND fv.patient_id = @p2
-	AND fv.process_id = @p3
+	AND fv.process_value_id = @p3
 	AND fv.form_id = @p4
 	AND fv.created_by = @p5
   	AND fv.active = 1

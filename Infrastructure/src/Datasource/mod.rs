@@ -25,8 +25,9 @@ custom_derive! {
         QueryFieldListResultData = 0x101,
         QueryEnumOptionsResultData = 0x102,
         QueryEnumValueResultData = 0x103,
-        QueryFormValueIdResultData = 0x104,
-        QueryProcessListByPatientIdResultData = 0x105,
+        QueryProcessValueIdResultData = 0x104,
+        QueryFormValueIdResultData = 0x105,
+        QueryProcessValueListByPatientIdResultData = 0x106,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,
@@ -41,16 +42,17 @@ custom_derive! {
     pub enum WriteToDBType {
         #[default]
         Unknown = 0x0,
-        InsertOrUpdateFormValues = 0x1,
-        // -----------------------
-        InsertOrUpdateEnumValue = 0x2,
-        InsertOrUpdateDatetimeValue = 0x3,
-        InsertOrUpdateTextValue = 0x4,
-        InsertOrUpdateNumberValue = 0x5,
-        InsertOrUpdateBooleanValue = 0x6,
+        InsertProcessValues = 0x1,
+        UpdateProcessValues = 0x2,
+        InsertOrUpdateFormValues = 0x3,
+        InsertOrUpdateEnumValues = 0x4,
+        InsertOrUpdateDatetimeValue = 0x5,
+        InsertOrUpdateTextValue = 0x6,
+        InsertOrUpdateNumberValue = 0x7,
+        InsertOrUpdateBooleanValue = 0x8,
 
         // -----------------------
-        DeactivateEnumValue = 0x7,
+        DeactivateEnumValue = 0x100,
     }
 }
 

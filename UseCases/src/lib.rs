@@ -28,6 +28,82 @@ pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
     path
 }
 
+pub mod ModuleLoader {
+    pub fn Load(name: &'static str) -> bool {
+        let pluginpath = Common::Helper::Functions::getPluginRootDir();
+        let result = crate::Plugin::Factory::LoadPlugins(pluginpath);
+        if result {
+            let pluginsRef = crate::Plugin::Factory::FetchPluginByName(name);
+            return pluginsRef.is_some();
+        }
+
+        false
+    }
+}
+
+pub mod GeneralFunctionFactory {
+    use crate::{
+        Operation::KindOfOperation,
+        Protocol::{
+            Builder::{Protocol, ProtocolBuilder},
+            GeneralFuncton,
+        },
+    };
+    use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+
+    fn BuildPatientListFromDatabase(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::PATIENTLIST,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildPatientListFromFiles(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::PATIENTLIST,
+            KindOfRepoType::COREDATAREPO,
+            KindOfDataAccessType::FILES,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildMainConfig(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::CONFIGURATION,
+            KindOfRepoType::CONFIGREPO,
+            KindOfDataAccessType::FILES,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
+    pub fn CreateProtocol(function: &str, params: &str) -> Protocol {
+        let functionEnumResult = function.parse::<GeneralFuncton>();
+        if let Ok(functionEnum) = functionEnumResult {
+            match functionEnum {
+                GeneralFuncton::GetMainConfig => {
+                    return BuildMainConfig(params);
+                }
+                GeneralFuncton::GetPatientListFromDatabase => {
+                    return BuildPatientListFromDatabase(params);
+                }
+                GeneralFuncton::GetPatientListFromFiles => {
+                    return BuildPatientListFromFiles(params);
+                }
+            }
+        }
+
+        unimplemented!()
+    }
+}
+
 /*
  * This struct represents the singleton reader
  */

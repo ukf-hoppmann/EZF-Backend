@@ -1,14 +1,13 @@
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
-use Entities::{
-    Data::PatientProcess::Process, Repositories::CoreDataRepository::CoreDataRepository,
-};
-use Infrastructure::Datasource::QueryType;
-
 use crate::{
     DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
-    InternalData::{process::DBProcess, users::DBUser, Scheme::ProcessListByPatientIdResultData},
+    InternalData::{
+        process::DBProcess, users::DBUser, Scheme::ProcessValueListByPatientIdResultData,
+    },
 };
+use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
+use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn CreateProcessListByPatientId(
     expressions: &Vec<String>,
@@ -29,22 +28,30 @@ pub(crate) fn CreateProcessListByPatientId(
     })?;
 
     if !expressions.is_empty() {
-        let patientId = expressions[0].clone();
+        let patientId = expressions[0].to_lowercase().trim().to_string();
         let expression =
-            GetQueryExpression(&QueryType::QueryProcessListByPatientIdResultData.to_string())
+            GetQueryExpression(&QueryType::QueryProcessValueListByPatientIdResultData.to_string())
                 .unwrap();
-        let formValues = fetchData::<ProcessListByPatientIdResultData>(
+        let processValues = fetchData::<ProcessValueListByPatientIdResultData>(
             &expression,
             &[&patientId, &userId],
             connector,
         )?;
-        for formValue in formValues.iter() {
-            let processId = formValue.processId.clone();
+
+        let foundProcessValues = processValues
+            .iter()
+            .enumerate()
+            .filter(|s| s.1.patientId.eq(&patientId))
+            .collect::<Vec<_>>();
+
+        for processValue in foundProcessValues.iter() {
+            let processId = processValue.1.processId.clone();
             let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
             if let Some(foundProcess) = foundProcessOption {
                 let mut process = Box::new(Process::default());
                 process.process_id = foundProcess.1.id.clone();
                 process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+                process.process_value_id = Some(processValue.1.id.clone());
                 repository.molgenDbData.push(process);
             }
         }

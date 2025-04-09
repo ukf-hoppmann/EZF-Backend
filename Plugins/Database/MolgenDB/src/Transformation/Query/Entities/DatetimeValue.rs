@@ -9,7 +9,7 @@ use crate::{
 pub(crate) fn GetDateValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -18,7 +18,7 @@ pub(crate) fn GetDateValue(
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
@@ -37,7 +37,7 @@ pub(crate) fn GetDateValue(
 pub(crate) fn GetDatetimeValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -46,7 +46,7 @@ pub(crate) fn GetDatetimeValue(
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

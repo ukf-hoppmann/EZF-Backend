@@ -1,10 +1,15 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{users::DBUser, KindOfFieldType, Scheme::FormValueIdResultData},
+    InternalData::{
+        users::DBUser,
+        KindOfFieldType,
+        Scheme::{FormValueIdResultData, ProcessValueIdResultData},
+    },
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
+use Entities::Data::FormData::Form;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn InsertOrUpdateForm(
@@ -25,11 +30,19 @@ pub(crate) async fn InsertOrUpdateForm(
     let sqlScripts: Vec<_> = first.1.split(':').collect();
 
     let mut formvaluesExpression = String::default();
+    let mut insertprocessvaluesExpression = String::default();
+    let mut updateprocessvaluesExpression = String::default();
 
     for expression in sqlScripts.iter() {
         let expressionEnum = expression.parse::<WriteToDBType>();
         if let Ok(expr) = expressionEnum {
             match expr {
+                WriteToDBType::InsertProcessValues => {
+                    insertprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateProcessValues => {
+                    updateprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                }
                 WriteToDBType::InsertOrUpdateFormValues => {
                     formvaluesExpression = GetWriteExpression(expression).unwrap();
                 }
@@ -40,34 +53,84 @@ pub(crate) async fn InsertOrUpdateForm(
 
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
-    if 3 == params.len() {
-        let patientId = params[0].trim().to_lowercase().to_string();
-        let processId = params[1].trim().to_lowercase().to_string();
-        let encodedJson = general_purpose::STANDARD.decode(&params[2].to_string());
+    if 4 == params.len() {
+        let mut processValueId = params[0].trim().to_lowercase().to_string();
+        let patientId = params[1].trim().to_lowercase().to_string();
+        let processId = params[2].trim().to_lowercase().to_string();
+        let encodedJson = general_purpose::STANDARD.decode(&params[3].to_string());
         if let Ok(decodedJson) = encodedJson {
             let json = String::from_utf8(decodedJson).unwrap();
-            let formResult = serde_json::from_str::<Entities::Data::PatientProcess::Form>(&json);
+            let formResult = serde_json::from_str::<Form>(&json);
             if let Ok(form) = formResult {
+                if processValueId == "*" {
+                    let transactionResult = executeAsync(
+                        &insertprocessvaluesExpression,
+                        &[&patientId, &processId, &1, &userId],
+                        transaction,
+                    )
+                    .await?;
+                    affectedRows = transactionResult.rows_affected();
+                    let expression =
+                        GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string())
+                            .unwrap();
+                    let processValueIdResult = fetchDataAsync::<ProcessValueIdResultData>(
+                        &expression,
+                        &[&patientId, &processId, &userId],
+                        transaction,
+                    )
+                    .await?;
+                    processValueId = processValueIdResult.last().unwrap().id.clone();
+                } else {
+                    let expression =
+                        GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string())
+                            .unwrap();
+                    let processValueIdResults = fetchDataAsync::<ProcessValueIdResultData>(
+                        &expression,
+                        &[&patientId, &processId, &userId],
+                        transaction,
+                    )
+                    .await?;
+                    let foundProcessValueIdOption = processValueIdResults
+                        .iter()
+                        .enumerate()
+                        .find(|s| s.1.id.eq(&processValueId));
+                    if let Some(foundProcessValueId) = foundProcessValueIdOption {
+                        processValueId = foundProcessValueId.1.id.clone();
+                        let transactionResult = executeAsync(
+                            &updateprocessvaluesExpression,
+                            &[
+                                &processValueId,
+                                &patientId,
+                                &processId,
+                                &(form.form_position + 1),
+                                &userId,
+                            ],
+                            transaction,
+                        )
+                        .await?;
+                        affectedRows = transactionResult.rows_affected();
+                    }
+                }
+
                 let transactionResult = executeAsync(
                     &formvaluesExpression,
-                    &[&processId, &form.form_id, &patientId, &userId],
+                    &[&processValueId, &form.form_id, &patientId, &userId],
                     transaction,
                 )
                 .await?;
-
-                affectedRows = transactionResult.rows_affected();
+                affectedRows += transactionResult.rows_affected();
 
                 // get the form value id of the form values mapping table
                 let expression =
                     GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
                 let formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
-                    &[&patientId, &processId, &form.form_id, &userId],
+                    &[&patientId, &processValueId, &form.form_id, &userId],
                     transaction,
                 )
                 .await?;
 
-                let form_value_id = formValueIdResult.first().unwrap().id.clone();
+                let formValueId = formValueIdResult.first().unwrap().id.clone();
 
                 let fields = form.form_fields.unwrap();
                 for field in fields.iter() {
@@ -79,9 +142,9 @@ pub(crate) async fn InsertOrUpdateForm(
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::EnumValue::SetEnumValue(
                                         &patientId,
-                                        &processId,
+                                        &processValueId,
                                         &form.form_id,
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,
@@ -93,7 +156,7 @@ pub(crate) async fn InsertOrUpdateForm(
                             KindOfFieldType::STR => {
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::TextValue::SetTextValue(
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,
@@ -105,7 +168,7 @@ pub(crate) async fn InsertOrUpdateForm(
                             KindOfFieldType::INTEGER => {
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::NumberValue::SetIntValue(
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,
@@ -117,7 +180,7 @@ pub(crate) async fn InsertOrUpdateForm(
                             KindOfFieldType::DATE => {
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::DatetimeValue::SetDateValue(
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,
@@ -130,7 +193,7 @@ pub(crate) async fn InsertOrUpdateForm(
                                 if !field.field_value.is_null() {
                                     affectedRows +=
                                         super::Entities::DatetimeValue::SetDatetimeValue(
-                                            &form_value_id,
+                                            &formValueId,
                                             &field.field_id,
                                             &userId,
                                             &field.field_value,
@@ -142,7 +205,7 @@ pub(crate) async fn InsertOrUpdateForm(
                             KindOfFieldType::BOOL => {
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::BooleanValue::SetBoolValue(
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,
@@ -154,7 +217,7 @@ pub(crate) async fn InsertOrUpdateForm(
                             KindOfFieldType::FLOAT => {
                                 if !field.field_value.is_null() {
                                     affectedRows += super::Entities::NumberValue::SetFloatValue(
-                                        &form_value_id,
+                                        &formValueId,
                                         &field.field_id,
                                         &userId,
                                         &field.field_value,

@@ -4,13 +4,13 @@ use crate::{
         process::DBProcess,
         users::DBUser,
         KindOfFieldType,
-        Scheme::{FieldListResultData, FormListResultData},
+        Scheme::{FieldListResultData, FormListResultData, ProcessValueListByPatientIdResultData},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{
-    Data::PatientProcess::{Field, Form},
+    Data::FormData::{Field, Form},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
@@ -55,6 +55,7 @@ pub(crate) fn CreateFormFieldsByFormId(
         }
     }
 
+    let mut processValueId = String::default();
     let mut patientId = String::default();
     let mut processId = String::default();
     let mut formId = String::default();
@@ -65,6 +66,27 @@ pub(crate) fn CreateFormFieldsByFormId(
         patientId = params[0].trim().to_lowercase().to_string();
         processId = params[1].trim().to_lowercase().to_string();
         formId = params[2].trim().to_lowercase().to_string();
+    }
+
+    if patientId != "*" {
+        let expression =
+            GetQueryExpression(&QueryType::QueryProcessValueListByPatientIdResultData.to_string())
+                .unwrap();
+        let processValues = fetchData::<ProcessValueListByPatientIdResultData>(
+            &expression,
+            &[&patientId, &userId],
+            connector,
+        )?;
+
+        let foundProcessValues = processValues
+            .iter()
+            .enumerate()
+            .filter(|s| s.1.patientId.eq(&patientId) && s.1.processId.eq(&processId))
+            .collect::<Vec<_>>();
+
+        if !foundProcessValues.is_empty() {
+            processValueId = foundProcessValues.first().unwrap().1.id.clone();
+        }
     }
 
     let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
@@ -91,21 +113,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                 connector,
             )?;
 
-            // let mut form_value_id = String::default();
-            // if patientId != "*" {
-            //     let expression =
-            //         GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
-            //     let formValueIdResult = fetchData::<FormValueIdResultData>(
-            //         &expression,
-            //         &[&patientId, &form.form_id, &processId],
-            //         connector,
-            //     );
-
-            //     if let Ok(formValueId) = formValueIdResult.as_ref() {
-            //         form_value_id = formValueId.first().unwrap().id.clone();
-            //     }
-            // }
-
             for fieldResult in fieldListResult.iter() {
                 let mut field = Field::default();
                 field.field_id = fieldResult.id.clone();
@@ -128,13 +135,13 @@ pub(crate) fn CreateFormFieldsByFormId(
                 }
 
                 // get values from database
-                if patientId != "*" {
+                if (patientId != "*") && (processValueId != "*") {
                     match fieldEnumType {
                         KindOfFieldType::ENUM => {
                             field.field_value = super::Entities::EnumValue::GetEnumValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -144,7 +151,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::TextValue::GetTextValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -154,7 +161,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::NumberValue::GetIntValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -164,7 +171,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::DatetimeValue::GetDateValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -174,7 +181,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::DatetimeValue::GetDatetimeValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -184,7 +191,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::BooleanValue::GetBoolValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,
@@ -194,7 +201,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                             field.field_value = super::Entities::NumberValue::GetFloatValue(
                                 &field.field_id,
                                 &patientId,
-                                &processId,
+                                &processValueId,
                                 &formId,
                                 &userId,
                                 connector,

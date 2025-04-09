@@ -10,7 +10,7 @@ use crate::{
 pub(crate) fn GetBoolValue(
     fieldId: &String,
     patientId: &String,
-    processId: &String,
+    processValueId: &String,
     formId: &String,
     userId: &String,
     connector: &mut MssqlClient,
@@ -19,7 +19,7 @@ pub(crate) fn GetBoolValue(
         GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<BooleanValueResultData>(
         &expression,
-        &[fieldId, patientId, processId, formId, userId],
+        &[fieldId, patientId, processValueId, formId, userId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

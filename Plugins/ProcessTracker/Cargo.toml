@@ -14,6 +14,8 @@ UseCases = {path = "../../UseCases"}
 Infrastructure = {path = "../../Infrastructure"}
 anyhow = "1.0.80"
 log = "0.4.20"
+enum_derive = "0.1.7"
+custom_derive = "0.1.7"
 function_name = "0.3.0"
 
 [lib]
