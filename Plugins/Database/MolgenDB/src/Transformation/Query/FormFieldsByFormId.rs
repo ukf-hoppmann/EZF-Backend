@@ -89,135 +89,140 @@ pub(crate) fn CreateFormFieldsByFormId(
         }
     }
 
-    let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
-    if let Some(foundProcess) = foundProcessOption {
-        let formListResult = fetchData::<FormListResultData>(
-            &formlistExpression,
-            &[&foundProcess.1.id, &userId],
-            connector,
-        )?;
-
-        let foundFormOption = formListResult
-            .iter()
-            .enumerate()
-            .find(|s| *s.1.form_id == formId);
-        if let Some(foundForm) = foundFormOption {
-            let mut form = Box::new(Form::default());
-            form.form_id = foundForm.1.form_id.clone();
-            form.form_name = foundForm.1.form_name.clone();
-            form.form_position = foundForm.1.form_position;
-            let mut fields = Vec::default();
-            let fieldListResult = fetchData::<FieldListResultData>(
-                &fieldlistExpression,
-                &[&formId, &userId],
+    if (patientId == "*") || ((patientId != "*") && !processValueId.is_empty()) {
+        let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
+        if let Some(foundProcess) = foundProcessOption {
+            let formListResult = fetchData::<FormListResultData>(
+                &formlistExpression,
+                &[&foundProcess.1.id, &userId],
                 connector,
             )?;
 
-            for fieldResult in fieldListResult.iter() {
-                let mut field = Field::default();
-                field.field_id = fieldResult.id.clone();
-                field.field_name = fieldResult.field_name.clone();
-                field.field_type = fieldResult.field_type.clone();
-                field.field_order = fieldResult.field_order;
-                field.field_mandatory = fieldResult.field_manatory;
-                let fieldEnumTypeResult =
-                    field.field_type.to_uppercase().parse::<KindOfFieldType>();
-                let fieldEnumType = fieldEnumTypeResult.unwrap();
+            let foundFormOption = formListResult
+                .iter()
+                .enumerate()
+                .find(|s| *s.1.form_id == formId);
+            if let Some(foundForm) = foundFormOption {
+                let mut form = Box::new(Form::default());
+                form.form_id = foundForm.1.form_id.clone();
+                form.form_name = foundForm.1.form_name.clone();
+                form.form_position = foundForm.1.form_position;
+                let mut fields = Vec::default();
+                let fieldListResult = fetchData::<FieldListResultData>(
+                    &fieldlistExpression,
+                    &[&formId, &userId],
+                    connector,
+                )?;
 
-                // get options for enumerations
-                if KindOfFieldType::ENUM == fieldEnumType {
-                    field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
-                        &field.field_id,
-                        &formId,
-                        &userId,
-                        connector,
-                    );
-                }
+                for fieldResult in fieldListResult.iter() {
+                    let mut field = Field::default();
+                    field.field_id = fieldResult.id.clone();
+                    field.field_name = fieldResult.field_name.clone();
+                    field.field_type = fieldResult.field_type.clone();
+                    field.field_order = fieldResult.field_order;
+                    field.field_mandatory = fieldResult.field_manatory;
+                    let fieldEnumTypeResult =
+                        field.field_type.to_uppercase().parse::<KindOfFieldType>();
+                    let fieldEnumType = fieldEnumTypeResult.unwrap();
 
-                // get values from database
-                if (patientId != "*") && (processValueId != "*") {
-                    match fieldEnumType {
-                        KindOfFieldType::ENUM => {
-                            field.field_value = super::Entities::EnumValue::GetEnumValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::STR => {
-                            field.field_value = super::Entities::TextValue::GetTextValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::INTEGER => {
-                            field.field_value = super::Entities::NumberValue::GetIntValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::DATE => {
-                            field.field_value = super::Entities::DatetimeValue::GetDateValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::DATETIME => {
-                            field.field_value = super::Entities::DatetimeValue::GetDatetimeValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::BOOL => {
-                            field.field_value = super::Entities::BooleanValue::GetBoolValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        KindOfFieldType::FLOAT => {
-                            field.field_value = super::Entities::NumberValue::GetFloatValue(
-                                &field.field_id,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &userId,
-                                connector,
-                            );
-                        }
-                        _ => unreachable!(),
+                    // get options for enumerations
+                    if KindOfFieldType::ENUM == fieldEnumType {
+                        field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
+                            &field.field_id,
+                            &formId,
+                            &userId,
+                            connector,
+                        );
                     }
+
+                    // get values from database
+                    if (patientId != "*") && !processValueId.is_empty() {
+                        match fieldEnumType {
+                            KindOfFieldType::ENUM => {
+                                field.field_value = super::Entities::EnumValue::GetEnumValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            KindOfFieldType::STR => {
+                                field.field_value = super::Entities::TextValue::GetTextValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            KindOfFieldType::INTEGER => {
+                                field.field_value = super::Entities::NumberValue::GetIntValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            KindOfFieldType::DATE => {
+                                field.field_value = super::Entities::DatetimeValue::GetDateValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            KindOfFieldType::DATETIME => {
+                                field.field_value =
+                                    super::Entities::DatetimeValue::GetDatetimeValue(
+                                        &field.field_id,
+                                        &patientId,
+                                        &processValueId,
+                                        &formId,
+                                        &userId,
+                                        connector,
+                                    );
+                            }
+                            KindOfFieldType::BOOL => {
+                                field.field_value = super::Entities::BooleanValue::GetBoolValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            KindOfFieldType::FLOAT => {
+                                field.field_value = super::Entities::NumberValue::GetFloatValue(
+                                    &field.field_id,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    &userId,
+                                    connector,
+                                );
+                            }
+                            _ => unreachable!(),
+                        }
+                    }
+
+                    fields.push(field);
                 }
 
-                fields.push(field);
-            }
+                form.form_fields = Some(fields);
+                repository.molgenDbData.push(form);
 
-            form.form_fields = Some(fields);
-            repository.molgenDbData.push(form);
+                return Ok(processes);
+            }
         }
     }
 
-    Ok(processes)
+    Err(WeldsError::RowNowFound)
 }

@@ -4,6 +4,8 @@ pub mod PluginManager;
  * This struct represents the plugin manager factory
  */
 pub mod Factory {
+    use Common::Helper::Functions::getPluginRootDir;
+
     use super::PluginManager::PluginManager;
     use crate::{
         Interfaces::{IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse},
@@ -61,7 +63,7 @@ pub mod Factory {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
-        let itemRef = manager.plugins.iter().find_map(|(_key, val)| {
+        let itemRef = manager.plugins.iter().find_map(|(_, val)| {
             if val.plugin.as_ref().unwrap().name().eq(name) {
                 Some(val)
             } else {
@@ -109,26 +111,27 @@ pub mod Factory {
         function: &str,
         params: &str,
     ) -> anyhow::Result<Box<dyn IResponse>> {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
+        if isPluginLoaded(name, getPluginRootDir()) {
+            let s = getInstance();
+            let mut manager = s.inner.lock().unwrap();
+            let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
+                if val.plugin.as_ref().unwrap().name().eq(name) {
+                    Some(val)
+                } else {
+                    None
+                }
+            });
 
-        let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(name) {
-                Some(val)
-            } else {
-                None
-            }
-        });
-
-        if let Some(item) = itemRef {
-            let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
-                as *mut dyn IPlugin;
-            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
-                let protocol = plugin.buildProtocol(function, params);
-                plugin.domainSetup(path, &protocol);
-                let responseResult = plugin.getDomain().apply();
-                if let Ok(response) = responseResult {
-                    return Ok(response);
+            if let Some(item) = itemRef {
+                let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref()
+                    as *const dyn IPlugin as *mut dyn IPlugin;
+                if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                    let protocol = plugin.buildProtocol(function, params);
+                    plugin.domainSetup(path, &protocol);
+                    let responseResult = plugin.getDomain().apply();
+                    if let Ok(response) = responseResult {
+                        return Ok(response);
+                    }
                 }
             }
         }
@@ -156,5 +159,14 @@ pub mod Factory {
         }
 
         None
+    }
+
+    pub fn isPluginLoaded(name: &'static str, pluginpath: &'static str) -> bool {
+        let mut loaded = FindIdByName(name).is_some();
+        if !loaded {
+            loaded = LoadPlugins(pluginpath);
+        }
+
+        loaded
     }
 }

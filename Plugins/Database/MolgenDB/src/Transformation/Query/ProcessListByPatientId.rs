@@ -44,18 +44,23 @@ pub(crate) fn CreateProcessListByPatientId(
             .filter(|s| s.1.patientId.eq(&patientId))
             .collect::<Vec<_>>();
 
-        for processValue in foundProcessValues.iter() {
-            let processId = processValue.1.processId.clone();
-            let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
-            if let Some(foundProcess) = foundProcessOption {
-                let mut process = Box::new(Process::default());
-                process.process_id = foundProcess.1.id.clone();
-                process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
-                process.process_value_id = Some(processValue.1.id.clone());
-                repository.molgenDbData.push(process);
+        if !foundProcessValues.is_empty() {
+            for processValue in foundProcessValues.iter() {
+                let processId = processValue.1.processId.clone();
+                let foundProcessOption =
+                    processes.iter().enumerate().find(|s| *s.1.id == processId);
+                if let Some(foundProcess) = foundProcessOption {
+                    let mut process = Box::new(Process::default());
+                    process.process_id = foundProcess.1.id.clone();
+                    process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+                    process.process_value_id = Some(processValue.1.id.clone());
+                    repository.molgenDbData.push(process);
+                }
             }
+
+            return Ok(processes);
         }
     }
 
-    Ok(processes)
+    Err(WeldsError::RowNowFound)
 }

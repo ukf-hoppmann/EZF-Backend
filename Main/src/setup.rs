@@ -1,4 +1,4 @@
-use Common::Helper::Functions::{getHomeDir, to_static_str};
+use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::ConfigCore::ConfigCore, Interfaces::KindOfDataType,
     Repositories::ConfigRepository::ConfigRepository,
@@ -24,8 +24,7 @@ pub(crate) fn prepareStartup() -> bool {
                     KindOfDataType::CoreConfig => {
                         if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
                             for module in configCore.mainConfig.modules.clone().into_iter() {
-                                result =
-                                    result && UseCases::ModuleLoader::Load(to_static_str(module));
+                                result = result && !module.is_empty();
                             }
                         }
                     }

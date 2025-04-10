@@ -132,12 +132,15 @@ pub(crate) fn CreateFormlistByProcessId(
                         Some(foundProcessValues.first().unwrap().1.id.clone());
                 }
             }
-            let forms = CreateForms(&fieldlistExpression, &userId, &formListResult, connector)?;
-            process.forms = Some(forms);
-            processInterface = process;
-            repository.molgenDbData.push(processInterface);
+            if (patientId == "*") || ((patientId != "*") && process.process_value_id.is_some()) {
+                let forms = CreateForms(&fieldlistExpression, &userId, &formListResult, connector)?;
+                process.forms = Some(forms);
+                processInterface = process;
+                repository.molgenDbData.push(processInterface);
+                return Ok(processes);
+            }
         }
     }
 
-    Ok(processes)
+    Err(WeldsError::RowNowFound)
 }

@@ -17,6 +17,7 @@ INNER JOIN patient_identifiers patidentifiers ON
 	patidentifiers.patient_id = fv.patient_id
 WHERE
 	booleanvalues.field_id = @p1
+	AND fv.id IS NOT NULL
 	AND fv.patient_id = @p2
 	AND fv.process_value_id = @p3
 	AND fv.form_id = @p4

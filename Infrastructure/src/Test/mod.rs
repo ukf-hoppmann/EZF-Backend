@@ -19,10 +19,10 @@ mod infrastructuretests {
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
-    const TEST_PAT_ID: &'static str = "30BA693B-DDB3-475B-851B-64D54AA206C8";
-    const TEST_PROC_ID: &'static str = "d6b56bf9-42a0-4da0-a336-7dcf129c26de";
-    const TEST_FORM_ID: &'static str = "812ab2a0-3cfa-4e68-8613-c76aa5079764";
-    const TEST_PVAL_ID: &'static str = "31DF6543-059F-4B13-A358-5A1D367A7CEE";
+    const TEST_PAT_ID: &'static str = "F9B93B88-24CB-4818-99A5-0AB28E40B44F";
+    const TEST_PROC_ID: &'static str = "62443faf-f386-4de5-a149-061a28c54c47";
+    const TEST_FORM_ID: &'static str = "8f8894da-aba3-42c2-8902-ccf2b7338e34";
+    const TEST_PVAL_ID: &'static str = "63DC79AD-5801-486A-9319-1396492A71FD";
 
     #[named]
     #[test]
@@ -427,7 +427,7 @@ mod infrastructuretests {
         Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let json = readfiletostring(&format!(
-            "{}/d6b56bf9-42a0-4da0-a336-7dcf129c26de_response_1744037738899.json",
+            "{}/62443faf-f386-4de5-a149-061a28c54c47_response_1744292576089.json",
             "/tmp"
         ))
         .unwrap();

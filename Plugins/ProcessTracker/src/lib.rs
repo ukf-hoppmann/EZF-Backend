@@ -107,20 +107,20 @@ impl IPlugin for ProcessTracker {
             if let Some(params) = paramsRef {
                 self.database = params.0.to_string();
                 let name = to_static_str(self.database.clone());
-                if !UseCases::Plugin::Factory::FetchPluginByName(name).is_some() {
-                    let plugindir = to_static_str(
-                        UseCases::GetPluginDatabaseConfigPath(name)
-                            .to_string_lossy()
-                            .to_string(),
-                    );
-                    UseCases::Plugin::Factory::LoadPlugins(plugindir);
-                }
+                let pluginpath = to_static_str(
+                    UseCases::GetPluginDatabaseConfigPath(name)
+                        .to_string_lossy()
+                        .to_string(),
+                );
 
-                let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
-                if let Some(plugin) = pluginRef {
-                    let mut protocol = protocol.clone();
-                    protocol.params = params.1.to_string();
-                    plugin.domainSetup(None, &protocol);
+                let loaded = UseCases::Plugin::Factory::isPluginLoaded(name, pluginpath);
+                if loaded {
+                    let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
+                    if let Some(plugin) = pluginRef {
+                        let mut protocol = protocol.clone();
+                        protocol.params = params.1.to_string();
+                        plugin.domainSetup(None, &protocol);
+                    }
                 }
             }
         } else {

@@ -12,7 +12,6 @@ pub fn all_options() {}
 
 #[openapi]
 #[get("/test")]
-// pub fn getTest(_key: ApiKey) -> Json<bool>{
 pub fn getTest() -> Json<bool> {
     Json(true)
 }
@@ -22,15 +21,14 @@ pub fn getTest() -> Json<bool> {
 */
 #[openapi]
 #[get("/getPatientList")]
-// pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<Vec<PatientCore>>{
-pub fn getPatientList() -> Json<Vec<PatientCore>> {
+pub fn getPatientList() -> Json<Option<Vec<PatientCore>>> {
     let result = processGetPatientList();
     let returnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(Vec::new()),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
-    // println!("ReturnData: {:?}", returnData);
-    return returnData;
+
+    returnData
 }
 
 ///////////////////////////////////////////
@@ -41,23 +39,23 @@ pub fn getPatientList() -> Json<Vec<PatientCore>> {
 //// Without patientId
 #[openapi]
 #[get("/getTemplateProcessList")]
-pub fn getTemplateProcessList() -> Json<Vec<Process>> {
+pub fn getTemplateProcessList() -> Json<Option<Vec<Process>>> {
     let result = processGetTemplateProcessList();
     let returnValue = match result {
-        Ok(data) => data,
-        Err(_) => Vec::new(),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
 
-    Json(returnValue)
+    returnValue
 }
 
 #[openapi]
 #[get("/getTemplateProcess/<processId>")]
-pub fn getTemplateProcess(processId: &str) -> Json<Process> {
+pub fn getTemplateProcess(processId: &str) -> Json<Option<Process>> {
     let result = processGetTemplateProcess(processId);
     let rerturnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(Process::default()),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
 
     return rerturnData;
@@ -65,15 +63,14 @@ pub fn getTemplateProcess(processId: &str) -> Json<Process> {
 
 #[openapi]
 #[get("/getTemplateForm/<processId>/<formId>")]
-pub fn getTemplateForm(processId: &str, formId: &str) -> Json<Form> {
+pub fn getTemplateForm(processId: &str, formId: &str) -> Json<Option<Form>> {
     let result = processGetTemplateForm(processId, formId);
-    println!("Result: {:?}", result);
     let rerturnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(Form::default()),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
 
-    return rerturnData;
+    rerturnData
 }
 
 ///////////////////
@@ -81,35 +78,35 @@ pub fn getTemplateForm(processId: &str, formId: &str) -> Json<Form> {
 
 #[openapi]
 #[get("/getProcessListByPatientId/<patientId>")]
-pub fn getProcessListByPatientId(patientId: &str) -> Json<Vec<Process>> {
+pub fn getProcessListByPatientId(patientId: &str) -> Json<Option<Vec<Process>>> {
     let result = processGetProcessListByPatientId(patientId);
     let returnValue = match result {
-        Ok(data) => data,
-        Err(_) => Vec::new(),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
-    Json(returnValue)
+
+    returnValue
 }
 
 #[openapi]
 #[get("/getProcessByPatientId/<patientId>/<processId>")]
-pub fn getProcessByPatientId(patientId: &str, processId: &str) -> Json<Process> {
+pub fn getProcessByPatientId(patientId: &str, processId: &str) -> Json<Option<Process>> {
     let result = processGetProcessByPatientId(patientId, processId);
     let rerturnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(Process::default()),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
 
-    return rerturnData;
+    rerturnData
 }
 
 #[openapi]
 #[get("/getFormByPatientId/<patientId>/<processId>/<formId>")]
-pub fn getFormByPatientId(patientId: &str, processId: &str, formId: &str) -> Json<Form> {
+pub fn getFormByPatientId(patientId: &str, processId: &str, formId: &str) -> Json<Option<Form>> {
     let result = processGetFormByFormId(patientId, processId, formId);
-    println!("Result: {:?}", result);
     let rerturnData = match result {
-        Ok(data) => Json(data),
-        Err(_) => Json(Form::default()),
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
     };
 
     return rerturnData;
