@@ -2,7 +2,6 @@ use std::io::ErrorKind;
 
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
-use Common::Helper::Functions::to_static_str;
 use Entities::{
     Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
     Interfaces::IData::IData,
@@ -52,12 +51,7 @@ pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = "*".to_string();
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            &params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
                 let patientResult = serde_json::from_str::<Vec<Process>>(&json);
@@ -88,12 +82,7 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
             processId,
             QueryType::QueryFormListResultData.to_string(),
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            &params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -130,12 +119,7 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
             QueryType::QueryFieldListResultData.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            &params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -177,12 +161,7 @@ pub(crate) fn processGetFormByFormId(
             QueryType::QueryFieldListResultData.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            &params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -217,12 +196,7 @@ pub(crate) fn processGetProcessByPatientId(patientId: &str, processId: &str) -> 
             processId,
             QueryType::QueryFormListResultData.to_string(),
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            &params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -253,12 +227,7 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = patientId;
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            to_static_str(pluginname),
-            None,
-            &function,
-            params,
-        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, params);
 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -306,7 +275,7 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::InsertOrUpdateFormValues.to_string(),
             );
             let response = UseCases::Plugin::Factory::ApplyPlugin(
-                to_static_str(pluginname),
+                pluginname,
                 None,
                 &UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string(),
                 &params,

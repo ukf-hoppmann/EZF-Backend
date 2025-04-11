@@ -4,6 +4,7 @@ use serde_json::{error, Error};
 use std::{any::Any, collections::HashMap};
 use uuid::Uuid;
 use Common::Helper::vectorize;
+use Common::Helper::Functions::to_static_str;
 use Common::Interfaces::IDynamic::IDynamic;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,7 +34,7 @@ impl MainConfig {
         &self,
         value: &str,
         searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<String> {
+    ) -> Option<&'static str> {
         let indexOption = searchmap
             .iter()
             .enumerate()
@@ -41,7 +42,7 @@ impl MainConfig {
 
         if let Some(index) = indexOption {
             let key = index.1 .0.key.clone();
-            return Some(key);
+            return Some(to_static_str(key));
         }
 
         None
@@ -51,10 +52,10 @@ impl MainConfig {
         &self,
         functionname: &str,
         searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<String> {
+    ) -> Option<&'static str> {
         let result = searchmap.iter().find_map(|(key, val)| {
             if key.key.eq(functionname) {
-                Some(val.clone())
+                Some(to_static_str(val.clone()))
             } else {
                 None
             }
@@ -67,7 +68,7 @@ impl MainConfig {
         &self,
         inputvalue: &str,
         searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<String> {
+    ) -> Option<&'static str> {
         let foundkeys = MainConfig::find_keys_for_value(
             &self.function_modules,
             inputvalue.to_lowercase().as_str(),
@@ -80,7 +81,7 @@ impl MainConfig {
 
         if let Some(index) = indexOption {
             let value: String = searchmap[index.1].to_owned().into();
-            return Some(value);
+            return Some(to_static_str(value));
         }
 
         None
