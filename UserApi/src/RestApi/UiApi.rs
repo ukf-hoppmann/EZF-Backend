@@ -58,7 +58,7 @@ pub fn getTemplateProcess(processId: &str) -> Json<Option<Process>> {
         Err(_) => Json(None),
     };
 
-    return rerturnData;
+    rerturnData
 }
 
 #[openapi]
@@ -109,7 +109,7 @@ pub fn getFormByPatientId(patientId: &str, processId: &str, formId: &str) -> Jso
         Err(_) => Json(None),
     };
 
-    return rerturnData;
+    rerturnData
 }
 
 //////////////////////
@@ -135,6 +135,7 @@ pub fn persistProcessForm(
         "empty" => None,
         _ => Some(processValueId),
     };
+
     let success = processPersistProcessForm(processValueId, patientId, processId, form_data);
     Json(success)
 }

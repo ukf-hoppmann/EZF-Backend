@@ -59,12 +59,12 @@ pub mod Factory {
     /*
      * This function is used to fetch the plugin
      */
-    pub fn FetchPluginByName(name: &'static str) -> Option<&'static mut dyn IPlugin> {
+    pub fn FetchPluginByName(pluginname: &'static str) -> Option<&'static mut dyn IPlugin> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let itemRef = manager.plugins.iter().find_map(|(_, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(name) {
+            if val.plugin.as_ref().unwrap().name().eq(pluginname) {
                 Some(val)
             } else {
                 None
@@ -106,16 +106,16 @@ pub mod Factory {
     }
 
     pub fn ApplyPlugin(
-        name: &'static str,
+        pluginname: &'static str,
         path: Option<&str>,
         function: &str,
         params: &str,
     ) -> anyhow::Result<Box<dyn IResponse>> {
-        if isPluginLoaded(name, getPluginRootDir()) {
+        if isPluginLoaded(pluginname, getPluginRootDir()) {
             let s = getInstance();
             let mut manager = s.inner.lock().unwrap();
             let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
-                if val.plugin.as_ref().unwrap().name().eq(name) {
+                if val.plugin.as_ref().unwrap().name().eq(pluginname) {
                     Some(val)
                 } else {
                     None
@@ -142,12 +142,12 @@ pub mod Factory {
     /*
      * This function is used to find the id by name
      */
-    pub fn FindIdByName(name: &'static str) -> Option<i64> {
+    pub fn FindIdByName(pluginname: &'static str) -> Option<i64> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let itemRef = manager.plugins.iter().find_map(|(key, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(name) {
+            if val.plugin.as_ref().unwrap().name().eq(pluginname) {
                 Some(key)
             } else {
                 None
@@ -161,8 +161,8 @@ pub mod Factory {
         None
     }
 
-    pub fn isPluginLoaded(name: &'static str, pluginpath: &'static str) -> bool {
-        let mut loaded = FindIdByName(name).is_some();
+    pub fn isPluginLoaded(pluginname: &'static str, pluginpath: &'static str) -> bool {
+        let mut loaded = FindIdByName(pluginname).is_some();
         if !loaded {
             loaded = LoadPlugins(pluginpath);
         }

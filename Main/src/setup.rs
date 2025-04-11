@@ -6,7 +6,7 @@ use Entities::{
 use Infrastructure::{BuildOperationHandler, Datasource};
 use UseCases::Protocol::GeneralFuncton;
 
-pub(crate) fn prepareStartup() -> bool {
+pub(crate) fn prepareStartup() -> Result<(), std::io::Error> {
     let mut result = Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
@@ -15,24 +15,27 @@ pub(crate) fn prepareStartup() -> bool {
     );
 
     let response =
-        UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
-    if let Ok(response) = response.as_ref() {
-        let repositoryRef = response.getRepository();
-        if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-            for setting in repository.settingsMap.iter() {
-                match setting.0 {
-                    KindOfDataType::CoreConfig => {
-                        if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                            for module in configCore.mainConfig.modules.clone().into_iter() {
-                                result = result && !module.is_empty();
-                            }
+        UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler)?;
+    let repositoryRef = response.getRepository();
+    if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
+        for setting in repository.settingsMap.iter() {
+            match setting.0 {
+                KindOfDataType::CoreConfig => {
+                    if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
+                        result = result && !configCore.mainConfig.function_modules.is_empty();
+                        if result {
+                            UserApi::MainConfigFactory::createInstance(&configCore.mainConfig);
                         }
                     }
-                    _ => unreachable!(),
                 }
+                _ => unreachable!(),
             }
         }
     }
 
-    result
+    if result {
+        Ok(())
+    } else {
+        Err(std::io::Error::from(std::io::ErrorKind::Other).into())
+    }
 }

@@ -2,6 +2,7 @@ use std::io::ErrorKind;
 
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
+use Common::Helper::Functions::to_static_str;
 use Entities::{
     Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
     Interfaces::IData::IData,
@@ -45,18 +46,24 @@ pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = "*".to_string();
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string(),
-        &params,
-    );
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-            if let Ok(processes) = patientResult.as_ref() {
-                returnValue = Ok(processes.clone());
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
+
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = "*".to_string();
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            &params,
+        );
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                if let Ok(processes) = patientResult.as_ref() {
+                    returnValue = Ok(processes.clone());
+                }
             }
         }
     }
@@ -71,24 +78,30 @@ pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
 pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = format!(
-        "*;{}:{}",
-        processId,
-        QueryType::QueryFormListResultData.to_string(),
-    );
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string(),
-        &params,
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let processResult = serde_json::from_str::<Vec<Process>>(&json);
-            if let Ok(processes) = processResult.as_ref() {
-                if processes.len() > 0 {
-                    returnValue = Ok(processes[0].clone());
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "*;{}:{}",
+            processId,
+            QueryType::QueryFormListResultData.to_string(),
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            &params,
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                if let Ok(processes) = processResult.as_ref() {
+                    if processes.len() > 0 {
+                        returnValue = Ok(processes[0].clone());
+                    }
                 }
             }
         }
@@ -104,27 +117,33 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
 pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = format!(
-        "*;{};{}:{}:{}",
-        processId,
-        formId,
-        QueryType::QueryFormListResultData.to_string(),
-        QueryType::QueryFieldListResultData.to_string(),
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string(),
-        &params,
-    );
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "*;{};{}:{}:{}",
+            processId,
+            formId,
+            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string(),
+        );
 
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let formResult = serde_json::from_str::<Vec<Form>>(&json);
-            if let Ok(form) = formResult.as_ref() {
-                if form.len() > 0 {
-                    returnValue = Ok(form[0].clone());
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            &params,
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                if let Ok(form) = formResult.as_ref() {
+                    if form.len() > 0 {
+                        returnValue = Ok(form[0].clone());
+                    }
                 }
             }
         }
@@ -144,28 +163,34 @@ pub(crate) fn processGetFormByFormId(
 ) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = format!(
-        "{};{};{}:{}:{}",
-        patientId,
-        processId,
-        formId,
-        QueryType::QueryFormListResultData.to_string(),
-        QueryType::QueryFieldListResultData.to_string(),
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string(),
-        &params,
-    );
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{};{}:{}:{}",
+            patientId,
+            processId,
+            formId,
+            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string(),
+        );
 
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let formResult = serde_json::from_str::<Vec<Form>>(&json);
-            if let Ok(form) = formResult.as_ref() {
-                if form.len() > 0 {
-                    returnValue = Ok(form[0].clone());
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            &params,
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                if let Ok(form) = formResult.as_ref() {
+                    if form.len() > 0 {
+                        returnValue = Ok(form[0].clone());
+                    }
                 }
             }
         }
@@ -181,25 +206,31 @@ pub(crate) fn processGetFormByFormId(
 pub(crate) fn processGetProcessByPatientId(patientId: &str, processId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = format!(
-        "{};{}:{}",
-        patientId,
-        processId,
-        QueryType::QueryFormListResultData.to_string(),
-    );
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string(),
-        &params,
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let processResult = serde_json::from_str::<Vec<Process>>(&json);
-            if let Ok(processes) = processResult.as_ref() {
-                if processes.len() > 0 {
-                    returnValue = Ok(processes[0].clone());
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}:{}",
+            patientId,
+            processId,
+            QueryType::QueryFormListResultData.to_string(),
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            &params,
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                if let Ok(processes) = processResult.as_ref() {
+                    if processes.len() > 0 {
+                        returnValue = Ok(processes[0].clone());
+                    }
                 }
             }
         }
@@ -216,19 +247,25 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let params = patientId;
-    let response = UseCases::Plugin::Factory::ApplyPlugin(
-        "ProcessTracker",
-        None,
-        &UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string(),
-        params,
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-            if let Ok(processes) = patientResult.as_ref() {
-                returnValue = Ok(processes.clone());
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = patientId;
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            to_static_str(pluginname),
+            None,
+            &function,
+            params,
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                if let Ok(processes) = patientResult.as_ref() {
+                    returnValue = Ok(processes.clone());
+                }
             }
         }
     }
@@ -248,32 +285,39 @@ pub(crate) fn processPersistProcessForm(
 ) -> bool {
     let mut result = false;
     if let Ok(formAsJson) = form.to_json() {
-        let optProcessValueId: &str = match processValueId {
-            Some(optProcessValueId) => optProcessValueId,
+        let processValueId: &str = match processValueId {
+            Some(processValueId) => processValueId,
             None => "*",
         };
 
-        let params = format!(
-            "{};{};{};{}:{}:{}:{}",
-            optProcessValueId,
-            patientId,
-            processId,
-            general_purpose::STANDARD.encode(formAsJson),
-            WriteToDBType::InsertProcessValues.to_string(),
-            WriteToDBType::UpdateProcessValues.to_string(),
-            WriteToDBType::InsertOrUpdateFormValues.to_string(),
-        );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
-            "ProcessTracker",
-            None,
-            &UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string(),
-            &params,
-        );
+        let mainConfig = crate::MainConfigFactory::getConfig();
+        let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
-        if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json) {
-                    result = true
+        let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+        if let Some(pluginname) = pluginnameOption {
+            let params = format!(
+                "{};{};{};{}:{}:{}:{}",
+                processValueId,
+                patientId,
+                processId,
+                general_purpose::STANDARD.encode(formAsJson),
+                WriteToDBType::InsertProcessValues.to_string(),
+                WriteToDBType::UpdateProcessValues.to_string(),
+                WriteToDBType::InsertOrUpdateFormValues.to_string(),
+            );
+            let response = UseCases::Plugin::Factory::ApplyPlugin(
+                to_static_str(pluginname),
+                None,
+                &UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string(),
+                &params,
+            );
+
+            if let Ok(response) = response.as_ref() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json)
+                    {
+                        result = true
+                    }
                 }
             }
         }

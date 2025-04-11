@@ -131,7 +131,7 @@ pub fn ApplyPatientManager(
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
     callbackHandler: BuildOperationHandling,
-) -> anyhow::Result<Box<dyn IResponse>> {
+) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
     let s = getInstance();
     let seqManager = s.inner.lock().unwrap();
     let mut domain = seqManager.setup(path, protocol, callbackHandler);

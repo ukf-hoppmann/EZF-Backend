@@ -17,7 +17,7 @@ byte-unit = "5.1.4"
 rust-embed = "8.3.0"
 strfmt = "0.2.4"
 dotenvy = "0.15"
-serde = "*"
+serde = { version = "*", features = ["derive"] }
 serde_json = "*"
 serde_derive = "*"
 string-builder = "0.2.0"

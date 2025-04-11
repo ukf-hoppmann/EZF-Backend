@@ -1,3 +1,9 @@
 {
-  "modules": ["ProcessTracker"]
+    "function_modules": [
+    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
+    [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
+    [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
+    [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
+    [{ "key": "PersistProcessForm" }, "ProcessTracker"]
+  ]
 }

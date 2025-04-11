@@ -1,14 +1,21 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
 use serde_json::{error, Error};
-use std::any::Any;
+use std::{any::Any, collections::HashMap};
 use uuid::Uuid;
+use Common::Helper::vectorize;
 use Common::Interfaces::IDynamic::IDynamic;
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MappingKey {
+    pub key: String,
+}
+
 #[repr(C)]
-#[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
-    pub modules: Vec<String>,
+    #[serde(with = "vectorize")]
+    pub function_modules: HashMap<MappingKey, String>,
 }
 
 impl MainConfig {
@@ -21,6 +28,78 @@ impl MainConfig {
         let result = serde_json::to_string(self);
         result
     }
+
+    pub fn findKeyfromMapping(
+        &self,
+        value: &str,
+        searchmap: &HashMap<MappingKey, String>,
+    ) -> Option<String> {
+        let indexOption = searchmap
+            .iter()
+            .enumerate()
+            .find(|&r| r.1 .1.eq(value.to_lowercase().as_str()));
+
+        if let Some(index) = indexOption {
+            let key = index.1 .0.key.clone();
+            return Some(key);
+        }
+
+        None
+    }
+
+    pub fn findValue(
+        &self,
+        functionname: &str,
+        searchmap: &HashMap<MappingKey, String>,
+    ) -> Option<String> {
+        let result = searchmap.iter().find_map(|(key, val)| {
+            if key.key.eq(functionname) {
+                Some(val.clone())
+            } else {
+                None
+            }
+        });
+
+        result
+    }
+
+    pub fn findMappedValue(
+        &self,
+        inputvalue: &str,
+        searchmap: &HashMap<MappingKey, String>,
+    ) -> Option<String> {
+        let foundkeys = MainConfig::find_keys_for_value(
+            &self.function_modules,
+            inputvalue.to_lowercase().as_str(),
+        );
+
+        let indexOption = foundkeys
+            .iter()
+            .enumerate()
+            .find(|&key| searchmap.contains_key(key.1));
+
+        if let Some(index) = indexOption {
+            let value: String = searchmap[index.1].to_owned().into();
+            return Some(value);
+        }
+
+        None
+    }
+
+    fn find_keys_for_value<'a>(
+        map: &'a HashMap<MappingKey, String>,
+        value: &str,
+    ) -> Vec<&'a MappingKey> {
+        map.iter()
+            .filter_map(|(key, val)| {
+                if val.to_lowercase().eq(value.to_lowercase().as_str()) {
+                    Some(key)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
 }
 
 /*
@@ -29,7 +108,7 @@ impl MainConfig {
     Genetic data will be linked but stored in a different struct.
 */
 #[repr(C)]
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ConfigCore {
     #[serde(skip)]
     pub id: Uuid,

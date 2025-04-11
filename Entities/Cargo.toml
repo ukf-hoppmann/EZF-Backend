@@ -11,7 +11,9 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 Common = {path = "../Common"}
 strfmt = "0.2.4"
 log = "0.4.20"
-serde = "*"
+multimap = "0.10.0"
+serde_with = "*"
+serde = { version = "*", features = ["derive"] }
 serde_json = "*"
 serde_derive = "*"
 typetag = "*"
