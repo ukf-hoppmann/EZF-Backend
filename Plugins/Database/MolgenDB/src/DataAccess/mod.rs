@@ -26,8 +26,10 @@ pub(crate) mod SqlScripts {
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
-    const QUERY_PROCESSVALUELISTBYPATIENTIDRESULTDATA: &'static str =
-        "processValueListByPatientIdResultData.sql";
+    const QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA: &'static str =
+        "processValueIdByPatientIdResultData.sql";
+    const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
+        "processValueIdByPatientAndProcessIdResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -132,9 +134,20 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryProcessValueListByPatientIdResultData => {
+                QueryType::QueryProcessValueIdByPatientIdResultData => {
                     let ref resourceOption =
-                        QueryAssets::get(QUERY_PROCESSVALUELISTBYPATIENTIDRESULTDATA);
+                        QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+
+                QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

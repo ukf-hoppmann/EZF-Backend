@@ -2,12 +2,12 @@ use super::FormData::Form;
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::error;
+use serde_json::{error, Value};
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ProcessesCore {
     pub piz: String,
     pub patient_id: String,
@@ -61,6 +61,7 @@ pub struct Process {
     pub process_id: String,
     pub process_name: String,
     pub process_value_id: Option<String>,
+    pub created_at: Value,
     pub forms: Option<Vec<Form>>,
 }
 

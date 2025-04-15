@@ -67,7 +67,7 @@ mod tests {
         // let ret = processGetProcessTemplateList();
         // let ret = processGetProcessListByPatientId(_patientId);
         // let ret = processGetProcessByProcessId(Some(_patientId), _processId);
-        let ret = processGetFormByFormId(_patientId, _processId, _formId);
+        let ret = processGetFormByFormId(_processValueId, _formId);
         // let ret = processGetFormByFormId(None, _processId, _formId);
         // let ret = processGetPatientList();
 

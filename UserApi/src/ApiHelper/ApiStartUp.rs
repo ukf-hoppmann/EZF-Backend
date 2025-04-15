@@ -1,13 +1,14 @@
 use std::{collections::HashMap, thread};
 
 use rocket::{routes, Build, Config, Rocket, Route};
-use rocket_okapi::{ openapi_get_routes, swagger_ui::{ make_swagger_ui, SwaggerUIConfig } };
+use rocket_okapi::{
+    openapi_get_routes,
+    swagger_ui::{make_swagger_ui, SwaggerUIConfig},
+};
 
 use crate::RestApi::UiApi;
 
 use super::ApiFairings::ApiCors;
-
-
 
 /*
     This function prepares the routes for the rocket server
@@ -16,21 +17,19 @@ use super::ApiFairings::ApiCors;
     - all created routs need to be passed in here
 */
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
-    
     let routesVec = openapi_get_routes![
+        //UiApi::redirect,
         UiApi::getPatientList,
-
         // ProcessManger api endpoints
         UiApi::getTemplateProcessList,
         UiApi::getTemplateProcess,
         UiApi::getTemplateForm,
-
         UiApi::getProcessListByPatientId,
         UiApi::getProcessByPatientId,
         UiApi::getFormByPatientId,
         UiApi::persistProcessForm
     ];
-    
+
     let mut openApiRouteMap = HashMap::new();
     openApiRouteMap.insert("/".to_string(), routesVec);
     return openApiRouteMap;
@@ -41,14 +40,11 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     It returns a rocket configuration
 */
 
-pub fn prepareRocketConfig() -> Config{
-let figment = rocket::Config::figment();
-let rocketConfig = rocket::Config::from(figment);
-return rocketConfig;
+pub fn prepareRocketConfig() -> Config {
+    let figment = rocket::Config::figment();
+    let rocketConfig = rocket::Config::from(figment);
+    return rocketConfig;
 }
-
-
-
 
 /*
     This function starts the rocket server
@@ -60,34 +56,30 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     let routesMap = prepareRocketRoutes();
     let threadName = Common::Helper::Functions::to_static_str("UserApi".to_string());
 
-    let apiThread = Some(
-        thread::spawn(move || {
-            rocket::tokio::runtime::Builder::new_current_thread()
-                .worker_threads(rocketConfig.workers)
-                .thread_name(threadName)
-                .enable_all()
-                .build()
-                .expect(&format!("Creation of thread {} failed", threadName))
-                .block_on(async move {
-                    let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
-                });
-            
-        })
-    );
+    let apiThread = Some(thread::spawn(move || {
+        rocket::tokio::runtime::Builder::new_current_thread()
+            .worker_threads(rocketConfig.workers)
+            .thread_name(threadName)
+            .enable_all()
+            .build()
+            .expect(&format!("Creation of thread {} failed", threadName))
+            .block_on(async move {
+                let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
+            });
+    }));
 
     return apiThread;
 }
-
-
-
 
 /*
     This function prepares the rocket server
     It returns a rocket server
 */
 
-pub fn preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> Rocket<Build> {
-
+pub fn preapreRocketRestApi(
+    config: Config,
+    routesMap: HashMap<String, Vec<Route>>,
+) -> Rocket<Build> {
     let mut api = rocket::custom(config);
 
     // add routes to the rocket server
@@ -105,34 +97,23 @@ pub fn preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route
                 &(SwaggerUIConfig {
                     url: "../openapi.json".to_owned(),
                     ..Default::default()
-                })
-            )
+                }),
+            ),
         );
     }
 
     api = addFairings(api);
 
-    return  api;
+    return api;
 }
-
-
-
-
-
 
 /*
     This function adds fairings to the rocket server
     It returns a rocket server
 */
 fn addFairings(mut api: Rocket<Build>) -> Rocket<Build> {
-    
     // add cors headers to the response
     api = ApiCors::addCors(api);
 
-
-
-
-
     return api;
-    
 }

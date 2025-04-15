@@ -294,8 +294,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "*;{}:{}", // Patient Id; Process Id
-                    TEST_PROC_ID,
+                    "{};*:{}", // Patient Id; Process Id
+                    TEST_PVAL_ID,
                     QueryType::QueryFormListResultData.to_string(),
                 )
             ),
@@ -364,9 +364,8 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};{};{}:{}:{}", // Patient Id;Process Id;Form Id
-                    TEST_PAT_ID,
-                    TEST_PROC_ID,
+                    "{};*;{}:{}:{}", // Patient Id;Process Id;Form Id
+                    TEST_PVAL_ID,
                     TEST_FORM_ID,
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()

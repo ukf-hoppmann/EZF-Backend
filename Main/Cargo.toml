@@ -13,6 +13,9 @@ Common = {path = "../Common"}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 Infrastructure = {path = "../Infrastructure"}
+rweb = { version = "0.6", features = ["openapi"] }
+serde = "1"
+tokio = "1"
 
 
 

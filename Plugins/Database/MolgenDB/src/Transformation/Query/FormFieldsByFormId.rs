@@ -4,7 +4,7 @@ use crate::{
         process::DBProcess,
         users::DBUser,
         KindOfFieldType,
-        Scheme::{FieldListResultData, FormListResultData, ProcessValueListByPatientIdResultData},
+        Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -55,41 +55,30 @@ pub(crate) fn CreateFormFieldsByFormId(
         }
     }
 
-    let mut processValueId = String::default();
-    let mut patientId = String::default();
-    let mut processId = String::default();
-    let mut formId = String::default();
-
     let paramStr = first.0.to_lowercase().trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 3 == params.len() {
-        patientId = params[0].trim().to_lowercase().to_string();
-        processId = params[1].trim().to_lowercase().to_string();
-        formId = params[2].trim().to_lowercase().to_string();
-    }
+        let mut patientId = "*".to_string();
+        let processValueId = params[0].trim().to_lowercase().to_string();
+        let mut processId = params[1].trim().to_lowercase().to_string();
+        let formId = params[2].trim().to_lowercase().to_string();
 
-    if patientId != "*" {
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessValueListByPatientIdResultData.to_string())
-                .unwrap();
-        let processValues = fetchData::<ProcessValueListByPatientIdResultData>(
-            &expression,
-            &[&patientId, &userId],
-            connector,
-        )?;
+        if processValueId != "*" {
+            let expression =
+                GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
+            let processValues = fetchData::<ProcessValueIdResultData>(
+                &expression,
+                &[&processValueId, &userId],
+                connector,
+            )?;
 
-        let foundProcessValues = processValues
-            .iter()
-            .enumerate()
-            .filter(|s| s.1.patientId.eq(&patientId) && s.1.processId.eq(&processId))
-            .collect::<Vec<_>>();
-
-        if !foundProcessValues.is_empty() {
-            processValueId = foundProcessValues.first().unwrap().1.id.clone();
+            if !processValues.is_empty() {
+                let processValue = processValues.first().unwrap();
+                patientId = processValue.patientId.clone();
+                processId = processValue.processId.clone();
+            }
         }
-    }
 
-    if (patientId == "*") || ((patientId != "*") && !processValueId.is_empty()) {
         let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
         if let Some(foundProcess) = foundProcessOption {
             let formListResult = fetchData::<FormListResultData>(

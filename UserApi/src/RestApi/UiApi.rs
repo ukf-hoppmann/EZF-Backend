@@ -7,6 +7,9 @@ use rocket::{get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
 
+//const REDIRECT_URI: &'static str = "https://localhost:443:8000/redirect";
+//const CLIENT_ID: &'static str = "a2b23783-c0cb-48bc-98aa-ee5eb448d693";
+
 #[options("/<_..>")]
 pub fn all_options() {}
 
@@ -15,6 +18,14 @@ pub fn all_options() {}
 pub fn getTest() -> Json<bool> {
     Json(true)
 }
+
+//https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id=a2b23783-c0cb-48bc-98aa-ee5eb448d693&response_type=id_token&redirect_uri=https://localhost/docs/redirect&response_mode=form_post&scope=openid&nonce=10356100
+
+// #[openapi]
+// #[post("/redirect", format = "json", data = "<data>")]
+// pub fn redirect(data: Json<Value>) -> Json<String> {
+//     Json("redirect".to_string())
+// }
 
 /*
     This Api endpoint is used to get the patient list
@@ -89,9 +100,9 @@ pub fn getProcessListByPatientId(patientId: &str) -> Json<Option<Vec<Process>>> 
 }
 
 #[openapi]
-#[get("/getProcessByPatientId/<patientId>/<processId>")]
-pub fn getProcessByPatientId(patientId: &str, processId: &str) -> Json<Option<Process>> {
-    let result = processGetProcessByPatientId(patientId, processId);
+#[get("/getProcessByPatientId/<processValueId>")]
+pub fn getProcessByPatientId(processValueId: &str) -> Json<Option<Process>> {
+    let result = processGetProcessByPatientId(processValueId);
     let rerturnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
@@ -101,9 +112,9 @@ pub fn getProcessByPatientId(patientId: &str, processId: &str) -> Json<Option<Pr
 }
 
 #[openapi]
-#[get("/getFormByPatientId/<patientId>/<processId>/<formId>")]
-pub fn getFormByPatientId(patientId: &str, processId: &str, formId: &str) -> Json<Option<Form>> {
-    let result = processGetFormByFormId(patientId, processId, formId);
+#[get("/getFormByPatientId/<processValueId>/<formId>")]
+pub fn getFormByPatientId(processValueId: &str, formId: &str) -> Json<Option<Form>> {
+    let result = processGetFormByFormId(processValueId, formId);
     let rerturnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),

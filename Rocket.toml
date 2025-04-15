@@ -1,4 +1,4 @@
-[default]
+[global]
 address = "127.0.0.1"
 port = 8080
 workers = 16
@@ -10,3 +10,7 @@ log_level = "normal"
 # temp_dir = "/tmp"
 cli_colors = true
 secret_key = "52tMlfcLLQ8qGunsj4XU1zfIOxVnbnJDzEKuzxiK6wJAW7PaKsfnQfC/1lNgBc9VusyTFW3Vswq3OOJbKh/CSA=="
+
+#[global.tls]
+#certs = "/tmp/cert.pem"
+#key = "/tmp/key.pem"

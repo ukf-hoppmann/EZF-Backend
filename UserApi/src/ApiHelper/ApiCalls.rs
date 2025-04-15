@@ -140,11 +140,7 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
     This function is used to process the get form by form id from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetFormByFormId(
-    patientId: &str,
-    processId: &str,
-    formId: &str,
-) -> Result<Form> {
+pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = crate::MainConfigFactory::getConfig();
@@ -153,9 +149,8 @@ pub(crate) fn processGetFormByFormId(
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};{}:{}:{}",
-            patientId,
-            processId,
+            "{};*;{}:{}:{}",
+            processValueId,
             formId,
             QueryType::QueryFormListResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
@@ -182,7 +177,7 @@ pub(crate) fn processGetFormByFormId(
     This function is used to process the get process by process id from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetProcessByPatientId(patientId: &str, processId: &str) -> Result<Process> {
+pub(crate) fn processGetProcessByPatientId(processValueId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = crate::MainConfigFactory::getConfig();
@@ -191,9 +186,8 @@ pub(crate) fn processGetProcessByPatientId(patientId: &str, processId: &str) -> 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}",
-            patientId,
-            processId,
+            "{};*:{}",
+            processValueId,
             QueryType::QueryFormListResultData.to_string(),
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);

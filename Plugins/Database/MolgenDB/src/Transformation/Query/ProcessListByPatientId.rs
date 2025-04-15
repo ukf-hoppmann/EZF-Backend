@@ -1,9 +1,10 @@
 use crate::{
     DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
-        process::DBProcess, users::DBUser, Scheme::ProcessValueListByPatientIdResultData,
+        process::DBProcess, users::DBUser, Scheme::ProcessValueIdByPatientIdResultData,
     },
 };
+use serde_json::Value;
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
@@ -30,30 +31,25 @@ pub(crate) fn CreateProcessListByPatientId(
     if !expressions.is_empty() {
         let patientId = expressions[0].to_lowercase().trim().to_string();
         let expression =
-            GetQueryExpression(&QueryType::QueryProcessValueListByPatientIdResultData.to_string())
+            GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
                 .unwrap();
-        let processValues = fetchData::<ProcessValueListByPatientIdResultData>(
+        let processValues = fetchData::<ProcessValueIdByPatientIdResultData>(
             &expression,
             &[&patientId, &userId],
             connector,
         )?;
 
-        let foundProcessValues = processValues
-            .iter()
-            .enumerate()
-            .filter(|s| s.1.patientId.eq(&patientId))
-            .collect::<Vec<_>>();
-
-        if !foundProcessValues.is_empty() {
-            for processValue in foundProcessValues.iter() {
-                let processId = processValue.1.processId.clone();
+        if !processValues.is_empty() {
+            for processValue in processValues.iter() {
+                let processId = processValue.processId.clone();
                 let foundProcessOption =
                     processes.iter().enumerate().find(|s| *s.1.id == processId);
                 if let Some(foundProcess) = foundProcessOption {
                     let mut process = Box::new(Process::default());
                     process.process_id = foundProcess.1.id.clone();
                     process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
-                    process.process_value_id = Some(processValue.1.id.clone());
+                    process.process_value_id = Some(processValue.id.clone());
+                    process.created_at = Value::from(processValue.createdAt.to_string());
                     repository.molgenDbData.push(process);
                 }
             }

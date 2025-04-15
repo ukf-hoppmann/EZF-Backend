@@ -3,9 +3,10 @@ use crate::{
     InternalData::{
         process::DBProcess,
         users::DBUser,
-        Scheme::{FieldListResultData, FormListResultData, ProcessValueListByPatientIdResultData},
+        Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
+use serde_json::Value;
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Entities::{
@@ -94,52 +95,46 @@ pub(crate) fn CreateFormlistByProcessId(
 
     let params: Vec<_> = first.0.split(';').collect();
     if 2 == params.len() {
-        let patientId = params[0].to_lowercase().trim().to_string();
-        let processId = params[1].to_lowercase().trim().to_string();
+        let processValueId = params[0].to_lowercase().trim().to_string();
+        let mut processId = params[1].to_lowercase().trim().to_string();
 
-        let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
-        if let Some(foundProcess) = foundProcessOption {
-            let processInterface: Box<dyn IData>;
+        let processInterface: Box<dyn IData>;
+        let mut process = Box::new(Process::default());
 
-            let formListResult = fetchData::<FormListResultData>(
-                &formlistExpression,
-                &[&processId, &userId],
+        if processValueId != "*" {
+            let expression =
+                GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
+            let processValues = fetchData::<ProcessValueIdResultData>(
+                &expression,
+                &[&processValueId, &userId],
                 connector,
             )?;
 
-            let mut process = Box::new(Process::default());
-            process.process_id = foundProcess.1.id.clone();
-            process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
-            if patientId != "*" {
-                let expression = GetQueryExpression(
-                    &QueryType::QueryProcessValueListByPatientIdResultData.to_string(),
-                )
-                .unwrap();
-                let processValues = fetchData::<ProcessValueListByPatientIdResultData>(
-                    &expression,
-                    &[&patientId, &userId],
-                    connector,
-                )?;
-
-                let foundProcessValues = processValues
-                    .iter()
-                    .enumerate()
-                    .filter(|s| s.1.patientId.eq(&patientId) && s.1.processId.eq(&processId))
-                    .collect::<Vec<_>>();
-
-                if !foundProcessValues.is_empty() {
-                    process.process_value_id =
-                        Some(foundProcessValues.first().unwrap().1.id.clone());
-                }
-            }
-            if (patientId == "*") || ((patientId != "*") && process.process_value_id.is_some()) {
-                let forms = CreateForms(&fieldlistExpression, &userId, &formListResult, connector)?;
-                process.forms = Some(forms);
-                processInterface = process;
-                repository.molgenDbData.push(processInterface);
-                return Ok(processes);
+            if !processValues.is_empty() {
+                let processValue = processValues.first().unwrap();
+                process.process_value_id = Some(processValue.id.clone());
+                process.created_at = Value::from(processValue.createdAt.to_string());
+                processId = processValue.processId.clone();
             }
         }
+
+        let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
+        if let Some(foundProcess) = foundProcessOption {
+            process.process_id = processId.clone();
+            process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+        }
+
+        let formListResult = fetchData::<FormListResultData>(
+            &formlistExpression,
+            &[&processId, &userId],
+            connector,
+        )?;
+
+        let forms = CreateForms(&fieldlistExpression, &userId, &formListResult, connector)?;
+        process.forms = Some(forms);
+        processInterface = process;
+        repository.molgenDbData.push(processInterface);
+        return Ok(processes);
     }
 
     Err(WeldsError::RowNowFound)
