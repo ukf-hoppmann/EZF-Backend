@@ -95,13 +95,12 @@ pub fn getProcessListByPatientId(patientId: &str) -> Json<Option<Vec<Process>>> 
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
-
     returnValue
 }
 
 #[openapi]
-#[get("/getProcessByPatientId/<processValueId>")]
-pub fn getProcessByPatientId(processValueId: &str) -> Json<Option<Process>> {
+#[get("/getProcessByProcessValueId/<processValueId>")]
+pub fn getProcessByProcessValueId(processValueId: &str) -> Json<Option<Process>> {
     let result = processGetProcessByPatientId(processValueId);
     let rerturnData = match result {
         Ok(data) => Json(Some(data)),
@@ -112,8 +111,8 @@ pub fn getProcessByPatientId(processValueId: &str) -> Json<Option<Process>> {
 }
 
 #[openapi]
-#[get("/getFormByPatientId/<processValueId>/<formId>")]
-pub fn getFormByPatientId(processValueId: &str, formId: &str) -> Json<Option<Form>> {
+#[get("/getFormByProcessValueId/<processValueId>/<formId>")]
+pub fn getFormByProcessValueId(processValueId: &str, formId: &str) -> Json<Option<Form>> {
     let result = processGetFormByFormId(processValueId, formId);
     let rerturnData = match result {
         Ok(data) => Json(Some(data)),
@@ -122,6 +121,56 @@ pub fn getFormByPatientId(processValueId: &str, formId: &str) -> Json<Option<For
 
     rerturnData
 }
+
+
+
+
+/// Combined endpoints
+
+#[openapi]
+#[get("/getProcessById/<isTemplate>/<id>")]
+pub fn getProcessById(isTemplate: bool, id: &str) -> Json<Option<Process>> {
+    
+    let result;
+    if (isTemplate) {
+        result = processGetTemplateProcess(id);
+    } else {
+        result = processGetProcessByPatientId(id);
+    }
+    
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+    returnData
+}
+
+
+
+#[openapi]
+#[get("/getFormById/<isTemplate>/<fetchId>/<formId>")]
+pub fn getFormById(isTemplate: bool, fetchId: &str, formId: &str) -> Json<Option<Form>> {
+
+    let result;
+    if (isTemplate) {
+        result = processGetTemplateForm(fetchId, formId);
+    } else {
+        result = processGetFormByFormId(fetchId, formId);
+    }
+    
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+    returnData
+}
+
+
+
+
+
+
+
 
 //////////////////////
 //// persist endpoints
