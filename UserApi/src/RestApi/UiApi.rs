@@ -200,6 +200,18 @@ pub fn persistProcessForm(
     Json(success)
 }
 
+
+
+#[openapi]
+#[post("/persistPatient", format = "json", data = "<patient>")]
+pub fn persistPatient(patient: Json<PatientCore>) -> Json<bool> {
+    // let patient_data: PatientCore = patient.into_inner();
+    println!("Persisting patient: {:?}", patient);
+    // let success = processGetPatientList();
+    Json(true)
+}
+
+
 // /*
 //     This Api endpoint is used to get the patient list
 // */
