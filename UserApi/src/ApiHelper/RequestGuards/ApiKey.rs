@@ -20,7 +20,8 @@ pub enum ApiKeyError {
 }
 
 fn getMyKey() -> String {
-    return "1234".to_string();
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    return mainConfig.apikey;
 }
 
 #[rocket::async_trait]
@@ -48,7 +49,7 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
 /*
     This function returns the open api request input for the api key
 */
-impl<'a> OpenApiFromRequest<'a> for ApiKey<'a> {
+impl<'r> OpenApiFromRequest<'r> for ApiKey<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::gen::OpenApiGenerator,
         _name: String,

@@ -1,7 +1,8 @@
-use std::io::ErrorKind;
-
+use super::RequestGuards::UserAuthorization::UserAuthorization;
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
+use reqwest::Url;
+use std::io::ErrorKind;
 use Entities::{
     Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
     Interfaces::IData::IData,
@@ -10,6 +11,24 @@ use Infrastructure::{
     BuildOperationHandler,
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
+
+pub(crate) fn processGetLoginUrl() -> Url {
+    let result = UserAuthorization::login();
+    result
+}
+
+pub(crate) fn processGetLogoutUrl() -> Url {
+    let result = UserAuthorization::logout();
+    result
+}
+
+// pub(crate) fn processRedirectFromLogin(token: &str) -> Result<Value, NetworkResponse> {
+//     let response = Response {
+//         body: ResponseBody::AuthToken(token.to_string()),
+//     };
+
+//     Ok(serde_json::to_value(token).unwrap())
+// }
 
 /*
     This function is used to process the get patient list from the Api endpoint

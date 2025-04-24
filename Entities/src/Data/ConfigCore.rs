@@ -17,6 +17,12 @@ pub struct MappingKey {
 pub struct MainConfig {
     #[serde(with = "vectorize")]
     pub function_modules: HashMap<MappingKey, String>,
+    pub apikey: String,
+    pub oiaudienceid: String,
+    pub oiredirectendpoint: String,
+    pub redirectafterlogin: String,
+    pub oilogoutaddr: String,
+    pub oiloginaddr: String,
 }
 
 impl MainConfig {

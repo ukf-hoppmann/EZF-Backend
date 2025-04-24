@@ -4,6 +4,11 @@ pub mod ApiHelper;
 pub mod RestApi;
 pub(crate) mod Tests;
 
+#[macro_use]
+extern crate custom_derive;
+#[macro_use]
+extern crate enum_derive;
+
 pub mod MainConfigFactory {
     use std::sync::{Mutex, OnceLock};
     use Entities::Data::ConfigCore::MainConfig;

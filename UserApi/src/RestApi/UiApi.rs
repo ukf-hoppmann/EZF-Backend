@@ -1,45 +1,95 @@
-use crate::ApiHelper::ApiCalls::{
-    processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
-    processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
-    processGetTemplateProcessList, processPersistProcessForm,
+use crate::ApiHelper::{
+    ApiCalls::{
+        processGetFormByFormId, processGetLoginUrl, processGetLogoutUrl, processGetPatientList,
+        processGetProcessByPatientId, processGetProcessListByPatientId, processGetTemplateForm,
+        processGetTemplateProcess, processGetTemplateProcessList, processPersistProcessForm,
+    },
+    RequestGuards::{
+        ApiKey::ApiKey,
+        JWToken::{JwToken, NetworkResponse},
+        JwTokenManager::JwTokenFactory,
+        UserAuthorization::UserAuthorization,
+    },
 };
-use rocket::{get, options, post, serde::json::Json};
+use rocket::{
+    get,
+    http::{Cookie, CookieJar, SameSite},
+    options, post,
+    response::Redirect,
+    serde::json::Json,
+};
 use rocket_okapi::openapi;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
-
-//const REDIRECT_URI: &'static str = "https://localhost:443:8000/redirect";
-//const CLIENT_ID: &'static str = "a2b23783-c0cb-48bc-98aa-ee5eb448d693";
 
 #[options("/<_..>")]
 pub fn all_options() {}
 
-#[openapi]
-#[get("/test")]
-pub fn getTest() -> Json<bool> {
-    Json(true)
+#[post("/redirect", format = "form", data = "<id_token>")]
+pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
+    let jwtResult = UserAuthorization::decoder(&String::from(id_token));
+    if let Ok(jwt) = jwtResult.as_ref() {
+        let sessionId = jwt.claims["sid"].as_str();
+        if let Some(sid) = sessionId {
+            cookies.add_private(
+                Cookie::build(("sessionId", sid.to_string()))
+                    .same_site(SameSite::Lax)
+                    .build(),
+            );
+            JwTokenFactory::AddToken(sid, id_token);
+        }
+    }
+
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    Redirect::to(mainConfig.redirectafterlogin)
 }
 
-//https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id=a2b23783-c0cb-48bc-98aa-ee5eb448d693&response_type=id_token&redirect_uri=https://localhost/docs/redirect&response_mode=form_post&scope=openid&nonce=10356100
+#[openapi]
+#[get("/getLoginUrl")]
+pub fn getLoginUrl(_key: ApiKey<'_>) -> String {
+    processGetLoginUrl().to_string()
+}
 
-// #[openapi]
-// #[post("/redirect", format = "json", data = "<data>")]
-// pub fn redirect(data: Json<Value>) -> Json<String> {
-//     Json("redirect".to_string())
-// }
+#[openapi]
+#[get("/getLogoutUrl")]
+pub fn getLogoutUrl(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+    let _ = key?;
+    Ok(processGetLogoutUrl().to_string())
+}
+
+#[openapi]
+#[get("/getlogout")]
+pub fn getLogout(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    cookies: &CookieJar<'_>,
+) -> Result<(), NetworkResponse> {
+    let token = key?;
+    cookies.remove_private("sessionId");
+    let jwtResult = UserAuthorization::decoder(token.0);
+    if let Ok(jwt) = jwtResult.as_ref() {
+        let sessionId = jwt.claims["sid"].as_str();
+        if let Some(sid) = sessionId {
+            JwTokenFactory::RemoveToken(sid);
+        }
+    }
+    Ok(())
+}
 
 /*
     This Api endpoint is used to get the patient list
 */
 #[openapi]
 #[get("/getPatientList")]
-pub fn getPatientList() -> Json<Option<Vec<PatientCore>>> {
+pub fn getPatientList(
+    key: Result<JwToken<'_>, NetworkResponse>,
+) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetPatientList();
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    returnData
+    Ok(returnData)
 }
 
 ///////////////////////////////////////////
@@ -50,38 +100,50 @@ pub fn getPatientList() -> Json<Option<Vec<PatientCore>>> {
 //// Without patientId
 #[openapi]
 #[get("/getTemplateProcessList")]
-pub fn getTemplateProcessList() -> Json<Option<Vec<Process>>> {
+pub fn getTemplateProcessList(
+    key: Result<JwToken<'_>, NetworkResponse>,
+) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetTemplateProcessList();
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    returnValue
+    Ok(returnValue)
 }
 
 #[openapi]
 #[get("/getTemplateProcess/<processId>")]
-pub fn getTemplateProcess(processId: &str) -> Json<Option<Process>> {
+pub fn getTemplateProcess(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    processId: &str,
+) -> Result<Json<Option<Process>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetTemplateProcess(processId);
-    let rerturnData = match result {
+    let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    rerturnData
+    Ok(returnValue)
 }
 
 #[openapi]
 #[get("/getTemplateForm/<processId>/<formId>")]
-pub fn getTemplateForm(processId: &str, formId: &str) -> Json<Option<Form>> {
+pub fn getTemplateForm(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    processId: &str,
+    formId: &str,
+) -> Result<Json<Option<Form>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetTemplateForm(processId, formId);
-    let rerturnData = match result {
+    let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    rerturnData
+    Ok(returnValue)
 }
 
 ///////////////////
@@ -89,38 +151,51 @@ pub fn getTemplateForm(processId: &str, formId: &str) -> Json<Option<Form>> {
 
 #[openapi]
 #[get("/getProcessListByPatientId/<patientId>")]
-pub fn getProcessListByPatientId(patientId: &str) -> Json<Option<Vec<Process>>> {
+pub fn getProcessListByPatientId(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    patientId: &str,
+) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetProcessListByPatientId(patientId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    returnValue
+    Ok(returnValue)
 }
 
 #[openapi]
 #[get("/getProcessByPatientId/<processValueId>")]
-pub fn getProcessByPatientId(processValueId: &str) -> Json<Option<Process>> {
+pub fn getProcessByPatientId(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    processValueId: &str,
+) -> Result<Json<Option<Process>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetProcessByPatientId(processValueId);
-    let rerturnData = match result {
+    let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    rerturnData
+    Ok(returnValue)
 }
 
 #[openapi]
 #[get("/getFormByPatientId/<processValueId>/<formId>")]
-pub fn getFormByPatientId(processValueId: &str, formId: &str) -> Json<Option<Form>> {
+pub fn getFormByPatientId(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    processValueId: &str,
+    formId: &str,
+) -> Result<Json<Option<Form>>, NetworkResponse> {
+    let _ = key?;
     let result = processGetFormByFormId(processValueId, formId);
-    let rerturnData = match result {
+    let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
 
-    rerturnData
+    Ok(returnValue)
 }
 
 //////////////////////
@@ -133,11 +208,13 @@ pub fn getFormByPatientId(processValueId: &str, formId: &str) -> Json<Option<For
     data = "<form>"
 )]
 pub fn persistProcessForm(
+    key: Result<JwToken<'_>, NetworkResponse>,
     processValueId: &str,
     patientId: &str,
     processId: &str,
     form: Json<Form>,
-) -> Json<bool> {
+) -> Result<Json<bool>, NetworkResponse> {
+    let _ = key?;
     let form_data: Form = form.into_inner();
     let processValueId: Option<&str> = match processValueId.to_lowercase().as_str() {
         "null" => None,
@@ -148,22 +225,5 @@ pub fn persistProcessForm(
     };
 
     let success = processPersistProcessForm(processValueId, patientId, processId, form_data);
-    Json(success)
+    Ok(Json(success))
 }
-
-// /*
-//     This Api endpoint is used to get the patient list
-// */
-// #[openapi]
-// #[get("/getPatientList/<dataOption>")]
-// // pub fn getPatientList(_key: ApiKey, dataOption:  &str) -> Json<Vec<PatientCore>>{
-//     pub fn getPatientList(dataOption:  &str) -> Json<Vec<PatientCore>>{
-
-//     let result = processGetPatientList(dataOption);
-//     let returnData = match result {
-//         Ok(data) => Json(data),
-//         Err(_) => Json(Vec::new()),
-//     };
-
-//     return returnData;
-// }

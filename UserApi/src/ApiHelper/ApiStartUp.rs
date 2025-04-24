@@ -18,7 +18,9 @@ use super::ApiFairings::ApiCors;
 */
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
-        //UiApi::redirect,
+        UiApi::getLoginUrl,
+        UiApi::getLogoutUrl,
+        UiApi::getLogout,
         UiApi::getPatientList,
         // ProcessManger api endpoints
         UiApi::getTemplateProcessList,
@@ -81,6 +83,7 @@ pub fn preapreRocketRestApi(
     routesMap: HashMap<String, Vec<Route>>,
 ) -> Rocket<Build> {
     let mut api = rocket::custom(config);
+    api = api.mount("/", routes![UiApi::getRedirect]);
 
     // add routes to the rocket server
     for routeUri in routesMap.keys() {
