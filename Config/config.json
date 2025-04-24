@@ -6,6 +6,7 @@
     [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
     [{ "key": "PersistProcessForm" }, "ProcessTracker"]
   ],
+  "loglevel": "info",
   "apikey": "1234",
   "oiaudienceid": "a2b23783-c0cb-48bc-98aa-ee5eb448d693",
   "oiredirectendpoint": "https://localhost/redirect",

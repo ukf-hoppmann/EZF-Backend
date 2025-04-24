@@ -96,8 +96,14 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             .await
             .expect("request cookies");
 
-        for c in cookies.iter() {
-            println!("GKO cookie: {:?}", c);
+        for cookie in cookies.iter() {
+            let info = format!("{:?}", cookie);
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[&info],
+            );
         }
 
         if let Some(cookie) = cookies.get_private("sessionId") {
@@ -152,69 +158,16 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                     },
                 }
             }
-            //     match is_valid(key) {
-            //         Ok(token) => {
-            //             let sessionId = token.claims["sid"].as_str();
-            //             if let Some(cookie) = cookies.get("ezJWToken") {
-            //                 if cookie.value().eq(sessionId.unwrap()) {
-            //                     return Outcome::Success(JwToken(key));
-            //                 }
-            //             }
-
-            //             return Outcome::Error((
-            //                 Status::Unauthorized,
-            //                 NetworkResponse::Unauthorized(serde_json::to_string(&sessionId).unwrap()),
-            //             ));
-            //         }
-            //         Err(err) => match &err.kind() {
-            //             jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
-            //                 let response = Response {
-            //                     body: ResponseBody::Message(format!(
-            //                         "Error validating JWT token - Expired Token"
-            //                     )),
-            //                 };
-            //                 return Outcome::Error((
-            //                     Status::Unauthorized,
-            //                     NetworkResponse::Unauthorized(
-            //                         serde_json::to_string(&response).unwrap(),
-            //                     ),
-            //                 ));
-            //             }
-            //             jsonwebtoken::errors::ErrorKind::InvalidToken => {
-            //                 let response = Response {
-            //                     body: ResponseBody::Message(format!(
-            //                         "Error validating JWT token - Invalid Token"
-            //                     )),
-            //                 };
-            //                 return Outcome::Error((
-            //                     Status::Unauthorized,
-            //                     NetworkResponse::Unauthorized(
-            //                         serde_json::to_string(&response).unwrap(),
-            //                     ),
-            //                 ));
-            //             }
-            //             _ => {
-            //                 let response = Response {
-            //                     body: ResponseBody::Message(format!(
-            //                         "Error validating JWT token - {}",
-            //                         err
-            //                     )),
-            //                 };
-            //                 return Outcome::Error((
-            //                     Status::Unauthorized,
-            //                     NetworkResponse::Unauthorized(
-            //                         serde_json::to_string(&response).unwrap(),
-            //                     ),
-            //                 ));
-            //             }
-            //         },
-            //     }
-            // }
         }
+
         Outcome::Error((
             Status::Unauthorized,
             NetworkResponse::Unauthorized(
-                serde_json::to_string(&request.host().unwrap().domain().to_string()).unwrap(),
+                serde_json::to_string(&format!(
+                    "Error for host: {}",
+                    request.host().unwrap().domain().to_string()
+                ))
+                .unwrap(),
             ),
         ))
     }

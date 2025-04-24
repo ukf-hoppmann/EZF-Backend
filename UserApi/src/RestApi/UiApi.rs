@@ -164,10 +164,9 @@ pub fn getProcessListByPatientId(
 
     Ok(returnValue)
 }
-
 #[openapi]
-#[get("/getProcessByPatientId/<processValueId>")]
-pub fn getProcessByPatientId(
+#[get("/getProcessByProcessValueId/<processValueId>")]
+pub fn getProcessByProcessValueId(
     key: Result<JwToken<'_>, NetworkResponse>,
     processValueId: &str,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
@@ -182,8 +181,8 @@ pub fn getProcessByPatientId(
 }
 
 #[openapi]
-#[get("/getFormByPatientId/<processValueId>/<formId>")]
-pub fn getFormByPatientId(
+#[get("/getFormByProcessValueId/<processValueId>/<formId>")]
+pub fn getFormByProcessValueId(
     key: Result<JwToken<'_>, NetworkResponse>,
     processValueId: &str,
     formId: &str,
@@ -196,6 +195,56 @@ pub fn getFormByPatientId(
     };
 
     Ok(returnValue)
+}
+
+/// Combined endpoints
+
+#[openapi]
+#[get("/getProcessById/<isTemplate>/<id>")]
+pub fn getProcessById(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    isTemplate: bool,
+    id: &str,
+) -> Result<Json<Option<Process>>, NetworkResponse> {
+    let _ = key?;
+    let result;
+    if isTemplate {
+        result = processGetTemplateProcess(id);
+    } else {
+        result = processGetProcessByPatientId(id);
+    }
+
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
+}
+
+#[openapi]
+#[get("/getFormById/<isTemplate>/<fetchId>/<formId>")]
+pub fn getFormById(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    isTemplate: bool,
+    fetchId: &str,
+    formId: &str,
+) -> Result<Json<Option<Form>>, NetworkResponse> {
+    let _ = key?;
+    let result;
+
+    if isTemplate {
+        result = processGetTemplateForm(fetchId, formId);
+    } else {
+        result = processGetFormByFormId(fetchId, formId);
+    }
+
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
 }
 
 //////////////////////
@@ -226,4 +275,18 @@ pub fn persistProcessForm(
 
     let success = processPersistProcessForm(processValueId, patientId, processId, form_data);
     Ok(Json(success))
+}
+
+#[openapi]
+#[post("/persistPatient", format = "json", data = "<patient>")]
+pub fn persistPatient(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    patient: Json<PatientCore>,
+) -> Result<Json<bool>, NetworkResponse> {
+    let _ = key?;
+
+    // let patient_data: PatientCore = patient.into_inner();
+    println!("Persisting patient: {:?}", patient);
+    // let success = processGetPatientList();
+    Ok(Json(true))
 }

@@ -26,10 +26,13 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getTemplateProcessList,
         UiApi::getTemplateProcess,
         UiApi::getTemplateForm,
+        UiApi::getProcessById,
+        UiApi::getFormById,
         UiApi::getProcessListByPatientId,
-        UiApi::getProcessByPatientId,
-        UiApi::getFormByPatientId,
-        UiApi::persistProcessForm
+        UiApi::getProcessByProcessValueId,
+        UiApi::getFormByProcessValueId,
+        UiApi::persistProcessForm,
+        UiApi::persistPatient,
     ];
 
     let mut openApiRouteMap = HashMap::new();
