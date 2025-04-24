@@ -96,8 +96,8 @@ pub(crate) mod UserAuthorization {
                     let nonce = rng.random_range(10000000..99999999).to_string();
 
                     let url = mainConfig.oiloginaddr.format(&[
-                        mainConfig.oiredirectendpoint,
                         mainConfig.oiaudienceid,
+                        mainConfig.oiredirectendpoint,
                         nonce,
                     ]);
                     return Some(url);
