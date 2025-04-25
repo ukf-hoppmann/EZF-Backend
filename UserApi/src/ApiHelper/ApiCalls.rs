@@ -11,8 +11,8 @@ use Infrastructure::{
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
 
-pub(crate) fn processLoader(dbData: Value) -> bool {
-    let mut result = false;
+pub(crate) fn processLoader(_dbData: Value) -> bool {
+    let result = false;
     result
 }
 
