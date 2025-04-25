@@ -45,8 +45,9 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
 
 #[openapi]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl(_key: ApiKey<'_>) -> String {
-    processGetLoginUrl().to_string()
+pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
+    let loginUrl = processGetLoginUrl().to_string();
+    Json(loginUrl)
 }
 
 #[openapi]
