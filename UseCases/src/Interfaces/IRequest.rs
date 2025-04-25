@@ -7,6 +7,7 @@ pub trait IRequest: IDynamic + Sync + Send + Debug + DowncastSync {
     fn getOperation(&self) -> KindOfOperation {
         KindOfOperation::Unknown
     }
+
     fn getOptionals(&self) -> Option<Optionals> {
         None
     }

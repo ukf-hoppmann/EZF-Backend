@@ -1,8 +1,9 @@
 use crate::ApiHelper::{
     ApiCalls::{
-        processGetFormByFormId, processGetLoginUrl, processGetLogoutUrl, processGetPatientList,
-        processGetProcessByPatientId, processGetProcessListByPatientId, processGetTemplateForm,
-        processGetTemplateProcess, processGetTemplateProcessList, processPersistProcessForm,
+        processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
+        processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
+        processGetTemplateProcessList, processLoader, processPersistPatient,
+        processPersistProcessForm,
     },
     RequestGuards::{
         ApiKey::ApiKey,
@@ -11,49 +12,45 @@ use crate::ApiHelper::{
         UserAuthorization::UserAuthorization,
     },
 };
-use rocket::{
-    get,
-    http::{Cookie, CookieJar, SameSite},
-    options, post,
-    response::Redirect,
-    serde::json::Json,
-};
+use rocket::{get, http::CookieJar, options, post, response::Redirect, serde::json::Json};
 use rocket_okapi::openapi;
+use serde_json::Value;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
 
 #[options("/<_..>")]
 pub fn all_options() {}
 
+#[openapi]
+#[post("/loader", format = "json", data = "<data>")]
+pub fn dbLoader(_key: ApiKey<'_>, data: Json<Value>) -> Json<bool> {
+    let dbData: Value = data.into_inner();
+    let success = processLoader(dbData);
+    Json(success)
+}
+
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
-    let jwtResult = UserAuthorization::decoder(&String::from(id_token));
-    if let Ok(jwt) = jwtResult.as_ref() {
-        let sessionId = jwt.claims["sid"].as_str();
-        if let Some(sid) = sessionId {
-            cookies.add_private(
-                Cookie::build(("sessionId", sid.to_string()))
-                    .same_site(SameSite::Lax)
-                    .build(),
-            );
-            JwTokenFactory::AddToken(sid, id_token);
-        }
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    if JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid) {
+        return Redirect::to(mainConfig.redirectafterlogin);
     }
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
-    Redirect::to(mainConfig.redirectafterlogin)
+    Redirect::to("/")
 }
 
 #[openapi]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl(_key: ApiKey<'_>) -> String {
-    processGetLoginUrl().to_string()
+pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
+    Json(UserAuthorization::loginurl().to_string())
 }
 
 #[openapi]
 #[get("/getLogoutUrl")]
-pub fn getLogoutUrl(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+pub fn getLogoutUrl(
+    key: Result<JwToken<'_>, NetworkResponse>,
+) -> Result<Json<String>, NetworkResponse> {
     let _ = key?;
-    Ok(processGetLogoutUrl().to_string())
+    Ok(Json(UserAuthorization::logouturl().to_string()))
 }
 
 #[openapi]
@@ -63,14 +60,8 @@ pub fn getLogout(
     cookies: &CookieJar<'_>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
-    cookies.remove_private("sessionId");
-    let jwtResult = UserAuthorization::decoder(token.0);
-    if let Ok(jwt) = jwtResult.as_ref() {
-        let sessionId = jwt.claims["sid"].as_str();
-        if let Some(sid) = sessionId {
-            JwTokenFactory::RemoveToken(sid);
-        }
-    }
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    JwTokenFactory::Logout(token.0, cookies, &mainConfig.oiaudienceid);
     Ok(())
 }
 
@@ -284,9 +275,7 @@ pub fn persistPatient(
     patient: Json<PatientCore>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let _ = key?;
-
-    // let patient_data: PatientCore = patient.into_inner();
-    println!("Persisting patient: {:?}", patient);
-    // let success = processGetPatientList();
-    Ok(Json(true))
+    let patientData: PatientCore = patient.into_inner();
+    let success = processPersistPatient(patientData);
+    Ok(Json(success))
 }

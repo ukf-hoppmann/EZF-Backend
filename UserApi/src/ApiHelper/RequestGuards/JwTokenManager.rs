@@ -1,28 +1,86 @@
+use jsonwebtoken::TokenData;
+use rocket::http::{Cookie, CookieJar, SameSite};
 use std::collections::HashMap;
+use Common::{Interfaces::IAuthorize::IAuthorize, User::UserAuthManager::UserAuthManager};
+use Entities::Data::UserCore::UserCore;
+
+use super::UserAuthorization::UserAuthorization::processPersistUser;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
     tokens: HashMap<String, String>,
 }
 
+impl IAuthorize for JwTokenManager {
+    fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>) -> String {
+        let sessionId = jwt.claims["sid"].as_str().unwrap().to_string();
+        sessionId
+    }
+
+    fn CreateUser(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>) -> String {
+        let user = UserCore {
+            id: String::default(),
+            user_name: jwt.claims["unique_name"].as_str().unwrap().to_string(),
+            first_name: jwt.claims["given_name"].as_str().unwrap().to_string(),
+            last_name: jwt.claims["family_name"].as_str().unwrap().to_string(),
+        };
+
+        serde_json::to_string(&user).unwrap()
+    }
+}
+
 impl JwTokenManager {
-    fn addToken(&mut self, sessionId: &str, token: &str) -> bool {
-        if !self.tokens.contains_key(sessionId) {
-            return self
-                .tokens
-                .insert(sessionId.to_string(), token.to_string())
-                .is_some();
+    fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
+        let mut result = false;
+        let jwtResult = UserAuthManager::decoder(token, audienceId);
+        if let Ok(jwt) = jwtResult.as_ref() {
+            let sid = self.GetSid(jwt);
+            let userAsJson = self.CreateUser(jwt);
+
+            cookies.add_private(
+                Cookie::build(("sessionId", sid.to_string()))
+                    .same_site(SameSite::Lax)
+                    .build(),
+            );
+
+            result = processPersistUser(&userAsJson);
+            result = result && self.addToken(&sid, token);
         }
 
-        false
+        result
+    }
+
+    fn logout(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
+        let mut result = false;
+        cookies.remove_private("sessionId");
+        let jwtResult = UserAuthManager::decoder(token, audienceId);
+        if let Ok(jwt) = jwtResult.as_ref() {
+            let sid = self.GetSid(jwt);
+            let userAsJson = self.CreateUser(jwt);
+            result = processPersistUser(&userAsJson);
+            result = result && self.removeToken(&sid);
+        }
+
+        result
+    }
+
+    fn addToken(&mut self, sessionId: &str, token: &str) -> bool {
+        let mut result = false;
+        if !self.tokens.contains_key(sessionId) {
+            self.tokens.insert(sessionId.to_string(), token.to_string());
+            result = self.tokens.contains_key(sessionId);
+        }
+
+        result
     }
 
     fn removeToken(&mut self, sessionId: &str) -> bool {
+        let mut result = false;
         if self.tokens.contains_key(sessionId) {
-            return self.tokens.remove(sessionId).is_some();
+            result = self.tokens.remove(sessionId).is_some();
         }
 
-        false
+        result
     }
 
     fn getToken(&self, sessionId: &str) -> Option<String> {
@@ -36,6 +94,8 @@ impl JwTokenManager {
 
 pub(crate) mod JwTokenFactory {
     use std::sync::{Mutex, OnceLock};
+
+    use rocket::http::CookieJar;
 
     struct SingletonReader {
         inner: Mutex<super::JwTokenManager>,
@@ -57,16 +117,16 @@ pub(crate) mod JwTokenFactory {
         })
     }
 
-    pub(crate) fn AddToken(sessionId: &str, token: &str) -> bool {
+    pub(crate) fn Login(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.addToken(sessionId, token)
+        jwtManager.login(token, cookies, audienceId)
     }
 
-    pub(crate) fn RemoveToken(sessionId: &str) -> bool {
+    pub(crate) fn Logout(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.removeToken(sessionId)
+        jwtManager.logout(token, cookies, audienceId)
     }
 
     pub(crate) fn GetToken(sessionId: &str) -> Option<String> {

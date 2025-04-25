@@ -1,5 +1,4 @@
 use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
-use crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::TokenData;
 use rocket::http::{CookieJar, Status};
@@ -14,6 +13,7 @@ use rocket_okapi::response::OpenApiResponderInner;
 use serde_json::Value;
 use std::collections::HashMap;
 use Common::Helper::Functions::to_static_str;
+use Common::User::UserAuthManager::UserAuthManager;
 
 #[derive(Responder, Debug)]
 pub enum NetworkResponse {
@@ -85,7 +85,8 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
         fn is_valid(
             key: &str,
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
-            let decodedResult = UserAuthorization::decoder(&String::from(key));
+            let mainConfig = crate::MainConfigFactory::getConfig();
+            let decodedResult = UserAuthManager::decoder(key, &mainConfig.oiaudienceid);
             if let Ok(token) = decodedResult {
                 return Ok(token);
             }

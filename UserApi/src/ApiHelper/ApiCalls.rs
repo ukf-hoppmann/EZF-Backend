@@ -1,7 +1,6 @@
-use super::RequestGuards::UserAuthorization::UserAuthorization;
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
-use reqwest::Url;
+use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
     Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
@@ -12,23 +11,10 @@ use Infrastructure::{
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
 
-pub(crate) fn processGetLoginUrl() -> Url {
-    let result = UserAuthorization::login();
+pub(crate) fn processLoader(dbData: Value) -> bool {
+    let mut result = false;
     result
 }
-
-pub(crate) fn processGetLogoutUrl() -> Url {
-    let result = UserAuthorization::logout();
-    result
-}
-
-// pub(crate) fn processRedirectFromLogin(token: &str) -> Result<Value, NetworkResponse> {
-//     let response = Response {
-//         body: ResponseBody::AuthToken(token.to_string()),
-//     };
-
-//     Ok(serde_json::to_value(token).unwrap())
-// }
 
 /*
     This function is used to process the get patient list from the Api endpoint
@@ -287,20 +273,42 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::UpdateProcessValues.to_string(),
                 WriteToDBType::InsertOrUpdateFormValues.to_string(),
             );
-            let response = UseCases::Plugin::Factory::ApplyPlugin(
-                pluginname,
-                None,
-                &UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string(),
-                &params,
-            );
+            let response =
+                UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
             if let Ok(response) = response.as_ref() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    if let Ok(_) = serde_json::from_str::<Entities::Data::Result::ResultData>(&json)
-                    {
-                        result = true
-                    }
+                    result =
+                        serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
                 }
+            }
+        }
+    }
+
+    result
+}
+
+pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
+    let mut result = false;
+    if let Ok(patientAsJson) = patient.to_json() {
+        let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+            &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "{}:{}:{}",
+                    general_purpose::STANDARD.encode(patientAsJson),
+                    WriteToDBType::InsertPatient.to_string(),
+                    WriteToDBType::UpdatePatient.to_string(),
+                )
+            ),
+        );
+
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
             }
         }
     }

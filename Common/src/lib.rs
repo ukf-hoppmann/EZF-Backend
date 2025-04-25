@@ -4,6 +4,7 @@ pub mod Database;
 pub mod Helper;
 pub mod Interfaces;
 pub mod Logging;
+pub mod User;
 
 pub mod Templates {
     use rust_embed::RustEmbed;

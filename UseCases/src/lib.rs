@@ -84,6 +84,50 @@ pub mod GeneralFunctionFactory {
         .build()
     }
 
+    fn BuildPatientToFile(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::SINGLEPATIENT,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::FILES,
+            KindOfOperation::Save,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildPatientToDatabase(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::SINGLEPATIENT,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Save,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildUserToFile(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::SINGLEUSER,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::FILES,
+            KindOfOperation::Save,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildUserToDatabase(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::SINGLEUSER,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Save,
+            params,
+        )
+        .build()
+    }
+
     pub fn CreateProtocol(function: &str, params: &str) -> Protocol {
         let functionEnumResult = function.parse::<GeneralFuncton>();
         if let Ok(functionEnum) = functionEnumResult {
@@ -96,6 +140,18 @@ pub mod GeneralFunctionFactory {
                 }
                 GeneralFuncton::GetPatientListFromFiles => {
                     return BuildPatientListFromFiles(params);
+                }
+                GeneralFuncton::SetPatientToFile => {
+                    return BuildPatientToFile(params);
+                }
+                GeneralFuncton::SetPatientToDatabase => {
+                    return BuildPatientToDatabase(params);
+                }
+                GeneralFuncton::SetUserToFile => {
+                    return BuildUserToFile(params);
+                }
+                GeneralFuncton::SetUserToDatabase => {
+                    return BuildUserToDatabase(params);
                 }
             }
         }

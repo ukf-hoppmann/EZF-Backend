@@ -4,4 +4,5 @@ use Entities::Interfaces::IDataRepository::IDataRepository;
 pub trait IResponse: DowncastSync {
     fn getRepository(&self) -> &dyn IDataRepository;
 }
+
 impl_downcast!(sync IResponse);
