@@ -1,11 +1,10 @@
+use crate::{
+    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
+};
 use serde_json::Value;
 use welds::connections::mssql::MssqlClient;
 use Common::Database::MsSql::ConnectionFactory::fetchData;
 use Infrastructure::Datasource::QueryType;
-
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
-};
 
 pub(crate) fn GetIntValue(
     fieldId: &String,

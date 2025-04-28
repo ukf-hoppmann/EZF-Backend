@@ -1,77 +1,50 @@
 pub(crate) mod UserAuthorization {
     use crate::ApiHelper::RequestGuards::Urls::OIUrlType;
+    use base64::{engine::general_purpose, Engine};
     use dyn_fmt::AsStrFormatExt;
-    use jsonwebtoken::{
-        decode, decode_header,
-        errors::ErrorKind,
-        jwk::{AlgorithmParameters, JwkSet},
-        DecodingKey, TokenData, Validation,
-    };
     use rand::Rng;
     use reqwest::Url;
-    use serde_json::{json, Value};
-    use std::{collections::HashMap, str::FromStr};
+    use std::str::FromStr;
+    use Infrastructure::{
+        BuildOperationHandler,
+        Datasource::{KindOfDatabase, WriteToDBType},
+    };
 
-    pub(crate) fn login() -> Url {
+    pub(crate) fn loginurl() -> Url {
         let url = getUrl(&OIUrlType::LoginUrl.to_string()).unwrap();
         Url::from_str(&url).unwrap()
     }
 
-    pub(crate) fn logout() -> Url {
+    pub(crate) fn logouturl() -> Url {
         let url = getUrl(&OIUrlType::LogoutUrl.to_string()).unwrap();
         Url::from_str(&url).unwrap()
     }
 
-    pub(crate) fn decoder(jwt: &str) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
-        let splitter: Vec<_> = jwt.split('=').collect();
-        if splitter.len() > 1 {
-            let TOKEN = splitter[1];
-            let header = decode_header(TOKEN).unwrap();
+    pub(crate) fn processPersistUser(userAsJson: &str) -> bool {
+        let mut result = false;
+        let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+            &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
+            &format!(
+                "{}|{}",
+                KindOfDatabase::MolgenDB.to_string(),
+                format!(
+                    "{}:{}:{}",
+                    general_purpose::STANDARD.encode(userAsJson),
+                    WriteToDBType::InsertUser.to_string(),
+                    WriteToDBType::UpdateUser.to_string(),
+                )
+            ),
+        );
 
-            let Some(kid) = header.kid else {
-                return Err(ErrorKind::InvalidKeyFormat);
-            };
-
-            let Some(x5) = header.x5t else {
-                return Err(ErrorKind::InvalidKeyFormat);
-            };
-
-            let jwks: JwkSet = serde_json::from_value(json!({
-                "keys": [{ "kty": "RSA", "alg": "RS256", "kid": kid, "e" : "AQAB", "n" : x5}]
-            }))
-            .unwrap();
-
-            let Some(jwk) = jwks.find(&kid) else {
-                return Err(ErrorKind::ExpiredSignature);
-            };
-
-            let decoding_key_result = match &jwk.algorithm {
-                AlgorithmParameters::RSA(rsa) => DecodingKey::from_rsa_components(&rsa.n, &rsa.e),
-                _ => unreachable!("algorithm should be a RSA"),
-            };
-            if let Ok(decoding_key) = decoding_key_result {
-                let validation = {
-                    let mainConfig = crate::MainConfigFactory::getConfig();
-                    let mut validation = Validation::new(header.alg);
-                    validation.set_audience(&[mainConfig.oiaudienceid]);
-                    validation.validate_exp = false;
-                    validation.insecure_disable_signature_validation();
-                    validation
-                };
-
-                let jwtTokenResult =
-                    decode::<HashMap<String, serde_json::Value>>(TOKEN, &decoding_key, &validation);
-                if let Ok(jwtToken) = jwtTokenResult {
-                    return Ok(jwtToken);
-                } else {
-                    return Err(ErrorKind::InvalidToken);
-                }
+        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
             }
         }
 
-        Err(ErrorKind::InvalidAlgorithmName)
+        result
     }
-
     // pub(crate) fn to_value(jwtToken: &TokenData<HashMap<String, Value>>) -> Value {
     //     let mut jwtResult = JWT::default();
     //     for item in jwtToken.claims.iter() {

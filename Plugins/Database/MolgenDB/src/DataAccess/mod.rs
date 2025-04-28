@@ -38,6 +38,10 @@ pub(crate) mod SqlScripts {
     const QUERY_BOOLEANVALUERESULTDATA: &'static str = "booleanValueResultData.sql";
 
     // Insert or update ------------------
+    const INSERT_USER: &'static str = "insertuser.sql";
+    const UPDATE_USER: &'static str = "updateuser.sql";
+    const INSERT_PATIENT: &'static str = "insertpatient.sql";
+    const UPDATE_PATIENT: &'static str = "updatepatient.sql";
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_OR_UPDATE_FORMVALUES: &'static str = "formvalues.sql";
@@ -212,6 +216,42 @@ pub(crate) mod SqlScripts {
         let test = writer.parse::<WriteToDBType>();
         if let Ok(writeType) = test {
             match writeType {
+                WriteToDBType::InsertUser => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_USER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::UpdateUser => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_USER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertPatient => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENT);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::UpdatePatient => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENT);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 WriteToDBType::InsertProcessValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESSVALUES);
                     if let Some(resource) = resourceOption.as_ref() {

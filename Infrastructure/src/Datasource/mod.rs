@@ -43,17 +43,22 @@ custom_derive! {
     pub enum WriteToDBType {
         #[default]
         Unknown = 0x0,
-        InsertProcessValues = 0x1,
-        UpdateProcessValues = 0x2,
-        InsertOrUpdateFormValues = 0x3,
-        InsertOrUpdateEnumValues = 0x4,
-        InsertOrUpdateDatetimeValue = 0x5,
-        InsertOrUpdateTextValue = 0x6,
-        InsertOrUpdateNumberValue = 0x7,
-        InsertOrUpdateBooleanValue = 0x8,
+        // General -------------------------------
+        InsertUser = 0x1,
+        UpdateUser = 0x2,
+        InsertPatient = 0x3,
+        UpdatePatient = 0x4,
 
-        // -----------------------
-        DeactivateEnumValue = 0x100,
+        // Process Tracker -----------------------
+        InsertProcessValues = 0x10,
+        UpdateProcessValues = 0x20,
+        InsertOrUpdateFormValues = 0x30,
+        InsertOrUpdateEnumValues = 0x40,
+        InsertOrUpdateDatetimeValue = 0x50,
+        InsertOrUpdateTextValue = 0x60,
+        InsertOrUpdateNumberValue = 0x70,
+        InsertOrUpdateBooleanValue = 0x80,
+        DeactivateEnumValue = 0x90,
     }
 }
 

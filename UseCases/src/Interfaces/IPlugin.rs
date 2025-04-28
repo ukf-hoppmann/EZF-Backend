@@ -23,7 +23,7 @@ macro_rules! declare_plugin {
 /*
  * This trait represents the IPlugin trait
  */
-pub trait IPlugin: /*IDynamic +*/ Send + Sync {
+pub trait IPlugin: Send + Sync {
     /*
      * This function returns the status of the plugin
      */
@@ -59,6 +59,7 @@ pub trait IPlugin: /*IDynamic +*/ Send + Sync {
     /*
      * This function returns the protocol of the plugin
      */
-    fn buildProtocol(&mut self, _function: &str, _params: &str) -> Protocol { unimplemented!() }
-    
+    fn buildProtocol(&mut self, _function: &str, _params: &str) -> Protocol {
+        unimplemented!()
+    }
 }

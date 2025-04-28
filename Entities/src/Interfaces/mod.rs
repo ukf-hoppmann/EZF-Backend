@@ -40,12 +40,13 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         CONFIGURATION = 0x1,
-        SINGLEPATIENT = 0x2,
-        PATIENTLIST = 0x3,
-        PROCESSLISTTEMPLATES = 0x4,
-        PROCESSLISTBYPATIENTID = 0x5,
-        FORMLISTBYPROCESSID = 0x6,
-        FORMFIELDSBYFORMID = 0x7,
+        SINGLEUSER = 0x2,
+        SINGLEPATIENT = 0x3,
+        PATIENTLIST = 0x4,
+        PROCESSLISTTEMPLATES = 0x5,
+        PROCESSLISTBYPATIENTID = 0x6,
+        FORMLISTBYPROCESSID = 0x7,
+        FORMFIELDSBYFORMID = 0x8,
         // ----------------------
         FORMBYPATIENTID = 0x10
     }
