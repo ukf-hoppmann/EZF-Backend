@@ -29,6 +29,9 @@ custom_derive! {
         QueryFormValueIdResultData = 0x105,
         QueryProcessValueIdByPatientIdResultData = 0x106,
         QueryProcessValueIdByPatientIdAndProcessIdResultData = 0x107,
+        QueryProcessIdByProcessNameResultData = 0x108,
+        QueryFormIdByFormNameResultData = 0x109,
+        QueryFieldIdByFieldNameResultData = 0x10A,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,
@@ -48,7 +51,6 @@ custom_derive! {
         UpdateUser = 0x2,
         InsertPatient = 0x3,
         UpdatePatient = 0x4,
-
         // Process Tracker -----------------------
         InsertProcessValues = 0x10,
         UpdateProcessValues = 0x20,
@@ -59,6 +61,12 @@ custom_derive! {
         InsertOrUpdateNumberValue = 0x70,
         InsertOrUpdateBooleanValue = 0x80,
         DeactivateEnumValue = 0x90,
+        InsertProcess = 0x100,
+        InsertForm = 0x110,
+        InsertField = 0x120,
+        InsertEnumOption = 0x130,
+        InsertFormField = 0x140,
+        InsertProcessForms = 0x150,
     }
 }
 

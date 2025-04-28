@@ -48,7 +48,8 @@ custom_derive! {
         FORMLISTBYPROCESSID = 0x7,
         FORMFIELDSBYFORMID = 0x8,
         // ----------------------
-        FORMBYPATIENTID = 0x10
+        FORMBYPATIENTID = 0x10,
+        LOADER = 0x20,
     }
 }
 
