@@ -11,8 +11,33 @@ use Infrastructure::{
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
 };
 
-pub(crate) fn processLoader(_dbData: Value) -> bool {
-    let result = false;
+pub(crate) fn processProcessesTemplateLoader(dbData: &Value) -> bool {
+    let mut result = false;
+    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+        &UseCases::Protocol::GeneralFuncton::DBLoader.to_string(),
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            format!(
+                "{}:{}:{}:{}:{}:{}:{}",
+                general_purpose::STANDARD.encode(dbData.to_string()),
+                WriteToDBType::InsertProcess.to_string(),
+                WriteToDBType::InsertForm.to_string(),
+                WriteToDBType::InsertField.to_string(),
+                WriteToDBType::InsertEnumOption.to_string(),
+                WriteToDBType::InsertFormField.to_string(),
+                WriteToDBType::InsertProcessForms.to_string(),
+            )
+        ),
+    );
+
+    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    if let Ok(response) = response.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+        }
+    }
+
     result
 }
 

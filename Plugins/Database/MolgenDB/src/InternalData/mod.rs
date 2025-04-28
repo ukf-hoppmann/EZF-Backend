@@ -16,5 +16,6 @@ custom_derive! {
         DATETIME = 0x5,
         BOOL = 0x6,
         FLOAT = 0x7,
+        BOOLEAN = 0x20,
     }
 }

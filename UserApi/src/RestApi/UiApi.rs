@@ -2,8 +2,8 @@ use crate::ApiHelper::{
     ApiCalls::{
         processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
         processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
-        processGetTemplateProcessList, processLoader, processPersistPatient,
-        processPersistProcessForm,
+        processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
+        processProcessesTemplateLoader,
     },
     RequestGuards::{
         ApiKey::ApiKey,
@@ -21,10 +21,10 @@ use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Proc
 pub fn all_options() {}
 
 #[openapi]
-#[post("/loader", format = "json", data = "<data>")]
-pub fn dbLoader(_key: ApiKey<'_>, data: Json<Value>) -> Json<bool> {
-    let dbData: Value = data.into_inner();
-    let success = processLoader(dbData);
+#[post("/processtemplateloader", format = "json", data = "<template>")]
+pub fn loadProcessTemplates(_key: ApiKey<'_>, template: Json<Value>) -> Json<bool> {
+    let data = template.into_inner();
+    let success = processProcessesTemplateLoader(&data);
     Json(success)
 }
 

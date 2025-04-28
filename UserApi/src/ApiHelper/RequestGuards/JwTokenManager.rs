@@ -1,10 +1,9 @@
+use super::UserAuthorization::UserAuthorization::processPersistUser;
 use jsonwebtoken::TokenData;
 use rocket::http::{Cookie, CookieJar, SameSite};
 use std::collections::HashMap;
 use Common::{Interfaces::IAuthorize::IAuthorize, User::UserAuthManager::UserAuthManager};
 use Entities::Data::UserCore::UserCore;
-
-use super::UserAuthorization::UserAuthorization::processPersistUser;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {

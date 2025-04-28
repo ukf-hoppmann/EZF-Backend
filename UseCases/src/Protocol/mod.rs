@@ -13,7 +13,7 @@ custom_derive! {
         SetPatientToDatabase = 0x5,
         SetUserToFile = 0x6,
         SetUserToDatabase = 0x7,
-
+        DBLoader = 0x10,
     }
 }
 

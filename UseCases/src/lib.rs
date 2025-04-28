@@ -128,10 +128,24 @@ pub mod GeneralFunctionFactory {
         .build()
     }
 
+    fn BuildDBLoader(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::LOADER,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Save,
+            params,
+        )
+        .build()
+    }
+
     pub fn CreateProtocol(function: &str, params: &str) -> Protocol {
         let functionEnumResult = function.parse::<GeneralFuncton>();
         if let Ok(functionEnum) = functionEnumResult {
             match functionEnum {
+                GeneralFuncton::DBLoader => {
+                    return BuildDBLoader(params);
+                }
                 GeneralFuncton::GetMainConfig => {
                     return BuildMainConfig(params);
                 }

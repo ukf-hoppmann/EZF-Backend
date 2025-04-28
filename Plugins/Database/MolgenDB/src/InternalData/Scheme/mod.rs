@@ -54,6 +54,27 @@ pub(crate) struct EnumOptionsResultData {
 }
 
 #[derive(Debug, WeldsModel)]
+#[welds(table = "processIdByProcessNameResultData")]
+pub(crate) struct ProcessIdByProcessNameResultData {
+    #[welds(primary_key)]
+    pub id: String,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "formIdByFormNameResultData")]
+pub(crate) struct FormIdByFormNameResultData {
+    #[welds(primary_key)]
+    pub id: String,
+}
+
+#[derive(Debug, WeldsModel)]
+#[welds(table = "fieldIdByFieldNameResultData")]
+pub(crate) struct FieldIdByFieldNameResultData {
+    #[welds(primary_key)]
+    pub id: String,
+}
+
+#[derive(Debug, WeldsModel)]
 #[welds(table = "processValueIdResultData")]
 pub(crate) struct ProcessValueIdResultData {
     #[welds(primary_key)]
