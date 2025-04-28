@@ -52,9 +52,9 @@ pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
 
 #[openapi]
 #[get("/getLogoutUrl")]
-pub fn getLogoutUrl(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+pub fn getLogoutUrl(key: Result<JwToken<'_>, NetworkResponse>) -> Result<Json<String>, NetworkResponse> {
     let _ = key?;
-    Ok(processGetLogoutUrl().to_string())
+    Ok(Json(processGetLogoutUrl().to_string()))
 }
 
 #[openapi]
