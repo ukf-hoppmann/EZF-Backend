@@ -20,6 +20,10 @@ pub(crate) fn CreatePatientlist(
         patientCore.id = result.identifier_id.clone();
         patientCore.first_name = result.first_name.as_ref().unwrap().clone();
         patientCore.last_name = result.last_name.as_ref().unwrap().clone();
+        if result.birth_date.is_some() {
+            patientCore.birth_date =
+                serde_json::Value::from(result.birth_date.as_ref().unwrap().to_string());
+        }
         match result.sex.as_ref().unwrap().as_str() {
             "f" => patientCore.sex = Sex::Female,
             "m" => patientCore.sex = Sex::Male,

@@ -6,6 +6,7 @@ SELECT DISTINCT
 	,pat_id.value AS identifier_value
 	,p.first_name
 	,p.last_name
+	,p.date_of_birth AS birth_date
 	,p.sex
 	,p.created_at AS created
 FROM patients p

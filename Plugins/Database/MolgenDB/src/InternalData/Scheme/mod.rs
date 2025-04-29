@@ -1,4 +1,4 @@
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use welds::WeldsModel;
 
 #[derive(Debug, WeldsModel)]
@@ -6,7 +6,6 @@ use welds::WeldsModel;
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
     pub id: String,
-    pub patient_id: String,
 }
 
 #[derive(Debug, WeldsModel)]
@@ -19,6 +18,7 @@ pub(crate) struct PatientListResultData {
     pub identifier_value: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    pub birth_date: Option<NaiveDate>,
     pub sex: Option<String>,
     pub created: NaiveDateTime,
 }

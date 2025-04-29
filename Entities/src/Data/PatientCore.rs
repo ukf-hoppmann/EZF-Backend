@@ -1,7 +1,7 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::error;
+use serde_json::{error, Value};
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -36,6 +36,7 @@ pub struct PatientCore {
     pub id: String,
     pub first_name: String,
     pub last_name: String,
+    pub birth_date: Value,
     pub sex: Sex,
     pub identifiers: Vec<Identifier>,
 }

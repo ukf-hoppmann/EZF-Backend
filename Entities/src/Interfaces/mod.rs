@@ -49,7 +49,8 @@ custom_derive! {
         FORMFIELDSBYFORMID = 0x8,
         // ----------------------
         FORMBYPATIENTID = 0x10,
-        LOADER = 0x20,
+        // loader ---------------
+        PROCSSTEMPLATELOADER = 0x20,
     }
 }
 

@@ -13,7 +13,6 @@ custom_derive! {
         SetPatientToDatabase = 0x5,
         SetUserToFile = 0x6,
         SetUserToDatabase = 0x7,
-        DBLoader = 0x10,
     }
 }
 
@@ -28,5 +27,6 @@ custom_derive! {
         GetProcessListByPatientId = 0x4,
         // writing to database
         PersistProcessForm = 0x100,
+        ProcessTemplateLoader = 0x110,
     }
 }

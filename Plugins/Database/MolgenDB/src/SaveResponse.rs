@@ -61,7 +61,7 @@ impl SaveResponse {
                     let affectedRows;
                     let mut repository = Box::new(ResultDataRepository::default());
                     match request.userFunction {
-                        KindOfUserFunction::LOADER => {
+                        KindOfUserFunction::PROCSSTEMPLATELOADER => {
                             affectedRows = async_std::task::block_on(async {
                                 let mut affRows = 0xffffffff;
                                 let transactionResult = connector.begin().await;

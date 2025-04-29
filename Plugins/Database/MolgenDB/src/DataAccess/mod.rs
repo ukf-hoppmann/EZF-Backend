@@ -45,7 +45,7 @@ pub(crate) mod SqlScripts {
     const INSERT_USER: &'static str = "insertuser.sql";
     const UPDATE_USER: &'static str = "updateuser.sql";
     const INSERT_PATIENT: &'static str = "insertpatient.sql";
-    const UPDATE_PATIENT: &'static str = "updatepatient.sql";
+    const INSERT_PATIENTIDENTIFIER: &'static str = "insertpatientidentifier.sql";
     const INSERT_FORM: &'static str = "insertform.sql";
     const INSERT_PROCESS: &'static str = "insertprocess.sql";
     const INSERT_FIELD: &'static str = "insertfield.sql";
@@ -281,8 +281,8 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::UpdatePatient => {
-                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENT);
+                WriteToDBType::InsertPatientIdentifier => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENTIDENTIFIER);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

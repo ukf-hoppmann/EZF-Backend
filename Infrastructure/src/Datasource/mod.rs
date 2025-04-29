@@ -50,7 +50,7 @@ custom_derive! {
         InsertUser = 0x1,
         UpdateUser = 0x2,
         InsertPatient = 0x3,
-        UpdatePatient = 0x4,
+        InsertPatientIdentifier = 0x4,
         // Process Tracker -----------------------
         InsertProcessValues = 0x10,
         UpdateProcessValues = 0x20,
