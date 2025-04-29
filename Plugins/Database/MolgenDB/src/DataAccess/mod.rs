@@ -5,15 +5,15 @@ pub(crate) mod SqlScripts {
     use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/query/"]
+    #[folder = "sqlscripts/read/"]
     struct QueryAssets;
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/query/values/"]
+    #[folder = "sqlscripts/read/values/"]
     struct QueryValueAssets;
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/update_insert/"]
+    #[folder = "sqlscripts/write/"]
     struct InsertOrUpdateAssets;
 
     // Select ----------------------------
