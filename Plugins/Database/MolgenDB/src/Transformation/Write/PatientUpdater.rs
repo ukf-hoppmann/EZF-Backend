@@ -74,7 +74,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                         transaction,
                     )
                     .await?;
-                    patient.id = patients.first().unwrap().id.clone();
+                    patient.id = Some(patients.first().unwrap().id.clone());
                     for identifier in patient.identifiers.iter() {
                         let transactionResult = executeAsync(
                             insertPatientIdentifierExpression,

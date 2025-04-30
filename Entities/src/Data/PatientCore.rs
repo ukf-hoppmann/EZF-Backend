@@ -9,6 +9,7 @@ use Common::Interfaces::IDynamic::IDynamic;
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Sex {
     #[default]
+    #[serde(rename = "u")]
     Unknown = 0x0,
     #[serde(rename = "m")]
     Male = 0x1,
@@ -21,6 +22,7 @@ pub enum Sex {
 pub struct Identifier {
     #[serde(rename = "type")]
     pub identifierType: String,
+    #[serde(rename = "value")]
     pub value: String,
 }
 
@@ -32,8 +34,7 @@ pub struct Identifier {
 #[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
-    //#[serde(skip)]
-    pub id: String,
+    pub id: Option<String>,
     pub first_name: String,
     pub last_name: String,
     pub birth_date: Value,

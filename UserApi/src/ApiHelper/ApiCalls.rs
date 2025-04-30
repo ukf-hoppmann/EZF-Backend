@@ -50,7 +50,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryPatientListResultData.to_string()
+            QueryType::QueryPatientIdentifierListResultData.to_string()
         ),
     );
 

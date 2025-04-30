@@ -2,10 +2,9 @@ const _TIMESTAMP_FILE: &'static str = "timestamp.json";
 
 /// Struct that safes information about the last change in onkostar, the path of the timestamp-file and the pizlist
 
-pub(crate) mod PatientReader {
-    use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-
+pub(crate) mod ProcessReader {
     use crate::InternalData::process::DBProcess;
+    use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 
     /// Function that get the data for each attribute
     ///

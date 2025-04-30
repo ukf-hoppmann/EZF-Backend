@@ -1,7 +1,7 @@
 {
   "first_name": "James",
   "last_name": "Bond",
-  "date_of_birth": "1960-07-12",
+  "birth_date": "1960-07-12",
   "sex": "m",
   "identifiers": [
     {
@@ -9,7 +9,7 @@
       "value": "12007007"
     },
     {
-      "type": "MTB ID",
+      "type": "MTB",
       "value": "MTB_007"
     }
   ]

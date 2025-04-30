@@ -1,3 +1,4 @@
+pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
 pub(crate) mod SqlScripts {
@@ -19,7 +20,8 @@ pub(crate) mod SqlScripts {
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
-    const QUERY_PATIENTLISTRESULTDATA: &'static str = "patientListResultData.sql";
+    const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
+        "patientIdentifierListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
@@ -85,8 +87,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryPatientListResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTLISTRESULTDATA);
+                QueryType::QueryPatientIdentifierListResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PATIENTIDENTIFIERLISTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

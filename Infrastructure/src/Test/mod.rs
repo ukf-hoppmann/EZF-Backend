@@ -86,7 +86,7 @@ mod infrastructuretests {
                         let params = format!(
                             "{}|{}",
                             KindOfDatabase::MolgenDB.to_string(),
-                            QueryType::QueryPatientListResultData.to_string()
+                            QueryType::QueryPatientIdentifierListResultData.to_string()
                         );
                         responseRef = UseCases::Plugin::Factory::ApplyPlugin(
                             plugin.name(),
