@@ -23,6 +23,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getLogoutUrl,
         UiApi::getLogout,
         UiApi::getPatientList,
+        UiApi::validateToken,
         // ProcessManger api endpoints
         UiApi::getTemplateProcessList,
         UiApi::getTemplateProcess,
