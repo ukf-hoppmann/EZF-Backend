@@ -1,3 +1,4 @@
+pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
 pub(crate) mod SqlScripts {
@@ -5,21 +6,22 @@ pub(crate) mod SqlScripts {
     use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/query/"]
+    #[folder = "sqlscripts/read/"]
     struct QueryAssets;
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/query/values/"]
+    #[folder = "sqlscripts/read/values/"]
     struct QueryValueAssets;
 
     #[derive(RustEmbed)]
-    #[folder = "sqlscripts/update_insert/"]
+    #[folder = "sqlscripts/write/"]
     struct InsertOrUpdateAssets;
 
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
-    const QUERY_PATIENTLISTRESULTDATA: &'static str = "patientListResultData.sql";
+    const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
+        "patientIdentifierListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
@@ -45,7 +47,7 @@ pub(crate) mod SqlScripts {
     const INSERT_USER: &'static str = "insertuser.sql";
     const UPDATE_USER: &'static str = "updateuser.sql";
     const INSERT_PATIENT: &'static str = "insertpatient.sql";
-    const UPDATE_PATIENT: &'static str = "updatepatient.sql";
+    const INSERT_PATIENTIDENTIFIER: &'static str = "insertpatientidentifier.sql";
     const INSERT_FORM: &'static str = "insertform.sql";
     const INSERT_PROCESS: &'static str = "insertprocess.sql";
     const INSERT_FIELD: &'static str = "insertfield.sql";
@@ -85,8 +87,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryPatientListResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTLISTRESULTDATA);
+                QueryType::QueryPatientIdentifierListResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PATIENTIDENTIFIERLISTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -281,8 +284,8 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::UpdatePatient => {
-                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENT);
+                WriteToDBType::InsertPatientIdentifier => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENTIDENTIFIER);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

@@ -4,7 +4,8 @@
     [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
     [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
     [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
-    [{ "key": "PersistProcessForm" }, "ProcessTracker"]
+    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
+    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"]
   ],
   "loglevel": "info",
   "apikey": "1234",

@@ -59,3 +59,14 @@ pub(crate) fn BuildSavingProcessForm(params: &str) -> Protocol {
     )
     .build()
 }
+
+pub(crate) fn BuildProcessTemplateLoader(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::PROCSSTEMPLATELOADER,
+        KindOfRepoType::RESULTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}

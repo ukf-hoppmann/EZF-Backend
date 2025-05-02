@@ -27,6 +27,9 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::PersistProcessForm => {
                     super::Builder::BuildSavingProcessForm(params)
                 }
+                ProcessTrackerFuncton::ProcessTemplateLoader => {
+                    super::Builder::BuildProcessTemplateLoader(params)
+                }
             }
         } else {
             GeneralFunctionFactory::CreateProtocol(function, params)

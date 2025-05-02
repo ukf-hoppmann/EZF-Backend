@@ -13,28 +13,27 @@ use Infrastructure::{
 
 pub(crate) fn processProcessesTemplateLoader(dbData: &Value) -> bool {
     let mut result = false;
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::DBLoader.to_string(),
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            format!(
-                "{}:{}:{}:{}:{}:{}:{}",
-                general_purpose::STANDARD.encode(dbData.to_string()),
-                WriteToDBType::InsertProcess.to_string(),
-                WriteToDBType::InsertForm.to_string(),
-                WriteToDBType::InsertField.to_string(),
-                WriteToDBType::InsertEnumOption.to_string(),
-                WriteToDBType::InsertFormField.to_string(),
-                WriteToDBType::InsertProcessForms.to_string(),
-            )
-        ),
-    );
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
 
-    let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
-    if let Ok(response) = response.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{}:{}:{}:{}:{}:{}:{}",
+            general_purpose::STANDARD.encode(dbData.to_string()),
+            WriteToDBType::InsertProcess.to_string(),
+            WriteToDBType::InsertForm.to_string(),
+            WriteToDBType::InsertField.to_string(),
+            WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFormField.to_string(),
+            WriteToDBType::InsertProcessForms.to_string(),
+        );
+
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+            }
         }
     }
 
@@ -51,7 +50,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryPatientListResultData.to_string()
+            QueryType::QueryPatientIdentifierListResultData.to_string()
         ),
     );
 
@@ -325,7 +324,7 @@ pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
                     "{}:{}:{}",
                     general_purpose::STANDARD.encode(patientAsJson),
                     WriteToDBType::InsertPatient.to_string(),
-                    WriteToDBType::UpdatePatient.to_string(),
+                    WriteToDBType::InsertPatientIdentifier.to_string(),
                 )
             ),
         );

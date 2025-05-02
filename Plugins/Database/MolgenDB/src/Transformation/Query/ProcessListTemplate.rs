@@ -1,5 +1,5 @@
 use crate::{
-    DataAccess::{ProcessReader::PatientReader::readProcessTable, SqlScripts::GetQueryExpression},
+    DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{process::DBProcess, users::DBUser},
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};

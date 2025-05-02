@@ -6,21 +6,15 @@ use welds::WeldsModel;
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
     pub id: String,
-    pub patient_id: String,
 }
 
 #[derive(Debug, WeldsModel)]
-#[welds(table = "patientListResultData")]
-pub(crate) struct PatientListResultData {
+#[welds(table = "patientIdentifierListResultData")]
+pub(crate) struct PatientIdentifierListResultData {
     #[welds(primary_key)]
     pub id: String,
-    pub identifier_id: String,
     pub identifier_type: Option<String>,
     pub identifier_value: Option<String>,
-    pub first_name: Option<String>,
-    pub last_name: Option<String>,
-    pub sex: Option<String>,
-    pub created: NaiveDateTime,
 }
 
 #[derive(Debug, WeldsModel)]
