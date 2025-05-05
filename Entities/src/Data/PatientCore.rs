@@ -23,7 +23,7 @@ pub struct Identifier {
     #[serde(rename = "type")]
     pub identifierType: String,
     #[serde(rename = "value")]
-    pub value: String,
+    pub value: Option<String>,
 }
 
 /*

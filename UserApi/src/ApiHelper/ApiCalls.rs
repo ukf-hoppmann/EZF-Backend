@@ -315,13 +315,15 @@ pub(crate) fn processPersistProcessForm(
 pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
+        let mainConfig = crate::MainConfigFactory::getConfig();
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
             &format!(
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{}:{}:{}:{}:{}",
+                    "{};{}:{}:{}:{}:{}",
+                    mainConfig.patientIdentifierKey,
                     general_purpose::STANDARD.encode(patientAsJson),
                     WriteToDBType::InsertPatient.to_string(),
                     WriteToDBType::UpdatePatient.to_string(),

@@ -52,7 +52,7 @@ pub(crate) fn CreatePatientlist(
         for patientIdentifier in patientIdentifiers.iter() {
             patientCore.identifiers.push(Identifier {
                 identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                value: patientIdentifier.identifier_value.as_ref().unwrap().clone(),
+                value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
             });
         }
         repository.molgenDbData.push(Box::new(patientCore));

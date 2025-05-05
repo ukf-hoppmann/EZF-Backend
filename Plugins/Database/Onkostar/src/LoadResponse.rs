@@ -73,7 +73,7 @@ impl LoadResponse {
                                 let mut patientCore = PatientCore::default();
                                 patientCore.identifiers.push(Identifier {
                                     identifierType: "piz".to_string(),
-                                    value,
+                                    value: Some(value),
                                 });
                                 repository.molgenDbData.push(Box::new(patientCore));
                             }

@@ -55,8 +55,11 @@ pub(crate) async fn InsertOrUpdatePatient(
         }
     }
 
-    let param = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&param);
+    let paramStr = first.0.trim().to_string();
+    let params = paramStr.split_once(';').unwrap();
+
+    let key = params.0.to_string();
+    let encodedJson = general_purpose::STANDARD.decode(&params.1);
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
         let mut patientResult = serde_json::from_str::<PatientCore>(&json);
@@ -70,20 +73,24 @@ pub(crate) async fn InsertOrUpdatePatient(
             if let Some(dateStr) = patient.birth_date.as_str() {
                 let valueResult = chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d");
                 if let Ok(date) = valueResult.as_ref() {
-                    let pizkey = "piz".to_string();
-                    let foundPiz = patient
+                    let foundValue = patient
                         .identifiers
                         .iter()
                         .enumerate()
-                        .find(|item| item.1.identifierType.eq(&pizkey));
-                    let pizvalue = foundPiz.as_ref().unwrap().1.value.clone();
+                        .find(|item| item.1.identifierType.eq(&key));
+                    let pizvalue = match foundValue.as_ref().unwrap().1.value.as_ref() {
+                        Some(pizvalue) => pizvalue.to_string(),
+                        None => return Err(WeldsError::NoPrimaryKey),
+                    };
+
+                    //let pizvalue = foundValue.as_ref().unwrap().1.value.as_ref().unwrap();
                     let patientidentifierexpression = GetQueryExpression(
                         &QueryType::QueryPatientIdentifierResultData.to_string(),
                     )
                     .unwrap();
                     let patientIdentifier = fetchDataAsync::<PatientIdentifierResultData>(
                         &patientidentifierexpression,
-                        &[&pizkey, &pizvalue, userId],
+                        &[&key, &pizvalue, userId],
                         transaction,
                     )
                     .await?;
