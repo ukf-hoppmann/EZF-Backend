@@ -19,7 +19,8 @@ custom_derive! {
         Unknown = 0x0,
         QueryUser = 0x1,
         QueryPatientResultData = 0x2,
-        QueryPatientIdentifierListResultData = 0x3,
+        QueryPatientIdentifierResultData = 0x3,
+        QueryPatientIdentifierListResultData = 0x4,
         // -----------------------
         QueryFormListResultData = 0x100,
         QueryFieldListResultData = 0x101,
@@ -50,7 +51,9 @@ custom_derive! {
         InsertUser = 0x1,
         UpdateUser = 0x2,
         InsertPatient = 0x3,
-        InsertPatientIdentifier = 0x4,
+        UpdatePatient = 0x4,
+        InsertPatientIdentifier = 0x5,
+        UpdatePatientIdentifier = 0x6,
         // Process Tracker -----------------------
         InsertProcessValues = 0x10,
         UpdateProcessValues = 0x20,

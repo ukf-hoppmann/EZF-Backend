@@ -321,10 +321,12 @@ pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{}:{}:{}",
+                    "{}:{}:{}:{}:{}",
                     general_purpose::STANDARD.encode(patientAsJson),
                     WriteToDBType::InsertPatient.to_string(),
+                    WriteToDBType::UpdatePatient.to_string(),
                     WriteToDBType::InsertPatientIdentifier.to_string(),
+                    WriteToDBType::UpdatePatientIdentifier.to_string(),
                 )
             ),
         );

@@ -20,6 +20,7 @@ pub(crate) mod SqlScripts {
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
+    const QUERY_PATIENTIDENTIFIERRESULTDATA: &'static str = "patientIdentifierResultData.sql";
     const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
         "patientIdentifierListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
@@ -47,7 +48,9 @@ pub(crate) mod SqlScripts {
     const INSERT_USER: &'static str = "insertuser.sql";
     const UPDATE_USER: &'static str = "updateuser.sql";
     const INSERT_PATIENT: &'static str = "insertpatient.sql";
+    const UPDATE_PATIENT: &'static str = "updatepatient.sql";
     const INSERT_PATIENTIDENTIFIER: &'static str = "insertpatientidentifier.sql";
+    const UPDATE_PATIENTIDENTIFIER: &'static str = "updatepatientidentifier.sql";
     const INSERT_FORM: &'static str = "insertform.sql";
     const INSERT_PROCESS: &'static str = "insertprocess.sql";
     const INSERT_FIELD: &'static str = "insertfield.sql";
@@ -80,6 +83,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryPatientResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PATIENTRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryPatientIdentifierResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTIDENTIFIERRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -284,8 +296,26 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                WriteToDBType::UpdatePatient => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENT);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 WriteToDBType::InsertPatientIdentifier => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENTIDENTIFIER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::UpdatePatientIdentifier => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENTIDENTIFIER);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

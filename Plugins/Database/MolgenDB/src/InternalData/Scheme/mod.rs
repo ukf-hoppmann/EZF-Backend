@@ -9,6 +9,13 @@ pub(crate) struct PatientResultData {
 }
 
 #[derive(Debug, WeldsModel)]
+#[welds(table = "patientIdentifierResultData")]
+pub(crate) struct PatientIdentifierResultData {
+    #[welds(primary_key)]
+    pub patientId: String,
+}
+
+#[derive(Debug, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
     #[welds(primary_key)]

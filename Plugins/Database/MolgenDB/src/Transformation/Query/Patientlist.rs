@@ -42,7 +42,7 @@ pub(crate) fn CreatePatientlist(
         match patient.sex.as_ref().unwrap().as_str() {
             "f" => patientCore.sex = Sex::Female,
             "m" => patientCore.sex = Sex::Male,
-            _ => {}
+            _ => patientCore.sex = Sex::Unknown,
         }
         let patientIdentifiers = fetchData::<PatientIdentifierListResultData>(
             expression,
