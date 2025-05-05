@@ -65,6 +65,24 @@ pub fn getLogout(
     Ok(())
 }
 
+#[openapi]
+#[get("/validateToken")]
+pub fn validateToken(
+    key: Result<JwToken<'_>, NetworkResponse>,
+) -> Result<Json<bool>, NetworkResponse> {
+    // let token = key?;
+    // let result = JwTokenFactory::ValidateToken(token.0);
+    // let returnData = match result {
+    //     Ok(data) => Json(Some(data)),
+    //     Err(_) => Json(None),
+    // };
+
+    // Ok(returnData)
+    let _ = key?;
+    return Ok(Json(true));
+}
+
+
 /*
     This Api endpoint is used to get the patient list
 */
