@@ -53,7 +53,7 @@ if cargo "$@"; then
         sleep 0.1 
         mkdir $DEPLOYMENT_DIR/release/plugins/database/MolgenDB > /dev/null 2>&1 &
         sleep 0.1
-        mkdir $DEPLOYMENT_DIR/release/plugins/database/OnkoStar > /dev/null 2>&1 &      
+        mkdir $DEPLOYMENT_DIR/release/plugins/database/Onkostar > /dev/null 2>&1 &      
         sleep 0.1
         
         cp $PWD/Plugins/Database/MolgenDB/config.json $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.
