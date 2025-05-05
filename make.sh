@@ -6,6 +6,9 @@ BASE_DIR=${EZFBACKEND_HOME}
 #TODO adapt DEPLOYMENT_DIR
 DEPLOYMENT_DIR=$BASE_DIR/deployment
 
+#TODO adapt ending og shared library files
+SHARED_LIB=${EZFBACKEND_SHAREDLIBS}
+
 #cargo clean
 if cargo "$@"; then
     mkdir $DEPLOYMENT_DIR > /dev/null 2>&1 &
@@ -33,10 +36,10 @@ if cargo "$@"; then
         cp $PWD/Plugins/Database/OnkoStar/config.json $DEPLOYMENT_DIR/debug/plugins/database/OnkoStar/.
         cp $PWD/Plugins/Database/OnkoStar/database.ini $DEPLOYMENT_DIR/debug/plugins/database/OnkoStar/.
 
-        mv $PWD/target/debug/libMolgenDB.dylib $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.        
-        mv $PWD/target/debug/libOnkostar.dylib $DEPLOYMENT_DIR/debug/plugins/database/OnkoStar/.
-        mv $PWD/target/debug/libProcessTracker.dylib $DEPLOYMENT_DIR/debug/plugins/.
-        mv $PWD/target/debug/libPanels.dylib $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.        
+        mv $PWD/target/debug/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/OnkoStar/.
+        mv $PWD/target/debug/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
     elif [ "$#" -ne 3 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
@@ -58,10 +61,10 @@ if cargo "$@"; then
         cp $PWD/Plugins/Database/OnkoStar/config.json $DEPLOYMENT_DIR/release/plugins/database/OnkoStar/.
         cp $PWD/Plugins/Database/OnkoStar/database.ini $DEPLOYMENT_DIR/release/plugins/database/OnkoStar/.
 
-        mv $PWD/target/release/libMolgenDB.dylib $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.        
-        mv $PWD/target/release/libOnkostar.dylib $DEPLOYMENT_DIR/release/plugins/database/OnkoStar/.
-        mv $PWD/target/release/libProcessTracker.dylib $DEPLOYMENT_DIR/release/plugins/.
-        mv $PWD/target/release/libPanels.dylib $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.        
+        mv $PWD/target/release/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/OnkoStar/.
+        mv $PWD/target/release/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
 
     fi
 fi
