@@ -20,6 +20,13 @@ use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Proc
 #[options("/<_..>")]
 pub fn all_options() {}
 
+// #[openapi()]
+// #[get("/testroute?<query>", rank = 2, format = "json")]
+// pub fn testroute(query: Option<&str>) -> Json<bool> {
+//     println!("GKO -- {:?}", query);
+//     Json(true)
+// }
+
 #[openapi]
 #[post("/processtemplateloader", format = "json", data = "<template>")]
 pub fn loadProcessTemplates(_key: ApiKey<'_>, template: Json<Value>) -> Json<bool> {
@@ -81,7 +88,6 @@ pub fn validateToken(
     let _ = key?;
     return Ok(Json(true));
 }
-
 
 /*
     This Api endpoint is used to get the patient list

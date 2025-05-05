@@ -181,19 +181,19 @@ pub mod Functions {
         let contentResult = readfiletostring(inifile);
         if let Ok(content) = contentResult.as_ref() {
             #[cfg(target_os = "linux")]
-            let lines: Vec<&str> = content.split(Constants::LF).collect::<Vec<&str>>();
+            let lines: Vec<&str> = content.split(super::LF).collect::<Vec<&str>>();
             #[cfg(target_os = "macos")]
             let lines: Vec<&str> = content.split(super::LF).collect::<Vec<&str>>();
             #[cfg(target_os = "windows")]
-            let lines: Vec<&str> = content.split(Constants::CRLF).collect::<Vec<&str>>();
+            let lines: Vec<&str> = content.split(super::CRLF).collect::<Vec<&str>>();
 
             for line in lines.iter() {
                 #[cfg(target_os = "linux")]
-                let lineTupleOption = line.trim_end_matches(Constants::LF).split_once('|');
+                let lineTupleOption = line.trim_end_matches(super::LF).split_once('|');
                 #[cfg(target_os = "macos")]
                 let lineTupleOption = line.trim_end_matches(super::LF).split_once('|');
                 #[cfg(target_os = "windows")]
-                let lineTupleOption = line.trim_end_matches(Constants::CRLF).split_once('|');
+                let lineTupleOption = line.trim_end_matches(super::CRLF).split_once('|');
 
                 if let Some(lineTuple) = lineTupleOption {
                     hashmap.insert(lineTuple.0.to_string(), lineTuple.1.to_string());
