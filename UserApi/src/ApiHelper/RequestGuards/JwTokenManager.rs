@@ -44,6 +44,13 @@ impl JwTokenManager {
 
             result = processPersistUser(&userAsJson);
             result = result && self.addToken(&sid, token);
+        } else {
+            Common::Logging::Logger::Log::Dump(
+                "JWT decode error: {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&format!("{:?}", jwtResult.err().unwrap())],
+            );
         }
 
         result

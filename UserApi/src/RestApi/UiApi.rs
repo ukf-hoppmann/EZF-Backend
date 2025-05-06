@@ -27,14 +27,6 @@ pub fn all_options() {}
 //     Json(true)
 // }
 
-#[openapi]
-#[post("/processtemplateloader", format = "json", data = "<template>")]
-pub fn loadProcessTemplates(_key: ApiKey<'_>, template: Json<Value>) -> Json<bool> {
-    let data = template.into_inner();
-    let success = processProcessesTemplateLoader(&data);
-    Json(success)
-}
-
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     let mainConfig = crate::MainConfigFactory::getConfig();
@@ -43,6 +35,14 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     }
 
     Redirect::to("/")
+}
+
+#[openapi]
+#[post("/processtemplateloader", format = "json", data = "<template>")]
+pub fn loadProcessTemplates(_key: ApiKey<'_>, template: Json<Value>) -> Json<bool> {
+    let data = template.into_inner();
+    let success = processProcessesTemplateLoader(&data);
+    Json(success)
 }
 
 #[openapi]

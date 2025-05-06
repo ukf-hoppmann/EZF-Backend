@@ -6,6 +6,7 @@ use crate::{
     },
 };
 use base64::{engine::general_purpose, Engine};
+use chrono::NaiveDate;
 use welds::{Client, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
 use Entities::Data::PatientCore::{PatientCore, Sex};
@@ -70,109 +71,109 @@ pub(crate) async fn InsertOrUpdatePatient(
                 Sex::Female => sex = "f".to_string(),
                 Sex::Unknown => sex = "u".to_string(),
             }
+
+            let mut date = NaiveDate::default();
             if let Some(dateStr) = patient.birth_date.as_str() {
-                let valueResult = chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d");
-                if let Ok(date) = valueResult.as_ref() {
-                    let foundValue = patient
-                        .identifiers
-                        .iter()
-                        .enumerate()
-                        .find(|item| item.1.identifierType.eq(&key));
-                    let pizvalue = match foundValue.as_ref().unwrap().1.value.as_ref() {
-                        Some(pizvalue) => pizvalue.to_string(),
-                        None => return Err(WeldsError::NoPrimaryKey),
-                    };
+                date = match chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d") {
+                    Ok(date) => date.clone(),
+                    Err(_) => return Err(WeldsError::InsertFailed("Invalid date".to_string())),
+                };
+            }
 
-                    //let pizvalue = foundValue.as_ref().unwrap().1.value.as_ref().unwrap();
-                    let patientidentifierexpression = GetQueryExpression(
-                        &QueryType::QueryPatientIdentifierResultData.to_string(),
-                    )
+            let foundValue = patient
+                .identifiers
+                .iter()
+                .enumerate()
+                .find(|item| item.1.identifierType.eq(&key));
+            let pizvalue = match foundValue.as_ref().unwrap().1.value.as_ref() {
+                Some(pizvalue) => pizvalue.to_string(),
+                None => return Err(WeldsError::NoPrimaryKey),
+            };
+
+            //let pizvalue = foundValue.as_ref().unwrap().1.value.as_ref().unwrap();
+            let patientidentifierexpression =
+                GetQueryExpression(&QueryType::QueryPatientIdentifierResultData.to_string())
                     .unwrap();
-                    let patientIdentifier = fetchDataAsync::<PatientIdentifierResultData>(
-                        &patientidentifierexpression,
-                        &[&key, &pizvalue, userId],
+            let patientIdentifier = fetchDataAsync::<PatientIdentifierResultData>(
+                &patientidentifierexpression,
+                &[&key, &pizvalue, userId],
+                transaction,
+            )
+            .await?;
+
+            if patientIdentifier.is_empty() {
+                let transactionResult = executeAsync(
+                    insertPatientExpression,
+                    &[&patient.first_name, &patient.last_name, &date, &sex, userId],
+                    transaction,
+                )
+                .await?;
+                *affectedRows += transactionResult.rows_affected();
+                let expression =
+                    GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
+                let patients = fetchDataAsync::<PatientResultData>(
+                    &expression,
+                    &[&patient.first_name, &patient.last_name, &date, &sex],
+                    transaction,
+                )
+                .await?;
+                patient.id = Some(patients.first().unwrap().id.clone());
+            } else {
+                patient.id = Some(patientIdentifier.first().unwrap().patientId.clone());
+                let transactionResult = executeAsync(
+                    updatePatientExpression,
+                    &[
+                        &patient.id,
+                        &patient.first_name,
+                        &patient.last_name,
+                        &date,
+                        &sex,
+                    ],
+                    transaction,
+                )
+                .await?;
+                *affectedRows += transactionResult.rows_affected();
+            }
+
+            let expression =
+                GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string())
+                    .unwrap();
+            let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+                &expression,
+                &[&patient.id, userId],
+                transaction,
+            )
+            .await?;
+            for identifier in patient.identifiers.iter() {
+                let transactionResult;
+                let foundPatientIdentifier = patientIdentifiers.iter().enumerate().find(|item| {
+                    item.1
+                        .identifier_type
+                        .as_ref()
+                        .unwrap()
+                        .eq(&identifier.identifierType)
+                });
+                if foundPatientIdentifier.is_none() {
+                    transactionResult = executeAsync(
+                        insertPatientIdentifierExpression,
+                        &[
+                            &patient.id,
+                            &identifier.identifierType,
+                            &identifier.value,
+                            userId,
+                        ],
                         transaction,
                     )
                     .await?;
-
-                    if patientIdentifier.is_empty() {
-                        let transactionResult = executeAsync(
-                            insertPatientExpression,
-                            &[&patient.first_name, &patient.last_name, date, &sex, userId],
-                            transaction,
-                        )
-                        .await?;
-                        *affectedRows += transactionResult.rows_affected();
-                        let expression =
-                            GetQueryExpression(&QueryType::QueryPatientResultData.to_string())
-                                .unwrap();
-                        let patients = fetchDataAsync::<PatientResultData>(
-                            &expression,
-                            &[&patient.first_name, &patient.last_name, date, &sex],
-                            transaction,
-                        )
-                        .await?;
-                        patient.id = Some(patients.first().unwrap().id.clone());
-                    } else {
-                        patient.id = Some(patientIdentifier.first().unwrap().patientId.clone());
-                        let transactionResult = executeAsync(
-                            updatePatientExpression,
-                            &[
-                                &patient.id,
-                                &patient.first_name,
-                                &patient.last_name,
-                                date,
-                                &sex,
-                            ],
-                            transaction,
-                        )
-                        .await?;
-                        *affectedRows += transactionResult.rows_affected();
-                    }
-
-                    let expression = GetQueryExpression(
-                        &QueryType::QueryPatientIdentifierListResultData.to_string(),
-                    )
-                    .unwrap();
-                    let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                        &expression,
-                        &[&patient.id, userId],
+                } else {
+                    transactionResult = executeAsync(
+                        updatePatientIdentifierExpression,
+                        &[&patient.id, &identifier.identifierType, &identifier.value],
                         transaction,
                     )
                     .await?;
-                    for identifier in patient.identifiers.iter() {
-                        let transactionResult;
-                        let foundPatientIdentifier =
-                            patientIdentifiers.iter().enumerate().find(|item| {
-                                item.1
-                                    .identifier_type
-                                    .as_ref()
-                                    .unwrap()
-                                    .eq(&identifier.identifierType)
-                            });
-                        if foundPatientIdentifier.is_none() {
-                            transactionResult = executeAsync(
-                                insertPatientIdentifierExpression,
-                                &[
-                                    &patient.id,
-                                    &identifier.identifierType,
-                                    &identifier.value,
-                                    userId,
-                                ],
-                                transaction,
-                            )
-                            .await?;
-                        } else {
-                            transactionResult = executeAsync(
-                                updatePatientIdentifierExpression,
-                                &[&patient.id, &identifier.identifierType, &identifier.value],
-                                transaction,
-                            )
-                            .await?;
-                        }
-                        *affectedRows += transactionResult.rows_affected();
-                    }
                 }
+                *affectedRows += transactionResult.rows_affected();
             }
         }
     }
