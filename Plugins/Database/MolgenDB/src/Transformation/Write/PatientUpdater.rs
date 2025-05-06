@@ -87,7 +87,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                 .find(|item| item.1.identifierType.eq(&key));
             let pizvalue = match foundValue.as_ref().unwrap().1.value.as_ref() {
                 Some(pizvalue) => pizvalue.to_string(),
-                None => return Err(WeldsError::NoPrimaryKey),
+                None => return Err(WeldsError::InsertFailed(format!("No {} type found", key))),
             };
 
             //let pizvalue = foundValue.as_ref().unwrap().1.value.as_ref().unwrap();
