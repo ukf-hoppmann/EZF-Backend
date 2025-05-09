@@ -30,11 +30,16 @@ pub fn all_options() {}
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     let mainConfig = crate::MainConfigFactory::getConfig();
-    if JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid) {
-        return Redirect::to(mainConfig.redirectafterlogin);
+    if !JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid) {
+        Common::Logging::Logger::Log::Dump(
+            "General login error",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Error,
+            &[],
+        );
     }
 
-    Redirect::to("/")
+    Redirect::to(mainConfig.redirectafterlogin)
 }
 
 #[openapi]

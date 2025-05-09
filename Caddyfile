@@ -4,6 +4,7 @@ localhost {
 		path /redirect
 	}
 	reverse_proxy @postredirect http://127.0.0.1:8081
+        #reverse_proxy @postredirect https://bwhc-etl.uniklinik-freiburg.de
 }
 
 #localhost:8443 {

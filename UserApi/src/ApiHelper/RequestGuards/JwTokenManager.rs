@@ -36,9 +36,16 @@ impl JwTokenManager {
             let sid = self.GetSid(jwt);
             let userAsJson = self.CreateUser(jwt);
 
+            let mainConfig = crate::MainConfigFactory::getConfig();
+            let doamin = match mainConfig.domain {
+                Some(doamin) => doamin,
+                None => "localhost".to_string(),
+            };
+
             cookies.add_private(
                 Cookie::build(("sessionId", sid.to_string()))
                     .same_site(SameSite::Lax)
+                    .domain(doamin)
                     .build(),
             );
 

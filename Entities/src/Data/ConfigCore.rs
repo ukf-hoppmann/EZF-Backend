@@ -20,6 +20,8 @@ pub struct MainConfig {
     pub patientIdentifierKey: String,
     pub loglevel: String,
     pub apikey: String,
+    pub domain: Option<String>,
+    pub baseUrlExtension: Option<String>,
     pub oiaudienceid: String,
     pub oiredirectendpoint: String,
     pub redirectafterlogin: String,

@@ -1,14 +1,11 @@
-use std::{collections::HashMap, thread};
-
-use rocket::{routes, Build, Config, Rocket, Route};
+use super::ApiFairings::ApiCors;
+use crate::RestApi::UiApi;
+use rocket::{routes, uri, Build, Config, Rocket, Route};
 use rocket_okapi::{
     openapi_get_routes,
     swagger_ui::{make_swagger_ui, SwaggerUIConfig},
 };
-
-use crate::RestApi::UiApi;
-
-use super::ApiFairings::ApiCors;
+use std::{collections::HashMap, thread};
 
 /*
     This function prepares the routes for the rocket server
@@ -90,15 +87,21 @@ pub fn preapreRocketRestApi(
     let mut api = rocket::custom(config);
     api = api.mount("/", routes![UiApi::getRedirect]);
 
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
     // add routes to the rocket server
     for routeUri in routesMap.keys() {
         if let Some(routes) = routesMap.get(routeUri) {
-            api = api.mount(routeUri, routes.clone());
+            api = api.mount(&baseUrlExtension, routes.clone());
             api = api.mount("/", routes![UiApi::all_options]);
         }
 
         // Add swagger ui
-        let swaggerUri = routeUri.to_string() + &"/docs".to_string();
+        let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
         api = api.mount(
             swaggerUri,
             make_swagger_ui(
