@@ -25,6 +25,8 @@ pub enum NetworkResponse {
     Unauthorized(String),
     #[response(status = 404)]
     NotFound(String),
+    #[response(status = 407)]
+    ProxyRequired(String),
     #[response(status = 409)]
     Conflict(String),
 }
@@ -94,7 +96,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
         }
 
         let result = request.cookies().get_private("sessionId").map_or(
-            Outcome::Forward(Status::NetworkAuthenticationRequired),
+            Outcome::Forward(Status::Unauthorized),
             |cookie| {
                 let sessionId = cookie.value();
                 let tokenOption = JwTokenFactory::GetToken(sessionId);
@@ -148,8 +150,8 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                     }
                 }
                 Outcome::Error((
-                    Status::Unauthorized,
-                    NetworkResponse::Unauthorized(
+                    Status::ProxyAuthenticationRequired,
+                    NetworkResponse::ProxyRequired(
                         serde_json::to_string(&format!(
                             "Error for host: {}",
                             request.host().unwrap().domain().to_string()
