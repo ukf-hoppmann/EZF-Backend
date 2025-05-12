@@ -95,7 +95,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             Err(ErrorKind::from(decodedResult.err().unwrap()).into())
         }
 
-        let result = request.cookies().get_private("sessionId").map_or(
+        let result = request.cookies().get("session_id").map_or(
             Outcome::Forward(Status::Unauthorized),
             |cookie| {
                 let sessionId = cookie.value();

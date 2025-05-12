@@ -1,6 +1,6 @@
 use super::ApiFairings::ApiCors;
 use crate::RestApi::UiApi;
-use rocket::{routes, uri, Build, Config, Rocket, Route};
+use rocket::{routes, Build, Config, Rocket, Route};
 use rocket_okapi::{
     openapi_get_routes,
     swagger_ui::{make_swagger_ui, SwaggerUIConfig},
@@ -86,6 +86,7 @@ pub fn preapreRocketRestApi(
 ) -> Rocket<Build> {
     let mut api = rocket::custom(config);
     api = api.mount("/", routes![UiApi::getRedirect]);
+    api = api.mount("/", routes![UiApi::getAuthorize]);
 
     let mainConfig = crate::MainConfigFactory::getConfig();
     let baseUrlExtension = match mainConfig.baseUrlExtension {

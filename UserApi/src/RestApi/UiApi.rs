@@ -12,7 +12,16 @@ use crate::ApiHelper::{
         UserAuthorization::UserAuthorization,
     },
 };
-use rocket::{get, http::CookieJar, options, post, response::Redirect, serde::json::Json};
+use rocket::{
+    get,
+    http::{
+        uri::{Origin, Uri},
+        CookieJar,
+    },
+    options, post,
+    response::Redirect,
+    serde::json::Json,
+};
 use rocket_okapi::openapi;
 use serde_json::Value;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
@@ -20,26 +29,32 @@ use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Proc
 #[options("/<_..>")]
 pub fn all_options() {}
 
-// #[openapi()]
-// #[get("/testroute?<query>", rank = 2, format = "json")]
-// pub fn testroute(query: Option<&str>) -> Json<bool> {
-//     println!("GKO -- {:?}", query);
-//     Json(true)
-// }
+#[get("/authorize/<cookie>")]
+pub fn getAuthorize(_key: Result<JwToken<'_>, NetworkResponse>, cookie: &str) -> Redirect {
+    let _ = cookie;
+    let mainConfig = crate::MainConfigFactory::getConfig();
+    Redirect::to(mainConfig.redirectafterlogin)
+}
 
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     let mainConfig = crate::MainConfigFactory::getConfig();
-    if !JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid) {
+    let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
+    if cookie.is_none() {
         Common::Logging::Logger::Log::Dump(
             "General login error",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Error,
             &[],
         );
+        return Redirect::to(mainConfig.redirectafterlogin);
     }
 
-    Redirect::to(mainConfig.redirectafterlogin)
+    let mut url = format!("/{}", cookie.unwrap());
+
+    let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
+    url = mainConfig.authorize + &uri.unwrap().to_string();
+    Redirect::to(url)
 }
 
 #[openapi]

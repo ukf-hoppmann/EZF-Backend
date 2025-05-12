@@ -29,8 +29,8 @@ impl IAuthorize for JwTokenManager {
 }
 
 impl JwTokenManager {
-    fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
-        let mut result = false;
+    fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
+        let mut cookieValue = None;
         let jwtResult = UserAuthManager::decoder(token, audienceId);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt);
@@ -42,15 +42,19 @@ impl JwTokenManager {
                 None => "localhost".to_string(),
             };
 
-            cookies.add_private(
-                Cookie::build(("sessionId", sid.to_string()))
-                    .same_site(SameSite::Lax)
-                    .domain(doamin)
-                    .build(),
-            );
+            let ref cookie = Cookie::build(("session_id", sid.to_string()))
+                .same_site(SameSite::Lax)
+                .domain(doamin)
+                .secure(mainConfig.secureCookie)
+                .build();
 
-            result = processPersistUser(&userAsJson);
+            cookies.add(cookie.clone());
+
+            let mut result = processPersistUser(&userAsJson);
             result = result && self.addToken(&sid, token);
+            if result {
+                cookieValue = Some(cookie.value().to_string());
+            }
         } else {
             Common::Logging::Logger::Log::Dump(
                 "JWT decode error: {}",
@@ -60,12 +64,12 @@ impl JwTokenManager {
             );
         }
 
-        result
+        cookieValue
     }
 
     fn logout(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
         let mut result = false;
-        cookies.remove_private("sessionId");
+        cookies.remove("session_id");
         let jwtResult = UserAuthManager::decoder(token, audienceId);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt);
@@ -106,9 +110,8 @@ impl JwTokenManager {
 }
 
 pub(crate) mod JwTokenFactory {
-    use std::sync::{Mutex, OnceLock};
-
     use rocket::http::CookieJar;
+    use std::sync::{Mutex, OnceLock};
 
     struct SingletonReader {
         inner: Mutex<super::JwTokenManager>,
@@ -130,7 +133,7 @@ pub(crate) mod JwTokenFactory {
         })
     }
 
-    pub(crate) fn Login(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
+    pub(crate) fn Login(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
         jwtManager.login(token, cookies, audienceId)
