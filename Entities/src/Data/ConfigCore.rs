@@ -22,6 +22,7 @@ pub struct MainConfig {
     pub apikey: String,
     pub domain: Option<String>,
     pub secureCookie: bool,
+    pub httpOnlyCookie: bool,
     pub baseUrlExtension: Option<String>,
     pub oiaudienceid: String,
     pub oiredirectendpoint: String,

@@ -46,6 +46,7 @@ impl JwTokenManager {
                 .same_site(SameSite::Lax)
                 .domain(doamin)
                 .secure(mainConfig.secureCookie)
+                .http_only(mainConfig.httpOnlyCookie)
                 .build();
 
             cookies.add(cookie.clone());
