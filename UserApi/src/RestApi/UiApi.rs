@@ -59,10 +59,14 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
 
 #[openapi]
 #[post("/processtemplateloader", format = "json", data = "<template>")]
-pub fn loadProcessTemplates(_key: ApiKey<'_>, template: Json<Value>) -> Json<bool> {
+pub fn loadProcessTemplates(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    template: Json<Value>,
+) -> Result<Json<bool>, NetworkResponse> {
+    let _ = key?;
     let data = template.into_inner();
     let success = processProcessesTemplateLoader(&data);
-    Json(success)
+    Ok(Json(success))
 }
 
 #[openapi]

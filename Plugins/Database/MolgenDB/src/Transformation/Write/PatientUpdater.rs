@@ -65,6 +65,11 @@ pub(crate) async fn InsertOrUpdatePatient(
         let json = String::from_utf8(decodedJson).unwrap();
         let mut patientResult = serde_json::from_str::<PatientCore>(&json);
         if let Ok(patient) = patientResult.as_mut() {
+            let originalPatientId = match patient.id {
+                Some(ref id) => id.clone(),
+                None => String::default(),
+            };
+
             let sex;
             match patient.sex {
                 Sex::Male => sex = "m".to_string(),
@@ -90,18 +95,17 @@ pub(crate) async fn InsertOrUpdatePatient(
                 None => return Err(WeldsError::InsertFailed(format!("No {} type found", key))),
             };
 
-            //let pizvalue = foundValue.as_ref().unwrap().1.value.as_ref().unwrap();
             let patientidentifierexpression =
                 GetQueryExpression(&QueryType::QueryPatientIdentifierResultData.to_string())
                     .unwrap();
-            let patientIdentifier = fetchDataAsync::<PatientIdentifierResultData>(
+            let _ = fetchDataAsync::<PatientIdentifierResultData>(
                 &patientidentifierexpression,
                 &[&key, &pizvalue, userId],
                 transaction,
             )
             .await?;
 
-            if patientIdentifier.is_empty() {
+            if originalPatientId.is_empty() {
                 let transactionResult = executeAsync(
                     insertPatientExpression,
                     &[&patient.first_name, &patient.last_name, &date, &sex, userId],
@@ -119,11 +123,11 @@ pub(crate) async fn InsertOrUpdatePatient(
                 .await?;
                 patient.id = Some(patients.first().unwrap().id.clone());
             } else {
-                patient.id = Some(patientIdentifier.first().unwrap().patientId.clone());
+                patient.id = Some(originalPatientId);
                 let transactionResult = executeAsync(
                     updatePatientExpression,
                     &[
-                        &patient.id,
+                        patient.id.as_ref().unwrap(),
                         &patient.first_name,
                         &patient.last_name,
                         &date,
@@ -140,7 +144,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                     .unwrap();
             let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
                 &expression,
-                &[&patient.id, userId],
+                &[patient.id.as_ref().unwrap(), userId],
                 transaction,
             )
             .await?;
@@ -157,7 +161,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                     transactionResult = executeAsync(
                         insertPatientIdentifierExpression,
                         &[
-                            &patient.id,
+                            patient.id.as_ref().unwrap(),
                             &identifier.identifierType,
                             &identifier.value,
                             userId,
@@ -168,7 +172,11 @@ pub(crate) async fn InsertOrUpdatePatient(
                 } else {
                     transactionResult = executeAsync(
                         updatePatientIdentifierExpression,
-                        &[&patient.id, &identifier.identifierType, &identifier.value],
+                        &[
+                            patient.id.as_ref().unwrap(),
+                            &identifier.identifierType,
+                            &identifier.value,
+                        ],
                         transaction,
                     )
                     .await?;
