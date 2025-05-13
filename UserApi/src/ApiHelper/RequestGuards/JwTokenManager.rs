@@ -50,8 +50,8 @@ impl JwTokenManager {
 
             cookies.add(cookie.clone());
 
-            let mut result = processPersistUser(&userAsJson);
-            result = result && self.addToken(&sid, token);
+            let result = processPersistUser(&userAsJson);
+            self.addToken(&sid, token);
             if result {
                 cookieValue = Some(cookie.value().to_string());
             }

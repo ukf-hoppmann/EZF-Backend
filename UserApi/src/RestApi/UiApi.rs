@@ -30,10 +30,14 @@ use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Proc
 pub fn all_options() {}
 
 #[get("/authorize/<cookie>")]
-pub fn getAuthorize(_key: Result<JwToken<'_>, NetworkResponse>, cookie: &str) -> Redirect {
+pub fn getAuthorize(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    cookie: &str,
+) -> Result<Redirect, NetworkResponse> {
+    let _ = key?;
     let _ = cookie;
     let mainConfig = crate::MainConfigFactory::getConfig();
-    Redirect::to(mainConfig.redirectafterlogin)
+    Ok(Redirect::to(mainConfig.redirectafterlogin))
 }
 
 #[post("/redirect", format = "form", data = "<id_token>")]
