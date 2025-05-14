@@ -9,11 +9,12 @@ use Entities::{
 use Infrastructure::{
     BuildOperationHandler,
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
+    MainSetup::MainConfigFactory,
 };
 
 pub(crate) fn processProcessesTemplateLoader(dbData: &Value) -> bool {
     let mut result = false;
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -74,7 +75,7 @@ pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -101,7 +102,7 @@ pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
 pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -135,7 +136,7 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
 pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -172,7 +173,7 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
 pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -209,7 +210,7 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
 pub(crate) fn processGetProcessByPatientId(processValueId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -244,7 +245,7 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -282,7 +283,7 @@ pub(crate) fn processPersistProcessForm(
             None => "*",
         };
 
-        let mainConfig = crate::MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
         let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
@@ -315,7 +316,7 @@ pub(crate) fn processPersistProcessForm(
 pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
-        let mainConfig = crate::MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::getConfig();
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
             &format!(

@@ -52,7 +52,7 @@ pub(crate) async fn InsertOrUpdateUser(
             let transactionResult = executeAsync(
                 &insertuserExpression,
                 &[
-                    &userCore.user_name,
+                    &userCore.user_id,
                     &userCore.first_name,
                     &userCore.last_name,
                     &userId,

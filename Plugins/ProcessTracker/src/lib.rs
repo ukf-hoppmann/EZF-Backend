@@ -8,7 +8,7 @@ use std::{
 use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
 use Entities::Interfaces::KindOfDataAccessType;
 use Functions::FunctionFactory;
-use Infrastructure::BuildOperationHandler;
+use Infrastructure::{BuildOperationHandler, MainSetup::prepareStartup};
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -203,7 +203,7 @@ impl ProcessTracker {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    let _ = prepareStartup();
     Box::new(ProcessTracker::new())
 }
 

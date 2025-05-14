@@ -11,12 +11,14 @@
   "loglevel": "info",
   "apikey": "1234",
   "domain": "localhost",
-  "secureCookie": false,
-  "baseUrlExtension": "/ezf",
+  "secureCookie": true,
+  "httpOnlyCookie": true,
+  "cookieExpireDays": 5,
+  "baseUrlExtension": "/ezfBackend",
   "oiaudienceid": "a2b23783-c0cb-48bc-98aa-ee5eb448d693",
   "oiredirectendpoint": "https://localhost/redirect",
   "authorize": "http://localhost:8081/authorize",
-  "redirectafterlogin": "http://localhost:8081/ezf/docs",
+  "redirectafterlogin": "http://localhost:8081/ezfBackend/docs",
   "oilogoutaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/logout",
   "oiloginaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id={}&response_type=id_token&redirect_uri={}&response_mode=form_post&scope=openid&nonce={}"
 }

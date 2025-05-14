@@ -6,6 +6,7 @@ use rocket_okapi::{
     swagger_ui::{make_swagger_ui, SwaggerUIConfig},
 };
 use std::{collections::HashMap, thread};
+use Infrastructure::MainSetup::MainConfigFactory;
 
 /*
     This function prepares the routes for the rocket server
@@ -20,7 +21,6 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getLogoutUrl,
         UiApi::getLogout,
         UiApi::getPatientList,
-        UiApi::validateToken,
         // ProcessManger api endpoints
         UiApi::getTemplateProcessList,
         UiApi::getTemplateProcess,
@@ -88,7 +88,7 @@ pub fn preapreRocketRestApi(
     api = api.mount("/", routes![UiApi::getRedirect]);
     api = api.mount("/", routes![UiApi::getAuthorize]);
 
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let baseUrlExtension = match mainConfig.baseUrlExtension {
         Some(baseUrlExtension) => baseUrlExtension,
         None => "/".to_string(),

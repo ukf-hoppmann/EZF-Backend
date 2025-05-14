@@ -8,7 +8,9 @@ pub(crate) mod UserAuthorization {
     use Infrastructure::{
         BuildOperationHandler,
         Datasource::{KindOfDatabase, WriteToDBType},
+        MainSetup::MainConfigFactory,
     };
+    use UseCases::Interfaces::IResponse::IResponse;
 
     pub(crate) fn loginurl() -> Url {
         let url = getUrl(&OIUrlType::LoginUrl.to_string()).unwrap();
@@ -20,8 +22,9 @@ pub(crate) mod UserAuthorization {
         Url::from_str(&url).unwrap()
     }
 
-    pub(crate) fn processPersistUser(userAsJson: &str) -> bool {
-        let mut result = false;
+    pub(crate) fn processPersistUser(
+        userAsJson: &str,
+    ) -> anyhow::Result<Box<dyn IResponse>, String> {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
             &format!(
@@ -36,14 +39,28 @@ pub(crate) mod UserAuthorization {
             ),
         );
 
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
-        if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+        let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response = match responseResult {
+            Ok(response) => response,
+            Err(_) => {
+                return Err(format!(
+                    "Database -> {}",
+                    responseResult.err().unwrap().to_string()
+                ));
+            }
+        };
+
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let conversion = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+            if conversion.is_err() {
+                let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
+                if conversion.is_ok() {
+                    return Err(format!("Database -> {}", conversion.unwrap().error));
+                }
             }
         }
 
-        result
+        Ok(response)
     }
     // pub(crate) fn to_value(jwtToken: &TokenData<HashMap<String, Value>>) -> Value {
     //     let mut jwtResult = JWT::default();
@@ -63,7 +80,7 @@ pub(crate) mod UserAuthorization {
         if let Ok(query) = test {
             match query {
                 OIUrlType::LoginUrl => {
-                    let mainConfig = crate::MainConfigFactory::getConfig();
+                    let mainConfig = MainConfigFactory::getConfig();
 
                     let mut rng = rand::rng();
                     let nonce = rng.random_range(10000000..99999999).to_string();
@@ -76,7 +93,7 @@ pub(crate) mod UserAuthorization {
                     return Some(url);
                 }
                 OIUrlType::LogoutUrl => {
-                    let mainConfig = crate::MainConfigFactory::getConfig();
+                    let mainConfig = MainConfigFactory::getConfig();
                     return Some(mainConfig.oilogoutaddr);
                 }
             }

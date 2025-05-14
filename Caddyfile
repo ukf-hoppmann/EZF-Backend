@@ -5,12 +5,3 @@ localhost {
 	}
 	reverse_proxy @postredirect http://127.0.0.1:8081
 }
-
-#localhost:8443 {
-#	@getredirect {
-#                method GET
-#                path /loginocid
-#        }
-#        reverse_proxy @getredirect https://auth-adfs.uniklinik-freiburg.de
-#
-#}

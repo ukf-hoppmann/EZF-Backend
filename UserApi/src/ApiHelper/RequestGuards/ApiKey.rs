@@ -4,6 +4,7 @@ use rocket_okapi::okapi::openapi3::{
     Object, SecurityRequirement, SecurityScheme, SecuritySchemeData,
 };
 use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
+use Infrastructure::MainSetup::MainConfigFactory;
 
 /*
     This struct is a request guard for rocket
@@ -20,7 +21,7 @@ pub enum ApiKeyError {
 }
 
 fn getMyKey() -> String {
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     return mainConfig.apikey;
 }
 

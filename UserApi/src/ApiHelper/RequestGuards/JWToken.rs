@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use Common::Helper::Functions::to_static_str;
 use Common::User::UserAuthManager::UserAuthManager;
+use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Responder, Debug)]
 pub enum NetworkResponse {
@@ -87,7 +88,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
         fn is_valid(
             key: &str,
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
-            let mainConfig = crate::MainConfigFactory::getConfig();
+            let mainConfig = MainConfigFactory::getConfig();
             let decodedResult = UserAuthManager::decoder(key, &mainConfig.oiaudienceid);
             if let Ok(token) = decodedResult {
                 return Ok(token);

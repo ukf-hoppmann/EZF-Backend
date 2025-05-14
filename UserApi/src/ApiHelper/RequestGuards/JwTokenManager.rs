@@ -1,9 +1,14 @@
 use super::UserAuthorization::UserAuthorization::processPersistUser;
+use chrono::{Duration, Utc};
 use jsonwebtoken::TokenData;
-use rocket::http::{Cookie, CookieJar, SameSite};
+use rocket::{
+    http::{Cookie, CookieJar, SameSite},
+    time::OffsetDateTime,
+};
 use std::collections::HashMap;
 use Common::{Interfaces::IAuthorize::IAuthorize, User::UserAuthManager::UserAuthManager};
 use Entities::Data::UserCore::UserCore;
+use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
@@ -19,6 +24,7 @@ impl IAuthorize for JwTokenManager {
     fn CreateUser(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>) -> String {
         let user = UserCore {
             id: String::default(),
+            user_id: jwt.claims["sub"].as_str().unwrap().to_string(),
             user_name: jwt.claims["unique_name"].as_str().unwrap().to_string(),
             first_name: jwt.claims["given_name"].as_str().unwrap().to_string(),
             last_name: jwt.claims["family_name"].as_str().unwrap().to_string(),
@@ -36,25 +42,53 @@ impl JwTokenManager {
             let sid = self.GetSid(jwt);
             let userAsJson = self.CreateUser(jwt);
 
-            let mainConfig = crate::MainConfigFactory::getConfig();
+            // Create a cookie with the session ID
+            let mainConfig = MainConfigFactory::getConfig();
             let doamin = match mainConfig.domain {
                 Some(doamin) => doamin,
                 None => "localhost".to_string(),
             };
 
+            let expire = Utc::now() + Duration::days(mainConfig.cookieExpireDays);
+            // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
+            let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
             let ref cookie = Cookie::build(("session_id", sid.to_string()))
                 .same_site(SameSite::Lax)
                 .domain(doamin)
                 .secure(mainConfig.secureCookie)
                 .http_only(mainConfig.httpOnlyCookie)
+                .expires(d_offset)
                 .build();
 
             cookies.add(cookie.clone());
 
-            let result = processPersistUser(&userAsJson);
-            self.addToken(&sid, token);
+            Common::Logging::Logger::Log::Dump(
+                "Cookie build: {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Debug,
+                &[&format!("{:?}", cookie)],
+            );
+
+            let persistingResult = processPersistUser(&userAsJson);
+            let mut result = persistingResult.is_ok();
+            if !result {
+                Common::Logging::Logger::Log::Dump(
+                    "Authorization error: {}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&persistingResult.err().unwrap().to_string()],
+                );
+            }
+            result = result && self.addToken(&sid, token);
             if result {
                 cookieValue = Some(cookie.value().to_string());
+
+                Common::Logging::Logger::Log::Dump(
+                    "User login: {}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Info,
+                    &[jwt.claims["unique_name"].as_str().unwrap()],
+                );
             }
         } else {
             Common::Logging::Logger::Log::Dump(
@@ -75,29 +109,35 @@ impl JwTokenManager {
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt);
             let userAsJson = self.CreateUser(jwt);
-            result = processPersistUser(&userAsJson);
+            result = processPersistUser(&userAsJson).is_ok();
             result = result && self.removeToken(&sid);
+
+            Common::Logging::Logger::Log::Dump(
+                "User logout: {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[jwt.claims["unique_name"].as_str().unwrap()],
+            );
         }
 
         result
     }
 
     fn addToken(&mut self, sessionId: &str, token: &str) -> bool {
-        let mut result = false;
         if !self.tokens.contains_key(sessionId) {
             self.tokens.insert(sessionId.to_string(), token.to_string());
-            result = self.tokens.contains_key(sessionId);
         }
 
+        let result = self.tokens.contains_key(sessionId);
         result
     }
 
     fn removeToken(&mut self, sessionId: &str) -> bool {
-        let mut result = false;
         if self.tokens.contains_key(sessionId) {
-            result = self.tokens.remove(sessionId).is_some();
+            self.tokens.remove(sessionId);
         }
 
+        let result = !self.tokens.contains_key(sessionId);
         result
     }
 

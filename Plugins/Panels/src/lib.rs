@@ -7,7 +7,7 @@ use std::{
 
 use function_name::named;
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::BuildOperationHandler;
+use Infrastructure::{BuildOperationHandler, MainSetup::prepareStartup};
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -163,7 +163,7 @@ impl Panels {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    let _ = prepareStartup();
     Box::new(Panels::new())
 }
 

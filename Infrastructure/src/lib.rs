@@ -18,6 +18,7 @@ use UseCases::{
 
 pub mod Datasource;
 pub mod Interfaces;
+pub mod MainSetup;
 pub mod Responses;
 pub(crate) mod Test;
 

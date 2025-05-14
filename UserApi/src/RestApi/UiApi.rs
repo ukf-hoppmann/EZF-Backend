@@ -25,6 +25,7 @@ use rocket::{
 use rocket_okapi::openapi;
 use serde_json::Value;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
+use Infrastructure::MainSetup::MainConfigFactory;
 
 #[options("/<_..>")]
 pub fn all_options() {}
@@ -36,21 +37,15 @@ pub fn getAuthorize(
 ) -> Result<Redirect, NetworkResponse> {
     let _ = key?;
     let _ = cookie;
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     Ok(Redirect::to(mainConfig.redirectafterlogin))
 }
 
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
     if cookie.is_none() {
-        Common::Logging::Logger::Log::Dump(
-            "General login error",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Error,
-            &[],
-        );
         return Redirect::to(mainConfig.redirectafterlogin);
     }
 
@@ -95,26 +90,9 @@ pub fn getLogout(
     cookies: &CookieJar<'_>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
-    let mainConfig = crate::MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::getConfig();
     JwTokenFactory::Logout(token.0, cookies, &mainConfig.oiaudienceid);
     Ok(())
-}
-
-#[openapi]
-#[get("/validateToken")]
-pub fn validateToken(
-    key: Result<JwToken<'_>, NetworkResponse>,
-) -> Result<Json<bool>, NetworkResponse> {
-    // let token = key?;
-    // let result = JwTokenFactory::ValidateToken(token.0);
-    // let returnData = match result {
-    //     Ok(data) => Json(Some(data)),
-    //     Err(_) => Json(None),
-    // };
-
-    // Ok(returnData)
-    let _ = key?;
-    return Ok(Json(true));
 }
 
 /*

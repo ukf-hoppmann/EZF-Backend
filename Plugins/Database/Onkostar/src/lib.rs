@@ -8,7 +8,7 @@ use Common::{
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
-    BuildDatabaseRequestHandler, Datasource::KindOfDatabase,
+    BuildDatabaseRequestHandler, Datasource::KindOfDatabase, MainSetup::prepareStartup,
     Responses::ErrorResponse::ErrorResponse,
 };
 use UseCases::{
@@ -274,7 +274,7 @@ impl Onkostar {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    let _ = prepareStartup();
     Box::new(Onkostar::new())
 }
 

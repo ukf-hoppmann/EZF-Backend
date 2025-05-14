@@ -3,6 +3,11 @@ appenders:
     kind: console
     encoder:
       pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+  log_file:
+    kind: file
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    path: %PATH%/backend.log
 
   # Appender for the logging strategy for linux
   unix_log:
@@ -56,6 +61,7 @@ root:
   level: %LOGLEVEL%
   appenders:
     - stdout
+    - log_file
 
 loggers:      
   unix:

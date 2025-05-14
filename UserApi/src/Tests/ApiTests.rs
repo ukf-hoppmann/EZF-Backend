@@ -31,10 +31,9 @@ mod tests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{}:{}",
+                    "*;{}:{}",
                     processId,
                     QueryType::QueryFormListResultData.to_string(),
-                    // QueryType::QueryPatientProcessFormFields.to_string(),
                 )
             ),
         )

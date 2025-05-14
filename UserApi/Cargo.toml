@@ -22,6 +22,7 @@ dyn-fmt = "0.4.0"
 enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 schemars = {version = "0.8.21"}
+chrono = { version = "0.4.38", features = ["serde"] }
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }
 rocket_okapi = {version = "0.9.0", features = ["swagger"]}
 anyhow = "1.0.80"

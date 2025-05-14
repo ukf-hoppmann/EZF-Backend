@@ -60,7 +60,7 @@ impl IDomain for PaatientManager {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("PaatientManager::".to_string() + function_name!())],
+            &[&("PatientManager::".to_string() + function_name!())],
         );
 
         let name = to_static_str(self.database.clone());
@@ -108,7 +108,7 @@ impl PaatientManager {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("PaatientManager::".to_string() + function_name!())],
+            &[&("PatientManager::".to_string() + function_name!())],
         );
 
         let mut this = Self::default();
@@ -119,12 +119,20 @@ impl PaatientManager {
     /*
      * This function is used to setup the domain
      */
+    #[named]
     fn domainSetup(
         &mut self,
         path: Option<&str>,
         protocol: &Protocol,
         callbackHandler: BuildOperationHandling,
     ) {
+        Common::Logging::Logger::Log::Dump(
+            "{} invoked ...",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&("PatientManager::".to_string() + function_name!())],
+        );
+
         if protocol.accesstype == KindOfDataAccessType::DATABASE {
             let paramsRef = protocol.params.split_once('|');
             if let Some(params) = paramsRef {

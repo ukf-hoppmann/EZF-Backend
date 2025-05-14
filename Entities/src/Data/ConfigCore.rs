@@ -23,6 +23,7 @@ pub struct MainConfig {
     pub domain: Option<String>,
     pub secureCookie: bool,
     pub httpOnlyCookie: bool,
+    pub cookieExpireDays: i64,
     pub baseUrlExtension: Option<String>,
     pub oiaudienceid: String,
     pub oiredirectendpoint: String,
