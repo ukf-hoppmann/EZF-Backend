@@ -8,8 +8,11 @@ DEPLOYMENT_DIR=$BASE_DIR/deployment
 
 rm -rf $DEPLOYMENT_DIR
 
+touch $BASE_DIR/Main/Cargo.toml
+
 $BASE_DIR/make.sh build
 $BASE_DIR/make.sh build --release
 
-# caddy start --watch
-# caddy stop
+#caddy start --watch
+#caddy stop
+

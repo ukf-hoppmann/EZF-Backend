@@ -1,0 +1,18 @@
+[package]
+name = "Main"
+version = "0.9.3"
+edition = "2021"
+authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
+description = "Backend service for domain specific use cases"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hoppmann/EZF-Backend.git"
+
+[dependencies]
+UserApi = {path = "../UserApi", features = ["swagger"]}
+Common = {path = "../Common"}
+UseCases = {path = "../UseCases"}
+Entities = {path = "../Entities"}
+Infrastructure = {path = "../Infrastructure"}
+rweb = { version = "0.6", features = ["openapi"] }
+serde = "1"
+tokio = "1"

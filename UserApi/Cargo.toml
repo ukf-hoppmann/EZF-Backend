@@ -7,6 +7,11 @@ description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
+[features]
+default = []
+swagger = []
+noswagger = []
+
 [dependencies]
 Common = {path = "../Common"}
 Entities = {path = "../Entities"}

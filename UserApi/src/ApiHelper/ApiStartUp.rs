@@ -1,10 +1,9 @@
 use super::ApiFairings::ApiCors;
 use crate::RestApi::UiApi;
 use rocket::{routes, Build, Config, Rocket, Route};
-use rocket_okapi::{
-    openapi_get_routes,
-    swagger_ui::{make_swagger_ui, SwaggerUIConfig},
-};
+use rocket_okapi::openapi_get_routes;
+#[cfg(feature = "swagger")]
+use rocket_okapi::swagger_ui::{make_swagger_ui, SwaggerUIConfig};
 use std::{collections::HashMap, thread};
 use Infrastructure::MainSetup::MainConfigFactory;
 
@@ -72,6 +71,25 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             });
     }));
 
+    #[cfg(feature = "noswagger")]
+    {
+        Common::Logging::Logger::Log::Dump(
+            "Running without swagger ui",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Info,
+            &[],
+        );
+    }
+    #[cfg(feature = "swagger")]
+    {
+        Common::Logging::Logger::Log::Dump(
+            "Running with swagger ui",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Warn,
+            &[],
+        );
+    }
+
     return apiThread;
 }
 
@@ -79,7 +97,6 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     This function prepares the rocket server
     It returns a rocket server
 */
-
 pub fn preapreRocketRestApi(
     config: Config,
     routesMap: HashMap<String, Vec<Route>>,
@@ -102,17 +119,20 @@ pub fn preapreRocketRestApi(
             api = api.mount("/", routes![UiApi::all_options]);
         }
 
-        // Add swagger ui
-        let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
-        api = api.mount(
-            swaggerUri,
-            make_swagger_ui(
-                &(SwaggerUIConfig {
-                    url: "../openapi.json".to_owned(),
-                    ..Default::default()
-                }),
-            ),
-        );
+        #[cfg(feature = "swagger")]
+        {
+            // Add swagger ui
+            let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
+            api = api.mount(
+                swaggerUri,
+                make_swagger_ui(
+                    &(SwaggerUIConfig {
+                        url: "../openapi.json".to_owned(),
+                        ..Default::default()
+                    }),
+                ),
+            );
+        }
     }
 
     api = addFairings(api);
