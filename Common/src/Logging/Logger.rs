@@ -129,7 +129,22 @@ impl Log {
      * This function is used to print the log
      */
     pub fn Print(fmt: &'static str, level: LevelFilter, args: &[&str]) {
-       Self::Dump(fmt, "stdout", level, args);
+        Self::Dump(fmt, "stdout", level, args);
+    }
+
+    /*
+     * This function is used to get the log level
+     */
+    pub fn GetLevel(level: &str) -> Option<LevelFilter> {
+        match level {
+            "off" => Some(LevelFilter::Off),
+            "info" => Some(LevelFilter::Info),
+            "warn" => Some(LevelFilter::Warn),
+            "error" => Some(LevelFilter::Error),
+            "trace" => Some(LevelFilter::Trace),
+            "debug" => Some(LevelFilter::Debug),
+            _ => None,
+        }
     }
 
     /*
@@ -189,20 +204,5 @@ impl Log {
         }
 
         result
-    }
-
-    /*
-     * This function is used to get the log level
-     */
-    fn GetLevel(level: &str) -> Option<LevelFilter> {
-        match level {
-            "off" => Some(LevelFilter::Off),
-            "info" => Some(LevelFilter::Info),
-            "warn" => Some(LevelFilter::Warn),
-            "error" => Some(LevelFilter::Error),
-            "trace" => Some(LevelFilter::Trace),
-            "debug" => Some(LevelFilter::Debug),
-            _ => None,
-        }
     }
 }

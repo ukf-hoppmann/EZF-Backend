@@ -8,7 +8,7 @@ ident = "Rocket"
 ip_header = "X-Real-IP" # set to `false` to disable
 log_level = "normal"
 # temp_dir = "/tmp"
-cli_colors = false
+cli_colors = true
 secret_key = "52tMlfcLLQ8qGunsj4XU1zfIOxVnbnJDzEKuzxiK6wJAW7PaKsfnQfC/1lNgBc9VusyTFW3Vswq3OOJbKh/CSA=="
 
 #[global.tls]

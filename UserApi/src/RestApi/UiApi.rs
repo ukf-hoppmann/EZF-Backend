@@ -24,6 +24,7 @@ use rocket::{
 };
 use rocket_okapi::openapi;
 use serde_json::Value;
+use Common::Logging::Logger::Log;
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
 use Infrastructure::MainSetup::MainConfigFactory;
 
@@ -54,6 +55,34 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
     url = mainConfig.authorize + &uri.unwrap().to_string();
     Redirect::to(url)
+}
+
+#[post("/uilog/<level>", format = "json", data = "<message>")]
+pub fn logMessageFromUi(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    level: &str,
+    message: Json<String>,
+) -> Result<(), NetworkResponse> {
+    let _ = key?;
+    let mut levelFilter = match Log::GetLevel(&level.to_lowercase()) {
+        Some(levelFilter) => levelFilter,
+        None => log::LevelFilter::Off,
+    };
+
+    let mut logMessage = message.0;
+    if levelFilter == log::LevelFilter::Off {
+        levelFilter = log::LevelFilter::Error;
+        logMessage = format!("Wrong log level: {}", level);
+    }
+
+    Common::Logging::Logger::Log::Dump(
+        "{}",
+        Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+        levelFilter,
+        &[&logMessage],
+    );
+
+    Ok(())
 }
 
 #[openapi]

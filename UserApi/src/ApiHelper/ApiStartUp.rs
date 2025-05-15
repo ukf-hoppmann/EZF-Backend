@@ -84,15 +84,16 @@ pub fn preapreRocketRestApi(
     config: Config,
     routesMap: HashMap<String, Vec<Route>>,
 ) -> Rocket<Build> {
-    let mut api = rocket::custom(config);
-    api = api.mount("/", routes![UiApi::getRedirect]);
-    api = api.mount("/", routes![UiApi::getAuthorize]);
-
     let mainConfig = MainConfigFactory::getConfig();
     let baseUrlExtension = match mainConfig.baseUrlExtension {
         Some(baseUrlExtension) => baseUrlExtension,
         None => "/".to_string(),
     };
+
+    let mut api = rocket::custom(config);
+    api = api.mount("/", routes![UiApi::getRedirect]);
+    api = api.mount("/", routes![UiApi::getAuthorize]);
+    api = api.mount(&baseUrlExtension, routes![UiApi::logMessageFromUi]);
 
     // add routes to the rocket server
     for routeUri in routesMap.keys() {

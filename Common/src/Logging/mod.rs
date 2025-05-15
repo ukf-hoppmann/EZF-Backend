@@ -39,7 +39,12 @@ pub mod LogConstants {
     /*
      * Default log file name
      */
-    pub static VALUE_DEF_LOGFILENAME: &'static str = "ezyfindings";
+    pub static VALUE_DEF_LOGFILENAME: &'static str = "backend";
+
+    /*
+     * Ui logger definition
+     */
+    pub const USERINTERFACELOGGERDEF: &'static str = "userinterface";
 
     /*
      * Default logger definition
