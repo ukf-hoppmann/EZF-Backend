@@ -1,0 +1,49 @@
+#!/bin/bash
+
+#TODO adapt BASE_DIR
+BASE_DIR=${EZFBACKEND_HOME}
+
+session="EZF"
+
+case "$1" in
+
+  'show') 
+	# reattach to the tmux session!
+	tmux attach-session -t $session
+  ;;
+
+  'run')
+	# set up tmux
+	tmux start-server
+
+	# create a new tmux session with service window
+	tmux new-session -d -s $session -n 'Backend'
+	tmux send-keys "cd $BASE_DIR" C-m
+	tmux send-keys "clear" C-m
+	
+	# return to Service window
+	tmux select-window -t $session:0
+	#tmux split-window -v -p 50
+
+	# start the etl software
+	tmux send-keys $BASE_DIR"/TERMINAL start" C-m
+	tmux select-pane -t 0
+
+	# Finished setup, attach to the tmux session!
+	tmux attach-session -t $session
+  ;;
+  
+  'start')
+	$BASE_DIR/BACKEND_LAUNCHER start
+	#tail -f $BASE_DIR/log/backend.log
+  ;;
+ 
+  'stop')
+	$BASE_DIR/BACKEND_LAUNCHER stop
+  ;;
+  
+  *)
+     echo 'Arguments must be one of { show | run | start | stop }'
+  ;;
+  
+esac

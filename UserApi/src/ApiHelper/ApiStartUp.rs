@@ -74,16 +74,16 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     #[cfg(feature = "noswagger")]
     {
         Common::Logging::Logger::Log::Dump(
-            "Running without swagger ui",
+            "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!",
             Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
+            log::LevelFilter::Warn,
             &[],
         );
     }
     #[cfg(feature = "swagger")]
     {
         Common::Logging::Logger::Log::Dump(
-            "Running with swagger ui",
+            "BACKEND IS RUNNING WITH SWAGGER UI !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
             &[],

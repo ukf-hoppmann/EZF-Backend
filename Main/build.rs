@@ -2,11 +2,10 @@ use std::env;
 use std::fs;
 
 fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
     let feature_enabled_result = env::var("EZFBACKEND_SWAGGERUI");
     let feature_enabled = match feature_enabled_result {
-        Ok(feature) => feature.parse::<u8>().unwrap() > 0,
-        Err(_) => false,
+        Ok(feature) => 1 == feature.parse::<i32>().unwrap(),
+        Err(_) => true,
     };
 
     if feature_enabled {
