@@ -12,7 +12,7 @@ case "$1" in
 	tmux attach-session -t $session
   ;;
 
-  'run')
+  'start')
 	# set up tmux
 	tmux start-server
 
@@ -26,16 +26,11 @@ case "$1" in
 	#tmux split-window -v -p 50
 
 	# start the etl software
-	tmux send-keys $BASE_DIR"/TERMINAL start" C-m
+	tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
 	tmux select-pane -t 0
 
 	# Finished setup, attach to the tmux session!
 	tmux attach-session -t $session
-  ;;
-  
-  'start')
-	$BASE_DIR/BACKEND_LAUNCHER start
-	#tail -f $BASE_DIR/log/backend.log
   ;;
  
   'stop')
@@ -43,7 +38,7 @@ case "$1" in
   ;;
   
   *)
-     echo 'Arguments must be one of { show | run | start | stop }'
+     echo 'Arguments must be one of { show | start | stop }'
   ;;
   
 esac
