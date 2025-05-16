@@ -23,7 +23,6 @@ case "$1" in
 	
 	# return to Service window
 	tmux select-window -t $session:0
-	#tmux split-window -v -p 50
 
 	# start the etl software
 	tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
@@ -35,6 +34,10 @@ case "$1" in
  
   'stop')
 	$BASE_DIR/BACKEND_LAUNCHER stop
+  	sleep 1s
+	
+	# shutdown tmux
+	tmux kill-server
   ;;
   
   *)
