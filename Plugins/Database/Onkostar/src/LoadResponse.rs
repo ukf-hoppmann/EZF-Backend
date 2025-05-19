@@ -71,7 +71,7 @@ impl LoadResponse {
                         if let Ok(conversion) = convertResult {
                             for value in conversion.identifier.pizlist.into_iter() {
                                 let mut patientCore = PatientCore::default();
-                                patientCore.hospital_id = value;
+                                patientCore.primary_hospital_id = value;
                                 repository.molgenDbData.push(Box::new(patientCore));
                             }
                         }

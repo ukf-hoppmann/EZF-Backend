@@ -37,7 +37,7 @@ pub struct PatientCore {
     pub id: Option<String>,
     pub first_name: String,
     pub last_name: String,
-    pub hospital_id: String,
+    pub primary_hospital_id: String,
     pub birth_date: Value,
     pub sex: Sex,
     pub identifiers: Vec<Identifier>,

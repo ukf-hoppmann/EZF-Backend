@@ -90,7 +90,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                     &[
                         &patient.first_name,
                         &patient.last_name,
-                        &patient.hospital_id,
+                        &patient.primary_hospital_id,
                         &date,
                         &sex,
                         userId,
@@ -106,7 +106,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                     &[
                         &patient.first_name,
                         &patient.last_name,
-                        &patient.hospital_id,
+                        &patient.primary_hospital_id,
                         &date,
                         &sex,
                     ],
@@ -122,7 +122,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                         patient.id.as_ref().unwrap(),
                         &patient.first_name,
                         &patient.last_name,
-                        &patient.hospital_id,
+                        &patient.primary_hospital_id,
                         &date,
                         &sex,
                     ],
