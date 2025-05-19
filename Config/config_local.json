@@ -7,7 +7,6 @@
     [{ "key": "PersistProcessForm" }, "ProcessTracker"],
     [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"]
   ],
-  "patientIdentifierKey": "piz",
   "loglevel": "info",
   "apikey": "1234",
   "domain": "localhost",

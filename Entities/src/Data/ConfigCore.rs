@@ -17,7 +17,6 @@ pub struct MappingKey {
 pub struct MainConfig {
     #[serde(with = "vectorize")]
     pub function_modules: HashMap<MappingKey, String>,
-    pub patientIdentifierKey: String,
     pub loglevel: String,
     pub apikey: String,
     pub domain: Option<String>,

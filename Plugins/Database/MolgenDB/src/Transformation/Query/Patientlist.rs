@@ -35,6 +35,7 @@ pub(crate) fn CreatePatientlist(
         patientCore.id = Some(patient.id.clone());
         patientCore.first_name = patient.first_name.as_ref().unwrap().clone();
         patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
+        patientCore.hospital_id = patient.primary_hospital_id.as_ref().unwrap().clone();
         if patient.date_of_birth.is_some() {
             patientCore.birth_date =
                 serde_json::Value::from(patient.date_of_birth.as_ref().unwrap().to_string());

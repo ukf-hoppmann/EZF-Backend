@@ -71,10 +71,7 @@ impl LoadResponse {
                         if let Ok(conversion) = convertResult {
                             for value in conversion.identifier.pizlist.into_iter() {
                                 let mut patientCore = PatientCore::default();
-                                patientCore.identifiers.push(Identifier {
-                                    identifierType: "piz".to_string(),
-                                    value: Some(value),
-                                });
+                                patientCore.hospital_id = value;
                                 repository.molgenDbData.push(Box::new(patientCore));
                             }
                         }

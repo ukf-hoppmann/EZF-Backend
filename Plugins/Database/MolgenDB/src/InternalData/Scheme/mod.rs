@@ -6,6 +6,7 @@ use welds::WeldsModel;
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
     pub id: String,
+    pub hospital_id: String,
 }
 
 #[derive(Debug, WeldsModel)]

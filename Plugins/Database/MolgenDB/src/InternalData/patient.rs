@@ -8,6 +8,7 @@ pub(crate) struct DBPatient {
     pub id: String,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    pub primary_hospital_id: Option<String>,
     pub date_of_birth: Option<NaiveDate>,
     pub sex: Option<String>,
     pub created_at: NaiveDateTime,

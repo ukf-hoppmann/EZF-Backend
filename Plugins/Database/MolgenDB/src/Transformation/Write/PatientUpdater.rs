@@ -2,7 +2,7 @@ use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{
         users::DBUser,
-        Scheme::{PatientIdentifierListResultData, PatientIdentifierResultData, PatientResultData},
+        Scheme::{PatientIdentifierListResultData, PatientResultData},
     },
 };
 use base64::{engine::general_purpose, Engine};
@@ -59,7 +59,6 @@ pub(crate) async fn InsertOrUpdatePatient(
     let paramStr = first.0.trim().to_string();
     let params = paramStr.split_once(';').unwrap();
 
-    let key = params.0.to_string();
     let encodedJson = general_purpose::STANDARD.decode(&params.1);
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
@@ -85,30 +84,17 @@ pub(crate) async fn InsertOrUpdatePatient(
                 };
             }
 
-            let foundValue = patient
-                .identifiers
-                .iter()
-                .enumerate()
-                .find(|item| item.1.identifierType.eq(&key));
-            let pizvalue = match foundValue.as_ref().unwrap().1.value.as_ref() {
-                Some(pizvalue) => pizvalue.to_string(),
-                None => return Err(WeldsError::InsertFailed(format!("No {} type found", key))),
-            };
-
-            let patientidentifierexpression =
-                GetQueryExpression(&QueryType::QueryPatientIdentifierResultData.to_string())
-                    .unwrap();
-            let _ = fetchDataAsync::<PatientIdentifierResultData>(
-                &patientidentifierexpression,
-                &[&key, &pizvalue, userId],
-                transaction,
-            )
-            .await?;
-
             if originalPatientId.is_empty() {
                 let transactionResult = executeAsync(
                     insertPatientExpression,
-                    &[&patient.first_name, &patient.last_name, &date, &sex, userId],
+                    &[
+                        &patient.first_name,
+                        &patient.last_name,
+                        &patient.hospital_id,
+                        &date,
+                        &sex,
+                        userId,
+                    ],
                     transaction,
                 )
                 .await?;
@@ -117,7 +103,13 @@ pub(crate) async fn InsertOrUpdatePatient(
                     GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
                 let patients = fetchDataAsync::<PatientResultData>(
                     &expression,
-                    &[&patient.first_name, &patient.last_name, &date, &sex],
+                    &[
+                        &patient.first_name,
+                        &patient.last_name,
+                        &patient.hospital_id,
+                        &date,
+                        &sex,
+                    ],
                     transaction,
                 )
                 .await?;
@@ -130,6 +122,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                         patient.id.as_ref().unwrap(),
                         &patient.first_name,
                         &patient.last_name,
+                        &patient.hospital_id,
                         &date,
                         &sex,
                     ],
