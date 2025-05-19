@@ -89,11 +89,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             key: &str,
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
             let mainConfig = MainConfigFactory::getConfig();
-            let decodedResult = UserAuthManager::decoder(key, &mainConfig.oiaudienceid);
-            if let Ok(token) = decodedResult {
-                return Ok(token);
+            let jwtResult = UserAuthManager::decoder(key, &mainConfig.oiaudienceid);
+            if let Ok(jwt) = jwtResult {
+                return Ok(jwt);
             }
-            Err(ErrorKind::from(decodedResult.err().unwrap()).into())
+            Err(ErrorKind::from(jwtResult.err().unwrap()).into())
         }
 
         let result = request.cookies().get("session_id").map_or(
@@ -103,7 +103,16 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                 let tokenOption = JwTokenFactory::GetToken(sessionId);
                 if let Some(token) = tokenOption {
                     match is_valid(&token) {
-                        Ok(_token) => {
+                        Ok(jwt) => {
+                            Common::Logging::Logger::Log::Dump(
+                                "Request from user: {}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[&format!(
+                                    "\x1b[31m{}\x1b[0m",
+                                    jwt.claims["unique_name"].as_str().unwrap(),
+                                )],
+                            );
                             return Outcome::Success(JwToken(to_static_str(token)));
                         }
                         Err(err) => match &err.kind() {

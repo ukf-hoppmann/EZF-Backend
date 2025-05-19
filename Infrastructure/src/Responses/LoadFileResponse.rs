@@ -75,11 +75,11 @@ impl LoadFileResponse {
                         if let Ok(result) = fileresult {
                             let mainConfigResult = serde_json::from_str::<MainConfig>(&result);
                             if let Ok(config) = mainConfigResult {
-                                let mut coreConfig = ConfigCore::default();
-                                coreConfig.mainConfig = config;
+                                let mut configCore = ConfigCore::default();
+                                configCore.mainConfig = config;
                                 repository
                                     .settingsMap
-                                    .insert(coreConfig.getType(), Box::new(coreConfig));
+                                    .insert(configCore.getType(), Box::new(configCore));
                             }
                         }
                     }

@@ -46,7 +46,7 @@ mod infrastructuretests {
             if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
                 for setting in repository.settingsMap.iter() {
                     match setting.0 {
-                        KindOfDataType::CoreConfig => {
+                        KindOfDataType::ConfigCore => {
                             if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
                                 if let Ok(json) = configCore.mainConfig.to_json() {
                                     let output = format!("** Imported data:\n{}", &json);

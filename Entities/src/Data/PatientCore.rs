@@ -70,7 +70,7 @@ impl IDynamic for PatientCore {
 #[typetag::serde]
 impl IData for PatientCore {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::CoreData
+        KindOfDataType::PatientCore
     }
 
     fn to_box(&self) -> Box<dyn IData> {

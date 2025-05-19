@@ -158,7 +158,7 @@ impl IDynamic for ConfigCore {
 #[typetag::serde]
 impl IData for ConfigCore {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::CoreConfig
+        KindOfDataType::ConfigCore
     }
 
     fn to_box(&self) -> Box<dyn IData> {

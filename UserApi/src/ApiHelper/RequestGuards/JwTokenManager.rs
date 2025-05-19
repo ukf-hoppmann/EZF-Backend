@@ -84,10 +84,13 @@ impl JwTokenManager {
                 cookieValue = Some(cookie.value().to_string());
 
                 Common::Logging::Logger::Log::Dump(
-                    "User login: {}",
+                    "Login from user: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Info,
-                    &[jwt.claims["unique_name"].as_str().unwrap()],
+                    &[&format!(
+                        "\x1b[31m{}\x1b[0m",
+                        jwt.claims["unique_name"].as_str().unwrap(),
+                    )],
                 );
             }
         } else {
@@ -113,10 +116,13 @@ impl JwTokenManager {
             result = result && self.removeToken(&sid);
 
             Common::Logging::Logger::Log::Dump(
-                "User logout: {}",
+                "Logout from user: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Info,
-                &[jwt.claims["unique_name"].as_str().unwrap()],
+                &[&format!(
+                    "\x1b[31m{}\x1b[0m",
+                    jwt.claims["unique_name"].as_str().unwrap(),
+                )],
             );
         }
 

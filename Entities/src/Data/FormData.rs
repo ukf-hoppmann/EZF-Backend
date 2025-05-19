@@ -42,7 +42,7 @@ impl IDynamic for Form {
 #[typetag::serde]
 impl IData for Form {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::FormData
+        KindOfDataType::Form
     }
 
     fn to_box(&self) -> Box<dyn IData> {

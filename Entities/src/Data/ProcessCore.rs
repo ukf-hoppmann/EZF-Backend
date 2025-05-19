@@ -42,7 +42,7 @@ impl IDynamic for ProcessesCore {
 #[typetag::serde]
 impl IData for ProcessesCore {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::ProcessCoreData
+        KindOfDataType::ProcessCore
     }
 
     fn to_box(&self) -> Box<dyn IData> {
@@ -93,7 +93,7 @@ impl IDynamic for Process {
 #[typetag::serde]
 impl IData for Process {
     fn getType(&self) -> KindOfDataType {
-        KindOfDataType::ProcessData
+        KindOfDataType::Process
     }
 
     fn to_box(&self) -> Box<dyn IData> {

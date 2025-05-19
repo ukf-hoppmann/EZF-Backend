@@ -7,16 +7,12 @@ pub mod IDataRepository;
 pub enum KindOfDataType {
     #[default]
     Unknown = 0x0,
-    PatientData = 0x1,
-    GeneticData = 0x2,
-    UserData = 0x3,
-    SampleData = 0x4,
-    CoreData = 0x5,
-    CoreConfig = 0x6,
-    ProcessCoreData = 0x7,
-    ProcessData = 0x8,
-    FormData = 0x9,
-    ResultData = 0xa,
+    PatientCore = 0x1,
+    ConfigCore = 0x2,
+    ProcessCore = 0x3,
+    Process = 0x4,
+    Form = 0x5,
+    ResultData = 0x6,
     Error = 0x100,
 }
 

@@ -19,7 +19,7 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
     if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
         for setting in repository.settingsMap.iter() {
             match setting.0 {
-                KindOfDataType::CoreConfig => {
+                KindOfDataType::ConfigCore => {
                     if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
                         result = !configCore.mainConfig.function_modules.is_empty();
                         if result {
