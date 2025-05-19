@@ -7,4 +7,4 @@ Config/config.json
 srvlog*.yml
 deployment
 log
-*.PID
+RUNNING_BACKEND_PID

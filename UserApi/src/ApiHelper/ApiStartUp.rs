@@ -15,6 +15,7 @@ use Infrastructure::MainSetup::MainConfigFactory;
 */
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
+        UiApi::logMessageFromUi,
         UiApi::loadProcessTemplates,
         UiApi::getLoginUrl,
         UiApi::getLogoutUrl,
@@ -110,7 +111,6 @@ pub fn preapreRocketRestApi(
     let mut api = rocket::custom(config);
     api = api.mount("/", routes![UiApi::getRedirect]);
     api = api.mount("/", routes![UiApi::getAuthorize]);
-    api = api.mount(&baseUrlExtension, routes![UiApi::logMessageFromUi]);
 
     // add routes to the rocket server
     for routeUri in routesMap.keys() {

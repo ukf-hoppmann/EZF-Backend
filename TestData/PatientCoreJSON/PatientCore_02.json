@@ -1,13 +1,17 @@
 {
-  "first_name": "James",
-  "last_name": "Bond",
-  "hospital_id": "12007007",
-  "birth_date": "1960-07-12",
-  "sex": "m",
-  "identifiers": [
-    {
-      "type": "MTB",
-      "value": "MTB_007"
-    }
-  ]
+  "is_new": true,
+  "patient_core": {
+    "id": "e1ade46d-5293-46ca-a63a-3a3f40f12c92",
+    "first_name": "James",
+    "last_name": "Bond",
+    "primary_hospital_id": "12007007",
+    "birth_date": "1960-07-12",
+    "sex": "m",
+    "identifiers": [
+      {
+        "type": "MTB",
+        "value": "MTB_007"
+      }
+    ]
+  }
 }

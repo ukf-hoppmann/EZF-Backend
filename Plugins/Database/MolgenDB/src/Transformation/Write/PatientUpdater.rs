@@ -1,9 +1,6 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{
-        users::DBUser,
-        Scheme::{PatientIdentifierListResultData, PatientResultData},
-    },
+    InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},
 };
 use base64::{engine::general_purpose, Engine};
 use chrono::NaiveDate;
@@ -59,15 +56,16 @@ pub(crate) async fn InsertOrUpdatePatient(
     let paramStr = first.0.trim().to_string();
     let params = paramStr.split_once(';').unwrap();
 
+    let isNew = params.0.trim().to_lowercase().parse::<bool>().unwrap();
     let encodedJson = general_purpose::STANDARD.decode(&params.1);
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
-        let mut patientResult = serde_json::from_str::<PatientCore>(&json);
-        if let Ok(patient) = patientResult.as_mut() {
-            let originalPatientId = match patient.id {
-                Some(ref id) => id.clone(),
-                None => String::default(),
-            };
+        let patientResult = serde_json::from_str::<PatientCore>(&json);
+        if let Ok(patient) = patientResult.as_ref() {
+            // let originalPatientId = match patient.id {
+            //     Some(ref id) => id.clone(),
+            //     None => String::default(),
+            // };
 
             let sex;
             match patient.sex {
@@ -84,10 +82,11 @@ pub(crate) async fn InsertOrUpdatePatient(
                 };
             }
 
-            if originalPatientId.is_empty() {
+            if isNew {
                 let transactionResult = executeAsync(
                     insertPatientExpression,
                     &[
+                        patient.id.as_ref().unwrap(),
                         &patient.first_name,
                         &patient.last_name,
                         &patient.primary_hospital_id,
@@ -99,23 +98,23 @@ pub(crate) async fn InsertOrUpdatePatient(
                 )
                 .await?;
                 *affectedRows += transactionResult.rows_affected();
-                let expression =
-                    GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
-                let patients = fetchDataAsync::<PatientResultData>(
-                    &expression,
-                    &[
-                        &patient.first_name,
-                        &patient.last_name,
-                        &patient.primary_hospital_id,
-                        &date,
-                        &sex,
-                    ],
-                    transaction,
-                )
-                .await?;
-                patient.id = Some(patients.first().unwrap().id.clone());
+                // let expression =
+                //     GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
+                // let patients = fetchDataAsync::<PatientResultData>(
+                //     &expression,
+                //     &[
+                //         &patient.first_name,
+                //         &patient.last_name,
+                //         &patient.primary_hospital_id,
+                //         &date,
+                //         &sex,
+                //     ],
+                //     transaction,
+                // )
+                // .await?;
+                // patient.id = Some(patients.first().unwrap().id.clone());
             } else {
-                patient.id = Some(originalPatientId);
+                //patient.id = Some(originalPatientId);
                 let transactionResult = executeAsync(
                     updatePatientExpression,
                     &[

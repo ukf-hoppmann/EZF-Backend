@@ -271,17 +271,18 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     It is the concrete implementation of the Api call
 */
 pub(crate) fn processPersistProcessForm(
-    processValueId: Option<&str>,
+    isNew: bool,
+    processValueId: &str,
     patientId: &str,
     processId: &str,
     form: Form,
 ) -> bool {
     let mut result = false;
     if let Ok(formAsJson) = form.to_json() {
-        let processValueId: &str = match processValueId {
-            Some(processValueId) => processValueId,
-            None => "*",
-        };
+        // let processValueId: &str = match isNew {
+        //     true => processValueId,
+        //     false => "*",
+        // };
 
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
@@ -289,7 +290,8 @@ pub(crate) fn processPersistProcessForm(
         let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {
             let params = format!(
-                "{};{};{};{}:{}:{}:{}",
+                "{};{};{};{};{}:{}:{}:{}",
+                isNew,
                 processValueId,
                 patientId,
                 processId,
@@ -313,7 +315,7 @@ pub(crate) fn processPersistProcessForm(
     result
 }
 
-pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
+pub(crate) fn processPersistPatient(isNew: bool, patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
@@ -322,7 +324,8 @@ pub(crate) fn processPersistPatient(patient: PatientCore) -> bool {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "*;{}:{}:{}:{}:{}",
+                    "{};{}:{}:{}:{}:{}",
+                    isNew,
                     general_purpose::STANDARD.encode(patientAsJson),
                     WriteToDBType::InsertPatient.to_string(),
                     WriteToDBType::UpdatePatient.to_string(),

@@ -53,36 +53,37 @@ pub(crate) async fn InsertOrUpdateForm(
 
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
-    if 4 == params.len() {
-        let mut processValueId = params[0].trim().to_lowercase().to_string();
-        let mut patientId = params[1].trim().to_lowercase().to_string();
-        let mut processId = params[2].trim().to_lowercase().to_string();
-        let encodedJson = general_purpose::STANDARD.decode(&params[3].to_string());
+    if 5 == params.len() {
+        let isNew = params[0].trim().to_lowercase().parse::<bool>().unwrap();
+        let mut processValueId = params[1].trim().to_lowercase().to_string();
+        let mut patientId = params[2].trim().to_lowercase().to_string();
+        let mut processId = params[3].trim().to_lowercase().to_string();
+        let encodedJson = general_purpose::STANDARD.decode(&params[4].to_string());
         if let Ok(decodedJson) = encodedJson {
             let json = String::from_utf8(decodedJson).unwrap();
             let formResult = serde_json::from_str::<Form>(&json);
             if let Ok(form) = formResult {
-                if processValueId == "*" {
+                if isNew {
                     let transactionResult = executeAsync(
                         &insertprocessvaluesExpression,
-                        &[&patientId, &processId, &1, &userId],
+                        &[&processValueId, &patientId, &processId, &1, &userId],
                         transaction,
                     )
                     .await?;
                     affectedRows = transactionResult.rows_affected();
-                    let expression = GetQueryExpression(
-                        &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
-                            .to_string(),
-                    )
-                    .unwrap();
-                    let processValueIdResult =
-                        fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-                            &expression,
-                            &[&patientId, &processId, &userId],
-                            transaction,
-                        )
-                        .await?;
-                    processValueId = processValueIdResult.last().unwrap().id.clone();
+                    // let expression = GetQueryExpression(
+                    //     &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
+                    //         .to_string(),
+                    // )
+                    // .unwrap();
+                    // let processValueIdResult =
+                    //     fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
+                    //         &expression,
+                    //         &[&patientId, &processId, &userId],
+                    //         transaction,
+                    //     )
+                    //     .await?;
+                    // processValueId = processValueIdResult.last().unwrap().id.clone();
                 } else {
                     let expression = GetQueryExpression(
                         &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData

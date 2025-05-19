@@ -5,6 +5,7 @@ use crate::ApiHelper::{
         processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
         processProcessesTemplateLoader,
     },
+    EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
     RequestGuards::{
         ApiKey::ApiKey,
         JWToken::{JwToken, NetworkResponse},
@@ -57,6 +58,7 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
     Redirect::to(url)
 }
 
+#[openapi]
 #[post("/uilog/<level>", format = "json", data = "<message>")]
 pub fn logMessageFromUi(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -301,29 +303,20 @@ pub fn getFormById(
 //// persist endpoints
 
 #[openapi]
-#[post(
-    "/persistProcessForm/<processValueId>/<patientId>/<processId>",
-    format = "json",
-    data = "<form>"
-)]
+#[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
-    processValueId: &str,
-    patientId: &str,
-    processId: &str,
-    form: Json<Form>,
+    process: Json<WrapupProcess>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let _ = key?;
-    let form_data: Form = form.into_inner();
-    let processValueId: Option<&str> = match processValueId.to_lowercase().as_str() {
-        "null" => None,
-        "none" => None,
-        "undefined" => None,
-        "empty" => None,
-        _ => Some(processValueId),
-    };
-
-    let success = processPersistProcessForm(processValueId, patientId, processId, form_data);
+    let data: WrapupProcess = process.into_inner();
+    let success = processPersistProcessForm(
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        data.processForm,
+    );
     Ok(Json(success))
 }
 
@@ -331,10 +324,10 @@ pub fn persistProcessForm(
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
-    patient: Json<PatientCore>,
+    patient: Json<WrapupPatient>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let _ = key?;
-    let patientData: PatientCore = patient.into_inner();
-    let success = processPersistPatient(patientData);
+    let data: WrapupPatient = patient.into_inner();
+    let success = processPersistPatient(data.isNew, data.patient);
     Ok(Json(success))
 }
