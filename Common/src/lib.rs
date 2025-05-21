@@ -4,6 +4,7 @@ pub mod Database;
 pub mod Helper;
 pub mod Interfaces;
 pub mod Logging;
+pub mod Net;
 pub mod User;
 
 pub mod Templates {

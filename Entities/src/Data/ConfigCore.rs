@@ -22,7 +22,7 @@ pub struct MainConfig {
     pub domain: Option<String>,
     pub secureCookie: bool,
     pub httpOnlyCookie: bool,
-    pub cookieExpireDays: i64,
+    pub cookieExpireSeconds: i64,
     pub baseUrlExtension: Option<String>,
     pub oiaudienceid: String,
     pub oiredirectendpoint: String,
@@ -30,6 +30,8 @@ pub struct MainConfig {
     pub redirectafterlogin: String,
     pub oilogoutaddr: String,
     pub oiloginaddr: String,
+    pub oiconfiguration: String,
+    pub oisecretkeys: String,
 }
 
 impl MainConfig {

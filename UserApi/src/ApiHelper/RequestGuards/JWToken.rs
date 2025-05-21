@@ -89,88 +89,115 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             key: &str,
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
             let mainConfig = MainConfigFactory::getConfig();
-            let jwtResult = UserAuthManager::decoder(key, &mainConfig.oiaudienceid);
+            let jwtResult = UserAuthManager::decoder(
+                key,
+                &mainConfig.oiaudienceid,
+                &JwTokenFactory::GetOiPublicKey(),
+            );
             if let Ok(jwt) = jwtResult {
                 return Ok(jwt);
             }
             Err(ErrorKind::from(jwtResult.err().unwrap()).into())
         }
 
-        let result = request.cookies().get("session_id").map_or(
-            Outcome::Forward(Status::Unauthorized),
-            |cookie| {
-                let sessionId = cookie.value();
-                let tokenOption = JwTokenFactory::GetToken(sessionId);
-                if let Some(token) = tokenOption {
-                    match is_valid(&token) {
-                        Ok(jwt) => {
-                            Common::Logging::Logger::Log::Dump(
-                                "Request from user: {}",
-                                Common::Logging::LogConstants::LOGGERDEF,
-                                log::LevelFilter::Info,
-                                &[&format!(
-                                    "\x1b[31m{}\x1b[0m",
-                                    jwt.claims["unique_name"].as_str().unwrap(),
-                                )],
-                            );
-                            return Outcome::Success(JwToken(to_static_str(token)));
+        let isExpired = request.cookies().get("session_id").map(|cookie| {
+            let exp = cookie.expires();
+            if exp.is_none() {
+                return Outcome::Success(Status::Ok);
+            } else {
+                return Outcome::Error((
+                    Status::Unauthorized,
+                    NetworkResponse::Unauthorized(String::default()),
+                ));
+            }
+        });
+
+        let result;
+        if isExpired.is_some() && isExpired.unwrap().is_success() {
+            result = request.cookies().get("session_id").map_or(
+                Outcome::Forward(Status::Unauthorized),
+                |cookie| {
+                    let sessionId = cookie.value();
+                    let tokenOption = JwTokenFactory::GetToken(sessionId);
+                    if let Some(token) = tokenOption {
+                        match is_valid(&token) {
+                            Ok(jwt) => {
+                                Common::Logging::Logger::Log::Dump(
+                                    "Request from user: {}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Info,
+                                    &[&format!(
+                                        "\x1b[31m{}\x1b[0m",
+                                        jwt.claims["unique_name"].as_str().unwrap(),
+                                    )],
+                                );
+                                return Outcome::Success(JwToken(to_static_str(token)));
+                            }
+                            Err(err) => match &err.kind() {
+                                jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
+                                    let response = Response {
+                                        body: ResponseBody::Message(format!(
+                                            "Error validating JWT token - Expired Token"
+                                        )),
+                                    };
+                                    return Outcome::Error((
+                                        Status::Unauthorized,
+                                        NetworkResponse::Unauthorized(
+                                            serde_json::to_string(&response).unwrap(),
+                                        ),
+                                    ));
+                                }
+                                jsonwebtoken::errors::ErrorKind::InvalidToken => {
+                                    let response = Response {
+                                        body: ResponseBody::Message(format!(
+                                            "Error validating JWT token - Invalid Token"
+                                        )),
+                                    };
+                                    return Outcome::Error((
+                                        Status::Unauthorized,
+                                        NetworkResponse::Unauthorized(
+                                            serde_json::to_string(&response).unwrap(),
+                                        ),
+                                    ));
+                                }
+                                _ => {
+                                    let response = Response {
+                                        body: ResponseBody::Message(format!(
+                                            "Error validating JWT token - {}",
+                                            err
+                                        )),
+                                    };
+                                    return Outcome::Error((
+                                        Status::Unauthorized,
+                                        NetworkResponse::Unauthorized(
+                                            serde_json::to_string(&response).unwrap(),
+                                        ),
+                                    ));
+                                }
+                            },
                         }
-                        Err(err) => match &err.kind() {
-                            jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
-                                let response = Response {
-                                    body: ResponseBody::Message(format!(
-                                        "Error validating JWT token - Expired Token"
-                                    )),
-                                };
-                                return Outcome::Error((
-                                    Status::Unauthorized,
-                                    NetworkResponse::Unauthorized(
-                                        serde_json::to_string(&response).unwrap(),
-                                    ),
-                                ));
-                            }
-                            jsonwebtoken::errors::ErrorKind::InvalidToken => {
-                                let response = Response {
-                                    body: ResponseBody::Message(format!(
-                                        "Error validating JWT token - Invalid Token"
-                                    )),
-                                };
-                                return Outcome::Error((
-                                    Status::Unauthorized,
-                                    NetworkResponse::Unauthorized(
-                                        serde_json::to_string(&response).unwrap(),
-                                    ),
-                                ));
-                            }
-                            _ => {
-                                let response = Response {
-                                    body: ResponseBody::Message(format!(
-                                        "Error validating JWT token - {}",
-                                        err
-                                    )),
-                                };
-                                return Outcome::Error((
-                                    Status::Unauthorized,
-                                    NetworkResponse::Unauthorized(
-                                        serde_json::to_string(&response).unwrap(),
-                                    ),
-                                ));
-                            }
-                        },
                     }
-                }
-                Outcome::Error((
-                    Status::ProxyAuthenticationRequired,
-                    NetworkResponse::ProxyRequired(
-                        serde_json::to_string(&format!(
-                            "Error for host: {}",
-                            request.host().unwrap().domain().to_string()
-                        ))
-                        .unwrap(),
-                    ),
-                ))
-            },
-        );
+                    Outcome::Error((
+                        Status::ProxyAuthenticationRequired,
+                        NetworkResponse::ProxyRequired(
+                            serde_json::to_string(&format!(
+                                "Error for host: {}",
+                                request.host().unwrap().domain().to_string()
+                            ))
+                            .unwrap(),
+                        ),
+                    ))
+                },
+            );
+        } else {
+            let response = Response {
+                body: ResponseBody::Message(format!("Session expired")),
+            };
+            result = Outcome::Error((
+                Status::Unauthorized,
+                NetworkResponse::Unauthorized(serde_json::to_string(&response).unwrap()),
+            ));
+        }
 
         result
     }

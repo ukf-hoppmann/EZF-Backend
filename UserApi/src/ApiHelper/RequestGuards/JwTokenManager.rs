@@ -5,13 +5,21 @@ use rocket::{
     http::{Cookie, CookieJar, SameSite},
     time::OffsetDateTime,
 };
-use std::collections::HashMap;
-use Common::{Interfaces::IAuthorize::IAuthorize, User::UserAuthManager::UserAuthManager};
+use serde_json::Value;
+use std::{collections::HashMap, path::PathBuf};
+use Common::{
+    Helper::Functions::getHomeDir,
+    Interfaces::IAuthorize::IAuthorize,
+    Net::SecureHttp::{SecureHttpFactory, SecureHttpResponse},
+    User::UserAuthManager::UserAuthManager,
+};
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
+    oiconfig: Value,
+    oipublickey: String,
     tokens: HashMap<String, String>,
 }
 
@@ -32,24 +40,100 @@ impl IAuthorize for JwTokenManager {
 
         serde_json::to_string(&user).unwrap()
     }
+
+    fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool {
+        let endpoint = self.oiconfig[keys.0].as_str().unwrap().to_string();
+        let json = self.readoiconfig(&endpoint);
+        let object = json.as_object().unwrap();
+        let foundOuter = object.iter().enumerate().find(|s| {
+            let arr = s.1 .1.as_array().unwrap().clone();
+            let foundInner = arr.iter().enumerate().find(|t| {
+                let object = t.1.as_object().unwrap();
+                object.contains_key(keys.1) && object[keys.1].is_array()
+            });
+            let result = foundInner.is_some();
+            if result {
+                let object = foundInner.unwrap().1.as_object().unwrap();
+                let x5cArray = object[keys.1].as_array().unwrap().clone();
+                let x5c = x5cArray.first().unwrap().as_str().unwrap();
+                self.oipublickey = x5c.to_string();
+            }
+            result
+        });
+
+        foundOuter.is_some()
+    }
 }
 
 impl JwTokenManager {
+    fn readoiconfig(&mut self, endpoint: &str) -> Value {
+        let mut path = PathBuf::from(getHomeDir());
+        path.push("deployment");
+
+        let responseResult: Option<SecureHttpResponse> = async_std::task::block_on(async {
+            let response = SecureHttpFactory::Get(
+                path.as_os_str().to_str().unwrap(),
+                endpoint,
+                false,
+                "",
+                Common::Net::SecureHttp::JSONHEADER,
+                "",
+                "",
+                false,
+                true,
+                None,
+            )
+            .await?;
+
+            Some(response)
+        });
+
+        if let Some(response) = responseResult {
+            if response.issuccessstatuscode {
+                let res = serde_json::from_str::<Value>(&response.result);
+                if let Ok(json) = res {
+                    return json;
+                }
+            }
+        }
+
+        Value::Null
+    }
+
+    fn saveOiConfig(&mut self, endpoint: &str) -> bool {
+        let result = self.readoiconfig(endpoint);
+        self.oiconfig = result;
+        !self.oiconfig.is_null()
+    }
+
     fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
         let mut cookieValue = None;
-        let jwtResult = UserAuthManager::decoder(token, audienceId);
+        let mainConfig = MainConfigFactory::getConfig();
+
+        if self.saveOiConfig(&mainConfig.oiconfiguration) {
+            let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
+            if self.saveOiPublicKey(keys) {
+                Common::Logging::Logger::Log::Dump(
+                    "Public key: {}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Debug,
+                    &[&self.oipublickey],
+                );
+            }
+        }
+
+        let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt);
             let userAsJson = self.CreateUser(jwt);
 
             // Create a cookie with the session ID
-            let mainConfig = MainConfigFactory::getConfig();
             let doamin = match mainConfig.domain {
                 Some(doamin) => doamin,
                 None => "localhost".to_string(),
             };
 
-            let expire = Utc::now() + Duration::days(mainConfig.cookieExpireDays);
+            let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
             // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
             let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
             let ref cookie = Cookie::build(("session_id", sid.to_string()))
@@ -108,7 +192,7 @@ impl JwTokenManager {
     fn logout(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
         let mut result = false;
         cookies.remove("session_id");
-        let jwtResult = UserAuthManager::decoder(token, audienceId);
+        let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt);
             let userAsJson = self.CreateUser(jwt);
@@ -196,5 +280,11 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
         jwtManager.getToken(sessionId)
+    }
+
+    pub(crate) fn GetOiPublicKey() -> String {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.oipublickey.clone()
     }
 }

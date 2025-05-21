@@ -1,10 +1,12 @@
 #[cfg(test)]
-
 mod tests {
     use crate::{
-        ApiHelper::ApiCalls::processGetFormByFormId,
+        ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp},
         RestApi::UiApi::{self},
-        Tests::ApiTestHelper,
+    };
+    use rocket::{
+        http::Header,
+        local::blocking::{Client, LocalRequest},
     };
     use rocket::{serde::json::Json, uri};
     use Common::Helper::Functions::getHomeDir;
@@ -17,6 +19,25 @@ mod tests {
         Datasource::{KindOfDatabase, QueryType},
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
+
+    fn getClient() -> Client {
+        let rocketConfig = ApiStartUp::prepareRocketConfig();
+        let rocketRoutes = ApiStartUp::prepareRocketRoutes();
+        let rocket = ApiStartUp::preapreRocketRestApi(rocketConfig, rocketRoutes);
+        let client = Client::tracked(rocket).unwrap();
+        client
+    }
+
+    /*
+        This function prepares the header for the request
+        It returns a request
+        It adds standard headers to the request like the api key
+    */
+
+    fn prepareHeader(mut request: LocalRequest) -> LocalRequest {
+        request.add_header(Header::new("x-api-key", "1234"));
+        request
+    }
 
     #[test]
     fn misc() {
@@ -75,10 +96,10 @@ mod tests {
 
     #[test]
     fn test_getProcessListByPiz() {
-        let client = ApiTestHelper::getClient();
+        let client = getClient();
         let piz = "123";
         let mut request = client.get(uri!(UiApi::getProcessListByPatientId(piz)));
-        request = ApiTestHelper::prepareHeader(request);
+        request = prepareHeader(request);
         let response = request.dispatch();
 
         println!("Response: {:?}", response.status());
@@ -91,10 +112,10 @@ mod tests {
     */
     #[test]
     fn test_getTest() {
-        let client = ApiTestHelper::getClient();
+        let client = getClient();
         // let mut request = client.get(uri!(UiApi::getTest));
         let mut request = client.get("/test");
-        request = ApiTestHelper::prepareHeader(request);
+        request = prepareHeader(request);
         let response = request.dispatch();
 
         assert_eq!(response.status(), rocket::http::Status::Ok);
@@ -102,7 +123,7 @@ mod tests {
 
     #[test]
     fn test_loadPatientList() {
-        let client = ApiTestHelper::getClient();
+        let client = getClient();
         let dataResource = format!(
             "files={}/TestData/PatientCoreJSON/PatientCore*.json",
             getHomeDir()
@@ -111,7 +132,7 @@ mod tests {
         println!("DataResource: {:?}", dataResource);
 
         let mut request = client.get(uri!(UiApi::getPatientList()));
-        request = ApiTestHelper::prepareHeader(request);
+        request = prepareHeader(request);
         let response = request.dispatch();
 
         println!("Response: {:?}", response.status());
