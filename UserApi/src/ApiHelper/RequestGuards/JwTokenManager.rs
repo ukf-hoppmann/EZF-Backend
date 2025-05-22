@@ -117,7 +117,7 @@ impl JwTokenManager {
                     "Public key: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Debug,
-                    &[&self.oipublickey],
+                    &[&format!("\x1b[34m{}\x1b[0m", self.oipublickey)],
                 );
             }
         }
@@ -149,8 +149,8 @@ impl JwTokenManager {
             Common::Logging::Logger::Log::Dump(
                 "Cookie build: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Debug,
-                &[&format!("{:?}", cookie)],
+                log::LevelFilter::Info,
+                &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
             let persistingResult = processPersistUser(&userAsJson);

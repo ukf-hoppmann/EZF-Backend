@@ -94,7 +94,7 @@ impl UserAuthManager {
             "JWT signature: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[signature.unwrap()],
+            &[&format!("\x1b[34m{}\x1b[0m", signature.unwrap(),)],
         );
 
         let header = decode_header(token).unwrap();

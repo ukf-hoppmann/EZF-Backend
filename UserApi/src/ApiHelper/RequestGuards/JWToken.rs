@@ -120,6 +120,12 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                     let sessionId = cookie.value();
                     let tokenOption = JwTokenFactory::GetToken(sessionId);
                     if let Some(token) = tokenOption {
+                        Common::Logging::Logger::Log::Dump(
+                            "Session id: {}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[&format!("\x1b[34m{}\x1b[0m", sessionId)],
+                        );
                         match is_valid(&token) {
                             Ok(jwt) => {
                                 Common::Logging::Logger::Log::Dump(
