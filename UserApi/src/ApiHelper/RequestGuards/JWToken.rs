@@ -60,23 +60,6 @@ impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
         _required: bool,
     ) -> rocket_okapi::Result<rocket_okapi::request::RequestHeaderInput> {
         Ok(RequestHeaderInput::None)
-
-        // let securityScheme = SecurityScheme {
-        //     description: Some(format!("Requires an JWT to access, key is: {}", "token")),
-        //     data: SecuritySchemeData::ApiKey {
-        //         name: "authorization".to_string(),
-        //         location: "header".to_string(),
-        //     },
-        //     extensions: Object::default(),
-        // };
-
-        // let mut securityRequirement = SecurityRequirement::new();
-        // securityRequirement.insert("JwtAuthorize".to_string(), Vec::new());
-        // Ok(RequestHeaderInput::Security(
-        //     "JwtAuthorize".to_string(),
-        //     securityScheme,
-        //     securityRequirement,
-        // ))
     }
 }
 
@@ -94,8 +77,20 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                 &mainConfig.oiaudienceid,
                 &JwTokenFactory::GetOiPublicKey(),
             );
-            if let Ok(jwt) = jwtResult {
-                return Ok(jwt);
+            if let Ok(jwt) = jwtResult.as_ref() {
+                if JwTokenFactory::HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys) {
+                    return Ok(jwt.clone());
+                } else {
+                    let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
+                    let user = jwt.claims[params[1]].as_str().unwrap();
+                    Common::Logging::Logger::Log::Dump(
+                        "Group validation for user failed: {}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Error,
+                        &[&format!("\x1b[31m{}\x1b[0m", user,)],
+                    );
+                    return Err(ErrorKind::MissingRequiredClaim(user.to_string()).into());
+                }
             }
             Err(ErrorKind::from(jwtResult.err().unwrap()).into())
         }

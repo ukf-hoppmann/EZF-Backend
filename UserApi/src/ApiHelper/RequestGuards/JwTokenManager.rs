@@ -24,21 +24,47 @@ struct JwTokenManager {
 }
 
 impl IAuthorize for JwTokenManager {
-    fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>) -> String {
-        let sessionId = jwt.claims["sid"].as_str().unwrap().to_string();
+    fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>, sidkey: &str) -> String {
+        let sessionId = jwt.claims[sidkey].as_str().unwrap().to_string();
         sessionId
     }
 
-    fn CreateUser(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>) -> String {
+    fn CreateUser(
+        &self,
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        userkeys: &str,
+    ) -> String {
+        let params: Vec<&str> = userkeys.split(';').collect();
         let user = UserCore {
             id: String::default(),
-            user_id: jwt.claims["sub"].as_str().unwrap().to_string(),
-            user_name: jwt.claims["unique_name"].as_str().unwrap().to_string(),
-            first_name: jwt.claims["given_name"].as_str().unwrap().to_string(),
-            last_name: jwt.claims["family_name"].as_str().unwrap().to_string(),
+            user_id: jwt.claims[params[0]].as_str().unwrap().to_string(),
+            user_name: jwt.claims[params[1]].as_str().unwrap().to_string(),
+            first_name: jwt.claims[params[2]].as_str().unwrap().to_string(),
+            last_name: jwt.claims[params[3]].as_str().unwrap().to_string(),
         };
 
         serde_json::to_string(&user).unwrap()
+    }
+
+    fn HasUserGroup(
+        &self,
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupkeys: &str,
+    ) -> bool {
+        let mut result = false;
+        let keys = usergroupkeys.split_once(';').unwrap();
+        if jwt.claims[keys.0].is_array() {
+            let arr = jwt.claims[keys.0].as_array().unwrap();
+            let found = arr.iter().enumerate().find(|s| {
+                s.1.as_str()
+                    .unwrap()
+                    .to_lowercase()
+                    .eq(&keys.1.to_lowercase())
+            });
+            result = found.is_some();
+        }
+
+        result
     }
 
     fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool {
@@ -124,8 +150,8 @@ impl JwTokenManager {
 
         let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
-            let sid = self.GetSid(jwt);
-            let userAsJson = self.CreateUser(jwt);
+            let sid = self.GetSid(jwt, &mainConfig.oisidkey);
+            let userAsJson = self.CreateUser(jwt, &mainConfig.oiuserkeys);
 
             // Create a cookie with the session ID
             let doamin = match mainConfig.domain {
@@ -147,7 +173,7 @@ impl JwTokenManager {
             cookies.add(cookie.clone());
 
             Common::Logging::Logger::Log::Dump(
-                "Cookie build: {}",
+                "{}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Info,
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
@@ -166,14 +192,14 @@ impl JwTokenManager {
             result = result && self.addToken(&sid, token);
             if result {
                 cookieValue = Some(cookie.value().to_string());
-
+                let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
                 Common::Logging::Logger::Log::Dump(
-                    "Login from user: {}",
+                    "User login: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Info,
                     &[&format!(
                         "\x1b[31m{}\x1b[0m",
-                        jwt.claims["unique_name"].as_str().unwrap(),
+                        jwt.claims[params[1]].as_str().unwrap(),
                     )],
                 );
             }
@@ -191,21 +217,24 @@ impl JwTokenManager {
 
     fn logout(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
         let mut result = false;
+        let mainConfig = MainConfigFactory::getConfig();
+
         cookies.remove("session_id");
         let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
-            let sid = self.GetSid(jwt);
-            let userAsJson = self.CreateUser(jwt);
+            let sid = self.GetSid(jwt, &mainConfig.oisidkey);
+            let userAsJson = self.CreateUser(jwt, &mainConfig.oiuserkeys);
             result = processPersistUser(&userAsJson).is_ok();
             result = result && self.removeToken(&sid);
+            let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
 
             Common::Logging::Logger::Log::Dump(
-                "Logout from user: {}",
+                "User logout: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Info,
                 &[&format!(
                     "\x1b[31m{}\x1b[0m",
-                    jwt.claims["unique_name"].as_str().unwrap(),
+                    jwt.claims[params[1]].as_str().unwrap(),
                 )],
             );
         }
@@ -241,8 +270,14 @@ impl JwTokenManager {
 }
 
 pub(crate) mod JwTokenFactory {
+    use jsonwebtoken::TokenData;
     use rocket::http::CookieJar;
-    use std::sync::{Mutex, OnceLock};
+    use serde_json::Value;
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, OnceLock},
+    };
+    use Common::Interfaces::IAuthorize::IAuthorize;
 
     struct SingletonReader {
         inner: Mutex<super::JwTokenManager>,
@@ -274,6 +309,15 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
         jwtManager.logout(token, cookies, audienceId)
+    }
+
+    pub(crate) fn HasValidUserGroup(
+        jwt: &TokenData<HashMap<String, Value>>,
+        usergroupkeys: &str,
+    ) -> bool {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.HasUserGroup(jwt, usergroupkeys)
     }
 
     pub(crate) fn GetToken(sessionId: &str) -> Option<String> {

@@ -24,6 +24,10 @@ pub struct MainConfig {
     pub httpOnlyCookie: bool,
     pub cookieExpireSeconds: i64,
     pub baseUrlExtension: Option<String>,
+    pub oisecretkeys: String,
+    pub oisidkey: String,
+    pub oiuserkeys: String,
+    pub oiusergroupkeys: String,
     pub oiaudienceid: String,
     pub oiredirectendpoint: String,
     pub authorize: String,
@@ -31,7 +35,6 @@ pub struct MainConfig {
     pub oilogoutaddr: String,
     pub oiloginaddr: String,
     pub oiconfiguration: String,
-    pub oisecretkeys: String,
 }
 
 impl MainConfig {
