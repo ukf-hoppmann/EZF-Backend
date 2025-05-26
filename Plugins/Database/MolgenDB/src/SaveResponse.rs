@@ -1,3 +1,8 @@
+/// Imports the `named` attribute macro from the `function_name` crate.
+///
+/// The `named` macro can be used to annotate functions, allowing access to the function's name
+/// at runtime via the `function_name!()` macro. This is useful for logging, debugging, or
+/// tracing purposes where the function's name is required.
 use function_name::named;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};

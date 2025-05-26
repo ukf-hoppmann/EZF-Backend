@@ -1,3 +1,35 @@
+//! This module provides a factory for managing plugins using a singleton pattern.
+//!
+//! # Overview
+//!
+//! The `Factory` module encapsulates the logic for loading, unloading, fetching, and applying plugins
+//! in a thread-safe manner. It uses a singleton `PluginManager` protected by a `Mutex` to ensure
+//! safe concurrent access. The module exposes several functions to interact with plugins by name or
+//! to operate on all loaded plugins.
+//!
+//! # Key Components
+//!
+//! - **SingletonReader**: Internal struct holding a `Mutex<PluginManager>` to ensure only one instance
+//!   of the plugin manager exists throughout the application.
+//! - **getInstance**: Returns a reference to the singleton `SingletonReader`.
+//! - **LoadPlugins**: Loads plugins from a specified path into the manager.
+//! - **UnloadPlugins**: Unloads all currently loaded plugins.
+//! - **FetchPluginByName**: Retrieves a mutable reference to a plugin by its name, if loaded.
+//! - **FetchAllPlugins**: Retrieves mutable references to all loaded plugins.
+//! - **ApplyPlugin**: Applies a function of a plugin by name, with specified parameters, and returns a response.
+//! - **FindIdByName**: Finds the internal ID of a plugin by its name.
+//! - **isPluginLoaded**: Checks if a plugin is loaded, and loads it if not already present.
+//!
+//! # Safety
+//!
+//! Some functions use `unsafe` code to cast references to mutable references with `'static` lifetime.
+//! This is necessary due to the plugin storage and API requirements, but care must be taken to avoid
+//! data races or undefined behavior.
+//!
+//! # Usage
+//!
+//! Use the provided functions to manage plugins in a thread-safe, singleton context. Ensure that
+//! plugin implementations conform to the expected interfaces (`IPlugin`, `IOperation`, `IResponse`).
 pub mod PluginManager;
 
 /*

@@ -1,3 +1,18 @@
+/// Represents a date and time without timezone information.
+///
+/// `NaiveDateTime` is part of the `chrono` crate and is used to handle
+/// date and time values that are not associated with any specific timezone.
+/// It is useful for storing and manipulating timestamps in a timezone-agnostic way,
+/// such as those retrieved from databases or used in internal data processing.
+///
+/// # Examples
+///
+/// ```
+/// use chrono::NaiveDateTime;
+///
+/// let dt = NaiveDateTime::parse_from_str("2024-06-01 12:34:56", "%Y-%m-%d %H:%M:%S").unwrap();
+/// println!("{}", dt);
+/// ```
 use chrono::NaiveDateTime;
 use welds::WeldsModel;
 

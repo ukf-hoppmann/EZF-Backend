@@ -1,3 +1,7 @@
+/// This module imports necessary components for handling datetime value queries.
+///
+/// - `GetQueryExpression` is imported from the `DataAccess::SqlScripts` module and is likely used to build or retrieve SQL query expressions.
+/// - `DatetimeValueResultData` is imported from the `InternalData::Scheme` module and represents the result data structure for datetime values.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
 };

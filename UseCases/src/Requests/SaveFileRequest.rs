@@ -1,3 +1,6 @@
+/// This module imports the `IRequest` trait from the `Interfaces::IRequest` module
+/// and the `Protocol` struct from the `Protocol::Builder` module.
+/// These imports are likely used to define and handle requests related to saving files.
 use crate::{Interfaces::IRequest::IRequest, Protocol::Builder::Protocol};
 use function_name::named;
 use glob::glob;

@@ -1,3 +1,9 @@
+/// This module imports necessary components for processing and querying the process list template.
+///
+/// - `readProcessTable` from `ProcessReader`: Used to read data from the process table.
+/// - `GetQueryExpression` from `SqlScripts`: Provides SQL query expressions.
+/// - `DBProcess` from `InternalData::process`: Represents a database process entity.
+/// - `DBUser` from `InternalData::users`: Represents a database user entity.
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{process::DBProcess, users::DBUser},

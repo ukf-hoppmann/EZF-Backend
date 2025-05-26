@@ -1,3 +1,6 @@
+/// Imports the `KindOfOperation` and `Optionals` types from the `Operation` module in the current crate.
+///
+/// These types are likely used to specify the kind and optional parameters of an operation within the request interface.
 use crate::Operation::{KindOfOperation, Optionals};
 use downcast_rs::{impl_downcast, DowncastSync};
 use std::fmt::Debug;

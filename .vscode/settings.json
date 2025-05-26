@@ -1,0 +1,33 @@
+{
+  "editor.formatOnPaste": true,
+  "editor.formatOnType": true,
+  "editor.formatOnSave": true,
+  "editor.accessibilitySupport": "off",
+  "prettier.bracketSameLine": true,
+  "lldb.dbgconfig": {},
+  "hexeditor.columnWidth": 16,
+  "hexeditor.showDecodedText": true,
+  "hexeditor.defaultEndianness": "little",
+  "hexeditor.inspectorType": "aside",
+  "editor.fontSize": 14,
+  "editor.largeFileOptimizations": false,
+  "github.copilot.advanced": {
+    "authProvider": "github"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "breadcrumbs.enabled": false,
+  "window.commandCenter": false,
+  "remote.restoreForwardedPorts": false,
+  "remote.portsAttributes": {
+    "443": {
+      "protocol": "https"
+    }
+  },
+  "remote.forwardOnOpen": false,
+  "github.copilot.nextEditSuggestions.enabled": false,
+  "rust-analyzer.diagnostics.remapPrefix": {},
+  "rust-analyzer.diagnostics.experimental.enable": false,
+  "rust-analyzer.diagnostics.enable": false
+}

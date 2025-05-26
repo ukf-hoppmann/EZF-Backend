@@ -1,3 +1,9 @@
+/// Imports the `GetWriteExpression` module from `crate::DataAccess::SqlScripts`.
+///
+/// This import provides access to SQL script utilities, specifically for generating
+/// write expressions used in database operations. The `GetWriteExpression` module
+/// typically contains functions or traits that assist in constructing SQL statements
+/// for writing data to the database.
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{Client, WeldsError};

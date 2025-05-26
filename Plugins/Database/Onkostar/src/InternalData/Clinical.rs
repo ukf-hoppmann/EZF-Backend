@@ -1,3 +1,20 @@
+/// Represents a date without a timezone or time-of-day information.
+///
+/// `NaiveDate` is part of the `chrono` crate and is used for calendar dates
+/// (year, month, day) without any timezone or offset. It is useful for
+/// representing birthdays, anniversaries, or any date where the time is not
+/// relevant.
+///
+/// # Examples
+///
+/// ```
+/// use chrono::NaiveDate;
+///
+/// let date = NaiveDate::from_ymd_opt(2024, 6, 1).unwrap();
+/// assert_eq!(date.year(), 2024);
+/// assert_eq!(date.month(), 6);
+/// assert_eq!(date.day(), 1);
+/// ```
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use welds::connections::mysql::MysqlClient;

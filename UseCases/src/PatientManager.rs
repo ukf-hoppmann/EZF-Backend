@@ -1,17 +1,19 @@
-use std::{
-    any::Any,
-    io::{Error, ErrorKind},
-};
-
-use function_name::named;
-use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
-use Entities::Interfaces::KindOfDataAccessType;
-
+/// Imports necessary traits and modules for patient management operations:
+/// - `IDomain`, `IOperation`, and `IResponse` interfaces from the `Interfaces` module,
+/// - `BuildOperationHandling` from the `Plugin::Factory` module for operation handling,
+/// - `Protocol` builder from the `Protocol::Builder` module for protocol construction.
 use crate::{
     Interfaces::{IDomain::IDomain, IOperation::IOperation, IResponse::IResponse},
     Plugin::Factory::BuildOperationHandling,
     Protocol::Builder::Protocol,
 };
+use function_name::named;
+use std::{
+    any::Any,
+    io::{Error, ErrorKind},
+};
+use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
+use Entities::Interfaces::KindOfDataAccessType;
 
 /*
  * This struct represents the sequence manager

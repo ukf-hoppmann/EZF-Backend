@@ -1,3 +1,7 @@
+/// This module imports necessary components for handling enum options in queries.
+///
+/// - `GetQueryExpression` is imported from the `DataAccess::SqlScripts` module and is likely used to construct or retrieve SQL query expressions.
+/// - `EnumOptionsResultData` is imported from the `InternalData::Scheme` module and represents the result data structure for enum options.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
 };

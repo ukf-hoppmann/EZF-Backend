@@ -1,3 +1,25 @@
+//! This module provides utility functions for executing queries and loading data from a database
+//! using the `welds` ORM and `welds_connections`.
+//!
+//! # Functions
+//!
+//! - `LoadData<T>`: Executes a SQL query and loads the resulting rows into a vector of `DbState<T>`,
+//!   where `T` implements `TryFrom<Row>`. Returns an error if the query fails or if any row cannot
+//!   be converted to `T`.
+//!
+//! - `Execute`: Executes a SQL statement (such as INSERT, UPDATE, or DELETE) and returns the result
+//!   as an `ExecuteResult`. Returns an error if the execution fails.
+//!
+//! # Parameters
+//!
+//! Both functions accept:
+//! - `sql`: The SQL query or statement to execute.
+//! - `params`: The parameters to bind to the SQL statement.
+//! - `connector`/`client`: The database client to use for execution.
+//!
+//! # Errors
+//!
+//! Both functions return a `Result` that may contain a `WeldsError` if the operation fails.
 pub mod QueryFactory {
     use welds::{state::DbState, Client, Row, WeldsError};
     use welds_connections::ExecuteResult;

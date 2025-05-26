@@ -1,3 +1,22 @@
+/// Represents HTTP status codes as defined in RFC 7231 and other relevant RFCs.
+///
+/// This enum is used to indicate the result of an HTTP request, such as `200 OK`, `404 Not Found`, or `500 Internal Server Error`.
+/// It provides a comprehensive set of status codes commonly used in HTTP responses.
+///
+/// # Examples
+///
+/// ```rust
+/// use rocket::http::Status;
+///
+/// let ok = Status::Ok;
+/// let not_found = Status::NotFound;
+/// assert_eq!(ok.code, 200);
+/// assert_eq!(not_found.reason, "Not Found");
+/// ```
+///
+/// # See Also
+/// - [RFC 7231: Hypertext Transfer Protocol (HTTP/1.1): Semantics and Content](https://tools.ietf.org/html/rfc7231)
+/// - [MDN Web Docs: HTTP response status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status)
 use rocket::http::Status;
 use rocket::request::{self, FromRequest, Outcome, Request};
 use rocket_okapi::okapi::openapi3::{

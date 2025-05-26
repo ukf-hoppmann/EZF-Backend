@@ -1,3 +1,5 @@
+/// Imports the `IRequest` trait from the `Interfaces::IRequest` module and the `Protocol` struct from the `Protocol::Builder` module.
+/// These imports are used to define and handle requests related to loading a database.
 use crate::{Interfaces::IRequest::IRequest, Protocol::Builder::Protocol};
 use function_name::named;
 use std::any::Any;

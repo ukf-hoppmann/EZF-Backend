@@ -1,3 +1,5 @@
+/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or type from the `Interfaces` module.
+/// These imports are used to provide data interface abstractions and data type categorization within this module.
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
 use serde_json::error;

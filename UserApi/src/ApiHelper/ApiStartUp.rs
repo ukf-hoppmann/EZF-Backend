@@ -1,3 +1,11 @@
+/// Imports the `ApiCors` module from the `ApiFairings` submodule located in the parent module.
+///
+/// `ApiCors` is typically used to configure Cross-Origin Resource Sharing (CORS) settings
+/// for the API, allowing or restricting requests from different origins as needed.
+///
+/// # Usage
+/// This import enables the use of CORS fairings in the API startup configuration,
+/// ensuring that the API can handle cross-origin requests according to the specified policies.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::UiApi;
 use rocket::{routes, Build, Config, Rocket, Route};
@@ -43,7 +51,6 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     This function prepares the rocket configuration
     It returns a rocket configuration
 */
-
 pub fn prepareRocketConfig() -> Config {
     let figment = rocket::Config::figment();
     let rocketConfig = rocket::Config::from(figment);
@@ -54,7 +61,6 @@ pub fn prepareRocketConfig() -> Config {
     This function starts the rocket server
     It returns a thread handle
 */
-
 pub fn startApi() -> Option<thread::JoinHandle<()>> {
     let rocketConfig = prepareRocketConfig();
     let routesMap = prepareRocketRoutes();
@@ -111,6 +117,7 @@ pub fn preapreRocketRestApi(
     let mut api = rocket::custom(config);
     api = api.mount("/", routes![UiApi::getRedirect]);
     api = api.mount("/", routes![UiApi::getAuthorize]);
+    api = api.mount(&baseUrlExtension, routes![UiApi::getVersion]);
 
     // add routes to the rocket server
     for routeUri in routesMap.keys() {

@@ -1,3 +1,40 @@
+/// `JwTokenManager` is responsible for managing JWT tokens, user sessions, and OpenID configuration/public keys.
+///
+/// # Fields
+/// - `oiconfig`: Stores the OpenID configuration as a JSON value.
+/// - `oipublickey`: Stores the OpenID public key as a string.
+/// - `tokens`: Maps session IDs to JWT tokens.
+///
+/// # Implements
+/// Implements the `IAuthorize` trait, providing methods for:
+/// - Extracting session IDs from JWT claims.
+/// - Creating user representations from JWT claims.
+/// - Checking user group membership from JWT claims.
+/// - Saving and reading OpenID configuration and public keys.
+///
+/// # Methods
+/// - `readoiconfig`: Reads OpenID configuration from a remote endpoint.
+/// - `saveOiConfig`: Saves the OpenID configuration.
+/// - `saveOiPublicKey`: Extracts and saves the OpenID public key from the configuration.
+/// - `login`: Handles user login, sets session cookies, and persists user data.
+/// - `logout`: Handles user logout, removes session cookies, and cleans up tokens.
+/// - `addToken`: Adds a JWT token to the session map.
+/// - `removeToken`: Removes a JWT token from the session map.
+/// - `getToken`: Retrieves a JWT token by session ID.
+///
+/// # Usage
+/// Use the `JwTokenFactory` module to interact with the singleton instance of `JwTokenManager`:
+/// - `Login`: Logs in a user and sets the session cookie.
+/// - `Logout`: Logs out a user and removes the session cookie.
+/// - `HasValidUserGroup`: Checks if a user belongs to a specific group.
+/// - `GetToken`: Retrieves a JWT token for a session.
+/// - `GetOiPublicKey`: Retrieves the current OpenID public key.
+///
+/// # Thread Safety
+/// The singleton instance is protected by a `Mutex` to ensure thread safety across concurrent accesses.
+///
+/// # Dependencies
+/// Relies on external modules for configuration, logging, HTTP requests, and user management.
 use super::UserAuthorization::UserAuthorization::processPersistUser;
 use chrono::{Duration, Utc};
 use jsonwebtoken::TokenData;

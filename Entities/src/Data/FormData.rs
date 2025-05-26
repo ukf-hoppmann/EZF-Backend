@@ -1,3 +1,5 @@
+/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or struct from the `Interfaces` module.
+/// These imports are used to define and work with data types and interfaces in the form data context.
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

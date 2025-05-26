@@ -1,3 +1,5 @@
+/// Imports the `Deserialize` and `Serialize` traits from the `serde` crate,
+/// enabling serialization and deserialization of data structures.
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 

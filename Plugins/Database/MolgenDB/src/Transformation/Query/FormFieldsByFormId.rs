@@ -1,3 +1,7 @@
+//! This module provides functionality for querying form fields by form ID from the database.
+//!
+//! It imports necessary data access utilities and internal data structures, including process and user models,
+//! field type enumerations, and result data schemes for fields, forms, and process value IDs.
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{

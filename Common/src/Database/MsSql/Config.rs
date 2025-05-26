@@ -1,8 +1,7 @@
-//! Using the design pattern builder to create a struct Config by a ConfigBuilder for the configuration.
-//! Because the configuration doesn't change for this code, a public singelton is created to access easily the configuration.
-
 #![allow(non_snake_case)]
 
+/// Imports the `Deserialize` and `Serialize` traits from the `serde_derive` crate,
+/// enabling serialization and deserialization support for data structures in this module.
 use serde_derive::{Deserialize, Serialize};
 use serde_json::Error;
 

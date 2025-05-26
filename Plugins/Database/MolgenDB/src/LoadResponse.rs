@@ -1,3 +1,6 @@
+/// Imports the `named` attribute macro from the `function_name` crate, which allows you to retrieve
+/// the name of the current function at runtime. This can be useful for logging, debugging, or
+/// tracing purposes by providing contextual information about where code is being executed.
 use function_name::named;
 use welds::connections::mssql::MssqlClient;
 use Entities::{

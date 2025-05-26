@@ -1,3 +1,7 @@
+/// Imports the `getHomeDir` and `to_static_str` functions from the `Common::Helper::Functions` module.
+///
+/// - `getHomeDir`: Retrieves the path to the user's home directory.
+/// - `to_static_str`: Converts a value to a static string slice.
 use Common::Helper::Functions::{getHomeDir, to_static_str};
 use Entities::{
     Data::ConfigCore::ConfigCore, Interfaces::KindOfDataType,

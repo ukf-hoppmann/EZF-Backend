@@ -1,3 +1,19 @@
+/// A specialized `Result` type for error handling, provided by the `anyhow` crate.
+///
+/// This type is an alias for `std::result::Result<T, anyhow::Error>`, allowing functions to return
+/// errors of any type that implements `std::error::Error`. It is commonly used for error propagation
+/// in applications where detailed error context is desired without requiring custom error types.
+///
+/// # Examples
+///
+/// ```
+/// use anyhow::Result;
+///
+/// fn do_something() -> Result<()> {
+///     // Your code here
+///     Ok(())
+/// }
+/// ```
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use serde_json::Value;

@@ -1,3 +1,19 @@
+/// Derives the `JsonSchema` trait for the annotated type, enabling automatic generation
+/// of JSON Schema definitions for use in API documentation, validation, and code generation.
+///
+/// This trait is provided by the `schemars` crate and is commonly used to integrate with
+/// tools such as OpenAPI generators or to validate JSON data structures at runtime.
+///
+/// # Example
+/// ```
+/// use schemars::JsonSchema;
+///
+/// #[derive(JsonSchema)]
+/// struct MyStruct {
+///     id: i32,
+///     name: String,
+/// }
+/// ```
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

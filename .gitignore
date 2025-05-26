@@ -1,5 +1,6 @@
 .git
 *.lock
+*.bak
 target
 *.ini
 *_test.json

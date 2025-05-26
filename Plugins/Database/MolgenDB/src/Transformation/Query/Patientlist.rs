@@ -1,3 +1,7 @@
+/// This module imports necessary components for patient list queries:
+/// - `readPatientTable` from `PatientReader` for reading patient data from the database.
+/// - `GetQueryExpression` from `SqlScripts` for constructing SQL query expressions.
+/// - Data structures `DBPatient`, `DBUser`, and `PatientIdentifierListResultData` for handling internal patient and user data representations.
 use crate::{
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, users::DBUser, Scheme::PatientIdentifierListResultData},

@@ -1,3 +1,11 @@
+//! This module provides functionality for querying form lists by process ID.
+//!
+//! It imports necessary data access and internal data structures, including:
+//! - `readProcessTable` for reading process table data
+//! - `GetQueryExpression` for obtaining SQL query expressions
+//! - Data structures such as `DBProcess`, `DBUser`, `FieldListResultData`, `FormListResultData`, and `ProcessValueIdResultData`
+//!
+//! These imports are used to facilitate transformation and querying operations related to forms and processes in the MolgenDB plugin.
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{

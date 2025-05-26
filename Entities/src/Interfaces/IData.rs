@@ -1,3 +1,7 @@
+/// Imports the `KindOfDataType` type from the parent module.
+///
+/// This allows the current module to use `KindOfDataType` without specifying the full path.
+/// Typically, `KindOfDataType` represents an enumeration or struct that categorizes or describes different kinds of data types used within the application.
 use super::KindOfDataType;
 use downcast_rs::{impl_downcast, DowncastSync};
 use serde_json::error;

@@ -1,3 +1,14 @@
+/// Represents the response returned after attempting to load a database.
+///
+/// This struct is typically used to encapsulate the result of a database load operation,
+/// including any relevant data or error information.
+///
+/// # Examples
+///
+/// ```
+/// // Example usage:
+/// let response = LoadDatabaseResponse { /* fields */ };
+/// ```
 use crate::Responses::LoadDatabaseResponse::LoadDatabaseResponse;
 use ::function_name::named;
 use UseCases::{

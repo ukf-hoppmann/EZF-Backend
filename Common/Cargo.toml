@@ -1,6 +1,6 @@
 [package]
 name = "Common"
-version = "0.6.0"
+version = "0.9.8"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -31,6 +31,4 @@ log4rs = { version ="1.3.0", features = ["gzip"] }
 chrono = { version = "0.4.38", features = ["serde"] }
 async-std = { version = "1", features = ["attributes"] }
 tiberius = { version = "^0.12.3", features = ["chrono"] }
-#welds = { version = "0.4.11", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
-#welds-connections = { version = "=0.4.11", features = [ 'mssql', 'mssql-chrono']  }
 sqlx = { version = "^0.8", features = [ "runtime-async-std", "tls-rustls", "macros", "chrono"] }

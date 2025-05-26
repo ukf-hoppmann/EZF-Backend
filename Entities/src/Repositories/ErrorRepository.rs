@@ -1,3 +1,8 @@
+/// Imports necessary modules and traits for the `ErrorRepository`.
+///
+/// - `ErrorData` from `Data::Error`: Represents error-related data structures.
+/// - `IData` and `IDataRepository` from `Interfaces`: Traits for data abstraction and repository patterns.
+/// - `KindOfRepoType` from `Interfaces`: Enum or type representing different repository kinds.
 use crate::{
     Data::Error::ErrorData,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},

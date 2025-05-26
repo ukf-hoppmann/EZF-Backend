@@ -1,3 +1,6 @@
+/// This module imports necessary components for user update operations:
+/// - `GetQueryExpression` and `GetWriteExpression` from `DataAccess::SqlScripts` for building SQL queries and write expressions.
+/// - `DBUser` from `InternalData::users` representing the database user entity.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,

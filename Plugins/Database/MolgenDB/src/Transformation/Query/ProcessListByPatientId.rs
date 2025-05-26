@@ -1,3 +1,10 @@
+/// This module provides functionality for processing and querying lists of processes by patient ID.
+///
+/// # Imports
+/// - `readProcessTable`: Reads process data from the database.
+/// - `GetQueryExpression`: Retrieves SQL query expressions.
+/// - `DBProcess`, `DBUser`: Internal data structures representing processes and users.
+/// - `ProcessValueIdByPatientIdResultData`: Data structure for results mapping process value IDs by patient ID.
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{

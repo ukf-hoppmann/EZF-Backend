@@ -1,5 +1,35 @@
 #![allow(non_snake_case)]
 
+/// A hash map implemented with quadratic probing and SIMD lookup.
+///
+/// `HashMap` allows you to store key-value pairs with unique keys. It provides
+/// efficient insertion, removal, and lookup operations. Keys are hashed using a
+/// hashing algorithm, which determines where the key-value pair is stored in memory.
+///
+/// # Examples
+///
+/// ```
+/// use std::collections::HashMap;
+///
+/// let mut map = HashMap::new();
+/// map.insert("key", "value");
+/// assert_eq!(map.get("key"), Some(&"value"));
+/// ```
+///
+/// # Type Parameters
+///
+/// * `K`: the type of the keys in the map. Keys must implement the `Eq` and `Hash` traits.
+/// * `V`: the type of the values in the map.
+///
+/// # Performance
+///
+/// Most operations (insert, remove, lookup) are expected to run in constant time, but
+/// worst-case performance can be linear in the number of elements.
+///
+/// # Notes
+///
+/// The order of iteration over keys and values is not guaranteed and may change as
+/// elements are added or removed.
 use std::collections::HashMap;
 
 /*

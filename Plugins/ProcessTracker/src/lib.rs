@@ -1,5 +1,19 @@
 #![allow(non_snake_case)]
 
+/// Imports the `named` attribute macro from the `function_name` crate.
+///
+/// The `named` macro can be used to automatically inject the current function's name
+/// into the function body, which is useful for logging, debugging, or tracing purposes.
+///
+/// # Example
+/// ```rust
+/// use function_name::named;
+///
+/// #[named]
+/// fn example() {
+///     println!("Function name: {}", function_name!());
+/// }
+/// ```
 use function_name::named;
 use std::{
     any::Any,

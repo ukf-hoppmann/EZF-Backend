@@ -1,3 +1,6 @@
+/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or struct
+/// from the `Interfaces` module. These imports are used for handling data interfaces and specifying
+/// the kind of data type within the patient core data context.
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

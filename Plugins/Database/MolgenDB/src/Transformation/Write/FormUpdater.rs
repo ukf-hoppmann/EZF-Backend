@@ -1,3 +1,8 @@
+//! This module provides functionality for updating forms in the database.
+//!
+//! It imports SQL script utilities for generating query and write expressions,
+//! as well as internal data structures and types related to users, field types,
+//! and scheme result data for form and process value IDs.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{

@@ -1,3 +1,17 @@
+//! This module provides functionality for processing and loading templates into the database.
+//!
+//! It utilizes SQL scripts for querying and writing expressions, and interacts with internal data
+//! structures such as users, field types, and scheme-related identifiers (fields, forms, processes).
+//!
+//! # Modules Used
+//! - `DataAccess::SqlScripts`: For obtaining SQL query and write expressions.
+//! - `InternalData::users::DBUser`: Represents a database user.
+//! - `InternalData::KindOfFieldType`: Enum for different field types.
+//! - `InternalData::Scheme`: Contains result data types for field, form, and process identifiers.
+//!
+//! # Purpose
+//! The main purpose of this module is to facilitate the transformation and writing of process templates
+//! into the database, ensuring correct mapping and identification of fields, forms, and processes.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{

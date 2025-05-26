@@ -1,3 +1,7 @@
+/// This module imports necessary components for patient update operations:
+/// - `GetQueryExpression` and `GetWriteExpression` from `DataAccess::SqlScripts` for handling SQL queries and write expressions.
+/// - `DBUser` from `InternalData::users` for user-related database operations.
+/// - `PatientIdentifierListResultData` from `InternalData::Scheme` for managing patient identifier list results.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},

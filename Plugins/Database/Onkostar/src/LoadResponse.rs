@@ -1,7 +1,7 @@
 use function_name::named;
 use welds::connections::mysql::MysqlClient;
 use Entities::{
-    Data::PatientCore::{Identifier, PatientCore},
+    Data::PatientCore::PatientCore,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
     Repositories::CoreDataRepository::CoreDataRepository,
 };

@@ -1,3 +1,18 @@
+/// Represents the different types of fields that can be used within the internal data structures.
+///
+/// # Variants
+/// - `Unknown`: Default value, type is not specified.
+/// - `ENUM`: Field is an enumerated type.
+/// - `STR`: Field is a string.
+/// - `INTEGER`: Field is an integer.
+/// - `DATE`: Field is a date.
+/// - `DATETIME`: Field is a date and time.
+/// - `BOOL`: Field is a boolean (legacy).
+/// - `FLOAT`: Field is a floating-point number.
+/// - `BOOLEAN`: Field is a boolean (alternative representation).
+///
+/// The `KindOfFieldType` enum is used to distinguish between different data types for fields.
+/// Note that both `BOOL` and `BOOLEAN` represent boolean types, but have different discriminant values.
 pub(crate) mod Scheme;
 pub(crate) mod patient;
 pub(crate) mod process;

@@ -1,6 +1,8 @@
-use std::io::{Error, ErrorKind};
-
+/// Imports the `IOperation` and `IResponse` traits from their respective modules within the same parent module.
+///
+/// These traits are likely used to define domain-specific operations and responses in the interface.
 use super::{IOperation::IOperation, IResponse::IResponse};
+use std::io::{Error, ErrorKind};
 
 /*
     Interface IDomain

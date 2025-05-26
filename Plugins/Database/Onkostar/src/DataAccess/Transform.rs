@@ -2,6 +2,9 @@
 //! For each piz in the piz-list get the relevant data per patient and transform it in a json format.
 //! Check the data against the json validator which is implemneted as a singelton, so just validate data will be returned
 
+/// External crate import for `serde`, a framework for serializing and deserializing Rust data structures efficiently and generically.
+///
+/// This import enables the use of `serde`'s traits and macros within this module, facilitating data transformation and interoperability.
 extern crate serde;
 extern crate serde_derive;
 extern crate serde_json;

@@ -1,3 +1,26 @@
+//! # EZF-Backend UseCases Library
+//!
+//! This library provides the core use case logic for the EZF-Backend application, including interfaces for plugins, patient management, protocol handling, and general operation factories.
+//!
+//! ## Modules
+//! - `Interfaces`: Contains trait definitions and interfaces for domain logic and responses.
+//! - `Operation`: Defines types and logic for various operations.
+//! - `PatientManager`: Manages patient-related operations and data.
+//! - `Plugin`: Handles plugin loading, management, and operation handling factories.
+//! - `Protocol`: Provides protocol builders and general function definitions.
+//! - `Requests`: Handles request types and logic.
+//!
+//! ## Key Functions
+//! - `GetPluginDatabaseConfigPath`: Returns the path to a plugin's database configuration directory.
+//! - `ModuleLoader::Load`: Loads a plugin module by name and checks if it is available.
+//! - `GeneralFunctionFactory::CreateProtocol`: Factory function to create protocol objects based on a general function and parameters.
+//! - `ApplyPatientManager`: Applies a patient manager operation using a protocol and callback handler, returning a response or error.
+//!
+//! ## SingletonReader
+//! Implements a singleton pattern for managing a single instance of the patient manager, ensuring thread-safe access.
+//!
+//! ## Usage
+//! This library is intended to be used as the core logic layer for backend operations, providing extensibility via plugins and protocol-driven workflows.
 #![allow(non_snake_case)]
 
 pub mod Interfaces;
@@ -7,11 +30,6 @@ pub mod Plugin;
 pub mod Protocol;
 pub mod Requests;
 
-#[macro_use]
-extern crate custom_derive;
-#[macro_use]
-extern crate enum_derive;
-
 use std::{
     io::{Error, ErrorKind},
     path::PathBuf,
@@ -20,6 +38,11 @@ use std::{
 use Common::Helper::Functions::getPluginRootDir;
 use Interfaces::{IDomain::IDomain, IResponse::IResponse};
 use Plugin::Factory::BuildOperationHandling;
+
+#[macro_use]
+extern crate custom_derive;
+#[macro_use]
+extern crate enum_derive;
 
 pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
     let mut path = PathBuf::from(getPluginRootDir());

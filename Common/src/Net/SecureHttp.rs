@@ -1,6 +1,10 @@
 #![allow(unused_must_use)]
 #![allow(unused_variables)]
 
+/// Imports the `combine` item from the current crate and the `CRLF` constant from the `Helper` module.
+///
+/// - `combine`: Likely a function or macro used for combining or processing data.
+/// - `Helper::CRLF`: A constant representing the carriage return and line feed sequence, commonly used in HTTP protocols.
 use crate::{combine, Helper::CRLF};
 use http::StatusCode;
 use serde::Deserialize;

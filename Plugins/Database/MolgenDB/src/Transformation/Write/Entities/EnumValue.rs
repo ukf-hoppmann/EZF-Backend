@@ -1,3 +1,7 @@
+/// This module imports necessary traits and data structures for handling
+/// enum value transformations in the MolgenDB plugin. It brings in SQL script
+/// utilities for query and write expressions, as well as internal data types
+/// for representing enum options and values.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::Scheme::{EnumOptionsResultData, EnumValueResultData},

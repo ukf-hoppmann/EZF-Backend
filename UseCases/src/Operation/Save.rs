@@ -1,3 +1,7 @@
+/// Imports the necessary interfaces for the Save operation:
+/// - `IDataSource`: Trait for data source abstraction.
+/// - `IOperation`: Trait representing an operation.
+/// - `IResponse`: Trait for operation responses.
 use crate::Interfaces::{IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse};
 use std::io::{Error, ErrorKind};
 

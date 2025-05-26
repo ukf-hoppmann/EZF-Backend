@@ -1,3 +1,14 @@
+use std::fs;
+
+/// This module imports various API helper functions, entity wrappers, and request guards
+/// used for handling REST API endpoints in the UserApi. The imported items include:
+///
+/// - API call processors for forms, patients, and processes.
+/// - Entity wrappers for patients and processes.
+/// - Request guards for API key, JWT token handling, and user authorization.
+///
+/// These imports facilitate the implementation of REST API logic by providing
+/// reusable components for authentication, authorization, and data processing.
 use crate::ApiHelper::{
     ApiCalls::{
         processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
@@ -10,6 +21,7 @@ use crate::ApiHelper::{
         ApiKey::ApiKey,
         JWToken::{JwToken, NetworkResponse},
         JwTokenManager::JwTokenFactory,
+        Redirector::Redirector,
         UserAuthorization::UserAuthorization,
     },
 };
@@ -20,42 +32,63 @@ use rocket::{
         CookieJar,
     },
     options, post,
-    response::Redirect,
     serde::json::Json,
 };
 use rocket_okapi::openapi;
 use serde_json::Value;
-use Common::Logging::Logger::Log;
+use Common::{Helper::Functions::getHomeDir, Logging::Logger::Log};
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[options("/<_..>")]
 pub fn all_options() {}
 
+#[get("/version")]
+pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+    let _ = key?;
+    let path = getHomeDir();
+    let cargo_toml =
+        fs::read_to_string(format!("{}/Cargo.toml", path)).expect("Unable to read Cargo.toml");
+    let mut version = "unknown".to_string();
+    for line in cargo_toml.lines() {
+        if line.starts_with("version") {
+            version = line
+                .split('=')
+                .nth(1)
+                .unwrap_or("unknown")
+                .trim()
+                .replace('"', "");
+            break;
+        }
+    }
+
+    Ok(version)
+}
+
 #[get("/authorize/<cookie>")]
 pub fn getAuthorize(
     key: Result<JwToken<'_>, NetworkResponse>,
     cookie: &str,
-) -> Result<Redirect, NetworkResponse> {
+) -> Result<Redirector, NetworkResponse> {
     let _ = key?;
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
-    Ok(Redirect::to(mainConfig.redirectafterlogin))
+    Ok(Redirector::to(mainConfig.redirectafterlogin))
 }
 
 #[post("/redirect", format = "form", data = "<id_token>")]
-pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirect {
+pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
     let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
     if cookie.is_none() {
-        return Redirect::to(mainConfig.redirectafterlogin);
+        return Redirector::to(mainConfig.redirectafterlogin);
     }
 
     let mut url = format!("/{}", cookie.unwrap());
 
     let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
     url = mainConfig.authorize + &uri.unwrap().to_string();
-    Redirect::to(url)
+    Redirector::to(url)
 }
 
 #[openapi]

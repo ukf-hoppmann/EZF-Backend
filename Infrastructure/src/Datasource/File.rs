@@ -1,3 +1,14 @@
+/// Represents the response returned after attempting to load a file.
+///
+/// This struct is typically used to encapsulate the result of file loading operations,
+/// including any relevant metadata, status, or error information.
+///
+/// # Examples
+///
+/// ```
+/// // Example usage:
+/// let response = LoadFileResponse { /* fields */ };
+/// ```
 use crate::Responses::LoadFileResponse::LoadFileResponse;
 use ::function_name::named;
 use UseCases::{

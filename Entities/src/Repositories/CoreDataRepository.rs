@@ -1,3 +1,9 @@
+/// Imports necessary traits and types from the `Interfaces` module:
+/// - `IData` from `IData`
+/// - `IDataRepository` from `IDataRepository`
+/// - `KindOfRepoType`
+///
+/// These imports are used to define and implement repository functionality for Core Data operations.
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
 use ::function_name::named;
 use serde::{Deserialize, Serialize};

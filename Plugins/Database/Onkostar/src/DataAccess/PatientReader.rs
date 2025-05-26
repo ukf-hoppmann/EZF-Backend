@@ -1,3 +1,13 @@
+/// Represents a unique identifier for a patient, used for referencing and handling patient-related data.
+///
+/// This type is imported from the `Handling` module and is typically used to uniquely distinguish
+/// patients within the system, ensuring correct association of medical records and other data.
+///
+/// # Examples
+///
+/// ```
+/// let patient_id = PatientIdentifier::new("12345");
+/// ```
 use super::Handling::PatientIdentifier;
 use log::LevelFilter;
 use serde::{Deserialize, Serialize};

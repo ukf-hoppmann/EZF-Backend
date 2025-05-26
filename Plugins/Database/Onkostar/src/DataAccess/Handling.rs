@@ -1,8 +1,20 @@
-use std::path::Path;
-
+/// Represents a date and time without timezone information.
+///
+/// `NaiveDateTime` is part of the `chrono` crate and is used to handle
+/// date and time values that are not associated with any specific timezone.
+/// It is useful for storing and manipulating timestamps in a timezone-agnostic way,
+/// such as those retrieved from databases or used in internal calculations.
+///
+/// # Example
+/// ```
+/// use chrono::NaiveDateTime;
+///
+/// let dt = NaiveDateTime::parse_from_str("2024-06-01 12:34:56", "%Y-%m-%d %H:%M:%S").unwrap();
+/// ```
 use chrono::NaiveDateTime;
 use log::LevelFilter;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use Common::{Helper::Functions::writefilefromstring, Logging::Logger::Log};
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]

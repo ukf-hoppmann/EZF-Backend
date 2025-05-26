@@ -1,3 +1,30 @@
+//! This module provides utility functions for building and executing SQL queries using templates and dynamic parameters
+//! for MySQL databases. It leverages the `strfmt` crate for string formatting and the `sqlx` crate for database interaction.
+//!
+//! # Constants
+//! - `SQL_VALUE_PLACEHOLDER`: Placeholder prefix for SQL parameter substitution.
+//! - `LIMIT_PLACEHOLDER`: Placeholder for optional SQL LIMIT clause.
+//! - `WHERECLAUSE_PLACEHOLDER`: Placeholder for optional SQL WHERE clause.
+//!
+//! # Functions
+//!
+//! ## BuildSqlExpression
+//! Builds a SQL query string by substituting parameter placeholders in a template resource string.
+//!
+//! - `resourceOption`: An optional reference to a template SQL string containing placeholders.
+//! - `params`: A vector of parameter values to substitute into the template.
+//!
+//! Returns a `Result` containing the formatted SQL string or an error if the resource is not provided.
+//!
+//! ## LoadData
+//! Asynchronously loads data from the database by constructing a SQL query from a template, optional WHERE clause, and optional LIMIT clause.
+//!
+//! - `resourceOption`: An optional reference to a template SQL string containing placeholders.
+//! - `sqlWhereclauseOption`: An optional reference to a WHERE clause string.
+//! - `sqlLimitOption`: An optional reference to a LIMIT clause string.
+//! - `connector`: A mutable reference to a `MysqlClient` for database connection.
+//!
+//! Returns a `Result` containing a vector of deserialized rows of type `T` or a database error.
 pub mod QueryFactory {
     use sqlx::prelude::FromRow;
     use std::collections::HashMap;

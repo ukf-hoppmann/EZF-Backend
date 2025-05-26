@@ -1,3 +1,6 @@
+/// Imports necessary traits and types for the `ConfigRepository`:
+/// - `IData` and `IDataRepository` traits for data abstraction.
+/// - `KindOfDataType` and `KindOfRepoType` enums for specifying data and repository types.
 use crate::Interfaces::{
     IData::IData, IDataRepository::IDataRepository, KindOfDataType, KindOfRepoType,
 };

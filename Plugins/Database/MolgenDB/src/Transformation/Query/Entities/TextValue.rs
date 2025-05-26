@@ -1,3 +1,6 @@
+/// Imports necessary modules and types for handling text value queries:
+/// - `GetQueryExpression` from `DataAccess::SqlScripts` for building SQL query expressions.
+/// - `TextValueResultData` from `InternalData::Scheme` for representing the result data structure of text values.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TextValueResultData,
 };

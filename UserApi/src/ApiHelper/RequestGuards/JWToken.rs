@@ -1,3 +1,17 @@
+/// A factory responsible for creating and managing JSON Web Tokens (JWT) within the API.
+///
+/// The `JwTokenFactory` provides methods to generate, validate, and decode JWTs,
+/// which are used for authenticating and authorizing users in the application.
+/// It typically encapsulates the logic for handling token secrets, expiration,
+/// and claims management.
+///
+/// # Examples
+///
+/// ```rust
+/// let factory = JwTokenFactory::new(secret_key);
+/// let token = factory.create_token(user_id)?;
+/// let claims = factory.validate_token(&token)?;
+/// ```
 use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::TokenData;
@@ -14,6 +28,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use Common::Helper::Functions::to_static_str;
 use Common::User::UserAuthManager::UserAuthManager;
+use Entities::Data::ConfigCore::MainConfig;
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Responder, Debug)]
@@ -70,8 +85,8 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, NetworkResponse> {
         fn is_valid(
             key: &str,
+            mainConfig: &MainConfig,
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
-            let mainConfig = MainConfigFactory::getConfig();
             let jwtResult = UserAuthManager::decoder(
                 key,
                 &mainConfig.oiaudienceid,
@@ -84,7 +99,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                     let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
                     let user = jwt.claims[params[1]].as_str().unwrap();
                     Common::Logging::Logger::Log::Dump(
-                        "Group validation for user failed: {}",
+                        "Validation of usergroup for user {} has failed!",
                         Common::Logging::LogConstants::LOGGERDEF,
                         log::LevelFilter::Error,
                         &[&format!("\x1b[31m{}\x1b[0m", user,)],
@@ -95,6 +110,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             Err(ErrorKind::from(jwtResult.err().unwrap()).into())
         }
 
+        let mainConfig = MainConfigFactory::getConfig();
         let isExpired = request.cookies().get("session_id").map(|cookie| {
             let exp = cookie.expires();
             if exp.is_none() {
@@ -121,21 +137,25 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                             log::LevelFilter::Info,
                             &[&format!("\x1b[34m{}\x1b[0m", sessionId)],
                         );
-                        match is_valid(&token) {
+                        match is_valid(&token, &mainConfig) {
                             Ok(jwt) => {
+                                let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
+                                let user = jwt.claims[params[1]].as_str().unwrap();
                                 Common::Logging::Logger::Log::Dump(
-                                    "Request from user: {}",
+                                    "Validation of user {} successfully done.",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     log::LevelFilter::Info,
-                                    &[&format!(
-                                        "\x1b[31m{}\x1b[0m",
-                                        jwt.claims["unique_name"].as_str().unwrap(),
-                                    )],
+                                    &[&format!("\x1b[31m{}\x1b[0m", user,)],
                                 );
                                 return Outcome::Success(JwToken(to_static_str(token)));
                             }
                             Err(err) => match &err.kind() {
                                 jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
+                                    JwTokenFactory::Logout(
+                                        &token,
+                                        request.cookies(),
+                                        &mainConfig.oiaudienceid,
+                                    );
                                     let response = Response {
                                         body: ResponseBody::Message(format!(
                                             "Error validating JWT token - Expired Token"
@@ -149,6 +169,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                     ));
                                 }
                                 jsonwebtoken::errors::ErrorKind::InvalidToken => {
+                                    JwTokenFactory::Logout(
+                                        &token,
+                                        request.cookies(),
+                                        &mainConfig.oiaudienceid,
+                                    );
                                     let response = Response {
                                         body: ResponseBody::Message(format!(
                                             "Error validating JWT token - Invalid Token"
@@ -162,6 +187,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                     ));
                                 }
                                 _ => {
+                                    JwTokenFactory::Logout(
+                                        &token,
+                                        request.cookies(),
+                                        &mainConfig.oiaudienceid,
+                                    );
                                     let response = Response {
                                         body: ResponseBody::Message(format!(
                                             "Error validating JWT token - {}",

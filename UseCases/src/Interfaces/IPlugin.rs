@@ -1,6 +1,8 @@
-use crate::Protocol::Builder::Protocol;
-
+/// Imports the `IDomain` trait or struct from the `IDomain` module located in the parent (`super`) directory.
+///
+/// This allows the current module to use the `IDomain` interface for defining domain-specific behavior or contracts.
 use super::IDomain::IDomain;
+use crate::Protocol::Builder::Protocol;
 
 /*
  * This macro is used to declare the plugin

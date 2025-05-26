@@ -1,3 +1,7 @@
+/// External crate `glob` is used for pattern matching on file paths,
+/// allowing for flexible file searching using Unix shell-style wildcards.
+///
+/// For more information, see: https://docs.rs/glob
 extern crate glob;
 use crate::Interfaces::IPlugin::IPlugin;
 use function_name::named;

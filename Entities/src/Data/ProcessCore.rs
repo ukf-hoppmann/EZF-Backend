@@ -1,3 +1,11 @@
+/// Imports the `Form` struct or enum from the `FormData` module located in the parent directory.
+///
+/// This allows usage of `Form` within the current module without needing to specify the full path.
+///
+/// # Example
+/// ```
+/// let form = Form::new();
+/// ```
 use super::FormData::Form;
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;

@@ -1,5 +1,23 @@
 #![allow(non_snake_case)]
 
+/// A struct that represents an owned, mutable path on the filesystem.
+///
+/// `PathBuf` is the mutable counterpart to [`std::path::Path`], and is used to build and manipulate filesystem paths.
+/// It is platform-independent and handles differences between Unix and Windows path conventions.
+///
+/// # Examples
+///
+/// ```
+/// use std::path::PathBuf;
+///
+/// let mut path = PathBuf::from("/home/user");
+/// path.push("documents");
+/// assert_eq!(path, PathBuf::from("/home/user/documents"));
+/// ```
+///
+/// # See also
+/// - [`std::path::Path`]: an immutable reference to a path.
+/// - [`PathBuf` documentation](https://doc.rust-lang.org/std/path/struct.PathBuf.html)
 use std::path::PathBuf;
 use tiberius::AuthMethod;
 use welds_connections::{mssql::MssqlClient, Error};

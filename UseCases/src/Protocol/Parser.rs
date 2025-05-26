@@ -1,6 +1,8 @@
-use crate::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
-
+/// Imports the `Protocol` and `ProtocolBuilder` types from the `Builder` module in the parent directory.
+///
+/// These types are used for constructing and representing protocol-related data structures within the parser.
 use super::Builder::{Protocol, ProtocolBuilder};
+use crate::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
 pub fn parseProtocol(protocol: &str) -> Option<Protocol> {
     let mut userfunction: KindOfUserFunction = KindOfUserFunction::Unknown;

@@ -1,3 +1,7 @@
+/// Imports the `GetWriteExpression` trait or function from the `SqlScripts` module,
+/// which is part of the `DataAccess` submodule in the crate. This import is typically
+/// used to provide functionality for generating SQL write expressions, such as
+/// insert or update statements, for database operations.
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{Client, WeldsError};

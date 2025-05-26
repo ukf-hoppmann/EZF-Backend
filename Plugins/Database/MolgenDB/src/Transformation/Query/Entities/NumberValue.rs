@@ -1,3 +1,7 @@
+/// This module imports necessary components for handling number value entities in queries.
+///
+/// - `GetQueryExpression` is used for constructing SQL query expressions.
+/// - `NumberValueResultData` defines the data structure for number value results.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
 };

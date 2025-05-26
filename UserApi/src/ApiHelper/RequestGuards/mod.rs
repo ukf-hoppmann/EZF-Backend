@@ -1,6 +1,7 @@
 pub(crate) mod ApiKey;
 pub(crate) mod JWToken;
 pub(crate) mod JwTokenManager;
+pub(crate) mod Redirector;
 pub(crate) mod UserAuthorization;
 
 pub(crate) mod Urls {

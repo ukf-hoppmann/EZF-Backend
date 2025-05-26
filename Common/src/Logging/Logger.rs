@@ -1,3 +1,9 @@
+/// External crate `byte_unit` is used for parsing and formatting byte sizes in a human-readable way.
+///
+/// This crate provides utilities to convert between bytes and larger units (KB, MB, GB, etc.),
+/// as well as formatting byte sizes for display purposes.
+///
+/// For more information, see: https://docs.rs/byte_unit
 extern crate byte_unit;
 use crate::Helper::Environment::CommandLine;
 use crate::Helper::Functions;

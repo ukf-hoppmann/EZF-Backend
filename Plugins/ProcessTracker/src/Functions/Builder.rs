@@ -1,3 +1,5 @@
+/// Imports the `KindOfDataAccessType`, `KindOfRepoType`, and `KindOfUserFunction` enums or traits
+/// from the `Entities::Interfaces` module for use in this file.
 use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 use Infrastructure::Datasource::KindOfDatabase;
 use UseCases::{

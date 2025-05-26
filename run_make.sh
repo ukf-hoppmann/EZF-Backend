@@ -1,5 +1,8 @@
 #!/bin/bash
 
+#TODO adapt BACKEND_VERSION
+BACKEND_VERSION=0.9.8
+
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
 
@@ -8,9 +11,7 @@ DEPLOYMENT_DIR=$BASE_DIR/deployment
 
 rm -rf $DEPLOYMENT_DIR
 
-touch $BASE_DIR/Cargo.toml
-touch $BASE_DIR/Main/Cargo.toml
-
+$BASE_DIR/set_version.sh $BACKEND_VERSION
 $BASE_DIR/make.sh build
 $BASE_DIR/make.sh build --release
 

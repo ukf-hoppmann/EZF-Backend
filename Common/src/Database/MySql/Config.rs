@@ -3,6 +3,8 @@
 
 #![allow(non_snake_case)]
 
+/// Imports the `Deserialize` and `Serialize` traits from the `serde_derive` crate,
+/// enabling serialization and deserialization of data structures for this module.
 use serde_derive::{Deserialize, Serialize};
 use serde_json::Error;
 

@@ -1,6 +1,8 @@
-use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
-
+/// Imports the `KindOfOperation` enum or struct from the `Operation` module within the current crate.
+///
+/// This allows direct usage of `KindOfOperation` in this file without needing to prefix it with `Operation::`.
 use crate::Operation::KindOfOperation;
+use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
 #[derive(Default, Clone)]
 pub struct Protocol {

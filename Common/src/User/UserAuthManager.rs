@@ -1,3 +1,6 @@
+/// Imports the `IDynamic` trait or struct from the `IDynamic` module within the `Interfaces`
+/// namespace of the current crate. This allows the use of dynamic interface functionality
+/// provided by `IDynamic` in this module.
 use crate::Interfaces::IDynamic::IDynamic;
 use base64::{
     engine::general_purpose::{self},

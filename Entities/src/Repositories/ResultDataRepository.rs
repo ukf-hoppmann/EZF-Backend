@@ -1,3 +1,9 @@
+/// This module imports the necessary entities and traits for handling `ResultData` within the repository layer.
+///
+/// - `ResultData`: The data structure representing result entities.
+/// - `IData`: Trait defining the interface for data objects.
+/// - `IDataRepository`: Trait defining the repository interface for data access.
+/// - `KindOfRepoType`: Enum or type representing different kinds of repository types.
 use crate::{
     Data::Result::ResultData,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},

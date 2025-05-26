@@ -1,5 +1,19 @@
 #![allow(non_snake_case)]
 
+/// Represents the available log filtering levels for controlling which log messages are enabled.
+///
+/// `LevelFilter` is used to specify the minimum severity of messages that should be logged.
+/// Messages with a lower severity than the specified filter will be ignored.
+///
+/// Common variants include:
+/// - `Off`: Disables all logging.
+/// - `Error`: Enables only error messages.
+/// - `Warn`: Enables warnings and errors.
+/// - `Info`: Enables informational messages, warnings, and errors.
+/// - `Debug`: Enables debug, info, warn, and error messages.
+/// - `Trace`: Enables all log messages, including trace-level.
+///
+/// This is typically used to configure the verbosity of logging output in an application.
 use log::LevelFilter;
 use sqlx::ConnectOptions;
 use std::{path::PathBuf, time::Duration};
