@@ -94,8 +94,8 @@ pub(crate) mod UserAuthorization {
                 OIUrlType::LoginUrl => {
                     let mainConfig = MainConfigFactory::getConfig();
 
-                    let mut rng = rand::thread_rng();
-                    let nonce = rng.gen_range(10000000, 99999999).to_string();
+                    let mut rng = rand::rng();
+                    let nonce = rng.random_range(10000000..99999999).to_string();
 
                     let url = mainConfig.oiloginaddr.format(&[
                         mainConfig.oiaudienceid,
