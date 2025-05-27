@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "0.9.8"
+version = "0.9.83"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -21,7 +21,7 @@ function_name = "0.3.0"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"
-rand = "*"
+rand = "^0.9.1"
 log = "0.4.20"
 dyn-fmt = "0.4.0"
 enum_derive = "0.1.7"
