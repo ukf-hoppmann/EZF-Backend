@@ -1,0 +1,36 @@
+sequenceDiagram
+    actor U1 as User1
+    actor U2 as User2
+    par U1 to Backend (Rest API)
+        U1->>Backend: Request
+        activate Backend
+        Backend->>User API: Request to Function
+        create participant ProtocolBuilder1
+        User API->>ProtocolBuilder1: Functionrequest
+        ProtocolBuilder1->>+DB Module: Protocol
+        destroy ProtocolBuilder1
+        User API-xProtocolBuilder1: Remove Builder1 
+        DB Module->>ResponseBuilder Function: Build response
+        ResponseBuilder Function->>+Database: DB action
+        Database-->>-DB Module: DB result
+        DB Module->>-User API: Response Data
+        User API->>Backend: Data to response
+        Backend-->>U1: Response
+        deactivate Backend
+    and U2 to Backend (Rest API)
+        U2->>Backend: Request
+        activate Backend
+        Backend->>User API: Request to Function
+        create participant ProtocolBuilder2
+        User API->>ProtocolBuilder2: Functionrequest
+        ProtocolBuilder2->>+DB Module: Protocol
+        destroy ProtocolBuilder2
+        User API-xProtocolBuilder2: Remove Builder2
+        DB Module->>ResponseBuilder Function: Build response
+        ResponseBuilder Function->>+Database: DB action
+        Database-->>-DB Module: DB result
+        DB Module->>-User API: Response Data
+        User API->>Backend: Data to response
+        Backend-->>U2: Response
+        deactivate Backend
+    end
