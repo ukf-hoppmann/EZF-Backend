@@ -32,8 +32,6 @@ mod LoadResponse;
 mod SaveResponse;
 pub(crate) mod Transformation;
 
-pub(crate) const CURRENT_USERNAME: &'static str = "test_generator";
-
 #[repr(C)]
 #[repr(align(1))]
 #[derive(Default)]

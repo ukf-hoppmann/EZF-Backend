@@ -15,14 +15,13 @@ pub(crate) fn GetBoolValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<BooleanValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

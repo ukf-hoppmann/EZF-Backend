@@ -20,7 +20,7 @@ pub(crate) async fn InsertOrUpdatePatient(
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let user = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         transaction,
     )?;
 
@@ -102,21 +102,6 @@ pub(crate) async fn InsertOrUpdatePatient(
                 )
                 .await?;
                 *affectedRows += transactionResult.rows_affected();
-                // let expression =
-                //     GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
-                // let patients = fetchDataAsync::<PatientResultData>(
-                //     &expression,
-                //     &[
-                //         &patient.first_name,
-                //         &patient.last_name,
-                //         &patient.primary_hospital_id,
-                //         &date,
-                //         &sex,
-                //     ],
-                //     transaction,
-                // )
-                // .await?;
-                // patient.id = Some(patients.first().unwrap().id.clone());
             } else {
                 //patient.id = Some(originalPatientId);
                 let transactionResult = executeAsync(
@@ -140,7 +125,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                     .unwrap();
             let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
                 &expression,
-                &[patient.id.as_ref().unwrap(), userId],
+                &[patient.id.as_ref().unwrap()],
                 transaction,
             )
             .await?;

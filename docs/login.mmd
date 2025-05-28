@@ -1,0 +1,44 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant JwTokenFactory
+    participant JwTokenManager
+    participant MainConfigFactory
+    participant SecureHttpFactory
+    participant UserAuthManager
+    participant processPersistUser
+    participant CookieJar
+
+    U->>JwTokenFactory: Login(token, cookies, audienceId)
+    JwTokenFactory->>JwTokenManager: login(token, cookies, audienceId)
+    
+    JwTokenManager->>MainConfigFactory: getConfig()
+    MainConfigFactory-->>JwTokenManager: mainConfig
+
+    JwTokenManager->>SecureHttpFactory: readoiconfig(endpoint)
+    SecureHttpFactory-->>JwTokenManager: OpenID config JSON
+
+    JwTokenManager->>SecureHttpFactory: saveOiPublicKey(keys)
+    SecureHttpFactory-->>JwTokenManager: Public Key (x5c)
+    
+    JwTokenManager->>UserAuthManager: decoder(token, audienceId, publicKey)
+    UserAuthManager-->>JwTokenManager: JWT TokenData
+
+    JwTokenManager->>JwTokenManager: GetSid(jwt, sidkey)
+    JwTokenManager->>JwTokenManager: CreateUser(jwt, userkeys)
+
+    JwTokenManager->>CookieJar: add(Cookie<session_id>)
+    CookieJar-->>JwTokenManager: Cookie added
+
+    JwTokenManager->>processPersistUser: persist(userAsJson)
+    processPersistUser-->>JwTokenManager: Result (Ok or Err)
+
+    JwTokenManager->>JwTokenManager: addToken(sid, token)
+    
+    alt Success
+        JwTokenManager-->>JwTokenFactory: return Some(session_id)
+    else Failure
+        JwTokenManager-->>JwTokenFactory: return None
+    end
+
+    JwTokenFactory-->>U: session_id / None

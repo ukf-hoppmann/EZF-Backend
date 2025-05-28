@@ -27,6 +27,7 @@
   },
   "remote.forwardOnOpen": false,
   "github.copilot.nextEditSuggestions.enabled": false,
+  "github.copilot.chat.codesearch.enabled": true,
   "rust-analyzer.diagnostics.remapPrefix": {},
   "rust-analyzer.diagnostics.experimental.enable": false,
   "rust-analyzer.diagnostics.enable": false

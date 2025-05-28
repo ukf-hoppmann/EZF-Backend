@@ -25,6 +25,7 @@ use crate::ApiHelper::{
         UserAuthorization::UserAuthorization,
     },
 };
+use function_name::named;
 use rocket::{
     get,
     http::{
@@ -43,9 +44,16 @@ use Infrastructure::MainSetup::MainConfigFactory;
 #[options("/<_..>")]
 pub fn all_options() {}
 
+#[named]
 #[get("/version")]
 pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
     let path = getHomeDir();
     let cargo_toml =
         fs::read_to_string(format!("{}/Cargo.toml", path)).expect("Unable to read Cargo.toml");
@@ -65,12 +73,20 @@ pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, N
     Ok(version)
 }
 
+#[named]
 #[get("/authorize/<cookie>")]
 pub fn getAuthorize(
     key: Result<JwToken<'_>, NetworkResponse>,
     cookie: &str,
 ) -> Result<Redirector, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
     Ok(Redirector::to(mainConfig.redirectafterlogin))
@@ -91,6 +107,7 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
     Redirector::to(url)
 }
 
+#[named]
 #[openapi]
 #[post("/uilog/<level>", format = "json", data = "<message>")]
 pub fn logMessageFromUi(
@@ -98,7 +115,14 @@ pub fn logMessageFromUi(
     level: &str,
     message: Json<String>,
 ) -> Result<(), NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let mut levelFilter = match Log::GetLevel(&level.to_lowercase()) {
         Some(levelFilter) => levelFilter,
         None => log::LevelFilter::Off,
@@ -120,13 +144,21 @@ pub fn logMessageFromUi(
     Ok(())
 }
 
+#[named]
 #[openapi]
 #[post("/processtemplateloader", format = "json", data = "<template>")]
 pub fn loadProcessTemplates(
     key: Result<JwToken<'_>, NetworkResponse>,
     template: Json<Value>,
 ) -> Result<Json<bool>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let data = template.into_inner();
     let success = processProcessesTemplateLoader(&data);
     Ok(Json(success))
@@ -138,15 +170,24 @@ pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
     Json(UserAuthorization::loginurl().to_string())
 }
 
+#[named]
 #[openapi]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
     key: Result<JwToken<'_>, NetworkResponse>,
 ) -> Result<Json<String>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     Ok(Json(UserAuthorization::logouturl().to_string()))
 }
 
+#[named]
 #[openapi]
 #[get("/getlogout")]
 pub fn getLogout(
@@ -154,20 +195,35 @@ pub fn getLogout(
     cookies: &CookieJar<'_>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let mainConfig = MainConfigFactory::getConfig();
-    JwTokenFactory::Logout(token.0, cookies, &mainConfig.oiaudienceid);
+    JwTokenFactory::Logout(token.0 .1, cookies, &mainConfig.oiaudienceid);
     Ok(())
 }
 
 /*
     This Api endpoint is used to get the patient list
 */
+#[named]
 #[openapi]
 #[get("/getPatientList")]
 pub fn getPatientList(
     key: Result<JwToken<'_>, NetworkResponse>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetPatientList();
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -183,12 +239,20 @@ pub fn getPatientList(
 
 //////////////////////
 //// Without patientId
+#[named]
 #[openapi]
 #[get("/getTemplateProcessList")]
 pub fn getTemplateProcessList(
     key: Result<JwToken<'_>, NetworkResponse>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetTemplateProcessList();
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -198,13 +262,21 @@ pub fn getTemplateProcessList(
     Ok(returnValue)
 }
 
+#[named]
 #[openapi]
 #[get("/getTemplateProcess/<processId>")]
 pub fn getTemplateProcess(
     key: Result<JwToken<'_>, NetworkResponse>,
     processId: &str,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetTemplateProcess(processId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -214,6 +286,7 @@ pub fn getTemplateProcess(
     Ok(returnValue)
 }
 
+#[named]
 #[openapi]
 #[get("/getTemplateForm/<processId>/<formId>")]
 pub fn getTemplateForm(
@@ -221,7 +294,14 @@ pub fn getTemplateForm(
     processId: &str,
     formId: &str,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetTemplateForm(processId, formId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -233,14 +313,21 @@ pub fn getTemplateForm(
 
 ///////////////////
 //// With patientId
-
+#[named]
 #[openapi]
 #[get("/getProcessListByPatientId/<patientId>")]
 pub fn getProcessListByPatientId(
     key: Result<JwToken<'_>, NetworkResponse>,
     patientId: &str,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetProcessListByPatientId(patientId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -249,13 +336,22 @@ pub fn getProcessListByPatientId(
 
     Ok(returnValue)
 }
+
+#[named]
 #[openapi]
 #[get("/getProcessByProcessValueId/<processValueId>")]
 pub fn getProcessByProcessValueId(
     key: Result<JwToken<'_>, NetworkResponse>,
     processValueId: &str,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetProcessByPatientId(processValueId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -265,6 +361,7 @@ pub fn getProcessByProcessValueId(
     Ok(returnValue)
 }
 
+#[named]
 #[openapi]
 #[get("/getFormByProcessValueId/<processValueId>/<formId>")]
 pub fn getFormByProcessValueId(
@@ -272,7 +369,14 @@ pub fn getFormByProcessValueId(
     processValueId: &str,
     formId: &str,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result = processGetFormByFormId(processValueId, formId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
@@ -283,7 +387,8 @@ pub fn getFormByProcessValueId(
 }
 
 /// Combined endpoints
-
+///
+#[named]
 #[openapi]
 #[get("/getProcessById/<isTemplate>/<id>")]
 pub fn getProcessById(
@@ -291,7 +396,14 @@ pub fn getProcessById(
     isTemplate: bool,
     id: &str,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result;
     if isTemplate {
         result = processGetTemplateProcess(id);
@@ -307,6 +419,7 @@ pub fn getProcessById(
     Ok(returnData)
 }
 
+#[named]
 #[openapi]
 #[get("/getFormById/<isTemplate>/<fetchId>/<formId>")]
 pub fn getFormById(
@@ -315,7 +428,14 @@ pub fn getFormById(
     fetchId: &str,
     formId: &str,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let result;
 
     if isTemplate {
@@ -334,14 +454,22 @@ pub fn getFormById(
 
 //////////////////////
 //// persist endpoints
-
+///
+#[named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
 ) -> Result<Json<bool>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let data: WrapupProcess = process.into_inner();
     let success = processPersistProcessForm(
         data.isNew,
@@ -353,13 +481,21 @@ pub fn persistProcessForm(
     Ok(Json(success))
 }
 
+#[named]
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
 ) -> Result<Json<bool>, NetworkResponse> {
-    let _ = key?;
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
     let data: WrapupPatient = patient.into_inner();
     let success = processPersistPatient(data.isNew, data.patient);
     Ok(Json(success))

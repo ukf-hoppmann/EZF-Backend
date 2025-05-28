@@ -15,13 +15,12 @@ pub(crate) fn GetEnumValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
     let enumOptionResult = fetchData::<EnumOptionResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(enumOptionVec) = enumOptionResult.as_ref() {

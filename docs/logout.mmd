@@ -1,0 +1,47 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant RocketApp as Rocket (API)
+    participant JwTokenFactory
+    participant JwTokenManager
+    participant UserAuthManager
+    participant Logger
+
+    U->>RocketApp: HTTP Request /logout (mit JWT im Header/Cookie)
+    RocketApp->>JwTokenFactory: Logout(token, cookies, audienceId)
+    JwTokenFactory->>JwTokenManager: logout(token, cookies, audienceId)
+
+    Note right of JwTokenManager: 1. Entfernt "session_id"-Cookie
+    JwTokenManager->>RocketApp: cookies.remove("session_id")
+
+    Note right of JwTokenManager: 2. JWT dekodieren
+    JwTokenManager->>UserAuthManager: decoder(token, audienceId, oipublickey)
+    UserAuthManager-->>JwTokenManager: jwtResult
+
+    alt JWT gültig
+        Note right of JwTokenManager: 3. Session-ID aus Claims extrahieren
+        JwTokenManager->>JwTokenManager: GetSid(jwt, oisidkey)
+
+        Note right of JwTokenManager: 4. User aus Claims erzeugen
+        JwTokenManager->>JwTokenManager: CreateUser(jwt, oiuserkeys)
+
+        Note right of JwTokenManager: 5. Persistiere User-Logout (optional)
+        JwTokenManager->>processPersistUser: processPersistUser(userAsJson)
+        processPersistUser-->>JwTokenManager: Result
+
+        Note right of JwTokenManager: 6. Token aus Map entfernen
+        JwTokenManager->>JwTokenManager: removeToken(session_id)
+
+        Note right of Logger: Logging des Logouts
+        JwTokenManager->>Logger: Log::Dump("User logout", ...)
+
+        JwTokenManager-->>JwTokenFactory: true/false (je nach Erfolg)
+    else JWT ungültig/Fehler
+        Note right of Logger: Logging Fehlerfall
+        JwTokenManager->>Logger: Log::Dump("JWT decode error", ...)
+
+        JwTokenManager-->>JwTokenFactory: false
+    end
+
+    JwTokenFactory-->>RocketApp: true/false (Logout erfolgreich?)
+    RocketApp-->>U: HTTP Response (z.B. 200 OK oder Fehler)

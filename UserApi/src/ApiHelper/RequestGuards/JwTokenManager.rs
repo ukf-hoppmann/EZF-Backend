@@ -44,6 +44,7 @@ use rocket::{
 };
 use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf};
+use uuid::Uuid;
 use Common::{
     Helper::Functions::getHomeDir,
     Interfaces::IAuthorize::IAuthorize,
@@ -73,7 +74,7 @@ impl IAuthorize for JwTokenManager {
     ) -> String {
         let params: Vec<&str> = userkeys.split(';').collect();
         let user = UserCore {
-            id: String::default(),
+            id: Uuid::new_v4().to_string(),
             user_id: jwt.claims[params[0]].as_str().unwrap().to_string(),
             user_name: jwt.claims[params[1]].as_str().unwrap().to_string(),
             first_name: jwt.claims[params[2]].as_str().unwrap().to_string(),
@@ -129,6 +130,18 @@ impl IAuthorize for JwTokenManager {
 }
 
 impl JwTokenManager {
+    fn defaultuser(&self) -> String {
+        let user = UserCore {
+            id: Uuid::new_v4().to_string(),
+            user_id: Entities::DEFAULT_USER_HIGH.to_string(),
+            user_name: Entities::DEFAULT_USER_LOW.to_string(),
+            first_name: "an".to_string(),
+            last_name: "droid".to_string(),
+        };
+
+        serde_json::to_string(&user).unwrap()
+    }
+
     fn readoiconfig(&mut self, endpoint: &str) -> Value {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
@@ -216,8 +229,11 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
-            let persistingResult = processPersistUser(&userAsJson);
+            let mut persistingResult = processPersistUser(&self.defaultuser());
             let mut result = persistingResult.is_ok();
+
+            persistingResult = processPersistUser(&userAsJson);
+            result = result && persistingResult.is_ok();
             if !result {
                 Common::Logging::Logger::Log::Dump(
                     "Authorization error: {}",

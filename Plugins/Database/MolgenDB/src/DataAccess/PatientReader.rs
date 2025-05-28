@@ -29,7 +29,6 @@ pub(crate) mod PatientReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) async fn readPatientTable(
-        userId: &String,
         connector: &MssqlClient,
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
         let query = DBPatient::all();
@@ -38,7 +37,7 @@ pub(crate) mod PatientReader {
             .into_iter()
             .enumerate()
             .filter_map(|s| {
-                if s.1.created_by.eq(userId) {
+                if !s.1.created_by.is_empty() {
                     Some(s.1)
                 } else {
                     None

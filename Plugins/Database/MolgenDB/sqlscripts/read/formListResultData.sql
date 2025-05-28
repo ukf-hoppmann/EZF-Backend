@@ -11,7 +11,6 @@ INNER JOIN forms frms ON
 	frms.id = prc_forms.form_id
 WHERE
 	prc_forms.process_id = @p1
-	AND prc_forms.created_by = @p2
 	AND procs.active = 1
 )
 SELECT * FROM formListResultData

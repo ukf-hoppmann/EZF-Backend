@@ -101,7 +101,7 @@ async fn InsertProcesses(
                 .unwrap();
         let processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
             &expression,
-            &[processName, userId],
+            &[processName],
             transaction,
         )
         .await?;
@@ -141,12 +141,9 @@ async fn InsertForms(
         *affectedRows += transactionResult.rows_affected();
         let expression =
             GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
-        let forms = fetchDataAsync::<FormIdByFormNameResultData>(
-            &expression,
-            &[&formName, userId],
-            transaction,
-        )
-        .await?;
+        let forms =
+            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[&formName], transaction)
+                .await?;
         form.form_id = forms.first().unwrap().id.clone();
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
@@ -216,7 +213,7 @@ async fn InsertFields(
             GetQueryExpression(&QueryType::QueryFieldIdByFieldNameResultData.to_string()).unwrap();
         let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
             &expression,
-            &[&fieldName, &fieldType, userId],
+            &[&fieldName, &fieldType],
             transaction,
         )
         .await?;
@@ -268,7 +265,7 @@ pub(crate) async fn InsertLoaderData(
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let user = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         transaction,
     )?;
 

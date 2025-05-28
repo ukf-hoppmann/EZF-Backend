@@ -24,7 +24,7 @@ pub(crate) async fn InsertOrUpdateForm(
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let user = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         transaction,
     )?;
 
@@ -76,19 +76,6 @@ pub(crate) async fn InsertOrUpdateForm(
                     )
                     .await?;
                     affectedRows = transactionResult.rows_affected();
-                    // let expression = GetQueryExpression(
-                    //     &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
-                    //         .to_string(),
-                    // )
-                    // .unwrap();
-                    // let processValueIdResult =
-                    //     fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-                    //         &expression,
-                    //         &[&patientId, &processId, &userId],
-                    //         transaction,
-                    //     )
-                    //     .await?;
-                    // processValueId = processValueIdResult.last().unwrap().id.clone();
                 } else {
                     let expression = GetQueryExpression(
                         &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
@@ -98,7 +85,7 @@ pub(crate) async fn InsertOrUpdateForm(
                     let processValueIdResults =
                         fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
                             &expression,
-                            &[&patientId, &processId, &userId],
+                            &[&patientId, &processId],
                             transaction,
                         )
                         .await?;
@@ -140,7 +127,7 @@ pub(crate) async fn InsertOrUpdateForm(
                     GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
                 let formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
-                    &[&patientId, &processValueId, &form.form_id, &userId],
+                    &[&patientId, &processValueId, &form.form_id],
                     transaction,
                 )
                 .await?;

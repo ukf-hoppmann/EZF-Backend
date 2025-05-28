@@ -16,13 +16,12 @@ pub(crate) async fn InsertOrUpdateUser(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
+    let defaultuser = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         transaction,
     )?;
 
-    let userId = user.first().unwrap().id.clone();
     let mut affectedRows = 0;
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
@@ -52,17 +51,36 @@ pub(crate) async fn InsertOrUpdateUser(
         let json = String::from_utf8(decodedJson).unwrap();
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
-            let transactionResult = executeAsync(
-                &insertuserExpression,
-                &[
-                    &userCore.user_id,
-                    &userCore.first_name,
-                    &userCore.last_name,
-                    &userId,
-                ],
-                transaction,
-            )
-            .await?;
+            let transactionResult;
+            let username = format!("{},{}", userCore.user_name, userCore.user_id);
+            if defaultuser.is_empty() {
+                transactionResult = executeAsync(
+                    &insertuserExpression,
+                    &[
+                        &userCore.id,
+                        &username,
+                        &userCore.first_name,
+                        &userCore.last_name,
+                        &userCore.id,
+                    ],
+                    transaction,
+                )
+                .await?;
+            } else {
+                let userId = defaultuser.first().unwrap().id.clone();
+                transactionResult = executeAsync(
+                    &insertuserExpression,
+                    &[
+                        &userCore.id,
+                        &username,
+                        &userCore.first_name,
+                        &userCore.last_name,
+                        &userId,
+                    ],
+                    transaction,
+                )
+                .await?;
+            }
             affectedRows = transactionResult.rows_affected();
         }
     }

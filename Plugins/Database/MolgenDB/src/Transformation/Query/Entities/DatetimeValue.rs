@@ -15,14 +15,13 @@ pub(crate) fn GetDateValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
@@ -43,14 +42,13 @@ pub(crate) fn GetDatetimeValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

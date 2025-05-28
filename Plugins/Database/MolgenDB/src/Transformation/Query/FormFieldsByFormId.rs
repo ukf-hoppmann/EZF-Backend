@@ -25,15 +25,14 @@ pub(crate) fn CreateFormFieldsByFormId(
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
+    let _ = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         connector,
     )?;
 
-    let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(&userId, connector).await;
+        let result = readProcessTable(connector).await;
         result
     })?;
 
@@ -70,11 +69,8 @@ pub(crate) fn CreateFormFieldsByFormId(
         if processValueId != "*" {
             let expression =
                 GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
-            let processValues = fetchData::<ProcessValueIdResultData>(
-                &expression,
-                &[&processValueId, &userId],
-                connector,
-            )?;
+            let processValues =
+                fetchData::<ProcessValueIdResultData>(&expression, &[&processValueId], connector)?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
@@ -87,7 +83,7 @@ pub(crate) fn CreateFormFieldsByFormId(
         if let Some(foundProcess) = foundProcessOption {
             let formListResult = fetchData::<FormListResultData>(
                 &formlistExpression,
-                &[&foundProcess.1.id, &userId],
+                &[&foundProcess.1.id],
                 connector,
             )?;
 
@@ -101,11 +97,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                 form.form_name = foundForm.1.form_name.clone();
                 form.form_position = foundForm.1.form_position;
                 let mut fields = Vec::default();
-                let fieldListResult = fetchData::<FieldListResultData>(
-                    &fieldlistExpression,
-                    &[&formId, &userId],
-                    connector,
-                )?;
+                let fieldListResult =
+                    fetchData::<FieldListResultData>(&fieldlistExpression, &[&formId], connector)?;
 
                 for fieldResult in fieldListResult.iter() {
                     let mut field = Field::default();
@@ -123,7 +116,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                         field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
                             &field.field_id,
                             &formId,
-                            &userId,
                             connector,
                         );
                     }
@@ -137,7 +129,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }
@@ -147,7 +138,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }
@@ -157,7 +147,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }
@@ -167,7 +156,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }
@@ -178,7 +166,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                         &patientId,
                                         &processValueId,
                                         &formId,
-                                        &userId,
                                         connector,
                                     );
                             }
@@ -188,7 +175,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }
@@ -198,7 +184,6 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &userId,
                                     connector,
                                 );
                             }

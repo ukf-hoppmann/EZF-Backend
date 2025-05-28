@@ -16,7 +16,6 @@ WHERE
 	AND formvalues.process_value_id = @p3
 	AND formvalues.form_id = @p4
 	AND enumvalues.form_value_id = @p5
-	AND formvalues.created_by = @p6
 	AND enumvalues.active = 1
 )
 SELECT * FROM enumValueResultData

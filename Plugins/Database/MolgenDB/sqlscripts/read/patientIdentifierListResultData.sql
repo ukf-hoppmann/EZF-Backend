@@ -8,7 +8,5 @@ INNER JOIN patients pat ON
 	pat.id = patIdent.patient_id
 WHERE
 	patIdent.patient_id = @p1
-    AND patIdent.created_by = @p2
-
 )
 SELECT * FROM patientIdentifierListResultData

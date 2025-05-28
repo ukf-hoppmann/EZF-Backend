@@ -14,13 +14,12 @@ pub(crate) fn GetTextValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<TextValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

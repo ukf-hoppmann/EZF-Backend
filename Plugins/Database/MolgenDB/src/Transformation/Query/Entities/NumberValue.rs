@@ -15,14 +15,13 @@ pub(crate) fn GetIntValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {
@@ -43,14 +42,13 @@ pub(crate) fn GetFloatValue(
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
     let valueResult = fetchData::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId, userId],
+        &[fieldId, patientId, processValueId, formId],
         connector,
     );
     if let Ok(valueVec) = valueResult.as_ref() {

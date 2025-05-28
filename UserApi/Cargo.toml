@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "0.9.83"
+version = "0.9.84"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -27,6 +27,7 @@ dyn-fmt = "0.4.0"
 enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 schemars = {version = "0.8.21"}
+uuid = { version = "*", features = ["v4", "serde"] }
 chrono = { version = "0.4.38", features = ["serde"] }
 async-std = { version = "1", features = ["attributes"] }
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }

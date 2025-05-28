@@ -24,14 +24,7 @@ pub(crate) async fn SetEnumValue(
     let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
     let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
         &expression,
-        &[
-            fieldId,
-            patientId,
-            processValueId,
-            formId,
-            formValueId,
-            userId,
-        ],
+        &[fieldId, patientId, processValueId, formId, formValueId],
         transaction,
     )
     .await?;
@@ -54,7 +47,7 @@ pub(crate) async fn SetEnumValue(
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
     let enumOptionsResult =
-        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId, userId], transaction)?;
+        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId], transaction)?;
 
     if let Some(enumOption) = value.as_str() {
         let enumValue = enumOption.to_lowercase();

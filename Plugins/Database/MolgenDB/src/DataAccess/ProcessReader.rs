@@ -34,7 +34,6 @@ pub(crate) mod ProcessReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) async fn readProcessTable(
-        userId: &String,
         connector: &MssqlClient,
     ) -> Result<Vec<DbState<DBProcess>>, WeldsError> {
         let query = DBProcess::all();
@@ -43,7 +42,7 @@ pub(crate) mod ProcessReader {
             .into_iter()
             .enumerate()
             .filter_map(|s| {
-                if s.1.created_by.eq(userId) {
+                if !s.1.created_by.is_empty() {
                     Some(s.1)
                 } else {
                     None

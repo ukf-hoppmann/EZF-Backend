@@ -20,17 +20,16 @@ pub(crate) fn CreatePatientlist(
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
+    let _ = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         connector,
     )?;
 
-    let ref userId = user.first().unwrap().id;
     let ref expression = GetQueryExpression(&expressions[0]).unwrap();
 
     let patients = async_std::task::block_on(async {
-        let result = readPatientTable(userId, connector).await;
+        let result = readPatientTable(connector).await;
         result
     })?;
 
@@ -49,11 +48,8 @@ pub(crate) fn CreatePatientlist(
             "m" => patientCore.sex = Sex::Male,
             _ => patientCore.sex = Sex::Unknown,
         }
-        let patientIdentifiers = fetchData::<PatientIdentifierListResultData>(
-            expression,
-            &[&patient.id, userId],
-            connector,
-        )?;
+        let patientIdentifiers =
+            fetchData::<PatientIdentifierListResultData>(expression, &[&patient.id], connector)?;
         for patientIdentifier in patientIdentifiers.iter() {
             patientCore.identifiers.push(Identifier {
                 identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),

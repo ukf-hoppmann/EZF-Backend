@@ -12,13 +12,12 @@ use Infrastructure::Datasource::QueryType;
 pub(crate) fn GetEnumOptions(
     fieldId: &String,
     formId: &String,
-    userId: &String,
     connector: &mut MssqlClient,
 ) -> Option<Vec<String>> {
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
     let enumOptionsResult =
-        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId, userId], connector);
+        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector);
     if let Ok(valueVec) = enumOptionsResult.as_ref() {
         return Some(
             valueVec

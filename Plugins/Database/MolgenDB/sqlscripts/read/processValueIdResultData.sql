@@ -8,7 +8,6 @@ SELECT DISTINCT
 FROM process_values processvalues
 WHERE
 	processvalues.id = @p1
-	AND processvalues.created_by = @p2
     AND processvalues.active = 1
 )
 SELECT * FROM processValueIdResultData

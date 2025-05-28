@@ -29,17 +29,13 @@ use Infrastructure::Datasource::QueryType;
 
 fn CreateForms(
     expression: &str,
-    userId: &str,
     formListResult: &Vec<DbState<FormListResultData>>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<Form>, WeldsError> {
     let mut forms = Vec::default();
     for formResult in formListResult.iter() {
-        let fieldListResult = fetchData::<FieldListResultData>(
-            expression,
-            &[&formResult.form_id, &userId.to_string()],
-            connector,
-        )?;
+        let fieldListResult =
+            fetchData::<FieldListResultData>(expression, &[&formResult.form_id], connector)?;
         let mut form = Form::default();
         form.form_id = formResult.form_id.clone();
         form.form_name = formResult.form_name.clone();
@@ -67,15 +63,14 @@ pub(crate) fn CreateFormlistByProcessId(
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
+    let _ = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         connector,
     )?;
 
-    let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(&userId, connector).await;
+        let result = readProcessTable(connector).await;
         result
     })?;
 
@@ -112,11 +107,8 @@ pub(crate) fn CreateFormlistByProcessId(
         if processValueId != "*" {
             let expression =
                 GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
-            let processValues = fetchData::<ProcessValueIdResultData>(
-                &expression,
-                &[&processValueId, &userId],
-                connector,
-            )?;
+            let processValues =
+                fetchData::<ProcessValueIdResultData>(&expression, &[&processValueId], connector)?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
@@ -132,13 +124,10 @@ pub(crate) fn CreateFormlistByProcessId(
             process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         }
 
-        let formListResult = fetchData::<FormListResultData>(
-            &formlistExpression,
-            &[&processId, &userId],
-            connector,
-        )?;
+        let formListResult =
+            fetchData::<FormListResultData>(&formlistExpression, &[&processId], connector)?;
 
-        let forms = CreateForms(&fieldlistExpression, &userId, &formListResult, connector)?;
+        let forms = CreateForms(&fieldlistExpression, &formListResult, connector)?;
         process.forms = Some(forms);
         processInterface = process;
         repository.molgenDbData.push(processInterface);

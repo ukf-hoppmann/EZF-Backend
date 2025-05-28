@@ -66,7 +66,7 @@ pub struct Response {
 }
 
 #[derive(Debug)]
-pub struct JwToken<'r>(pub &'r str);
+pub struct JwToken<'r>(pub (&'r str, &'r str));
 
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     fn from_request_input(
@@ -140,14 +140,19 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                         match is_valid(&token, &mainConfig) {
                             Ok(jwt) => {
                                 let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-                                let user = jwt.claims[params[1]].as_str().unwrap();
+                                let userid = jwt.claims[params[0]].as_str().unwrap();
+                                let username = jwt.claims[params[1]].as_str().unwrap();
+                                let user = format!("{},{}", username, userid);
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     log::LevelFilter::Info,
-                                    &[&format!("\x1b[31m{}\x1b[0m", user,)],
+                                    &[&format!("\x1b[31m{}\x1b[0m", username,)],
                                 );
-                                return Outcome::Success(JwToken(to_static_str(token)));
+                                return Outcome::Success(JwToken((
+                                    to_static_str(user),
+                                    to_static_str(token),
+                                )));
                             }
                             Err(err) => match &err.kind() {
                                 jsonwebtoken::errors::ErrorKind::ExpiredSignature => {

@@ -1,7 +1,7 @@
 #![allow(non_snake_case)]
 
 use function_name::named;
-use Common::Logging::LogConstants::VALUE_DEF_LOGFILENAME;
+use Common::{combine, Logging::LogConstants::VALUE_DEF_LOGFILENAME};
 
 pub mod Data;
 pub mod Interfaces;
@@ -11,6 +11,11 @@ pub mod Repositories;
 extern crate custom_derive;
 #[macro_use]
 extern crate enum_derive;
+
+pub const DEFAULT_USER_LOW: &'static str = "T-800";
+pub const DEFAULT_USER_HIGH: &'static str = "Cyberdyne Systems Model 101";
+pub const DEFAULT_USERNAME: &'static str =
+    combine!(DEFAULT_USER_LOW, combine!(",", DEFAULT_USER_HIGH));
 
 #[named]
 pub fn registerLogger(loglevel: &'static str) -> bool {

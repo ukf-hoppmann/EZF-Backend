@@ -23,15 +23,14 @@ pub(crate) fn CreateProcessListByPatientId(
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
+    let _ = fetchData::<DBUser>(
         &userExpression,
-        &[&crate::CURRENT_USERNAME.to_string()],
+        &[&Entities::DEFAULT_USERNAME.to_string()],
         connector,
     )?;
 
-    let userId = user.first().unwrap().id.clone();
     let processes = async_std::task::block_on(async {
-        let result = readProcessTable(&userId, connector).await;
+        let result = readProcessTable(connector).await;
         result
     })?;
 
@@ -42,7 +41,7 @@ pub(crate) fn CreateProcessListByPatientId(
                 .unwrap();
         let processValues = fetchData::<ProcessValueIdByPatientIdResultData>(
             &expression,
-            &[&patientId, &userId],
+            &[&patientId],
             connector,
         )?;
 
