@@ -6,7 +6,6 @@ use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{
         process::DBProcess,
-        users::DBUser,
         KindOfFieldType,
         Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
@@ -24,13 +23,6 @@ pub(crate) fn CreateFormFieldsByFormId(
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let _ = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        connector,
-    )?;
-
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
         result

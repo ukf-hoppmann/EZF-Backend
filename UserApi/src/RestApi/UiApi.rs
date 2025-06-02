@@ -160,7 +160,7 @@ pub fn loadProcessTemplates(
     );
 
     let data = template.into_inner();
-    let success = processProcessesTemplateLoader(&data);
+    let success = processProcessesTemplateLoader(token.0 .0, &data);
     Ok(Json(success))
 }
 
@@ -463,15 +463,18 @@ pub fn persistProcessForm(
     process: Json<WrapupProcess>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let token = key?;
+    let username = token.0 .0.to_string();
+
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
     );
 
     let data: WrapupProcess = process.into_inner();
     let success = processPersistProcessForm(
+        &username,
         data.isNew,
         &data.processValueId,
         &data.patientId,
@@ -489,14 +492,16 @@ pub fn persistPatient(
     patient: Json<WrapupPatient>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let token = key?;
+    let username = token.0 .0.to_string();
+
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
     );
 
     let data: WrapupPatient = patient.into_inner();
-    let success = processPersistPatient(data.isNew, data.patient);
+    let success = processPersistPatient(&username, data.isNew, data.patient);
     Ok(Json(success))
 }

@@ -13,12 +13,10 @@ BEGIN
         WHERE
             form_value_id = @p1
             AND enum_id = @p2
-            AND created_by = @p3
         ))
         UPDATE enum_values SET active = 1
             WHERE
                 form_value_id = @p1
                 AND enum_id = @p2
-                AND created_by = @p3
 
 END

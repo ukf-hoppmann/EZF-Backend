@@ -36,7 +36,7 @@ pub(crate) async fn SetEnumValue(
     for enumOption in enumOptionsResult.iter() {
         executeAsync(
             &expression,
-            &[formValueId, &enumOption.enum_id, userId],
+            &[formValueId, &enumOption.enum_id],
             transaction,
         )
         .await?;

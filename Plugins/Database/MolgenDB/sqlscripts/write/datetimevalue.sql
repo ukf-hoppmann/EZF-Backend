@@ -13,12 +13,10 @@ IF (EXISTS (SELECT * FROM datetime_values
             form_value_id = @p1
             AND field_id = @p2
             AND [start] != @p3
-            AND created_by = @p4
     ))
     UPDATE datetime_values SET [start] = @p3
         WHERE
             form_value_id = @p1
             AND field_id = @p2
-            AND created_by = @p4
             AND active = 1
 END

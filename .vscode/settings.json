@@ -30,5 +30,9 @@
   "github.copilot.chat.codesearch.enabled": true,
   "rust-analyzer.diagnostics.remapPrefix": {},
   "rust-analyzer.diagnostics.experimental.enable": false,
-  "rust-analyzer.diagnostics.enable": false
+  "rust-analyzer.diagnostics.enable": false,
+  "lldb.displayFormat": "auto",
+  "lldb.showDisassembly": "auto",
+  "lldb.dereferencePointers": true,
+  "lldb.consoleMode": "evaluate"
 }

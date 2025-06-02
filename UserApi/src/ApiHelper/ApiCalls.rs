@@ -28,7 +28,7 @@ use Infrastructure::{
     MainSetup::MainConfigFactory,
 };
 
-pub(crate) fn processProcessesTemplateLoader(dbData: &Value) -> bool {
+pub(crate) fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
     let mut result = false;
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
@@ -36,7 +36,8 @@ pub(crate) fn processProcessesTemplateLoader(dbData: &Value) -> bool {
     let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}",
+            username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertProcess.to_string(),
             WriteToDBType::InsertForm.to_string(),
@@ -287,6 +288,7 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     It is the concrete implementation of the Api call
 */
 pub(crate) fn processPersistProcessForm(
+    username: &str,
     isNew: bool,
     processValueId: &str,
     patientId: &str,
@@ -295,18 +297,14 @@ pub(crate) fn processPersistProcessForm(
 ) -> bool {
     let mut result = false;
     if let Ok(formAsJson) = form.to_json() {
-        // let processValueId: &str = match isNew {
-        //     true => processValueId,
-        //     false => "*",
-        // };
-
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
         let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {
             let params = format!(
-                "{};{};{};{};{}:{}:{}:{}",
+                "{};{};{};{};{};{}:{}:{}:{}",
+                username,
                 isNew,
                 processValueId,
                 patientId,
@@ -331,7 +329,7 @@ pub(crate) fn processPersistProcessForm(
     result
 }
 
-pub(crate) fn processPersistPatient(isNew: bool, patient: PatientCore) -> bool {
+pub(crate) fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
@@ -340,7 +338,8 @@ pub(crate) fn processPersistPatient(isNew: bool, patient: PatientCore) -> bool {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};{}:{}:{}:{}:{}",
+                    "{};{};{}:{}:{}:{}:{}",
+                    username,
                     isNew,
                     general_purpose::STANDARD.encode(patientAsJson),
                     WriteToDBType::InsertPatient.to_string(),

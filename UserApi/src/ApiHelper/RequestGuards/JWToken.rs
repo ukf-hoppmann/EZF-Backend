@@ -139,18 +139,17 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                         );
                         match is_valid(&token, &mainConfig) {
                             Ok(jwt) => {
-                                let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-                                let userid = jwt.claims[params[0]].as_str().unwrap();
-                                let username = jwt.claims[params[1]].as_str().unwrap();
-                                let user = format!("{},{}", username, userid);
+                                let userident =
+                                    JwTokenFactory::GetUserIdentifier(&jwt, &mainConfig.oiuserkeys);
+                                let username = userident.split_once(',').unwrap().0;
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     log::LevelFilter::Info,
-                                    &[&format!("\x1b[31m{}\x1b[0m", username,)],
+                                    &[&format!("\x1b[31m{}\x1b[0m", username)],
                                 );
                                 return Outcome::Success(JwToken((
-                                    to_static_str(user),
+                                    to_static_str(userident),
                                     to_static_str(token),
                                 )));
                             }

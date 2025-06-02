@@ -12,15 +12,12 @@ use Entities::Data::UserCore::UserCore;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn InsertOrUpdateUser(
+    username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let defaultuser = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        transaction,
-    )?;
+    let foundUser = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
 
     let mut affectedRows = 0;
     let firstOption = expressions[0].split_once(':');
@@ -52,13 +49,12 @@ pub(crate) async fn InsertOrUpdateUser(
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
             let transactionResult;
-            let username = format!("{},{}", userCore.user_name, userCore.user_id);
-            if defaultuser.is_empty() {
+            if foundUser.is_empty() {
                 transactionResult = executeAsync(
                     &insertuserExpression,
                     &[
                         &userCore.id,
-                        &username,
+                        &username.to_string(),
                         &userCore.first_name,
                         &userCore.last_name,
                         &userCore.id,
@@ -66,22 +62,8 @@ pub(crate) async fn InsertOrUpdateUser(
                     transaction,
                 )
                 .await?;
-            } else {
-                let userId = defaultuser.first().unwrap().id.clone();
-                transactionResult = executeAsync(
-                    &insertuserExpression,
-                    &[
-                        &userCore.id,
-                        &username,
-                        &userCore.first_name,
-                        &userCore.last_name,
-                        &userId,
-                    ],
-                    transaction,
-                )
-                .await?;
+                affectedRows = transactionResult.rows_affected();
             }
-            affectedRows = transactionResult.rows_affected();
         }
     }
 

@@ -52,7 +52,7 @@ impl SaveResponse {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("LoadResponse::".to_string() + function_name!())],
+            &[&("SaveResponse::".to_string() + function_name!())],
         );
 
         let mut this = SaveResponse::default();
@@ -61,6 +61,9 @@ impl SaveResponse {
             .convert()
             .downcast_ref::<SaveDatabaseRequest>();
         if let Some(request) = requestOption {
+            let params = request.queries[0].split_once(';').unwrap();
+            let username = params.0.to_string();
+            let queries = vec![params.1.to_string()];
             match request.repository {
                 KindOfRepoType::RESULTREPO => {
                     let affectedRows;
@@ -73,7 +76,8 @@ impl SaveResponse {
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
                                         crate::Transformation::Write::DBLoader::ProcessTemplates::InsertLoaderData(
-                                            &request.queries,
+                                            &username,
+                                            &queries,
                                             &transaction,
                                         )
                                         .await;
@@ -106,7 +110,7 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(&request.queries, &transaction).await;
+                                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(&username, &queries, &transaction).await;
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
@@ -136,7 +140,7 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(&request.queries, &transaction).await;
+                                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(&username, &queries, &transaction).await;
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
@@ -167,7 +171,8 @@ impl SaveResponse {
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
                                     crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                                        &request.queries,
+                                        &username,
+                                        &queries,
                                         &transaction,
                                     )
                                     .await;

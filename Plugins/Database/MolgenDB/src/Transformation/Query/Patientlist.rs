@@ -4,7 +4,7 @@
 /// - Data structures `DBPatient`, `DBUser`, and `PatientIdentifierListResultData` for handling internal patient and user data representations.
 use crate::{
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
-    InternalData::{patient::DBPatient, users::DBUser, Scheme::PatientIdentifierListResultData},
+    InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::fetchData;
@@ -12,20 +12,12 @@ use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let _ = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        connector,
-    )?;
-
     let ref expression = GetQueryExpression(&expressions[0]).unwrap();
 
     let patients = async_std::task::block_on(async {

@@ -259,15 +259,12 @@ async fn InsertFields(
 }
 
 pub(crate) async fn InsertLoaderData(
+    username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        transaction,
-    )?;
+    let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
 
     let ref mut affectedRows = 0;
     let ref mut insertFormExpression = String::default();

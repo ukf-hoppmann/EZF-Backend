@@ -47,6 +47,7 @@ pub(crate) mod UserAuthorization {
     }
 
     pub(crate) fn processPersistUser(
+        username: &str,
         userAsJson: &str,
     ) -> anyhow::Result<Box<dyn IResponse>, String> {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
@@ -55,7 +56,8 @@ pub(crate) mod UserAuthorization {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{}:{}:{}",
+                    "{};{}:{}:{}",
+                    username,
                     general_purpose::STANDARD.encode(userAsJson),
                     WriteToDBType::InsertUser.to_string(),
                     WriteToDBType::UpdateUser.to_string(),

@@ -18,15 +18,12 @@ use Entities::Data::FormData::Form;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn InsertOrUpdateForm(
+    username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        transaction,
-    )?;
+    let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
 
     let userId = user.first().unwrap().id.clone();
     let mut affectedRows = 0;
@@ -105,7 +102,6 @@ pub(crate) async fn InsertOrUpdateForm(
                                 &patientId,
                                 &processId,
                                 &(form.form_position + 1),
-                                &userId,
                             ],
                             transaction,
                         )

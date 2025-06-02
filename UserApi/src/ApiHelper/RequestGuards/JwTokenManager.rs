@@ -67,7 +67,7 @@ impl IAuthorize for JwTokenManager {
         sessionId
     }
 
-    fn CreateUser(
+    fn CreateUserObject(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         userkeys: &str,
@@ -82,6 +82,18 @@ impl IAuthorize for JwTokenManager {
         };
 
         serde_json::to_string(&user).unwrap()
+    }
+
+    fn CreateIdentifier(
+        &self,
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        userkeys: &str,
+    ) -> String {
+        let params: Vec<&str> = userkeys.split(';').collect();
+        let userid = jwt.claims[params[0]].as_str().unwrap();
+        let username = jwt.claims[params[1]].as_str().unwrap();
+
+        format!("{},{}", username, userid)
     }
 
     fn HasUserGroup(
@@ -130,18 +142,6 @@ impl IAuthorize for JwTokenManager {
 }
 
 impl JwTokenManager {
-    fn defaultuser(&self) -> String {
-        let user = UserCore {
-            id: Uuid::new_v4().to_string(),
-            user_id: Entities::DEFAULT_USER_HIGH.to_string(),
-            user_name: Entities::DEFAULT_USER_LOW.to_string(),
-            first_name: "an".to_string(),
-            last_name: "droid".to_string(),
-        };
-
-        serde_json::to_string(&user).unwrap()
-    }
-
     fn readoiconfig(&mut self, endpoint: &str) -> Value {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
@@ -201,7 +201,8 @@ impl JwTokenManager {
         let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt, &mainConfig.oisidkey);
-            let userAsJson = self.CreateUser(jwt, &mainConfig.oiuserkeys);
+            let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
+            let username = self.CreateIdentifier(jwt, &mainConfig.oiuserkeys);
 
             // Create a cookie with the session ID
             let doamin = match mainConfig.domain {
@@ -229,11 +230,8 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
-            let mut persistingResult = processPersistUser(&self.defaultuser());
+            let persistingResult = processPersistUser(&username, &userAsJson);
             let mut result = persistingResult.is_ok();
-
-            persistingResult = processPersistUser(&userAsJson);
-            result = result && persistingResult.is_ok();
             if !result {
                 Common::Logging::Logger::Log::Dump(
                     "Authorization error: {}",
@@ -276,9 +274,7 @@ impl JwTokenManager {
         let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt, &mainConfig.oisidkey);
-            let userAsJson = self.CreateUser(jwt, &mainConfig.oiuserkeys);
-            result = processPersistUser(&userAsJson).is_ok();
-            result = result && self.removeToken(&sid);
+            result = self.removeToken(&sid);
             let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
 
             Common::Logging::Logger::Log::Dump(
@@ -371,6 +367,15 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
         jwtManager.HasUserGroup(jwt, usergroupkeys)
+    }
+
+    pub(crate) fn GetUserIdentifier(
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        userkeys: &str,
+    ) -> String {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.CreateIdentifier(jwt, userkeys)
     }
 
     pub(crate) fn GetToken(sessionId: &str) -> Option<String> {

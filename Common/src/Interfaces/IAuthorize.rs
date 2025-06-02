@@ -30,7 +30,8 @@ use std::collections::HashMap;
 
 pub trait IAuthorize {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, Value>>, sidkey: &str) -> String;
-    fn CreateUser(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
+    fn CreateUserObject(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
+    fn CreateIdentifier(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
     fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool;
     fn HasUserGroup(
         &self,

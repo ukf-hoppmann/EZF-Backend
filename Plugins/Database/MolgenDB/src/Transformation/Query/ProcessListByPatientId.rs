@@ -7,9 +7,7 @@
 /// - `ProcessValueIdByPatientIdResultData`: Data structure for results mapping process value IDs by patient ID.
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
-    InternalData::{
-        process::DBProcess, users::DBUser, Scheme::ProcessValueIdByPatientIdResultData,
-    },
+    InternalData::{process::DBProcess, Scheme::ProcessValueIdByPatientIdResultData},
 };
 use serde_json::Value;
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
@@ -22,13 +20,6 @@ pub(crate) fn CreateProcessListByPatientId(
     repository: &mut Box<CoreDataRepository>,
     connector: &mut MssqlClient,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let _ = fetchData::<DBUser>(
-        &userExpression,
-        &[&Entities::DEFAULT_USERNAME.to_string()],
-        connector,
-    )?;
-
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
         result
