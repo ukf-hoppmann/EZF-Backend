@@ -17,10 +17,7 @@ use crate::{
     InternalData::{
         users::DBUser,
         KindOfFieldType,
-        Scheme::{
-            FieldIdByFieldNameResultData, FormIdByFormNameResultData,
-            ProcessIdByProcessNameResultData,
-        },
+        Scheme::{FieldIdByFieldNameResultData, ProcessIdByProcessNameResultData},
     },
 };
 use base64::{engine::general_purpose, Engine};
@@ -134,17 +131,18 @@ async fn InsertForms(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     for form in process.forms.iter_mut() {
+        let formid = uuid::Uuid::new_v4().to_string();
         let formName = form.form_name.clone();
         let formPosition = form.form_position - 1;
-        let transactionResult =
-            executeAsync(insertFormExpression, &[&formName, userId], transaction).await?;
+        let transactionResult = executeAsync(
+            insertFormExpression,
+            &[&formid, &formName, userId],
+            transaction,
+        )
+        .await?;
         *affectedRows += transactionResult.rows_affected();
-        let expression =
-            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
-        let forms =
-            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[&formName], transaction)
-                .await?;
-        form.form_id = forms.first().unwrap().id.clone();
+
+        form.form_id = formid;
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
             &[&process.process_id, &form.form_id, &formPosition, userId],
@@ -181,7 +179,7 @@ async fn InsertFields(
     let mut enumValues: Option<Vec<String>> = None;
     for field in form.form_fields.iter() {
         let fieldName = field.field_name.clone();
-        let mut fieldType = field.field_type.clone();
+        let fieldType = field.field_type.clone();
         let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
         if field.field_abbreviation.is_some() {
             fieldAbbreviation = field.field_abbreviation.as_ref().unwrap().clone();
@@ -191,15 +189,6 @@ async fn InsertFields(
         }
         if field.field_mandatory.is_some() {
             fieldMandatory = field.field_mandatory.unwrap();
-        }
-        let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
-            match fieldEnumType {
-                KindOfFieldType::BOOLEAN => {
-                    fieldType = KindOfFieldType::BOOL.to_string().to_lowercase();
-                }
-                _ => {}
-            }
         }
 
         let transactionResult = executeAsync(
