@@ -22,6 +22,7 @@ pub struct Config {
     pub placeholderinifile: String,
     pub limitation: u16,
     pub max_connection_trials: u16,
+    pub max_poolsize: usize,
 }
 
 impl Config {
@@ -57,6 +58,7 @@ pub struct ConfigBuilder {
     pub placeholderinifile: String,
     pub limitation: u16,
     pub max_connection_trials: u16,
+    pub max_poolsize: usize,
 }
 
 impl ConfigBuilder {
@@ -70,6 +72,7 @@ impl ConfigBuilder {
         this.tls = tiberius::EncryptionLevel::NotSupported as u8;
         this.limitation = 10;
         this.max_connection_trials = 3;
+        this.max_poolsize = 3;
         this
     }
     /// Function that implement struct ConfigBuilder and read the configuration-file and write it into struct Config
@@ -95,6 +98,7 @@ impl ConfigBuilder {
             self.placeholderinifile = cfgdata.placeholderinifile;
             self.limitation = cfgdata.limitation;
             self.max_connection_trials = cfgdata.max_connection_trials;
+            self.max_poolsize = cfgdata.max_poolsize;
             Ok(self)
         } else {
             Err(result.err().unwrap().to_string())
@@ -127,6 +131,7 @@ impl ConfigBuilder {
             placeholderinifile,
             limitation: self.limitation,
             max_connection_trials: self.max_connection_trials,
+            max_poolsize: self.max_poolsize,
         }
     }
 }

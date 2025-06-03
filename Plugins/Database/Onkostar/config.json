@@ -8,5 +8,6 @@
   "database_name": "{DATABASENAME}",
   "placeholderinifile": "database.ini",
   "limitation": 200,
-  "max_connection_trials": 3
+  "max_connection_trials": 3,
+  "max_poolsize": 10
 }

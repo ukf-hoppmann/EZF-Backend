@@ -3,11 +3,8 @@ use crate::errors::Result;
 use async_trait::async_trait;
 pub use row::Row;
 pub use transaction::Transaction;
-pub mod errors;
-pub mod row;
-pub mod transaction;
-pub mod trace;
 pub mod any;
+pub mod errors;
 #[cfg(feature = "mssql")]
 pub mod mssql;
 #[cfg(feature = "mysql")]
@@ -16,8 +13,11 @@ pub mod mysql;
 pub mod noop;
 #[cfg(feature = "postgres")]
 pub mod postgres;
+pub mod row;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
+pub mod trace;
+pub mod transaction;
 
 pub struct Fetch<'s, 'args, 't> {
     pub sql: &'s str,
@@ -45,9 +45,9 @@ pub trait Client: Sync + Send {
 
 /// Used the ENV DATABASE_URL
 /// builds a connection with whatever is in it.
-pub async fn connect_from_env() -> Result<any::AnyClient> {
+pub async fn connect_from_env(poolsize: usize) -> Result<any::AnyClient> {
     let url = std::env::var("DATABASE_URL").or(Err(Error::InvalidDatabaseUrl))?;
-    connect(&url).await
+    connect(&url, poolsize).await
 }
 
 /// Returns a connection pool (Client/TransactStart) for the given connection string.
@@ -57,7 +57,7 @@ pub async fn connect_from_env() -> Result<any::AnyClient> {
 /// connection string formats:
 /// SQLX Connection String (postgres, mysql, sqlite)
 /// ADO Connection String (mssql)
-pub async fn connect(cs: impl Into<String>) -> Result<any::AnyClient> {
+pub async fn connect(cs: impl Into<String>, poolsize: usize) -> Result<any::AnyClient> {
     let cs: String = cs.into();
     #[cfg(feature = "postgres")]
     if cs.starts_with("postgresql:") {
@@ -86,7 +86,7 @@ pub async fn connect(cs: impl Into<String>) -> Result<any::AnyClient> {
     #[cfg(feature = "mssql")]
     if !cs.is_empty() {
         log::debug!("Welds connecting to MSSQL");
-        let client = mssql::connect(&cs).await?;
+        let client = mssql::connect(&cs, poolsize).await?;
         return Ok(any::AnyClient::Mssql(client));
     }
     Err(errors::Error::InvalidDatabaseUrl)

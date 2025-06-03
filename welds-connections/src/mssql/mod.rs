@@ -29,18 +29,18 @@ impl TransactStart for MssqlClient {
     }
 }
 
-pub async fn connect(cs: &str) -> Result<MssqlClient> {
+pub async fn connect(cs: &str, poolsize: usize) -> Result<MssqlClient> {
     let mgr = bb8_tiberius::ConnectionManager::build(cs)?;
-    let pool = Pool::new(mgr);
+    let pool = Pool::new(mgr, poolsize);
     Ok(MssqlClient { pool })
 }
 
 impl MssqlClient {
     /// Creates the welds client directly from tiberus configuration
     /// for more flexible handling e.g. to avoid TLS handshaking.
-    pub fn new(cfg: Config) -> Result<MssqlClient> {
+    pub fn new(cfg: Config, poolsize: usize) -> Result<MssqlClient> {
         let mgr = bb8_tiberius::ConnectionManager::new(cfg);
-        let pool = Pool::new(mgr);
+        let pool = Pool::new(mgr, poolsize);
         Ok(MssqlClient { pool })
     }
 

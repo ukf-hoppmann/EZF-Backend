@@ -86,6 +86,7 @@ root:
   appenders:
     - stdout
     - root_file
+    - userinterface_log
 
 loggers:      
   unix:

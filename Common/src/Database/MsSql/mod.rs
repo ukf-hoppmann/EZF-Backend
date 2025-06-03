@@ -55,7 +55,6 @@ pub mod ConfigFactory {
 pub mod ConnectionFactory {
     use super::Connector::DbConnection;
     use std::sync::{Mutex, OnceLock};
-    use std::time::Duration;
     use welds::state::DbState;
     use welds::{Client, Row, TransactStart, WeldsError};
     use welds_connections::mssql::MssqlClient;
@@ -85,42 +84,30 @@ pub mod ConnectionFactory {
         config: &super::Config::Config,
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
-        let maxLoop;
-        let mut err = Err(welds_connections::Error::InvalidDatabaseUrl);
+        let maxLoop = config.max_connection_trials;
 
-        maxLoop = config.max_connection_trials;
-
+        let mut result;
         loop {
-            let result = async_std::task::block_on(async {
+            result = async_std::task::block_on(async {
                 let result = fetchMssqlConnection(config).await;
                 result
             });
 
-            let s = getInstance();
-            let data = s.inner.lock().unwrap();
-
-            if result.is_ok() {
-                if data.connected {
-                    let connector = result.unwrap();
-                    return Ok(connector);
-                }
-            } else {
-                err = Err(welds_connections::Error::JsonParseError(
-                    "Error".to_string(),
-                    result.as_ref().err().as_ref().unwrap().to_string(),
-                ));
-                return err;
+            if result.is_ok() && isConnected() {
+                break;
             }
 
             counter += 1;
             if counter >= maxLoop {
+                result = Err(welds_connections::Error::JsonParseError(
+                    "Error".to_string(),
+                    result.as_ref().err().as_ref().unwrap().to_string(),
+                ));
                 break;
             }
-
-            std::thread::sleep(Duration::from_millis(3000));
         }
 
-        err
+        result
     }
 
     pub fn removeConnector() -> anyhow::Result<(), String> {
@@ -228,7 +215,7 @@ pub mod ConnectionFactory {
     /// * `connection` - as a MssqlConnection
     async fn fetchMssqlConnection(
         config: &super::Config::Config,
-    ) -> anyhow::Result<MssqlClient, String> {
+    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
@@ -238,7 +225,13 @@ pub mod ConnectionFactory {
         if data.connected {
             return Ok(connectionResult.unwrap());
         } else {
-            return Err(connectionResult.err().unwrap().to_string());
+            return Err(connectionResult.err().unwrap());
         }
+    }
+
+    fn isConnected() -> bool {
+        let s = getInstance();
+        let data = s.inner.lock().unwrap();
+        data.connected
     }
 }

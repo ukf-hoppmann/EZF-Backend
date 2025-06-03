@@ -130,7 +130,7 @@ pub fn logMessageFromUi(
     };
 
     let mut logMessage = format!(
-        "By user \x1b[31m{}\x1b[0m - {}",
+        "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{}\x1b[0m - {}",
         token.0 .0.split_once(',').unwrap().0,
         message.0
     );

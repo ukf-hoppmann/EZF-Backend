@@ -38,8 +38,8 @@ pub struct Pool {
 
 impl Pool {
     /// Create a new connection pool
-    pub fn new(mgr: ConnectionManager) -> Arc<Self> {
-        let size = 10;
+    pub fn new(mgr: ConnectionManager, poolsize: usize) -> Arc<Self> {
+        let size = poolsize;
         let mut slots = Vec::with_capacity(size);
         for _ in 0..size {
             slots.push(Mutex::new(Slot::Empty));
