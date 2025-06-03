@@ -116,6 +116,7 @@ pub fn logMessageFromUi(
     message: Json<String>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
+
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
@@ -128,7 +129,12 @@ pub fn logMessageFromUi(
         None => log::LevelFilter::Off,
     };
 
-    let mut logMessage = message.0;
+    let mut logMessage = format!(
+        "By user \x1b[31m{}\x1b[0m - {}",
+        token.0 .0.split_once(',').unwrap().0,
+        message.0
+    );
+
     if levelFilter == log::LevelFilter::Off {
         levelFilter = log::LevelFilter::Error;
         logMessage = format!("Wrong log level: {}", level);
