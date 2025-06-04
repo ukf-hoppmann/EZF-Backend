@@ -35,7 +35,6 @@
 ///
 /// # Dependencies
 /// Relies on external modules for configuration, logging, HTTP requests, and user management.
-use super::UserAuthorization::UserAuthorization::processPersistUser;
 use chrono::{Duration, Utc};
 use jsonwebtoken::TokenData;
 use rocket::{
@@ -230,7 +229,8 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
-            let persistingResult = processPersistUser(&username, &userAsJson);
+            let persistingResult =
+                crate::ApiHelper::ApiCalls::processPersistUser(&username, &userAsJson);
             let mut result = persistingResult.is_ok();
             if !result {
                 Common::Logging::Logger::Log::Dump(

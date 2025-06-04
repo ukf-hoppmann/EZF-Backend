@@ -13,6 +13,9 @@ Common = {path = "../Common"}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 Infrastructure = {path = "../Infrastructure"}
+tokio = "*"
+serde = "*"
+serde_json = "*"
 rweb = { version = "0.6", features = ["openapi"] }
-serde = "1"
-tokio = "1"
+clap = {version = "4.5", features = ["derive"]}
+uuid = { version = "*", features = ["v4", "serde"] }

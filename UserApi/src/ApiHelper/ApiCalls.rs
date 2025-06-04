@@ -27,8 +27,52 @@ use Infrastructure::{
     Datasource::{KindOfDatabase, QueryType, WriteToDBType},
     MainSetup::MainConfigFactory,
 };
+use UseCases::Interfaces::IResponse::IResponse;
 
-pub(crate) fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
+pub fn processPersistUser(
+    username: &str,
+    userAsJson: &str,
+) -> anyhow::Result<Box<dyn IResponse>, String> {
+    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+        &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            format!(
+                "{};{}:{}:{}",
+                username,
+                general_purpose::STANDARD.encode(userAsJson),
+                WriteToDBType::InsertUser.to_string(),
+                WriteToDBType::UpdateUser.to_string(),
+            )
+        ),
+    );
+
+    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let response = match responseResult {
+        Ok(response) => response,
+        Err(_) => {
+            return Err(format!(
+                "Database -> {}",
+                responseResult.err().unwrap().to_string()
+            ));
+        }
+    };
+
+    if let Ok(json) = response.getRepository().to_json(true) {
+        let conversion = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+        if conversion.is_err() {
+            let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
+            if conversion.is_ok() {
+                return Err(format!("Database -> {}", conversion.unwrap().error));
+            }
+        }
+    }
+
+    Ok(response)
+}
+
+pub fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
     let mut result = false;
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
