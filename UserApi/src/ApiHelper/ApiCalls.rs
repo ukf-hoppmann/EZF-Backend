@@ -32,7 +32,9 @@ use UseCases::Interfaces::IResponse::IResponse;
 pub fn processPersistUser(
     username: &str,
     userAsJson: &str,
+    isSystemUser: bool,
 ) -> anyhow::Result<Box<dyn IResponse>, String> {
+    let mainConfig = MainConfigFactory::getConfig();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
         &format!(
@@ -40,7 +42,7 @@ pub fn processPersistUser(
             KindOfDatabase::MolgenDB.to_string(),
             format!(
                 "{};{}:{}:{}",
-                username,
+                format!("{}|{}|{}", isSystemUser, mainConfig.systemuser, username),
                 general_purpose::STANDARD.encode(userAsJson),
                 WriteToDBType::InsertUser.to_string(),
                 WriteToDBType::UpdateUser.to_string(),

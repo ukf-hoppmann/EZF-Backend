@@ -10,8 +10,6 @@ use std::path::PathBuf;
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 pub struct Args {
-    #[arg(short = 'u', long = "user", value_name = "username=firstname_lastname")]
-    pub username: Option<String>,
     #[arg(
         short = 'l',
         long = "load",

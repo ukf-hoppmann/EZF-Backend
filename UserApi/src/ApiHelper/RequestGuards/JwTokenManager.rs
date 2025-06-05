@@ -230,7 +230,7 @@ impl JwTokenManager {
             );
 
             let persistingResult =
-                crate::ApiHelper::ApiCalls::processPersistUser(&username, &userAsJson);
+                crate::ApiHelper::ApiCalls::processPersistUser(&username, &userAsJson, false);
             let mut result = persistingResult.is_ok();
             if !result {
                 Common::Logging::Logger::Log::Dump(

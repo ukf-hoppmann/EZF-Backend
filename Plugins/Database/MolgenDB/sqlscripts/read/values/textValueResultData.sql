@@ -13,8 +13,6 @@ INNER JOIN process_values processvalues ON
 INNER JOIN processes procs ON
 	procs.id = processvalues.process_id
    	AND procs.active = 1
-INNER JOIN patient_identifiers patidentifiers ON
-	patidentifiers.patient_id = fv.patient_id
 WHERE
 	textvalues.field_id = @p1
 	AND fv.id IS NOT NULL

@@ -37,6 +37,7 @@ pub struct MainConfig {
     pub oilogoutaddr: String,
     pub oiloginaddr: String,
     pub oiconfiguration: String,
+    pub systemuser: String,
 }
 
 impl MainConfig {

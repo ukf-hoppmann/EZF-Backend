@@ -17,7 +17,26 @@ pub(crate) async fn InsertOrUpdateUser(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let foundUser = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
+    let userParams = username.split('|').collect::<Vec<_>>();
+    let isSystemUser = userParams
+        .get(0)
+        .map_or(false, |&s| s.parse::<bool>().unwrap_or(false));
+    let systemUser = userParams
+        .get(1)
+        .map_or_else(|| "system_user".to_string(), |&s| s.to_string());
+    let authUser = userParams
+        .get(2)
+        .map_or_else(|| systemUser.clone(), |&s| s.to_string());
+
+    let mut systemUserId = String::default();
+    let mut foundUser = fetchData::<DBUser>(&userExpression, &[&systemUser], transaction)?;
+    if !foundUser.is_empty() {
+        systemUserId = foundUser.first().unwrap().id.clone();
+    }
+
+    if !isSystemUser {
+        foundUser = fetchData::<DBUser>(&userExpression, &[&authUser], transaction)?;
+    }
 
     let mut affectedRows = 0;
     let firstOption = expressions[0].split_once(':');
@@ -42,22 +61,39 @@ pub(crate) async fn InsertOrUpdateUser(
         }
     }
 
-    let param = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&param.to_string());
+    let encodedData = first.0.trim().to_string();
+    let encodedJson = general_purpose::STANDARD.decode(&encodedData.to_string());
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
             let transactionResult;
-            if foundUser.is_empty() {
+            if isSystemUser && foundUser.is_empty() {
                 transactionResult = executeAsync(
                     &insertuserExpression,
                     &[
                         &userCore.id,
-                        &username.to_string(),
+                        &systemUser,
                         &userCore.first_name,
                         &userCore.last_name,
                         &userCore.id,
+                    ],
+                    transaction,
+                )
+                .await?;
+                affectedRows = transactionResult.rows_affected();
+            } else if !isSystemUser && foundUser.is_empty() {
+                if systemUserId.is_empty() {
+                    systemUserId = userCore.id.clone();
+                }
+                transactionResult = executeAsync(
+                    &insertuserExpression,
+                    &[
+                        &userCore.id,
+                        &authUser,
+                        &userCore.first_name,
+                        &userCore.last_name,
+                        &systemUserId,
                     ],
                     transaction,
                 )
