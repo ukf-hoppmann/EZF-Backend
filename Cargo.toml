@@ -6,7 +6,7 @@ members = [
 	"Common",
 	"UserApi",
 	"UseCases",
-	"Main",
+	"BackendSrv",
 	"Entities",
 	"Infrastructure",
     "Plugins/Panels",
@@ -20,7 +20,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
-version = "0.9.94"
+version = "0.9.95"
 
 [profile.release]
 opt-level = 3
