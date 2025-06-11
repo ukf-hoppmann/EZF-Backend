@@ -4,103 +4,108 @@
   // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
   "version": "0.2.0",
   "configurations": [
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in library 'UserApi'",
+    //   "cargo": {
+    //     "args": ["test", "--no-run", "--lib", "--package=UserApi"],
+    //     "filter": {
+    //       "name": "UserApi",
+    //       "kind": "lib"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in library 'Common'",
+    //   "cargo": {
+    //     "args": ["test", "--no-run", "--lib", "--package=Common"],
+    //     "filter": {
+    //       "name": "Common",
+    //       "kind": "lib"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in library 'Entities'",
+    //   "cargo": {
+    //     "args": ["test", "--no-run", "--lib", "--package=Entities"],
+    //     "filter": {
+    //       "name": "Entities",
+    //       "kind": "lib"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in library 'Infrastructure'",
+    //   "cargo": {
+    //     "args": ["test", "--no-run", "--lib", "--package=Infrastructure"],
+    //     "filter": {
+    //       "name": "Infrastructure",
+    //       "kind": "lib"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in library 'UseCases'",
+    //   "cargo": {
+    //     "args": ["test", "--no-run", "--lib", "--package=UseCases"],
+    //     "filter": {
+    //       "name": "UseCases",
+    //       "kind": "lib"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
     {
       "type": "lldb",
       "request": "launch",
-      "name": "Debug unit tests in library 'UserApi'",
+      "name": "Debug executable 'BackendSrv'",
       "cargo": {
-        "args": ["test", "--no-run", "--lib", "--package=UserApi"],
+        "args": ["build", "--bin=BackendSrv", "--package=BackendSrv"],
         "filter": {
-          "name": "UserApi",
-          "kind": "lib"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug unit tests in library 'Common'",
-      "cargo": {
-        "args": ["test", "--no-run", "--lib", "--package=Common"],
-        "filter": {
-          "name": "Common",
-          "kind": "lib"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug unit tests in library 'Entities'",
-      "cargo": {
-        "args": ["test", "--no-run", "--lib", "--package=Entities"],
-        "filter": {
-          "name": "Entities",
-          "kind": "lib"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug unit tests in library 'Infrastructure'",
-      "cargo": {
-        "args": ["test", "--no-run", "--lib", "--package=Infrastructure"],
-        "filter": {
-          "name": "Infrastructure",
-          "kind": "lib"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug unit tests in library 'UseCases'",
-      "cargo": {
-        "args": ["test", "--no-run", "--lib", "--package=UseCases"],
-        "filter": {
-          "name": "UseCases",
-          "kind": "lib"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug executable 'Main'",
-      "cargo": {
-        "args": ["build", "--bin=Main", "--package=Main"],
-        "filter": {
-          "name": "Main",
+          "name": "BackendSrv",
           "kind": "bin"
         }
       },
-      "args": [],
-      "cwd": "${workspaceFolder}"
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug unit tests in executable 'Main'",
-      "cargo": {
-        "args": ["test", "--no-run", "--bin=Main", "--package=Main"],
-        "filter": {
-          "name": "Main",
-          "kind": "bin"
-        }
-      },
-      "args": [],
+      "args": ["-l", "docs/out/10415896.json"],
       "cwd": "${workspaceFolder}"
     }
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in executable 'BackendSrv'",
+    //   "cargo": {
+    //     "args": [
+    //       "test",
+    //       "--no-run",
+    //       "--bin=BackendSrv",
+    //       "--package=BackendSrv"
+    //     ],
+    //     "filter": {
+    //       "name": "BackendSrv",
+    //       "kind": "bin"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // }
   ]
 }

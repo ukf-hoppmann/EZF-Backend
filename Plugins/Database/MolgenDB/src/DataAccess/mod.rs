@@ -63,7 +63,7 @@ pub(crate) mod SqlScripts {
     const INSERT_FORMFIELD: &'static str = "insertformfield.sql";
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
-    const INSERT_OR_UPDATE_FORMVALUES: &'static str = "formvalues.sql";
+    const INSERT_OR_UPDATE_FORMVALUES: &'static str = "insertformvalues.sql";
     const INSERT_OR_UPDATE_ENUMVALUES: &'static str = "enumvalues.sql";
     const INSERT_OR_UPDATE_DATETIMEVALUE: &'static str = "datetimevalue.sql";
     const INSERT_OR_UPDATE_TEXTVALUE: &'static str = "textvalue.sql";
@@ -399,8 +399,7 @@ pub(crate) mod SqlScripts {
                     }
                 }
                 WriteToDBType::InsertOrUpdateFormValues => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_FORMVALUES);
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_OR_UPDATE_FORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

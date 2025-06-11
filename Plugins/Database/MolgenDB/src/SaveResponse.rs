@@ -69,13 +69,48 @@ impl SaveResponse {
                     let affectedRows;
                     let mut repository = Box::new(ResultDataRepository::default());
                     match request.userFunction {
+                        KindOfUserFunction::DATASETLOADER => {
+                            affectedRows = async_std::task::block_on(async {
+                                let mut affRows = 0xffffffff;
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let updatingResult =
+                                        crate::Transformation::Write::DBLoader::Dataset::InsertLoaderDataset(
+                                            &username,
+                                            &queries,
+                                            &transaction,
+                                        )
+                                        .await;
+                                    if let Ok(updatedRows) = updatingResult {
+                                        let _ = transaction.commit().await;
+                                        affRows = updatedRows;
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &updatingResult.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                } else {
+                                    let mut errorRepo = Box::new(ErrorRepository::default());
+                                    errorRepo.error =
+                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                            &transactionResult.err().unwrap().to_string(),
+                                        )));
+                                    this.repository = Some(errorRepo);
+                                }
+                                affRows
+                            });
+                        }
                         KindOfUserFunction::PROCSSTEMPLATELOADER => {
                             affectedRows = async_std::task::block_on(async {
                                 let mut affRows = 0xffffffff;
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::DBLoader::ProcessTemplates::InsertLoaderData(
+                                        crate::Transformation::Write::DBLoader::ProcessTemplates::InsertProcessLoaderData(
                                             &username,
                                             &queries,
                                             &transaction,

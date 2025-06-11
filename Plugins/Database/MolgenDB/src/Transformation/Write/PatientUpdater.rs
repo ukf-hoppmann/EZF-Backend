@@ -13,6 +13,117 @@ use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchD
 use Entities::Data::PatientCore::{PatientCore, Sex};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
+pub(crate) async fn SavePatient(
+    isNew: bool,
+    patient: &mut PatientCore,
+    userId: &String,
+    insertPatientExpression: &str,
+    updatePatientExpression: &str,
+    insertPatientIdentifierExpression: &str,
+    updatePatientIdentifierExpression: &str,
+    affectedRows: &mut u64,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let sex;
+    match patient.sex {
+        Sex::Male => sex = "m".to_string(),
+        Sex::Female => sex = "f".to_string(),
+        Sex::Unknown => sex = "u".to_string(),
+    }
+
+    let mut date = NaiveDate::default();
+    if let Some(dateStr) = patient.birth_date.as_str() {
+        date = match chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d") {
+            Ok(date) => date.clone(),
+            Err(_) => return Err(WeldsError::InsertFailed("Invalid date".to_string())),
+        };
+    }
+
+    if isNew {
+        let transactionResult = executeAsync(
+            insertPatientExpression,
+            &[
+                patient.id.as_ref().unwrap(),
+                &patient.first_name,
+                &patient.last_name,
+                &patient.primary_hospital_id,
+                &date,
+                &sex,
+                userId,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+    } else {
+        //patient.id = Some(originalPatientId);
+        let transactionResult = executeAsync(
+            updatePatientExpression,
+            &[
+                patient.id.as_ref().unwrap(),
+                &patient.first_name,
+                &patient.last_name,
+                &patient.primary_hospital_id,
+                &date,
+                &sex,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+    }
+
+    let expression =
+        GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string()).unwrap();
+    let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+        &expression,
+        &[patient.id.as_ref().unwrap()],
+        transaction,
+    )
+    .await?;
+
+    if !patient.identifiers.is_empty() {
+        let ref patIdentifiers = patient.identifiers;
+        for identifier in patIdentifiers.iter() {
+            let transactionResult;
+            let foundPatientIdentifier = patientIdentifiers.iter().enumerate().find(|item| {
+                item.1
+                    .identifier_type
+                    .as_ref()
+                    .unwrap()
+                    .eq(&identifier.identifierType)
+            });
+            if foundPatientIdentifier.is_none() {
+                transactionResult = executeAsync(
+                    insertPatientIdentifierExpression,
+                    &[
+                        patient.id.as_ref().unwrap(),
+                        &identifier.identifierType,
+                        &identifier.value,
+                        userId,
+                    ],
+                    transaction,
+                )
+                .await?;
+            } else {
+                transactionResult = executeAsync(
+                    updatePatientIdentifierExpression,
+                    &[
+                        patient.id.as_ref().unwrap(),
+                        &identifier.identifierType,
+                        &identifier.value,
+                    ],
+                    transaction,
+                )
+                .await?;
+            }
+            *affectedRows += transactionResult.rows_affected();
+        }
+    }
+
+    Ok(*affectedRows)
+}
+
 pub(crate) async fn InsertOrUpdatePatient(
     username: &str,
     expressions: &Vec<String>,
@@ -56,111 +167,25 @@ pub(crate) async fn InsertOrUpdatePatient(
 
     let paramStr = first.0.trim().to_string();
     let params = paramStr.split_once(';').unwrap();
-
     let isNew = params.0.trim().to_lowercase().parse::<bool>().unwrap();
+
     let encodedJson = general_purpose::STANDARD.decode(&params.1);
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
-        let patientResult = serde_json::from_str::<PatientCore>(&json);
-        if let Ok(patient) = patientResult.as_ref() {
-            // let originalPatientId = match patient.id {
-            //     Some(ref id) => id.clone(),
-            //     None => String::default(),
-            // };
-
-            let sex;
-            match patient.sex {
-                Sex::Male => sex = "m".to_string(),
-                Sex::Female => sex = "f".to_string(),
-                Sex::Unknown => sex = "u".to_string(),
-            }
-
-            let mut date = NaiveDate::default();
-            if let Some(dateStr) = patient.birth_date.as_str() {
-                date = match chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d") {
-                    Ok(date) => date.clone(),
-                    Err(_) => return Err(WeldsError::InsertFailed("Invalid date".to_string())),
-                };
-            }
-
-            if isNew {
-                let transactionResult = executeAsync(
-                    insertPatientExpression,
-                    &[
-                        patient.id.as_ref().unwrap(),
-                        &patient.first_name,
-                        &patient.last_name,
-                        &patient.primary_hospital_id,
-                        &date,
-                        &sex,
-                        userId,
-                    ],
-                    transaction,
-                )
-                .await?;
-                *affectedRows += transactionResult.rows_affected();
-            } else {
-                //patient.id = Some(originalPatientId);
-                let transactionResult = executeAsync(
-                    updatePatientExpression,
-                    &[
-                        patient.id.as_ref().unwrap(),
-                        &patient.first_name,
-                        &patient.last_name,
-                        &patient.primary_hospital_id,
-                        &date,
-                        &sex,
-                    ],
-                    transaction,
-                )
-                .await?;
-                *affectedRows += transactionResult.rows_affected();
-            }
-
-            let expression =
-                GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string())
-                    .unwrap();
-            let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                &expression,
-                &[patient.id.as_ref().unwrap()],
+        let mut patientResult = serde_json::from_str::<PatientCore>(&json);
+        if let Ok(patient) = patientResult.as_mut() {
+            SavePatient(
+                isNew,
+                patient,
+                userId,
+                insertPatientExpression,
+                updatePatientExpression,
+                insertPatientIdentifierExpression,
+                updatePatientIdentifierExpression,
+                affectedRows,
                 transaction,
             )
             .await?;
-            for identifier in patient.identifiers.iter() {
-                let transactionResult;
-                let foundPatientIdentifier = patientIdentifiers.iter().enumerate().find(|item| {
-                    item.1
-                        .identifier_type
-                        .as_ref()
-                        .unwrap()
-                        .eq(&identifier.identifierType)
-                });
-                if foundPatientIdentifier.is_none() {
-                    transactionResult = executeAsync(
-                        insertPatientIdentifierExpression,
-                        &[
-                            patient.id.as_ref().unwrap(),
-                            &identifier.identifierType,
-                            &identifier.value,
-                            userId,
-                        ],
-                        transaction,
-                    )
-                    .await?;
-                } else {
-                    transactionResult = executeAsync(
-                        updatePatientIdentifierExpression,
-                        &[
-                            patient.id.as_ref().unwrap(),
-                            &identifier.identifierType,
-                            &identifier.value,
-                        ],
-                        transaction,
-                    )
-                    .await?;
-                }
-                *affectedRows += transactionResult.rows_affected();
-            }
         }
     }
 

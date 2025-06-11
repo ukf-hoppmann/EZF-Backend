@@ -25,6 +25,7 @@ use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use welds::{Client, WeldsError};
 use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
+use Entities::Data::FormData::Field;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 type Root = Vec<Proccess>;
@@ -50,29 +51,7 @@ struct Form {
     #[serde(rename = "form_position")]
     pub form_position: i32,
     #[serde(rename = "form_fields")]
-    pub form_fields: Vec<FormField>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FormField {
-    #[serde(rename = "field_id")]
-    pub field_id: String,
-    #[serde(rename = "field_name")]
-    pub field_name: String,
-    #[serde(rename = "field_abbreviation")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_abbreviation: Option<String>,
-    #[serde(rename = "field_type")]
-    pub field_type: String,
-    #[serde(rename = "field_mandatory")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_mandatory: Option<bool>,
-    #[serde(rename = "field_value")]
-    pub field_value: String,
-    #[serde(rename = "enum_values")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enum_values: Option<Vec<String>>,
+    pub form_fields: Vec<Field>,
 }
 
 async fn InsertProcesses(
@@ -181,6 +160,7 @@ async fn InsertFields(
         let fieldName = field.field_name.clone();
         let fieldType = field.field_type.clone();
         let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
+
         if field.field_abbreviation.is_some() {
             fieldAbbreviation = field.field_abbreviation.as_ref().unwrap().clone();
         }
@@ -247,7 +227,7 @@ async fn InsertFields(
     Ok(*affectedRows)
 }
 
-pub(crate) async fn InsertLoaderData(
+pub(crate) async fn InsertProcessLoaderData(
     username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
@@ -314,6 +294,11 @@ pub(crate) async fn InsertLoaderData(
                 transaction,
             )
             .await?;
+        } else if let Err(e) = rootResult {
+            return Err(WeldsError::InsertFailed(format!(
+                "Failed to parse patient: {}",
+                e
+            )));
         }
     }
 

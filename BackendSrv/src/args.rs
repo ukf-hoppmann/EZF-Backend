@@ -29,6 +29,14 @@ pub struct Args {
     pub dir: bool,
 
     #[arg(
+        short = 't',
+        long = "template",
+        action=ArgAction::SetTrue,
+        help = "Indicates that JSON file(s) has template(s) to load into DB."
+    )]
+    pub template: bool,
+
+    #[arg(
         short = 'l',
         long = "load",
         value_name = "(<directory>) | (<file>[,<file>...])",

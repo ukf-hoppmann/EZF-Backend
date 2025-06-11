@@ -1,5 +1,7 @@
 #![allow(non_snake_case)]
 
+use std::sync::Mutex;
+
 /// Represents the command-line arguments for the application.
 ///
 /// This struct is typically used to parse and store the arguments
@@ -12,7 +14,7 @@ use Common::Helper::Functions::{readfiletostring, to_static_str};
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
 use UserApi::ApiHelper::{
-    ApiCalls::{processPersistUser, processProcessesTemplateLoader},
+    ApiCalls::{processLoader, processPersistUser},
     ApiStartUp,
 };
 
@@ -58,16 +60,27 @@ fn loadFiles(args: &Args, username: &str) -> bool {
             .to_str()
             .unwrap()
             .split(',')
+            .map(|s| to_static_str(s.to_string()))
             .collect::<Vec<_>>();
     }
 
+    struct InnerLoaderFiles {
+        files: Vec<&'static str>,
+    }
+    let innerLoaderFiles = InnerLoaderFiles {
+        files: loaderfiles.clone(),
+    };
+
     let mut result = false;
-    for loaderfile in loaderfiles.into_iter() {
-        let readResult = readfiletostring(loaderfile);
+    let locker = Mutex::new(innerLoaderFiles);
+
+    for index in 0..loaderfiles.len() {
+        let innerLockedFiles = locker.lock().unwrap();
+        let readResult = readfiletostring(innerLockedFiles.files.get(index).unwrap());
         if readResult.is_ok() {
             let valueResult = serde_json::from_str(readResult.as_ref().unwrap());
             result = match valueResult {
-                Ok(value) => processProcessesTemplateLoader(username, &value),
+                Ok(value) => processLoader(username, &value, args.template),
                 Err(_) => false,
             };
             if !result {
@@ -110,7 +123,7 @@ async fn main() {
             }
         }
 
-        if !args.sysuser && !args.dir && args.path.is_none() {
+        if !args.sysuser && !args.dir && !args.template && args.path.is_none() {
             // If no specific action is requested, start the API server.
             let apiThread = ApiStartUp::startApi();
             let _ = apiThread.unwrap().join();

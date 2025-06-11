@@ -74,7 +74,52 @@ pub fn processPersistUser(
     Ok(response)
 }
 
-pub fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
+pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> bool {
+    if isTemplate {
+        processProcessesTemplateLoader(username, dbData)
+    } else {
+        processDatasetLoader(username, dbData)
+    }
+}
+
+pub(crate) fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
+    let mut result = false;
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
+
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            username,
+            general_purpose::STANDARD.encode(dbData.to_string()),
+            WriteToDBType::InsertPatient.to_string(),
+            WriteToDBType::UpdatePatient.to_string(),
+            WriteToDBType::InsertPatientIdentifier.to_string(),
+            WriteToDBType::UpdatePatientIdentifier.to_string(),
+            WriteToDBType::InsertProcess.to_string(),
+            WriteToDBType::InsertForm.to_string(),
+            WriteToDBType::InsertField.to_string(),
+            WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFormField.to_string(),
+            WriteToDBType::InsertProcessForms.to_string(),
+            WriteToDBType::InsertProcessValues.to_string(),
+            WriteToDBType::UpdateProcessValues.to_string(),
+            WriteToDBType::InsertOrUpdateFormValues.to_string(),
+        );
+
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+            }
+        }
+    }
+
+    result
+}
+
+pub(crate) fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
     let mut result = false;
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
@@ -333,7 +378,7 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     This function is used to process the persist process form from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processPersistProcessForm(
+pub fn processPersistProcessForm(
     username: &str,
     isNew: bool,
     processValueId: &str,
@@ -375,7 +420,7 @@ pub(crate) fn processPersistProcessForm(
     result
 }
 
-pub(crate) fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
+pub fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(

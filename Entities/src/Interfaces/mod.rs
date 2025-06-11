@@ -9,10 +9,9 @@ pub enum KindOfDataType {
     Unknown = 0x0,
     PatientCore = 0x1,
     ConfigCore = 0x2,
-    ProcessCore = 0x3,
-    Process = 0x4,
-    Form = 0x5,
-    ResultData = 0x6,
+    Process = 0x3,
+    Form = 0x4,
+    ResultData = 0x5,
     Error = 0x100,
 }
 
@@ -46,7 +45,8 @@ custom_derive! {
         // ----------------------
         FORMBYPATIENTID = 0x10,
         // loader ---------------
-        PROCSSTEMPLATELOADER = 0x20,
+        DATASETLOADER = 0x20,
+        PROCSSTEMPLATELOADER = 0x21,
     }
 }
 

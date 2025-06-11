@@ -219,8 +219,8 @@ impl IDataSource for MolgenDb {
         );
 
         let request = self.getRequest();
-        let op = request.getOperation();
-        match op {
+        let operation = request.getOperation();
+        match operation {
             KindOfOperation::Load => {
                 let rt = tokio::runtime::Runtime::new().unwrap();
                 let _entered = rt.enter();

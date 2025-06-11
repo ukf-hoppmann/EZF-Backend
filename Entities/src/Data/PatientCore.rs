@@ -21,7 +21,7 @@ pub enum Sex {
 }
 
 #[repr(C)]
-#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(rename = "type")]
     pub identifierType: String,
@@ -35,7 +35,7 @@ pub struct Identifier {
     Genetic data will be linked but stored in a different struct.
 */
 #[repr(C)]
-#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
     pub id: Option<String>,
     pub first_name: String,
@@ -43,6 +43,7 @@ pub struct PatientCore {
     pub primary_hospital_id: String,
     pub birth_date: Value,
     pub sex: Sex,
+    #[serde(skip_deserializing)]
     pub identifiers: Vec<Identifier>,
 }
 

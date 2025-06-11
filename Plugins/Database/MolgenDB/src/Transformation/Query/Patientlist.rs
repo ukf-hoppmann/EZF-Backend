@@ -40,14 +40,17 @@ pub(crate) fn CreatePatientlist(
             "m" => patientCore.sex = Sex::Male,
             _ => patientCore.sex = Sex::Unknown,
         }
+        let mut identifiers = Vec::new();
         let patientIdentifiers =
             fetchData::<PatientIdentifierListResultData>(expression, &[&patient.id], connector)?;
         for patientIdentifier in patientIdentifiers.iter() {
-            patientCore.identifiers.push(Identifier {
+            identifiers.push(Identifier {
                 identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
                 value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
             });
         }
+
+        patientCore.identifiers = identifiers.clone();
         repository.molgenDbData.push(Box::new(patientCore));
     }
 

@@ -97,8 +97,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                     field.field_id = fieldResult.id.clone();
                     field.field_name = fieldResult.field_name.clone();
                     field.field_type = fieldResult.field_type.clone();
-                    field.field_order = fieldResult.field_order;
-                    field.field_mandatory = fieldResult.field_manatory;
+                    field.field_order = Some(fieldResult.field_order);
+                    field.field_mandatory = Some(fieldResult.field_manatory);
                     let fieldEnumTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
                     let fieldEnumType = fieldEnumTypeResult.unwrap();

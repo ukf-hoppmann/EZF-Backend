@@ -15,55 +15,6 @@ use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ProcessesCore {
-    pub piz: String,
-    pub patient_id: String,
-    pub processes: Option<Vec<Process>>,
-}
-
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for ProcessesCore {}
-unsafe impl Sync for ProcessesCore {}
-
-/*
- * This implementation is used to implement the IDynamic trait
- */
-impl IDynamic for ProcessesCore {
-    /*
-     * This function returns the plugin as any
-     */
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    /*
-     * This function returns the plugin as mutable any
-     */
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for ProcessesCore {
-    fn getType(&self) -> KindOfDataType {
-        KindOfDataType::ProcessCore
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
-    }
-}
-
-#[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Process {
     pub process_id: String,

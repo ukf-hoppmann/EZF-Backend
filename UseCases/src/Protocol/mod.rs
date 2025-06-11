@@ -52,5 +52,6 @@ custom_derive! {
         // writing to database
         PersistProcessForm = 0x100,
         ProcessTemplateLoader = 0x110,
+        DatasetLoader = 0x120,
     }
 }

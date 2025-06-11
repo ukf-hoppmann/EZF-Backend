@@ -47,6 +47,7 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::ProcessTemplateLoader => {
                     super::Builder::BuildProcessTemplateLoader(params)
                 }
+                ProcessTrackerFuncton::DatasetLoader => super::Builder::BuildDatasetLoader(params),
             }
         } else {
             GeneralFunctionFactory::CreateProtocol(function, params)

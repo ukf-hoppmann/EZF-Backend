@@ -1,11 +1,7 @@
 IF (EXISTS (SELECT * FROM users
     WHERE
-            username = @p1
-            AND first_name = @p2
-            AND last_name = @p3
+        username = @p1
     ))
-    UPDATE users SET created_by = @p4
+    UPDATE users SET first_name = @p2, last_name = @p3
         WHERE
             username = @p1
-            AND first_name = @p2
-            AND last_name = @p3

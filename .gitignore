@@ -4,6 +4,7 @@
 target
 *.ini
 *_test.json
+docs/out
 Config/config.json
 srvlog*.yml
 deployment

@@ -3,7 +3,7 @@
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::error;
+use serde_json::{error, Value};
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -60,12 +60,24 @@ impl IData for Form {
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Field {
+    #[serde(rename = "field_id")]
     pub field_id: String,
+    #[serde(rename = "field_name")]
     pub field_name: String,
-    pub field_type: String,
-    pub field_value: serde_json::Value,
-    pub field_mandatory: bool,
-    pub field_order: i32,
+    #[serde(rename = "field_abbreviation")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub enum_values: Option<Vec<String>>, // Only relevant for enum type fields
+    pub field_abbreviation: Option<String>,
+    #[serde(rename = "field_type")]
+    pub field_type: String,
+    #[serde(rename = "field_mandatory")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_mandatory: Option<bool>,
+    #[serde(rename = "field_value")]
+    pub field_value: Value,
+    #[serde(rename = "field_order")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_order: Option<i32>,
+    #[serde(rename = "enum_values")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enum_values: Option<Vec<String>>,
 }
