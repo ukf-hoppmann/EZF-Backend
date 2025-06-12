@@ -56,7 +56,6 @@ pub(crate) async fn SavePatient(
         .await?;
         *affectedRows += transactionResult.rows_affected();
     } else {
-        //patient.id = Some(originalPatientId);
         let transactionResult = executeAsync(
             updatePatientExpression,
             &[

@@ -1,14 +1,48 @@
-use std::fs;
-
-/// This module imports various API helper functions, entity wrappers, and request guards
-/// used for handling REST API endpoints in the UserApi. The imported items include:
-///
-/// - API call processors for forms, patients, and processes.
-/// - Entity wrappers for patients and processes.
-/// - Request guards for API key, JWT token handling, and user authorization.
-///
-/// These imports facilitate the implementation of REST API logic by providing
-/// reusable components for authentication, authorization, and data processing.
+//! # UiApi
+//!
+//! This module provides REST API endpoints for the User API, handling authentication, authorization, logging, and CRUD operations for patients and processes.
+//!
+//! ## Endpoints
+//!
+//! - `all_options`: Handles HTTP OPTIONS requests for CORS preflight.
+//! - `getVersion`: Returns the current version of the application.
+//! - `getAuthorize`: Handles user authorization and redirects after login.
+//! - `getRedirect`: Handles redirection after login with an ID token.
+//! - `logMessageFromUi`: Receives and logs messages from the UI with a specified log level.
+//! - `loadProcessTemplates`: Loads process templates from the provided JSON payload.
+//! - `getLoginUrl`: Returns the login URL for authentication.
+//! - `getLogoutUrl`: Returns the logout URL for authentication.
+//! - `getLogout`: Logs out the user and clears authentication cookies.
+//! - `getPatientList`: Retrieves the list of patients.
+//! - `getTemplateProcessList`: Retrieves the list of template processes.
+//! - `getTemplateProcess`: Retrieves a specific template process by its ID.
+//! - `getTemplateForm`: Retrieves a specific template form by process and form ID.
+//! - `getProcessListByPatientId`: Retrieves the list of processes for a given patient ID.
+//! - `getProcessByProcessValueId`: Retrieves a process by its process value ID.
+//! - `getFormByProcessValueId`: Retrieves a form by process value ID and form ID.
+//! - `getProcessById`: Retrieves a process by ID, either as a template or a patient-specific process.
+//! - `getFormById`: Retrieves a form by ID, either as a template or a patient-specific form.
+//! - `persistProcessForm`: Persists a process form (create or update).
+//! - `persistPatient`: Persists a patient (create or update).
+//!
+//! ## Authentication
+//!
+//! Most endpoints require a valid JWT token for authentication, provided via the `JwToken` request guard. Some endpoints use an API key.
+//!
+//! ## Logging
+//!
+//! Each endpoint logs the user identity and function name for auditing and debugging purposes.
+//!
+//! ## Error Handling
+//!
+//! Endpoints return a `NetworkResponse` error type on failure, or the expected data wrapped in a `Result` on success.
+//!
+//! ## Dependencies
+//!
+//! - Uses Rocket for HTTP routing and request handling.
+//! - Uses Rocket Okapi for OpenAPI documentation.
+//! - Uses Serde for JSON serialization/deserialization.
+//! - Relies on internal modules for business logic, authentication, and logging.
 use crate::ApiHelper::{
     ApiCalls::{
         processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
@@ -37,6 +71,7 @@ use rocket::{
 };
 use rocket_okapi::openapi;
 use serde_json::Value;
+use std::process::Command;
 use Common::{Helper::Functions::getHomeDir, Logging::Logger::Log};
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
 use Infrastructure::MainSetup::MainConfigFactory;
@@ -54,22 +89,14 @@ pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, N
         log::LevelFilter::Debug,
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
-    let path = getHomeDir();
-    let cargo_toml =
-        fs::read_to_string(format!("{}/Cargo.toml", path)).expect("Unable to read Cargo.toml");
-    let mut version = "unknown".to_string();
-    for line in cargo_toml.lines() {
-        if line.starts_with("version") {
-            version = line
-                .split('=')
-                .nth(1)
-                .unwrap_or("unknown")
-                .trim()
-                .replace('"', "");
-            break;
-        }
-    }
 
+    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let output = Command::new(backendService)
+        .arg("-V")
+        .output()
+        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
+
+    let version = String::from_utf8(output.stdout).unwrap();
     Ok(version)
 }
 

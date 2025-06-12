@@ -75,7 +75,7 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::DBLoader::Dataset::InsertLoaderDataset(
+                                        crate::Transformation::Write::DBLoader::PatientsAndProcessDatasetsLoader::LoadPatientAndProcessDatasets(
                                             &username,
                                             &queries,
                                             &transaction,
@@ -110,7 +110,7 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::DBLoader::ProcessTemplates::InsertProcessLoaderData(
+                                        crate::Transformation::Write::DBLoader::ProcessTemplatesLoader::LoadProcessTemplates(
                                             &username,
                                             &queries,
                                             &transaction,

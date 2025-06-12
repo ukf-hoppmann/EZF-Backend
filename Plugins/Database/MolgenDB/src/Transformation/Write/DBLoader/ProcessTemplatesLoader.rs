@@ -1,17 +1,17 @@
-//! This module provides functionality for processing and loading templates into the database.
+//! This module provides functionality for loading and processing templates into the database.
 //!
-//! It utilizes SQL scripts for querying and writing expressions, and interacts with internal data
-//! structures such as users, field types, and scheme-related identifiers (fields, forms, processes).
+//! It utilizes SQL scripts for querying and writing data, and interacts with internal data structures
+//! such as users, field types, and scheme-related result data.
 //!
 //! # Modules Used
-//! - `DataAccess::SqlScripts`: For obtaining SQL query and write expressions.
+//! - `DataAccess::SqlScripts`: Provides functions for obtaining SQL query and write expressions.
 //! - `InternalData::users::DBUser`: Represents a database user.
 //! - `InternalData::KindOfFieldType`: Enum for different field types.
-//! - `InternalData::Scheme`: Contains result data types for field, form, and process identifiers.
+//! - `InternalData::Scheme`: Contains result data types for field and process identification.
 //!
 //! # Purpose
 //! The main purpose of this module is to facilitate the transformation and writing of process templates
-//! into the database, ensuring correct mapping and identification of fields, forms, and processes.
+//! into the MolgenDB database, ensuring correct mapping and handling of internal data structures.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{
@@ -54,7 +54,7 @@ struct Form {
     pub form_fields: Vec<Field>,
 }
 
-async fn InsertProcesses(
+async fn InsertTemplates(
     processes: &mut Vec<Proccess>,
     userId: &String,
     affectedRows: &mut u64,
@@ -227,7 +227,7 @@ async fn InsertFields(
     Ok(*affectedRows)
 }
 
-pub(crate) async fn InsertProcessLoaderData(
+pub(crate) async fn LoadProcessTemplates(
     username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
@@ -281,7 +281,7 @@ pub(crate) async fn InsertProcessLoaderData(
         let json = String::from_utf8(decodedJson).unwrap();
         let mut rootResult = serde_json::from_str::<Root>(&json);
         if let Ok(processes) = rootResult.as_mut() {
-            InsertProcesses(
+            InsertTemplates(
                 processes,
                 userId,
                 affectedRows,

@@ -1,37 +1,74 @@
-/// This module provides functionality for loading datasets into the database.
+/// Loads a process dataset from a JSON string and inserts it into the database.
 ///
-/// It imports necessary modules and types for:
-/// - Accessing SQL scripts for query and write expressions.
-/// - Handling internal data structures such as users, field types, and scheme-related results.
-/// - Performing transformations and updates for forms and patients.
+/// This function deserializes the provided JSON string into a `Dataset` struct,
+/// then inserts the process, its forms, fields, and values into the database using
+/// the provided SQL expressions and a database transaction. It updates the number
+/// of affected rows and manages the relationships between processes, forms, fields,
+/// and their values.
 ///
-/// The imported items are used to facilitate the process of transforming and writing data
-/// into the database in a structured and type-safe manner.
+/// # Arguments
+///
+/// * `json` - A JSON string representing the process dataset to be loaded.
+/// * `patientId` - A mutable reference to the patient ID associated with the dataset.
+/// * `userId` - A reference to the user ID performing the operation.
+/// * `insertProcessExpression` - SQL expression for inserting a process.
+/// * `insertFormExpression` - SQL expression for inserting a form.
+/// * `insertProcessFormsExpression` - SQL expression for linking a process and a form.
+/// * `insertFieldExpression` - SQL expression for inserting a field.
+/// * `insertEnumOptionExpression` - SQL expression for inserting enum options for fields.
+/// * `insertFormFieldExpression` - SQL expression for linking a form and a field.
+/// * `formvaluesExpression` - SQL expression for inserting form values.
+/// * `insertprocessvaluesExpression` - SQL expression for inserting process values.
+/// * `updateprocessvaluesExpression` - SQL expression for updating process values.
+/// * `affectedRows` - A mutable reference to the number of affected rows (will be updated).
+/// * `transaction` - A reference to the database transaction client.
+///
+/// # Returns
+///
+/// Returns a `Result` containing the total number of affected rows on success,
+/// or a `WeldsError` if an error occurs during parsing or database operations.
+///
+/// # Errors
+///
+/// Returns an error if the JSON cannot be parsed or if any database operation fails.
+///
+/// # Example
+///
+/// ```rust
+/// let affected_rows = 0u64;
+/// let result = LoadProcessDataset(
+///     json_str,
+///     &mut patient_id,
+///     &user_id,
+///     insert_process_sql,
+///     insert_form_sql,
+///     insert_process_forms_sql,
+///     insert_field_sql,
+///     insert_enum_option_sql,
+///     insert_form_field_sql,
+///     form_values_sql,
+///     insert_process_values_sql,
+///     update_process_values_sql,
+///     &mut affected_rows,
+///     transaction_client,
+/// ).await;
+/// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
-        users::DBUser,
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, PatientResultData, ProcessIdByProcessNameResultData,
+            FieldIdByFieldNameResultData, ProcessIdByProcessNameResultData,
             ProcessValueIdByPatientIdAndProcessIdResultData,
         },
     },
-    Transformation::Write::{FormUpdater::SaveForm, PatientUpdater::SavePatient},
+    Transformation::Write::FormUpdater::SaveForm,
 };
-use base64::{engine::general_purpose, Engine};
-use serde_derive::Deserialize;
-use serde_derive::Serialize;
+use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
-use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
-struct Patient {
-    pub dataassoc: PatientCore,
-}
+use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchDataAsync};
+use Entities::Data::{FormData::Form, ProcessCore::Process};
+use Infrastructure::Datasource::QueryType;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -321,154 +358,51 @@ async fn InsertValues(
     Ok(*affectedRows)
 }
 
-pub(crate) async fn InsertLoaderDataset(
-    username: &str,
-    expressions: &Vec<String>,
+pub(crate) async fn LoadProcessDataset(
+    json: &str,
+    patientId: &mut String,
+    userId: &String,
+    insertProcessExpression: &str,
+    insertFormExpression: &str,
+    insertProcessFormsExpression: &str,
+    insertFieldExpression: &str,
+    insertEnumOptionExpression: &str,
+    insertFormFieldExpression: &str,
+    formvaluesExpression: &str,
+    insertprocessvaluesExpression: &str,
+    updateprocessvaluesExpression: &str,
+    affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
-
-    let ref mut affectedRows = 0;
-    let ref mut insertPatientExpression = String::default();
-    let ref mut updatePatientExpression = String::default();
-    let ref mut insertPatientIdentifierExpression = String::default();
-    let ref mut updatePatientIdentifierExpression = String::default();
-    let ref mut insertFormExpression = String::default();
-    let ref mut insertFieldExpression = String::default();
-    let ref mut insertProcessExpression = String::default();
-    let ref mut insertEnumOptionExpression = String::default();
-    let ref mut insertFormFieldExpression = String::default();
-    let ref mut insertProcessFormsExpression = String::default();
-    let ref mut formvaluesExpression = String::default();
-    let ref mut insertprocessvaluesExpression = String::default();
-    let ref mut updateprocessvaluesExpression = String::default();
-
-    let ref userId = user.first().unwrap().id;
-    let firstOption = expressions[0].split_once(':');
-    let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
-
-    for expression in sqlScripts.iter() {
-        let expressionEnum = expression.parse::<WriteToDBType>();
-        if let Ok(expr) = expressionEnum {
-            match expr {
-                WriteToDBType::InsertPatient => {
-                    *insertPatientExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdatePatient => {
-                    *updatePatientExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertPatientIdentifier => {
-                    *insertPatientIdentifierExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdatePatientIdentifier => {
-                    *updatePatientIdentifierExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertForm => {
-                    *insertFormExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcess => {
-                    *insertProcessExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertField => {
-                    *insertFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertEnumOption => {
-                    *insertEnumOptionExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertFormField => {
-                    *insertFormFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcessForms => {
-                    *insertProcessFormsExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcessValues => {
-                    *insertprocessvaluesExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdateProcessValues => {
-                    *updateprocessvaluesExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertOrUpdateFormValues => {
-                    *formvaluesExpression = GetWriteExpression(expression).unwrap();
-                }
-
-                _ => unimplemented!(),
-            }
-        }
+    let mut datasetResult = serde_json::from_str::<Dataset>(&json);
+    if let Ok(dataset) = datasetResult.as_mut() {
+        let ref mut process = dataset.process;
+        InsertDataset(
+            process,
+            userId,
+            affectedRows,
+            patientId,
+            insertProcessExpression,
+            insertFormExpression,
+            insertProcessFormsExpression,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFormFieldExpression,
+            formvaluesExpression,
+            insertprocessvaluesExpression,
+            updateprocessvaluesExpression,
+            transaction,
+        )
+        .await?;
+        return Ok(*affectedRows);
+    } else if let Err(e) = datasetResult {
+        return Err(WeldsError::InsertFailed(format!(
+            "Failed to parse dataset: {}",
+            e
+        )));
     }
 
-    let param = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&param);
-    if let Ok(decodedJson) = encodedJson {
-        let json = String::from_utf8(decodedJson).unwrap();
-        let mut patientResult = serde_json::from_str::<Patient>(&json);
-        if let Ok(patientRef) = patientResult.as_mut() {
-            let ref mut patient = patientRef.dataassoc;
-
-            let expression =
-                GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
-            let patients = fetchDataAsync::<PatientResultData>(
-                &expression,
-                &[&patient.primary_hospital_id],
-                transaction,
-            )
-            .await?;
-
-            let isNew = patients.is_empty();
-            if isNew {
-                patient.id = Some(uuid::Uuid::new_v4().to_string());
-            } else {
-                patient.id = Some(patients.first().unwrap().id.clone());
-            }
-
-            SavePatient(
-                isNew,
-                patient,
-                userId,
-                insertPatientExpression,
-                updatePatientExpression,
-                insertPatientIdentifierExpression,
-                updatePatientIdentifierExpression,
-                affectedRows,
-                transaction,
-            )
-            .await?;
-
-            let mut datasetResult = serde_json::from_str::<Dataset>(&json);
-            if let Ok(dataset) = datasetResult.as_mut() {
-                let ref mut process = dataset.process;
-                let patientId = patient.id.as_mut().unwrap();
-                InsertDataset(
-                    process,
-                    userId,
-                    affectedRows,
-                    patientId,
-                    insertProcessExpression,
-                    insertFormExpression,
-                    insertProcessFormsExpression,
-                    insertFieldExpression,
-                    insertEnumOptionExpression,
-                    insertFormFieldExpression,
-                    formvaluesExpression,
-                    insertprocessvaluesExpression,
-                    updateprocessvaluesExpression,
-                    transaction,
-                )
-                .await?;
-            } else if let Err(e) = datasetResult {
-                return Err(WeldsError::InsertFailed(format!(
-                    "Failed to parse dataset: {}",
-                    e
-                )));
-            }
-        } else if let Err(e) = patientResult {
-            return Err(WeldsError::InsertFailed(format!(
-                "Failed to parse patient: {}",
-                e
-            )));
-        }
-    }
-
-    Ok(*affectedRows)
+    Err(WeldsError::InsertFailed(
+        "Fatal error to parse process data".to_string(),
+    ))
 }
