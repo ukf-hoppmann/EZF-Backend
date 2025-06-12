@@ -1,68 +1,55 @@
-/// Loads a process dataset from a JSON string and inserts it into the database.
+/// Handles the insertion and loading of process datasets into the database, including related forms, fields, and values.
 ///
-/// This function deserializes the provided JSON string into a `Dataset` struct,
-/// then inserts the process, its forms, fields, and values into the database using
-/// the provided SQL expressions and a database transaction. It updates the number
-/// of affected rows and manages the relationships between processes, forms, fields,
-/// and their values.
+/// # Modules Used
+/// - `DataAccess::SqlScripts::GetQueryExpression`: Retrieves SQL query expressions.
+/// - `InternalData::KindOfFieldType`: Enum for field types.
+/// - `InternalData::Scheme`: Data structures for process, form, and field IDs.
+/// - `Transformation::Write::Entities`: Functions for setting various value types.
+/// - `Common::Database::MsSql::ConnectionFactory`: Async database execution and fetching.
+/// - `Entities::Data`: Core process and form data structures.
+/// - `Infrastructure::Datasource::QueryType`: Enum for query types.
 ///
-/// # Arguments
+/// # Main Functions
+/// - `InsertDataset`: Inserts a process and its related forms, fields, and values into the database.
+/// - `InsertForms`: Inserts forms related to a process.
+/// - `InsertFields`: Inserts fields for a form, including enum options if applicable.
+/// - `InsertValues`: Inserts or updates process values and saves form values.
+/// - `SaveForm`: Saves form values and delegates to appropriate value setters based on field type.
+/// - `LoadProcessDataset`: Entry point for loading a process dataset from JSON, deserializing it, and inserting it into the database.
 ///
-/// * `json` - A JSON string representing the process dataset to be loaded.
-/// * `patientId` - A mutable reference to the patient ID associated with the dataset.
-/// * `userId` - A reference to the user ID performing the operation.
-/// * `insertProcessExpression` - SQL expression for inserting a process.
-/// * `insertFormExpression` - SQL expression for inserting a form.
-/// * `insertProcessFormsExpression` - SQL expression for linking a process and a form.
-/// * `insertFieldExpression` - SQL expression for inserting a field.
-/// * `insertEnumOptionExpression` - SQL expression for inserting enum options for fields.
-/// * `insertFormFieldExpression` - SQL expression for linking a form and a field.
-/// * `formvaluesExpression` - SQL expression for inserting form values.
-/// * `insertprocessvaluesExpression` - SQL expression for inserting process values.
-/// * `updateprocessvaluesExpression` - SQL expression for updating process values.
-/// * `affectedRows` - A mutable reference to the number of affected rows (will be updated).
-/// * `transaction` - A reference to the database transaction client.
+/// # Parameters (for main functions)
+/// - `process`, `form`: Mutable references to process or form data structures.
+/// - `userId`, `patientId`, `processId`, `processValueId`: Identifiers for user, patient, process, and process value.
+/// - `affectedRows`: Mutable reference to track the number of affected database rows.
+/// - `*_Expression`: SQL query expressions for various insert/update operations.
+/// - `transaction`: Database transaction client.
 ///
-/// # Returns
+/// # Error Handling
+/// All functions return `anyhow::Result<u64, WeldsError>`, propagating errors from database operations or data parsing.
 ///
-/// Returns a `Result` containing the total number of affected rows on success,
-/// or a `WeldsError` if an error occurs during parsing or database operations.
+/// # Usage
+/// Typically, call `LoadProcessDataset` with a JSON string and required parameters to insert a complete process dataset into the database.
 ///
-/// # Errors
-///
-/// Returns an error if the JSON cannot be parsed or if any database operation fails.
-///
-/// # Example
-///
-/// ```rust
-/// let affected_rows = 0u64;
-/// let result = LoadProcessDataset(
-///     json_str,
-///     &mut patient_id,
-///     &user_id,
-///     insert_process_sql,
-///     insert_form_sql,
-///     insert_process_forms_sql,
-///     insert_field_sql,
-///     insert_enum_option_sql,
-///     insert_form_field_sql,
-///     form_values_sql,
-///     insert_process_values_sql,
-///     update_process_values_sql,
-///     &mut affected_rows,
-///     transaction_client,
-/// ).await;
-/// ```
+/// # Notes
+/// - Assumes all referenced SQL expressions and data structures are defined elsewhere.
+/// - Uses async/await for all database operations.
+/// - Handles different field types dynamically when saving form values.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, ProcessIdByProcessNameResultData,
+            FieldIdByFieldNameResultData, FormValueIdResultData, ProcessIdByProcessNameResultData,
             ProcessValueIdByPatientIdAndProcessIdResultData,
         },
     },
-    Transformation::Write::FormUpdater::SaveForm,
+    Transformation::Write::Entities::{
+        BooleanValue::SetBoolValue,
+        DatetimeValue::{SetDateValue, SetDatetimeValue},
+        EnumValue::SetEnumValue,
+        NumberValue::{SetFloatValue, SetIntValue},
+        TextValue::SetTextValue,
+    },
 };
 use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
@@ -153,6 +140,7 @@ async fn InsertForms(
     updateprocessvaluesExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
+    let new = false;
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref mut processId = process.process_id.clone();
         let processValueId = process.process_value_id.as_mut().unwrap();
@@ -187,6 +175,7 @@ async fn InsertForms(
         .await?;
 
         InsertValues(
+            new,
             form,
             userId,
             patientId,
@@ -287,7 +276,8 @@ async fn InsertFields(
     Ok(*affectedRows)
 }
 
-async fn InsertValues(
+pub(crate) async fn InsertValues(
+    new: bool,
     form: &Form,
     userId: &String,
     patientId: &mut String,
@@ -310,7 +300,7 @@ async fn InsertValues(
     )
     .await?;
 
-    let isNew = processValueIdResults.is_empty();
+    let isNew = new || processValueIdResults.is_empty();
     if isNew {
         let transactionResult = executeAsync(
             &insertprocessvaluesExpression,
@@ -344,7 +334,7 @@ async fn InsertValues(
         }
     }
 
-    SaveForm(
+    InsertFormFiledValues(
         form,
         userId,
         processValueId,
@@ -354,6 +344,135 @@ async fn InsertValues(
         transaction,
     )
     .await?; // Return 0 affected rows as a placeholder
+
+    Ok(*affectedRows)
+}
+
+async fn InsertFormFiledValues(
+    form: &Form,
+    userId: &String,
+    processValueId: &mut String,
+    patientId: &mut String,
+    formvaluesExpression: &str,
+    affectedRows: &mut u64,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let transactionResult = executeAsync(
+        &formvaluesExpression,
+        &[processValueId, &form.form_id, patientId, userId],
+        transaction,
+    )
+    .await?;
+    *affectedRows += transactionResult.rows_affected();
+
+    // get the form value id of the form values mapping table
+    let expression =
+        GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+    let formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
+        &expression,
+        &[patientId, processValueId, &form.form_id],
+        transaction,
+    )
+    .await?;
+
+    let formValueId = formValueIdResult.first().unwrap().id.clone();
+
+    let fields = form.form_fields.as_ref().unwrap();
+    for field in fields.iter() {
+        let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
+        if let Ok(fieldEnumType) = fieldEnumTypeResult {
+            match fieldEnumType {
+                KindOfFieldType::ENUM => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetEnumValue(
+                            patientId,
+                            processValueId,
+                            &form.form_id,
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::STR => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetTextValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::INTEGER => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetIntValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::DATE => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetDateValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::DATETIME => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetDatetimeValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::BOOL => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetBoolValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                KindOfFieldType::FLOAT => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetFloatValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
 
     Ok(*affectedRows)
 }
