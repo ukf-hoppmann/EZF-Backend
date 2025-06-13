@@ -515,13 +515,8 @@ pub(crate) async fn LoadProcessDataset(
         .await?;
         return Ok(*affectedRows);
     } else if let Err(e) = datasetResult {
-        return Err(WeldsError::InsertFailed(format!(
-            "Failed to parse dataset: {}",
-            e
-        )));
+        return Err(WeldsError::InsertFailed(format!("- {}", e)));
     }
 
-    Err(WeldsError::InsertFailed(
-        "Fatal error to parse process data".to_string(),
-    ))
+    Err(WeldsError::InsertFailed("- Fatal error".to_string()))
 }

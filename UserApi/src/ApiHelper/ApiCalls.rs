@@ -112,6 +112,13 @@ pub(crate) fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
                 result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                if !result {
+                    if let Ok(error) =
+                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                    {
+                        println!("Dataset loader error: {}", error.error);
+                    }
+                }
             }
         }
     }
@@ -142,6 +149,13 @@ pub(crate) fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> 
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
                 result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                if !result {
+                    if let Ok(error) =
+                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                    {
+                        println!("Template loader error: {}", error.error);
+                    }
+                }
             }
         }
     }

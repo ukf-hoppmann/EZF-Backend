@@ -38,7 +38,8 @@ fn createSystemUser(username: &mut String) -> bool {
 
     let userAsJson = serde_json::to_string(&user).unwrap();
     let persistingResult = processPersistUser(username, &userAsJson, true);
-    persistingResult.is_ok()
+    let result = persistingResult.is_ok();
+    result
 }
 
 fn loadFiles(args: &Args, username: &str) -> bool {
@@ -118,8 +119,7 @@ async fn main() {
             if loadFiles(&args, &username) {
                 println!("Successfully loaded file(s) for user: {}", username);
             } else {
-                exitcode = 1;
-                println!("Error: Failed to load files for user: {}", username);
+                exitcode = 2;
             }
         }
 
@@ -130,7 +130,7 @@ async fn main() {
         }
     } else {
         // If the startup preparation failed, print the error and set exit code.
-        exitcode = 1;
+        exitcode = 3;
         println!("Preparing failed: {:?}", result.err());
     }
 

@@ -24,7 +24,6 @@ use Infrastructure::MainSetup::MainConfigFactory;
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
         UiApi::logMessageFromUi,
-        UiApi::loadProcessTemplates,
         UiApi::getLoginUrl,
         UiApi::getLogoutUrl,
         UiApi::getLogout,

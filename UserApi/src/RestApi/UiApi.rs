@@ -9,7 +9,6 @@
 //! - `getAuthorize`: Handles user authorization and redirects after login.
 //! - `getRedirect`: Handles redirection after login with an ID token.
 //! - `logMessageFromUi`: Receives and logs messages from the UI with a specified log level.
-//! - `loadProcessTemplates`: Loads process templates from the provided JSON payload.
 //! - `getLoginUrl`: Returns the login URL for authentication.
 //! - `getLogoutUrl`: Returns the logout URL for authentication.
 //! - `getLogout`: Logs out the user and clears authentication cookies.
@@ -48,7 +47,6 @@ use crate::ApiHelper::{
         processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
         processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
         processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
-        processProcessesTemplateLoader,
     },
     EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
     RequestGuards::{
@@ -70,7 +68,6 @@ use rocket::{
     serde::json::Json,
 };
 use rocket_okapi::openapi;
-use serde_json::Value;
 use std::process::Command;
 use Common::{Helper::Functions::getHomeDir, Logging::Logger::Log};
 use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
@@ -175,26 +172,6 @@ pub fn logMessageFromUi(
     );
 
     Ok(())
-}
-
-#[named]
-#[openapi]
-#[post("/processtemplateloader", format = "json", data = "<template>")]
-pub fn loadProcessTemplates(
-    key: Result<JwToken<'_>, NetworkResponse>,
-    template: Json<Value>,
-) -> Result<Json<bool>, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
-
-    let data = template.into_inner();
-    let success = processProcessesTemplateLoader(token.0 .0, &data);
-    Ok(Json(success))
 }
 
 #[openapi]

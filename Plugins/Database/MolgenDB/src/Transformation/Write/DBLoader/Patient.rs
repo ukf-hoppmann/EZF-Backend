@@ -98,13 +98,8 @@ pub(crate) async fn LoadPatient(
 
         return Ok(patient.id.as_ref().unwrap().clone());
     } else if let Err(e) = patientResult {
-        return Err(WeldsError::InsertFailed(format!(
-            "Failed to parse patient: {}",
-            e
-        )));
+        return Err(WeldsError::InsertFailed(format!("- {}", e)));
     }
 
-    Err(WeldsError::InsertFailed(
-        "Fatal error to parse patient data".to_string(),
-    ))
+    Err(WeldsError::InsertFailed("- Fatal error".to_string()))
 }

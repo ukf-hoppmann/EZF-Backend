@@ -56,6 +56,13 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
 
+    if user.is_empty() {
+        return Err(WeldsError::InsertFailed(format!(
+            "- '{}' not found",
+            username
+        )));
+    }
+
     let ref mut affectedRows = 0;
     let ref mut insertPatientExpression = String::default();
     let ref mut updatePatientExpression = String::default();

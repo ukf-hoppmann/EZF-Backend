@@ -35,7 +35,7 @@ pub(crate) async fn SavePatient(
     if let Some(dateStr) = patient.birth_date.as_str() {
         date = match chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d") {
             Ok(date) => date.clone(),
-            Err(_) => return Err(WeldsError::InsertFailed("Invalid date".to_string())),
+            Err(_) => return Err(WeldsError::InsertFailed("- Invalid date".to_string())),
         };
     }
 
