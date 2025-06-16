@@ -1,19 +1,28 @@
-/// A specialized `Result` type for error handling, provided by the `anyhow` crate.
+/// Processes and persists various entities (users, patients, processes, forms) via API calls and plugins.
 ///
-/// This type is an alias for `std::result::Result<T, anyhow::Error>`, allowing functions to return
-/// errors of any type that implements `std::error::Error`. It is commonly used for error propagation
-/// in applications where detailed error context is desired without requiring custom error types.
+/// # Functions
 ///
-/// # Examples
+/// - `processDatasetLoader`: Loads a dataset for a user into the database using a plugin.
+/// - `processProcessesTemplateLoader`: Loads process templates for a user into the database using a plugin.
+/// - `processPersistUser`: Persists a user (system or regular) into the database, returning a response or error.
+/// - `processLoader`: Loads either a dataset or a process template, depending on the `isTemplate` flag.
+/// - `processGetPatientList`: Retrieves the list of patients from the database.
+/// - `processGetTemplateProcessList`: Retrieves the list of process templates from the database.
+/// - `processGetTemplateProcess`: Retrieves a process template by its process ID.
+/// - `processGetTemplateForm`: Retrieves a form and its fields by process and form ID.
+/// - `processGetFormByFormId`: Retrieves a form and its fields by process value ID and form ID.
+/// - `processGetProcessByPatientId`: Retrieves a process by patient ID.
+/// - `processGetProcessListByPatientId`: Retrieves a list of processes by patient ID.
+/// - `processPersistProcessForm`: Persists a process form for a user, with options for new or existing forms.
+/// - `processPersistPatient`: Persists a patient entity for a user, with options for new or existing patients.
 ///
-/// ```
-/// use anyhow::Result;
+/// # Details
 ///
-/// fn do_something() -> Result<()> {
-///     // Your code here
-///     Ok(())
-/// }
-/// ```
+/// - Uses plugins and protocol factories to abstract database and plugin operations.
+/// - Serializes and deserializes data using `serde_json`.
+/// - Encodes data as base64 for transmission.
+/// - Handles errors and logs plugin/database errors.
+/// - Returns results as `Result<T>` or boolean flags indicating success.
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
@@ -29,7 +38,105 @@ use Infrastructure::{
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
-pub fn processPersistUser(
+fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
+    let mut result = false;
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
+
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            username,
+            general_purpose::STANDARD.encode(dbData.to_string()),
+            WriteToDBType::InsertPatient.to_string(),
+            WriteToDBType::UpdatePatient.to_string(),
+            WriteToDBType::InsertPatientIdentifier.to_string(),
+            WriteToDBType::UpdatePatientIdentifier.to_string(),
+            WriteToDBType::InsertProcess.to_string(),
+            WriteToDBType::InsertForm.to_string(),
+            WriteToDBType::InsertField.to_string(),
+            WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFormField.to_string(),
+            WriteToDBType::InsertProcessForms.to_string(),
+            WriteToDBType::InsertProcessValues.to_string(),
+            WriteToDBType::UpdateProcessValues.to_string(),
+            WriteToDBType::InsertFormValues.to_string(),
+            WriteToDBType::UpdateFormValues.to_string(),
+        );
+
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                if !result {
+                    if let Ok(error) =
+                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                    {
+                        println!("Dataset loader error: {}", error.error);
+                    }
+                }
+            }
+        }
+    }
+
+    result
+}
+
+fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
+    let mut result = false;
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
+
+    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}:{}:{}:{}:{}:{}:{}",
+            username,
+            general_purpose::STANDARD.encode(dbData.to_string()),
+            WriteToDBType::InsertProcess.to_string(),
+            WriteToDBType::InsertForm.to_string(),
+            WriteToDBType::InsertField.to_string(),
+            WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFormField.to_string(),
+            WriteToDBType::InsertProcessForms.to_string(),
+        );
+
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                if !result {
+                    if let Ok(error) =
+                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                    {
+                        println!("Template loader error: {}", error.error);
+                    }
+                }
+            }
+        }
+    }
+
+    result
+}
+
+pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> bool {
+    if isTemplate {
+        processProcessesTemplateLoader(username, dbData)
+    } else {
+        processDatasetLoader(username, dbData)
+    }
+}
+
+pub fn processSystemtUser(
+    username: &str,
+    userAsJson: &str,
+) -> anyhow::Result<Box<dyn IResponse>, String> {
+    let isSystemUser = true;
+    processPersistUser(username, userAsJson, isSystemUser)
+}
+
+pub(crate) fn processPersistUser(
     username: &str,
     userAsJson: &str,
     isSystemUser: bool,
@@ -72,95 +179,6 @@ pub fn processPersistUser(
     }
 
     Ok(response)
-}
-
-pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> bool {
-    if isTemplate {
-        processProcessesTemplateLoader(username, dbData)
-    } else {
-        processDatasetLoader(username, dbData)
-    }
-}
-
-pub(crate) fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
-    let mut result = false;
-    let mainConfig = MainConfigFactory::getConfig();
-    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
-
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
-        let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
-            username,
-            general_purpose::STANDARD.encode(dbData.to_string()),
-            WriteToDBType::InsertPatient.to_string(),
-            WriteToDBType::UpdatePatient.to_string(),
-            WriteToDBType::InsertPatientIdentifier.to_string(),
-            WriteToDBType::UpdatePatientIdentifier.to_string(),
-            WriteToDBType::InsertProcess.to_string(),
-            WriteToDBType::InsertForm.to_string(),
-            WriteToDBType::InsertField.to_string(),
-            WriteToDBType::InsertEnumOption.to_string(),
-            WriteToDBType::InsertFormField.to_string(),
-            WriteToDBType::InsertProcessForms.to_string(),
-            WriteToDBType::InsertProcessValues.to_string(),
-            WriteToDBType::UpdateProcessValues.to_string(),
-            WriteToDBType::InsertOrUpdateFormValues.to_string(),
-        );
-
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
-        if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
-                if !result {
-                    if let Ok(error) =
-                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                    {
-                        println!("Dataset loader error: {}", error.error);
-                    }
-                }
-            }
-        }
-    }
-
-    result
-}
-
-pub(crate) fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
-    let mut result = false;
-    let mainConfig = MainConfigFactory::getConfig();
-    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
-
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
-        let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}",
-            username,
-            general_purpose::STANDARD.encode(dbData.to_string()),
-            WriteToDBType::InsertProcess.to_string(),
-            WriteToDBType::InsertForm.to_string(),
-            WriteToDBType::InsertField.to_string(),
-            WriteToDBType::InsertEnumOption.to_string(),
-            WriteToDBType::InsertFormField.to_string(),
-            WriteToDBType::InsertProcessForms.to_string(),
-        );
-
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
-        if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
-                if !result {
-                    if let Ok(error) =
-                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                    {
-                        println!("Template loader error: {}", error.error);
-                    }
-                }
-            }
-        }
-    }
-
-    result
 }
 
 /*
@@ -408,7 +426,7 @@ pub fn processPersistProcessForm(
         let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {
             let params = format!(
-                "{};{};{};{};{};{}:{}:{}:{}",
+                "{};{};{};{};{};{}:{}:{}:{}:{}",
                 username,
                 isNew,
                 processValueId,
@@ -417,7 +435,8 @@ pub fn processPersistProcessForm(
                 general_purpose::STANDARD.encode(formAsJson),
                 WriteToDBType::InsertProcessValues.to_string(),
                 WriteToDBType::UpdateProcessValues.to_string(),
-                WriteToDBType::InsertOrUpdateFormValues.to_string(),
+                WriteToDBType::InsertFormValues.to_string(),
+                WriteToDBType::UpdateFormValues.to_string(),
             );
             let response =
                 UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
@@ -434,7 +453,7 @@ pub fn processPersistProcessForm(
     result
 }
 
-pub fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
+pub(crate) fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
     let mut result = false;
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(

@@ -440,14 +440,15 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};{};{};{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
+                    "{};{};{};{}:{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
                     TEST_PVAL_ID,
                     TEST_PAT_ID,
                     TEST_PROC_ID,
                     general_purpose::STANDARD.encode(&json),
                     WriteToDBType::InsertProcessValues.to_string(),
                     WriteToDBType::UpdateProcessValues.to_string(),
-                    WriteToDBType::InsertOrUpdateFormValues.to_string(),
+                    WriteToDBType::InsertFormValues.to_string(),
+                    WriteToDBType::UpdateFormValues.to_string(),
                 )
             ),
         )

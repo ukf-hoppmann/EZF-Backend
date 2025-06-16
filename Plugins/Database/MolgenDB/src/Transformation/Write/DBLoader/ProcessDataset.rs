@@ -75,9 +75,10 @@ async fn InsertDataset(
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
     insertFormFieldExpression: &str,
-    formvaluesExpression: &str,
-    insertprocessvaluesExpression: &str,
-    updateprocessvaluesExpression: &str,
+    insertFormValuesExpression: &str,
+    updateFormValuesExpression: &str,
+    insertProcessValuesExpression: &str,
+    updateProcessValuesExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let processName = &process.process_name;
@@ -115,9 +116,10 @@ async fn InsertDataset(
         insertFieldExpression,
         insertEnumOptionExpression,
         insertFormFieldExpression,
-        formvaluesExpression,
-        insertprocessvaluesExpression,
-        updateprocessvaluesExpression,
+        insertFormValuesExpression,
+        updateFormValuesExpression,
+        insertProcessValuesExpression,
+        updateProcessValuesExpression,
         transaction,
     )
     .await?;
@@ -135,18 +137,20 @@ async fn InsertForms(
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
     insertFormFieldExpression: &str,
-    formvaluesExpression: &str,
-    insertprocessvaluesExpression: &str,
-    updateprocessvaluesExpression: &str,
+    insertFormvaluesExpression: &str,
+    updateFormValuesExpression: &str,
+    insertProcessValuesExpression: &str,
+    updateProcessValuesExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
+    let loading = true;
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref mut processId = process.process_id.clone();
         let processValueId = process.process_value_id.as_mut().unwrap();
         let formid = form.form_id.clone();
         let formName = form.form_name.clone();
-        let formPosition = form.form_position - 1;
+        let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertFormExpression,
             &[&formid, &formName, userId],
@@ -176,14 +180,16 @@ async fn InsertForms(
 
         InsertValues(
             new,
+            loading, // Indicates if value inserting based on loader
             form,
             userId,
             patientId,
             processId,
             processValueId,
-            formvaluesExpression,
-            insertprocessvaluesExpression,
-            updateprocessvaluesExpression,
+            insertFormvaluesExpression,
+            updateFormValuesExpression,
+            insertProcessValuesExpression,
+            updateProcessValuesExpression,
             affectedRows,
             transaction,
         )
@@ -278,14 +284,16 @@ async fn InsertFields(
 
 pub(crate) async fn InsertValues(
     new: bool,
+    loading: bool,
     form: &Form,
     userId: &String,
     patientId: &mut String,
     processId: &mut String,
     processValueId: &mut String,
-    formvaluesExpression: &str,
-    insertprocessvaluesExpression: &str,
-    updateprocessvaluesExpression: &str,
+    insertFormValuesExpression: &str,
+    updateFormValuesExpression: &str,
+    insertProcessValuesExpression: &str,
+    updateProcessValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
@@ -303,7 +311,7 @@ pub(crate) async fn InsertValues(
     let isNew = new || processValueIdResults.is_empty();
     if isNew {
         let transactionResult = executeAsync(
-            &insertprocessvaluesExpression,
+            &insertProcessValuesExpression,
             &[processValueId, patientId, processId, &1, userId],
             transaction,
         )
@@ -319,27 +327,61 @@ pub(crate) async fn InsertValues(
             *patientId = foundProcessValueId.1.patientId.clone();
             *processId = foundProcessValueId.1.processId.clone();
 
-            let transactionResult = executeAsync(
-                &updateprocessvaluesExpression,
-                &[
-                    processValueId,
-                    patientId,
-                    processId,
-                    &(form.form_position + 1),
-                ],
-                transaction,
-            )
-            .await?;
-            *affectedRows = transactionResult.rows_affected();
+            if loading {
+                let currentStep = foundProcessValueId.1.currentStep;
+                let transactionResult = executeAsync(
+                    &updateProcessValuesExpression,
+                    &[processValueId, patientId, processId, &currentStep, &1],
+                    transaction,
+                )
+                .await?;
+                *affectedRows = transactionResult.rows_affected();
+            } else {
+                let currentStep = form.form_position + 1;
+                let ref oldProcessValueId = processValueId.clone();
+                let ref newprocessValueId = uuid::Uuid::new_v4().to_string();
+
+                let transactionResult = executeAsync(
+                    &updateProcessValuesExpression,
+                    &[oldProcessValueId, patientId, processId, &currentStep, &0],
+                    transaction,
+                )
+                .await?;
+                *affectedRows = transactionResult.rows_affected();
+
+                let transactionResult = executeAsync(
+                    &insertProcessValuesExpression,
+                    &[
+                        newprocessValueId,
+                        patientId,
+                        processId,
+                        &currentStep,
+                        userId,
+                    ],
+                    transaction,
+                )
+                .await?;
+                *affectedRows += transactionResult.rows_affected();
+
+                let transactionResult = executeAsync(
+                    &updateFormValuesExpression,
+                    &[patientId, oldProcessValueId, newprocessValueId],
+                    transaction,
+                )
+                .await?;
+                *affectedRows += transactionResult.rows_affected();
+
+                *processValueId = newprocessValueId.clone();
+            }
         }
     }
 
-    InsertFormFiledValues(
+    InsertFormFieldValues(
         form,
         userId,
         processValueId,
         patientId,
-        formvaluesExpression,
+        insertFormValuesExpression,
         affectedRows,
         transaction,
     )
@@ -348,17 +390,17 @@ pub(crate) async fn InsertValues(
     Ok(*affectedRows)
 }
 
-async fn InsertFormFiledValues(
+async fn InsertFormFieldValues(
     form: &Form,
     userId: &String,
     processValueId: &mut String,
     patientId: &mut String,
-    formvaluesExpression: &str,
+    insertFormValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let transactionResult = executeAsync(
-        &formvaluesExpression,
+        &insertFormValuesExpression,
         &[processValueId, &form.form_id, patientId, userId],
         transaction,
     )
@@ -487,9 +529,10 @@ pub(crate) async fn LoadProcessDataset(
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
     insertFormFieldExpression: &str,
-    formvaluesExpression: &str,
-    insertprocessvaluesExpression: &str,
-    updateprocessvaluesExpression: &str,
+    insertFormValuesExpression: &str,
+    updateFormValuesExpression: &str,
+    insertprocessValuesExpression: &str,
+    updateprocessValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
@@ -507,9 +550,10 @@ pub(crate) async fn LoadProcessDataset(
             insertFieldExpression,
             insertEnumOptionExpression,
             insertFormFieldExpression,
-            formvaluesExpression,
-            insertprocessvaluesExpression,
-            updateprocessvaluesExpression,
+            insertFormValuesExpression,
+            updateFormValuesExpression,
+            insertprocessValuesExpression,
+            updateprocessValuesExpression,
             transaction,
         )
         .await?;

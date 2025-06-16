@@ -119,6 +119,7 @@ pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     pub id: String,
     pub patientId: String,
     pub processId: String,
+    pub currentStep: i32,
     pub createdAt: NaiveDateTime,
 }
 

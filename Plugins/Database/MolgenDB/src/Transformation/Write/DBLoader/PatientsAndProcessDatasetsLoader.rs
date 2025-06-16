@@ -74,9 +74,10 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     let ref mut insertEnumOptionExpression = String::default();
     let ref mut insertFormFieldExpression = String::default();
     let ref mut insertProcessFormsExpression = String::default();
-    let ref mut formvaluesExpression = String::default();
-    let ref mut insertprocessvaluesExpression = String::default();
-    let ref mut updateprocessvaluesExpression = String::default();
+    let ref mut insertFormValuesExpression = String::default();
+    let ref mut updateFormValuesExpression = String::default();
+    let ref mut insertProcessValuesExpression = String::default();
+    let ref mut updateProcessValuesExpression = String::default();
 
     let ref userId = user.first().unwrap().id;
     let firstOption = expressions[0].split_once(':');
@@ -118,13 +119,16 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
                     *insertProcessFormsExpression = GetWriteExpression(expression).unwrap();
                 }
                 WriteToDBType::InsertProcessValues => {
-                    *insertprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                    *insertProcessValuesExpression = GetWriteExpression(expression).unwrap();
                 }
                 WriteToDBType::UpdateProcessValues => {
-                    *updateprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                    *updateProcessValuesExpression = GetWriteExpression(expression).unwrap();
                 }
-                WriteToDBType::InsertOrUpdateFormValues => {
-                    *formvaluesExpression = GetWriteExpression(expression).unwrap();
+                WriteToDBType::InsertFormValues => {
+                    *insertFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateFormValues => {
+                    *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
                 }
 
                 _ => unimplemented!(),
@@ -159,9 +163,10 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
             insertFieldExpression,
             insertEnumOptionExpression,
             insertFormFieldExpression,
-            formvaluesExpression,
-            insertprocessvaluesExpression,
-            updateprocessvaluesExpression,
+            insertFormValuesExpression,
+            updateFormValuesExpression,
+            insertProcessValuesExpression,
+            updateProcessValuesExpression,
             affectedRows,
             transaction,
         )

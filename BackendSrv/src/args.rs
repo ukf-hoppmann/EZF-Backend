@@ -2,8 +2,10 @@
 ///
 /// # Arguments
 ///
-/// * `loaderfile` - Optional path to a JSON file to load, specified with `-l` or `--load`.
-///   The value should be a path to a file with a `.json` extension.
+/// * `sysuser` - If set, indicates to create a system user.
+/// * `dir` - If set, indicates a directory containing JSON file(s) to load into the database.
+/// * `template` - If set, indicates that the JSON file(s) contain template(s) to load into the database.
+/// * `path` - An optional path to a directory or a list of JSON file(s) to load into the database. The value can be a directory or a comma-separated list of files.
 extern crate clap;
 use clap::{ArgAction, Parser};
 use std::path::PathBuf;
@@ -11,7 +13,7 @@ use std::path::PathBuf;
 ///Struct for the Command Line Arguments
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
-pub struct Args {
+pub(crate) struct Args {
     #[arg(
         short = 'u',
         long = "sysuser",

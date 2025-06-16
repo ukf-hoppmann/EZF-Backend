@@ -49,9 +49,10 @@ pub(crate) async fn InsertOrUpdateForm(
 
     let ref userId = user.first().unwrap().id;
     let ref mut affectedRows = 0;
-    let ref mut formvaluesExpression = String::default();
-    let ref mut insertprocessvaluesExpression = String::default();
-    let ref mut updateprocessvaluesExpression = String::default();
+    let ref mut insertFormValuesExpression = String::default();
+    let ref mut updateFormValuesExpression = String::default();
+    let ref mut insertProcessValuesExpression = String::default();
+    let ref mut updateProcessValuesExpression = String::default();
 
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
@@ -62,13 +63,16 @@ pub(crate) async fn InsertOrUpdateForm(
         if let Ok(expr) = expressionEnum {
             match expr {
                 WriteToDBType::InsertProcessValues => {
-                    *insertprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                    *insertProcessValuesExpression = GetWriteExpression(expression).unwrap();
                 }
                 WriteToDBType::UpdateProcessValues => {
-                    *updateprocessvaluesExpression = GetWriteExpression(expression).unwrap();
+                    *updateProcessValuesExpression = GetWriteExpression(expression).unwrap();
                 }
-                WriteToDBType::InsertOrUpdateFormValues => {
-                    *formvaluesExpression = GetWriteExpression(expression).unwrap();
+                WriteToDBType::InsertFormValues => {
+                    *insertFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateFormValues => {
+                    *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
                 }
                 _ => unimplemented!(),
             }
@@ -78,6 +82,7 @@ pub(crate) async fn InsertOrUpdateForm(
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 5 == params.len() {
+        let loading = false;
         let new = params[0].trim().to_lowercase().parse::<bool>().unwrap();
         let ref mut processValueId = params[1].trim().to_lowercase().to_string();
         let ref mut patientId = params[2].trim().to_lowercase().to_string();
@@ -89,14 +94,16 @@ pub(crate) async fn InsertOrUpdateForm(
             if let Ok(form) = formResult.as_ref() {
                 InsertValues(
                     new,
+                    loading, // Indicates if value inserting based on loader
                     form,
                     userId,
                     patientId,
                     processId,
                     processValueId,
-                    formvaluesExpression,
-                    insertprocessvaluesExpression,
-                    updateprocessvaluesExpression,
+                    insertFormValuesExpression,
+                    updateFormValuesExpression,
+                    insertProcessValuesExpression,
+                    updateProcessValuesExpression,
                     affectedRows,
                     transaction,
                 )

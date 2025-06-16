@@ -112,7 +112,7 @@ async fn InsertForms(
     for form in process.forms.iter_mut() {
         let formid = uuid::Uuid::new_v4().to_string();
         let formName = form.form_name.clone();
-        let formPosition = form.form_position - 1;
+        let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertFormExpression,
             &[&formid, &formName, userId],
