@@ -54,6 +54,10 @@ pub mod ConfigFactory {
 
 pub mod ConnectionFactory {
     use super::Connector::DbConnection;
+    #[cfg(feature = "odbc")]
+    use odbc::safe::AutocommitOn;
+    #[cfg(feature = "odbc")]
+    use odbc::{Connection, DiagnosticRecord, Environment, Version3};
     use std::sync::{Mutex, OnceLock};
     use welds::state::DbState;
     use welds::{Client, Row, TransactStart, WeldsError};
@@ -78,6 +82,52 @@ pub mod ConnectionFactory {
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(DbConnection::default()),
         })
+    }
+
+    #[cfg(feature = "odbc")]
+    pub fn establishConnectionODBC<'env>(
+        env: &'env Environment<Version3>,
+        config: &super::Config::Config,
+    ) -> anyhow::Result<Connection<'env, AutocommitOn>, welds_connections::Error> {
+        let mut counter: u16 = 0;
+        let maxLoop = config.max_connection_trials;
+
+        loop {
+            let result = async_std::task::block_on(async {
+                let result = fetchMssqlConnectionODBC(env, config).await;
+                result
+            });
+
+            if result.is_ok() && isConnected() {
+                return Ok(result.unwrap());
+            }
+
+            counter += 1;
+            if counter >= maxLoop {
+                let error = Err(welds_connections::Error::JsonParseError(
+                    "Error".to_string(),
+                    result.as_ref().err().as_ref().unwrap().to_string(),
+                ));
+                return error;
+            }
+        }
+    }
+
+    #[cfg(feature = "odbc")]
+    pub fn testConnection(config: &super::Config::Config) -> bool {
+        let env = odbc::create_environment_v3().map_err(|e| e.unwrap());
+        if let Ok(e) = env {
+            // Establish a connection to the database using the ODBC configuration.
+            let res = establishConnectionODBC(&e, &config);
+            return res.is_ok();
+        }
+
+        false
+    }
+
+    #[cfg(feature = "native")]
+    pub fn testConnection(config: &super::Config::Config) -> bool {
+        establishConnector(config).is_ok()
     }
 
     pub fn establishConnector(
@@ -227,6 +277,21 @@ pub mod ConnectionFactory {
         } else {
             return Err(connectionResult.err().unwrap());
         }
+    }
+
+    #[cfg(feature = "odbc")]
+    async fn fetchMssqlConnectionODBC<'env>(
+        env: &'env Environment<Version3>,
+        config: &super::Config::Config,
+    ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
+        let s = getInstance();
+        let mut data = s.inner.lock().unwrap();
+
+        data.connected = false;
+        let connectionResult = data.establish_odbc_connection(env, config).await?;
+        data.connected = true;
+
+        Ok(connectionResult)
     }
 
     fn isConnected() -> bool {

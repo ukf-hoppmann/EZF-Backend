@@ -97,3 +97,29 @@ pub(crate) fn loadFiles(args: &Args, username: &str) -> bool {
 
     result
 }
+
+pub(crate) fn testDbConnection() -> bool {
+    let mut result = false;
+    let path = UseCases::GetPluginDatabaseConfigPath(
+        &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string(),
+    );
+    let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
+    let configfile = absolute_path.to_str().unwrap().to_string();
+
+    let readResult = readfiletostring(&configfile);
+    if let Ok(json) = readResult.as_ref() {
+        let path = std::path::PathBuf::from(&configfile)
+            .parent()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let config = Common::Database::MsSql::Config::Config::builder()
+            .read_config(json)
+            .unwrap()
+            .build(Some(&path));
+
+        result = Common::Database::MsSql::ConnectionFactory::testConnection(&config);
+    }
+
+    result
+}

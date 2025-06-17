@@ -1,26 +1,35 @@
 #![allow(non_snake_case)]
 
-/// A struct that represents an owned, mutable path on the filesystem.
+/// Struct representing a database connection to MS SQL Server.
 ///
-/// `PathBuf` is the mutable counterpart to [`std::path::Path`], and is used to build and manipulate filesystem paths.
-/// It is platform-independent and handles differences between Unix and Windows path conventions.
+/// # Fields
+/// - `connected`: Indicates if the connection is established.
 ///
-/// # Examples
+/// # Safety
+/// This struct is marked as `Send` and `Sync` to allow safe sharing across threads.
 ///
+/// # Methods
+/// - `establish_connection`: Asynchronously establishes a connection to the database using configuration values,
+///   including support for placeholder substitution and TLS settings. Returns a `MssqlClient` on success.
+/// - `establish_odbc_connection`: Asynchronously establishes an ODBC connection using configuration values,
+///   including support for placeholder substitution. Returns an ODBC `Connection` on success.
+///
+/// # Errors
+/// Both connection methods return an error if the connection cannot be established.
+///
+/// # Example
+/// ```rust
+/// let db_conn = DbConnection::default();
+/// let client = db_conn.establish_connection(&config).await?;
 /// ```
-/// use std::path::PathBuf;
-///
-/// let mut path = PathBuf::from("/home/user");
-/// path.push("documents");
-/// assert_eq!(path, PathBuf::from("/home/user/documents"));
-/// ```
-///
-/// # See also
-/// - [`std::path::Path`]: an immutable reference to a path.
-/// - [`PathBuf` documentation](https://doc.rust-lang.org/std/path/struct.PathBuf.html)
+extern crate odbc;
+#[cfg(feature = "odbc")]
+use dyn_fmt::AsStrFormatExt;
+#[cfg(feature = "odbc")]
+use odbc::{safe::AutocommitOn, Connection, DiagnosticRecord, Environment, Version3};
 use std::path::PathBuf;
 use tiberius::AuthMethod;
-use welds_connections::{mssql::MssqlClient, Error};
+use welds_connections::mssql::MssqlClient;
 
 /// Struct for the database connection
 #[derive(Default)]
@@ -49,7 +58,7 @@ impl DbConnection {
     pub(crate) async fn establish_connection(
         &self,
         config: &super::Config::Config,
-    ) -> anyhow::Result<MssqlClient, Error> {
+    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         dotenvy::dotenv().ok();
 
         let db_port = &config.port;
@@ -124,5 +133,75 @@ impl DbConnection {
 
         let result = welds::connections::mssql::MssqlClient::new(config, poolsize);
         result
+    }
+
+    #[cfg(feature = "odbc")]
+    pub(crate) async fn establish_odbc_connection<'env>(
+        &self,
+        env: &'env Environment<Version3>,
+        config: &super::Config::Config,
+    ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
+        dotenvy::dotenv().ok();
+
+        let db_port = &config.port;
+
+        let mut db_user = "";
+        let ref userResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(&config.placeholderinifile),
+            super::Config::USERNAME,
+            &config.user,
+        );
+
+        if let Ok(user) = userResult {
+            db_user = user;
+        }
+
+        let mut db_password = "";
+        let ref pwdResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(&config.placeholderinifile),
+            super::Config::PASSWORD,
+            &config.password,
+        );
+
+        if let Ok(pwd) = pwdResult {
+            db_password = pwd;
+        }
+
+        let mut db_server = "";
+        let ref serverResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(&config.placeholderinifile),
+            super::Config::DBSERVER,
+            &config.dbserver,
+        );
+
+        if let Ok(server) = serverResult {
+            db_server = server;
+        }
+
+        let mut db_database_name = "";
+        let ref databaseNameResult = crate::Helper::Functions::getsubsituteplaceholder(
+            PathBuf::from(&config.placeholderinifile),
+            super::Config::DATABASENAME,
+            &config.database_name,
+        );
+        if let Ok(databaseName) = databaseNameResult {
+            db_database_name = databaseName;
+        }
+
+        let db_connection_string = config.connection_string.clone().unwrap_or_else(|| {
+            "Uid={};Pwd={};Server={},{};Database={};Driver={{ODBC Driver 18 for SQL Server}};TrustServerCertificate=Yes"
+                .to_string()
+        });
+
+        let connectionStr = db_connection_string.format([
+            db_user,
+            db_password,
+            db_server,
+            db_port,
+            db_database_name,
+        ]);
+
+        let conn = env.connect_with_connection_string(&connectionStr);
+        conn
     }
 }

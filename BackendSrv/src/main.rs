@@ -61,14 +61,23 @@ async fn main() {
             }
         }
 
-        if !args.sysuser && !args.dir && !args.template && args.path.is_none() {
+        if args.dbtest {
+            if functions::testDbConnection() {
+                println!("DB connection test sucessfully done.");
+            } else {
+                exitcode = 3;
+                println!("DB connection test has been failed.");
+            }
+        }
+
+        if !args.dbtest && !args.sysuser && !args.dir && !args.template && args.path.is_none() {
             // If no specific action is requested, start the API server.
             let apiThread = ApiStartUp::startApi();
             let _ = apiThread.unwrap().join();
         }
     } else {
         // If the startup preparation failed, print the error and set exit code.
-        exitcode = 3;
+        exitcode = 4;
         println!("Preparing failed: {:?}", result.err());
     }
 

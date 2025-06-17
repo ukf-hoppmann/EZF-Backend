@@ -145,9 +145,9 @@ async fn InsertForms(
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
     let loading = true;
+    let ref mut processId = process.process_id.clone();
+    let processValueId = process.process_value_id.as_mut().unwrap();
     for form in process.forms.as_mut().unwrap().iter_mut() {
-        let ref mut processId = process.process_id.clone();
-        let processValueId = process.process_value_id.as_mut().unwrap();
         let formid = form.form_id.clone();
         let formName = form.form_name.clone();
         let formPosition = form.form_position;

@@ -45,4 +45,11 @@ pub(crate) struct Args {
         help = "Directory or list of JSON file(s) to load into DB."
     )]
     pub path: Option<PathBuf>,
+
+    #[arg(
+        short = 'c',
+        long = "dbtest",
+        help = "Test the connection to the database."
+    )]
+    pub dbtest: bool,
 }

@@ -19,6 +19,7 @@ pub struct Config {
     pub dbserver: String,
     pub port: String,
     pub database_name: String,
+    pub connection_string: Option<String>,
     pub placeholderinifile: String,
     pub limitation: u16,
     pub max_connection_trials: u16,
@@ -55,6 +56,7 @@ pub struct ConfigBuilder {
     pub dbserver: String,
     pub port: String,
     pub database_name: String,
+    pub connection_string: Option<String>,
     pub placeholderinifile: String,
     pub limitation: u16,
     pub max_connection_trials: u16,
@@ -95,6 +97,7 @@ impl ConfigBuilder {
             self.dbserver = cfgdata.dbserver;
             self.port = cfgdata.port;
             self.database_name = cfgdata.database_name;
+            self.connection_string = cfgdata.connection_string;
             self.placeholderinifile = cfgdata.placeholderinifile;
             self.limitation = cfgdata.limitation;
             self.max_connection_trials = cfgdata.max_connection_trials;
@@ -128,6 +131,7 @@ impl ConfigBuilder {
             dbserver: self.dbserver,
             port: self.port,
             database_name: self.database_name,
+            connection_string: self.connection_string,
             placeholderinifile,
             limitation: self.limitation,
             max_connection_trials: self.max_connection_trials,
