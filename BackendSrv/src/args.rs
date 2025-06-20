@@ -48,8 +48,8 @@ pub(crate) struct Args {
 
     #[arg(
         short = 'c',
-        long = "dbtest",
-        help = "Test the connection to the database."
+        long = "connect",
+        help = "Test the connectivity of the database."
     )]
     pub dbtest: bool,
 }

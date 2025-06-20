@@ -2,7 +2,7 @@
 *.lock
 *.bak
 target
-*.ini
+*.ini*
 *_test.json
 docs/out
 Config/config.json
