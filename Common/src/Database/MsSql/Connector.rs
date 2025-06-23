@@ -23,9 +23,7 @@
 /// let client = db_conn.establish_connection(&config).await?;
 /// ```
 extern crate odbc;
-#[cfg(feature = "odbc")]
 use dyn_fmt::AsStrFormatExt;
-#[cfg(feature = "odbc")]
 use odbc::{safe::AutocommitOn, Connection, DiagnosticRecord, Environment, Version3};
 use std::path::PathBuf;
 use tiberius::AuthMethod;
@@ -135,7 +133,6 @@ impl DbConnection {
         result
     }
 
-    #[cfg(feature = "odbc")]
     pub(crate) async fn establish_odbc_connection<'env>(
         &self,
         env: &'env Environment<Version3>,

@@ -30,6 +30,7 @@ mod DataAccess;
 mod InternalData;
 mod LoadResponse;
 mod SaveResponse;
+pub mod Test;
 pub(crate) mod Transformation;
 
 #[repr(C)]

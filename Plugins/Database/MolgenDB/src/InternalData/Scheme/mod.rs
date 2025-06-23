@@ -1,3 +1,5 @@
+use std::error::Error;
+
 /// Represents a date and time without timezone information.
 ///
 /// `NaiveDateTime` is part of the `chrono` crate and is used to handle
@@ -14,14 +16,38 @@
 /// println!("{}", dt);
 /// ```
 use chrono::NaiveDateTime;
+use odbc::safe::AutocommitMode;
 use welds::WeldsModel;
+use Common::Database::Odbc::OdbcSupportedType;
 
-#[derive(Debug, WeldsModel)]
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "patientResultData")]
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
     pub id: String,
     pub hospital_id: String,
+}
+
+impl OdbcSupportedType for PatientResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.hospital_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
 }
 
 #[derive(Debug, WeldsModel)]

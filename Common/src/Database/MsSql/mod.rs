@@ -53,10 +53,11 @@ pub mod ConfigFactory {
 }
 
 pub mod ConnectionFactory {
+    #[cfg(feature = "odbc")]
+    use crate::Database::MsSql::Config::Config;
+
     use super::Connector::DbConnection;
-    #[cfg(feature = "odbc")]
     use odbc::safe::AutocommitOn;
-    #[cfg(feature = "odbc")]
     use odbc::{Connection, DiagnosticRecord, Environment, Version3};
     use std::sync::{Mutex, OnceLock};
     use welds::state::DbState;
@@ -84,8 +85,25 @@ pub mod ConnectionFactory {
         })
     }
 
+    #[cfg(feature = "mssql")]
+    pub fn testConnection(config: &super::Config::Config) -> bool {
+        establishConnector(config).is_ok()
+    }
+
     #[cfg(feature = "odbc")]
-    pub fn establishConnectionODBC<'env>(
+    pub fn testConnection(config: &Config) -> bool {
+        let env = odbc::create_environment_v3().map_err(|e| e.unwrap());
+        if let Ok(e) = env {
+            // Establish a connection to the database using the ODBC configuration.
+
+            let res = establishODBCConnector(&e, &config);
+            return res.is_ok();
+        }
+
+        false
+    }
+
+    pub fn establishODBCConnector<'env>(
         env: &'env Environment<Version3>,
         config: &super::Config::Config,
     ) -> anyhow::Result<Connection<'env, AutocommitOn>, welds_connections::Error> {
@@ -111,23 +129,6 @@ pub mod ConnectionFactory {
                 return error;
             }
         }
-    }
-
-    #[cfg(feature = "odbc")]
-    pub fn testConnection(config: &super::Config::Config) -> bool {
-        let env = odbc::create_environment_v3().map_err(|e| e.unwrap());
-        if let Ok(e) = env {
-            // Establish a connection to the database using the ODBC configuration.
-            let res = establishConnectionODBC(&e, &config);
-            return res.is_ok();
-        }
-
-        false
-    }
-
-    #[cfg(feature = "native")]
-    pub fn testConnection(config: &super::Config::Config) -> bool {
-        establishConnector(config).is_ok()
     }
 
     pub fn establishConnector(
@@ -279,7 +280,6 @@ pub mod ConnectionFactory {
         }
     }
 
-    #[cfg(feature = "odbc")]
     async fn fetchMssqlConnectionODBC<'env>(
         env: &'env Environment<Version3>,
         config: &super::Config::Config,

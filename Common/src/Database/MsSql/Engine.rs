@@ -20,6 +20,7 @@
 //! # Errors
 //!
 //! Both functions return a `Result` that may contain a `WeldsError` if the operation fails.
+//#[cfg(feature = "odbc")]
 pub mod QueryFactory {
     use welds::{state::DbState, Client, Row, WeldsError};
     use welds_connections::ExecuteResult;

@@ -3,6 +3,7 @@ members = [
 	"welds-macros",
 	"welds",
 	"welds-connections",
+	"odbc-rs",
 	"Common",
 	"UserApi",
 	"UseCases",
