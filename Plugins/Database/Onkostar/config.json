@@ -6,6 +6,7 @@
   "port": "3306",
   "ssl": "?ssl_mode=required",
   "database_name": "{DATABASENAME}",
+  "connection_string": null,
   "placeholderinifile": "database.ini",
   "limitation": 200,
   "max_connection_trials": 3,

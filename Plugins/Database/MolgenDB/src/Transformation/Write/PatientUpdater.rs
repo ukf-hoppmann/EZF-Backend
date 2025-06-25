@@ -9,7 +9,7 @@ use crate::{
 use base64::{engine::general_purpose, Engine};
 use chrono::NaiveDate;
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
 use Entities::Data::PatientCore::{PatientCore, Sex};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 

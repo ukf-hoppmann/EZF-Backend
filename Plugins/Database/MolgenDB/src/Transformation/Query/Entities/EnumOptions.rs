@@ -6,7 +6,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
 };
 use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn GetEnumOptions(

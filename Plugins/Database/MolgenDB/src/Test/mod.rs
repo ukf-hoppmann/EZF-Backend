@@ -1,14 +1,11 @@
 #[cfg(test)]
 mod databasetests {
-    use odbc::safe::AutocommitOn;
-    use Common::Database::{
-        MsSql::ConnectionFactory::establishODBCConnector, Odbc::Engine::OdbcQueryFacotry::LoadData,
-    };
-    use Infrastructure::Datasource::QueryType;
-
     use crate::{
         DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientResultData,
     };
+    use odbc::safe::AutocommitOn;
+    use Common::Database::MsSql::{self};
+    use Infrastructure::Datasource::QueryType;
 
     #[test]
     fn read_patients_with_odbc() {
@@ -29,20 +26,23 @@ mod databasetests {
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                let config = Common::Database::MsSql::Config::Config::builder()
+                let config = MsSql::Config::MsSqlConfig::Config::builder()
                     .read_config(json)
                     .unwrap()
                     .build(Some(&path));
 
                 // Establish a connection to the database using the ODBC configuration.
-                let connectionResult = establishODBCConnector(&e, &config);
+                let connectionResult =
+                    Common::Database::ODBClWorker::establishConnector(&e, &config);
                 result = connectionResult.is_ok();
                 if let Ok(connector) = connectionResult {
                     let ref id = 45395227;
                     let expression =
                         GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
-                    if let Ok(patients) =
-                        LoadData::<PatientResultData, AutocommitOn>(&expression, &[id], &connector)
+                    if let Ok(patients) = Common::Database::ODBClWorker::fetchData::<
+                        PatientResultData,
+                        AutocommitOn,
+                    >(&expression, &[id], &connector)
                     {
                         result = !patients.is_empty();
                     }

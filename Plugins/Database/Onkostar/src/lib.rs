@@ -1,11 +1,55 @@
 #![allow(dead_code)]
 #![allow(non_snake_case)]
+//! # Onkostar Plugin
+//!
+//! This module provides the implementation of the `Onkostar` plugin, which integrates with a MySQL database
+//! using the Welds ORM and provides dynamic plugin capabilities for the EZF-Backend system.
+//!
+//! ## Features
+//! - Implements dynamic plugin loading and unloading
+//! - Establishes and manages MySQL database connections
+//! - Provides interfaces for domain, operation, data source, and plugin behaviors
+//! - Supports configuration loading from external files
+//! - Handles request and response processing for database operations
+//!
+//! ## Main Structures and Traits
+//! - `Onkostar`: The main struct representing the plugin, implementing various interfaces such as `IPlugin`, `IDomain`, `IOperation`, `IDataSource`, and `IDynamic`.
+//! - Implements `Send` and `Sync` for thread safety.
+//! - Provides cloning capability for safe trait object usage.
+//!
+//! ## Key Functions
+//! - `on_load`: Loads the plugin, reads configuration, and establishes a database connection.
+//! - `on_unload`: Cleans up resources and closes the database connection.
+//! - `apply`: Handles incoming requests and dispatches operations based on the request type.
+//! - `CreatePlugin`: Factory function to create a new plugin instance.
+//!
+//! ## Usage
+//! The plugin is declared using the `declare_plugin!` macro and can be dynamically loaded by the host application.
+//!
+//! ## Safety
+//! Unsafe trait implementations are used for `Send` and `Sync` to allow the plugin to be used across threads.
+//!
+//! ## Modules
+//! - `DataAccess`: Data access layer for the plugin.
+//! - `InternalData`: Internal data structures and helpers.
+//! - `LoadResponse`: Response builder for load operations.
+//!
+//! ## Dependencies
+//! - Welds ORM for database interaction
+//! - Common, Infrastructure, and UseCases crates for shared interfaces and utilities
+//!
+//! ## Note
+//! This module is intended for internal use within the EZF-Backend plugin system.
 
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::mysql::MysqlClient;
 use Common::{
-    Database::MySql::Config::Config, Helper::Functions::to_static_str,
+    Database::{
+        MySql::Config::MySqlConfig::Config,
+        MySqlWorker::{establishConnector, removeConnector},
+    },
+    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
@@ -149,8 +193,7 @@ impl IPlugin for Onkostar {
                     .read_config(json)
                     .unwrap()
                     .build(Some(&path));
-                let connectionResult =
-                    Common::Database::MySql::ConnectionFactory::establishConnector(&self.config);
+                let connectionResult = establishConnector(&self.config);
                 self.loaded = connectionResult.is_ok();
                 self.connector = Some(Arc::new(connectionResult));
                 result = result && self.loaded;
@@ -165,7 +208,7 @@ impl IPlugin for Onkostar {
      */
     fn on_unload(&mut self) -> bool {
         if self.loaded {
-            if Common::Database::MySql::ConnectionFactory::removeConnector().is_ok() {
+            if removeConnector().is_ok() {
                 if let Some(connector) = self.connector.as_ref() {
                     let connRef = connector.as_ref();
                     if let Ok(client) = connRef {

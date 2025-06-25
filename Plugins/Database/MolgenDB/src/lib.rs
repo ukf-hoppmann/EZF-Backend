@@ -1,10 +1,41 @@
 #![allow(non_snake_case)]
-
+/// The `MolgenDb` struct represents a plugin for handling MolgenDB database operations.
+///
+/// # Fields
+/// - `loaded`: Indicates whether the plugin has been loaded.
+/// - `config`: Holds the configuration for the MS SQL database.
+/// - `request`: Optionally stores the current request object.
+/// - `connector`: Optionally stores a reference-counted, thread-safe result of the MSSQL client connection.
+///
+/// # Safety
+/// Implements `Send` and `Sync` traits to allow safe sharing across threads.
+///
+/// # Trait Implementations
+/// - `IDynamic`: Enables dynamic casting.
+/// - `Clone`: Provides deep cloning, including boxed trait objects.
+/// - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: Integrates with the plugin architecture, supporting domain, operation, and data source interfaces.
+///
+/// # Main Methods
+/// - `on_load`: Loads configuration and initializes the plugin.
+/// - `on_unload`: Cleans up resources and marks the plugin as unloaded.
+/// - `apply`: Executes the requested operation (Load/Save) using the configured database connector.
+/// - `getRequest`: Retrieves the current request.
+/// - `to_src_box`, `to_op_box`: Returns boxed trait objects for interface compatibility.
+/// - `domainSetup`: Prepares the domain with the provided protocol.
+/// - `isLoaded`: Returns the loaded status of the plugin.
+///
+/// # Usage
+/// Use [`CreatePlugin`] to instantiate a new plugin instance.
+///
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::{mssql::MssqlClient, Error};
 use Common::{
-    Database::MsSql::Config::Config, Helper::Functions::to_static_str,
+    Database::{
+        MsSql::Config::MsSqlConfig::Config,
+        MsSqlWorker::{establishConnector, removeConnector},
+    },
+    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
@@ -168,7 +199,7 @@ impl IPlugin for MolgenDb {
      */
     fn on_unload(&mut self) -> bool {
         if self.loaded {
-            if Common::Database::MsSql::ConnectionFactory::removeConnector().is_ok() {
+            if removeConnector().is_ok() {
                 if let Some(connector) = self.connector.as_ref() {
                     let connRef = connector.as_ref();
                     if let Ok(client) = connRef {
@@ -225,8 +256,7 @@ impl IDataSource for MolgenDb {
             KindOfOperation::Load => {
                 let rt = tokio::runtime::Runtime::new().unwrap();
                 let _entered = rt.enter();
-                let mut connectorResult =
-                    Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
+                let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
                     let response = LoadResponse::LoadResponse::build(
                         connector,
@@ -243,8 +273,7 @@ impl IDataSource for MolgenDb {
             KindOfOperation::Save => {
                 let rt = tokio::runtime::Runtime::new().unwrap();
                 let _entered = rt.enter();
-                let mut connectorResult =
-                    Common::Database::MsSql::ConnectionFactory::establishConnector(&self.config);
+                let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
                     let response = SaveResponse::SaveResponse::build(
                         connector,

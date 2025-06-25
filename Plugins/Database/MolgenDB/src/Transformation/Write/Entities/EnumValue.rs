@@ -8,7 +8,7 @@ use crate::{
 };
 use serde_json::Value;
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn SetEnumValue(

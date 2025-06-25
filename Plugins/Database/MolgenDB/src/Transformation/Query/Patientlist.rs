@@ -7,7 +7,7 @@ use crate::{
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
 };
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,

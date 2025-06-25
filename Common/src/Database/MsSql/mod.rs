@@ -1,12 +1,56 @@
+//! This module provides configuration and connection management for Microsoft SQL Server (MsSql) databases.
+//!
+//! # Modules
+//!
+//! - `Config`: Contains configuration structures and logic for MsSql.
+//! - `Connector`: Handles the connection logic to MsSql databases.
+//! - `Engine`: Provides query execution and engine-specific logic.
+//!
+//! # MsSqlConfigFactory
+//!
+//! Provides a singleton-based configuration loader for MsSql. Ensures that configuration is loaded only once and is thread-safe.
+//!
+//! ## Functions
+//!
+//! - `create(path: &str, json: &str) -> Result<Config, String>`: Loads and returns the MsSql configuration from the provided path and JSON content. Returns an error if loading fails.
+//!
+//! # MsSqlConnectionFactory
+//!
+//! Provides singleton-based connection management for MsSql, including connection establishment, testing, and query execution (both synchronous and asynchronous).
+//!
+//! ## Functions
+//!
+//! - `testConnection(config: &Config) -> bool`: Tests if a connection can be established with the provided configuration.
+//! - `establishODBCConnector(env: &Environment<Version3>, config: &Config) -> anyhow::Result<Connection<AutocommitOn>, welds_connections::Error>`: Establishes an ODBC connection to MsSql, retrying up to the configured maximum number of attempts.
+//! - `establishConnector(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Establishes a Welds-based MsSql connection, retrying up to the configured maximum number of attempts.
+//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current database connection if open.
+//! - `fetchData<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Fetches data from the database synchronously.
+//! - `fetchDataAsync<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Fetches data from the database asynchronously.
+//! - `execute(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a query with transaction support synchronously.
+//! - `executeAsync(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a query asynchronously.
+//!
+//! ## Internal Functions
+//!
+//! - `fetchMssqlConnection(config: &Config)`: Establishes and returns a MsSql connection, updating the singleton state.
+//! - `fetchMssqlConnectionODBC(env: &Environment<Version3>, config: &Config)`: Establishes and returns an ODBC connection, updating the singleton state.
+//! - `isConnected() -> bool`: Returns whether the singleton connection is currently established.
+//!
+//! # Thread Safety
+//!
+//! All singleton access is protected by `Mutex` to ensure thread safety.
+//!
+//! # Error Handling
+//!
+//! Most functions return `Result` types, propagating errors from underlying connection or configuration logic.
 pub mod Config;
-pub mod Connector;
-pub mod Engine;
+pub(crate) mod Connector;
+pub(crate) mod Engine;
 
-pub mod ConfigFactory {
-    use super::Config::Config;
+pub(crate) mod MsSqlConfigFactory {
+    use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use std::sync::{Mutex, OnceLock};
 
-    struct SingletonReader {
+    pub(crate) struct SingletonReader {
         inner: Mutex<Config>,
     }
 
@@ -52,13 +96,11 @@ pub mod ConfigFactory {
     }
 }
 
-pub mod ConnectionFactory {
-    #[cfg(feature = "odbc")]
-    use crate::Database::MsSql::Config::Config;
-
-    use super::Connector::DbConnection;
-    use odbc::safe::AutocommitOn;
-    use odbc::{Connection, DiagnosticRecord, Environment, Version3};
+#[cfg(feature = "db_mssql")]
+pub(crate) mod MsSqlConnectionFactory {
+    use crate::Database::MsSql::Config::MsSqlConfig::Config;
+    use crate::Database::MsSql::Connector::MsSqlConnection::DbConnection;
+    use crate::Database::MsSql::Engine::MsSqlQueryFactory;
     use std::sync::{Mutex, OnceLock};
     use welds::state::DbState;
     use welds::{Client, Row, TransactStart, WeldsError};
@@ -68,71 +110,25 @@ pub mod ConnectionFactory {
     /*
      * This struct represents the singleton reader
      */
-    struct SingletonReader {
+    pub(crate) struct SingletonReader {
         /*
          * This field represents the inner
          */
-        inner: Mutex<DbConnection>,
+        pub inner: Mutex<DbConnection>,
     }
 
     /*
      * This function returns the instance
      */
-    fn getInstance() -> &'static SingletonReader {
+    pub(crate) fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(DbConnection::default()),
         })
     }
 
-    #[cfg(feature = "mssql")]
-    pub fn testConnection(config: &super::Config::Config) -> bool {
-        establishConnector(config).is_ok()
-    }
-
-    #[cfg(feature = "odbc")]
-    pub fn testConnection(config: &Config) -> bool {
-        let env = odbc::create_environment_v3().map_err(|e| e.unwrap());
-        if let Ok(e) = env {
-            // Establish a connection to the database using the ODBC configuration.
-
-            let res = establishODBCConnector(&e, &config);
-            return res.is_ok();
-        }
-
-        false
-    }
-
-    pub fn establishODBCConnector<'env>(
-        env: &'env Environment<Version3>,
-        config: &super::Config::Config,
-    ) -> anyhow::Result<Connection<'env, AutocommitOn>, welds_connections::Error> {
-        let mut counter: u16 = 0;
-        let maxLoop = config.max_connection_trials;
-
-        loop {
-            let result = async_std::task::block_on(async {
-                let result = fetchMssqlConnectionODBC(env, config).await;
-                result
-            });
-
-            if result.is_ok() && isConnected() {
-                return Ok(result.unwrap());
-            }
-
-            counter += 1;
-            if counter >= maxLoop {
-                let error = Err(welds_connections::Error::JsonParseError(
-                    "Error".to_string(),
-                    result.as_ref().err().as_ref().unwrap().to_string(),
-                ));
-                return error;
-            }
-        }
-    }
-
     pub fn establishConnector(
-        config: &super::Config::Config,
+        config: &Config,
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
         let maxLoop = config.max_connection_trials;
@@ -190,7 +186,7 @@ pub mod ConnectionFactory {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
-            let result = super::Engine::QueryFactory::LoadData::<T>(sql, params, connector).await;
+            let result = MsSqlQueryFactory::LoadData::<T>(sql, params, connector).await;
             result
         });
 
@@ -213,7 +209,7 @@ pub mod ConnectionFactory {
     {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
-        let result = super::Engine::QueryFactory::LoadData::<T>(sql, params, connector).await;
+        let result = MsSqlQueryFactory::LoadData::<T>(sql, params, connector).await;
         result
     }
 
@@ -231,7 +227,7 @@ pub mod ConnectionFactory {
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
-            let result = super::Engine::QueryFactory::Execute(sql, params, &transaction).await;
+            let result = MsSqlQueryFactory::Execute(sql, params, &transaction).await;
             if result.is_ok() {
                 transaction.commit().await?;
             } else {
@@ -255,7 +251,7 @@ pub mod ConnectionFactory {
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
-        let result = super::Engine::QueryFactory::Execute(sql, params, connector).await;
+        let result = MsSqlQueryFactory::Execute(sql, params, connector).await;
         result
     }
 
@@ -265,7 +261,7 @@ pub mod ConnectionFactory {
     ///
     /// * `connection` - as a MssqlConnection
     async fn fetchMssqlConnection(
-        config: &super::Config::Config,
+        config: &Config,
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
@@ -280,21 +276,7 @@ pub mod ConnectionFactory {
         }
     }
 
-    async fn fetchMssqlConnectionODBC<'env>(
-        env: &'env Environment<Version3>,
-        config: &super::Config::Config,
-    ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
-        let s = getInstance();
-        let mut data = s.inner.lock().unwrap();
-
-        data.connected = false;
-        let connectionResult = data.establish_odbc_connection(env, config).await?;
-        data.connected = true;
-
-        Ok(connectionResult)
-    }
-
-    fn isConnected() -> bool {
+    pub fn isConnected() -> bool {
         let s = getInstance();
         let data = s.inner.lock().unwrap();
         data.connected

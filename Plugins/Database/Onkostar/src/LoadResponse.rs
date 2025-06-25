@@ -1,5 +1,6 @@
 use function_name::named;
 use welds::connections::mysql::MysqlClient;
+use Common::Database::MySql::Config::MySqlConfig::Config;
 use Entities::{
     Data::PatientCore::PatientCore,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
@@ -39,7 +40,7 @@ impl LoadResponse {
     #[named]
     pub(crate) fn build(
         connector: &mut MysqlClient,
-        config: &Common::Database::MySql::Config::Config,
+        config: &Config,
         requestRef: Box<dyn IRequest>,
     ) -> Self {
         Common::Logging::Logger::Log::Dump(

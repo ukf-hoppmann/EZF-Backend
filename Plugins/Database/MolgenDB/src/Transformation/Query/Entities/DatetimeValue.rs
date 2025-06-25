@@ -7,7 +7,7 @@ use crate::{
 };
 use serde_json::Value;
 use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) fn GetDateValue(

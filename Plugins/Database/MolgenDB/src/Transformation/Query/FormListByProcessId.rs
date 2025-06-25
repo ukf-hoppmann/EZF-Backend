@@ -15,7 +15,7 @@ use crate::{
 };
 use serde_json::Value;
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Entities::{
     Data::{
         FormData::{Field, Form},

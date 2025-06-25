@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use welds::connections::mysql::MysqlClient;
 use Common::{
-    Database::MySql::{ConnectionFactory::fetchData, Engine::QueryFactory::BuildSqlExpression},
+    Database::MySqlWorker::{fetchData, BuildSqlExpression},
     Helper::Functions::readfiletostring,
 };
 use Scheme::{MetaData, ResultData};

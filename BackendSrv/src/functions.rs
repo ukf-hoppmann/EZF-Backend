@@ -1,7 +1,10 @@
 use crate::args::Args;
 use glob::glob;
 use std::sync::Mutex;
-use Common::Helper::Functions::{readfiletostring, to_static_str};
+use Common::{
+    Database::testConnection,
+    Helper::Functions::{readfiletostring, to_static_str},
+};
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 use UserApi::ApiHelper::ApiCalls::{processLoader, processSystemtUser};
@@ -108,17 +111,12 @@ pub(crate) fn testDbConnection() -> bool {
 
     let readResult = readfiletostring(&configfile);
     if let Ok(json) = readResult.as_ref() {
-        let path = std::path::PathBuf::from(&configfile)
+        let ref path = std::path::PathBuf::from(&configfile)
             .parent()
             .unwrap()
             .to_string_lossy()
             .to_string();
-        let config = Common::Database::MsSql::Config::Config::builder()
-            .read_config(json)
-            .unwrap()
-            .build(Some(&path));
-
-        result = Common::Database::MsSql::ConnectionFactory::testConnection(&config);
+        result = testConnection(path, json);
     }
 
     result

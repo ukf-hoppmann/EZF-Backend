@@ -9,9 +9,9 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
 default = []
-odbc = []
-mssql = []
-mysql = []
+db_odbc = []
+db_mysql = []
+db_mssql = []
 
 [dependencies]
 odbc = { path = "../odbc-rs"}

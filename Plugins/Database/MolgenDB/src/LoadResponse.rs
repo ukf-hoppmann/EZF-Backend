@@ -3,6 +3,7 @@
 /// tracing purposes by providing contextual information about where code is being executed.
 use function_name::named;
 use welds::connections::mssql::MssqlClient;
+use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
     Repositories::{CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository},
@@ -41,7 +42,7 @@ impl LoadResponse {
     #[named]
     pub(crate) fn build(
         connector: &mut MssqlClient,
-        _config: &Common::Database::MsSql::Config::Config,
+        _config: &Config,
         requestRef: Box<dyn IRequest>,
     ) -> Self {
         Common::Logging::Logger::Log::Dump(

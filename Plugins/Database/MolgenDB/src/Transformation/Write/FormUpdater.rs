@@ -35,7 +35,7 @@ use crate::{
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Entities::Data::FormData::Form;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 

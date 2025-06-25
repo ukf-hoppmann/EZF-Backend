@@ -6,6 +6,7 @@
 use function_name::named;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
+use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Data::Result::ResultData,
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
@@ -45,7 +46,7 @@ impl SaveResponse {
     #[named]
     pub(crate) fn build(
         connector: &mut MssqlClient,
-        _config: &Common::Database::MsSql::Config::Config,
+        _config: &Config,
         requestRef: Box<dyn IRequest>,
     ) -> Self {
         Common::Logging::Logger::Log::Dump(

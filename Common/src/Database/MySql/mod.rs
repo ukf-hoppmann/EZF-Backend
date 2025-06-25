@@ -1,12 +1,42 @@
+//! This module provides MySQL database configuration and connection management utilities.
+//!
+//! # Modules
+//!
+//! - `Config`: Contains configuration structures and logic for MySQL.
+//! - `Connector`: Handles the creation and management of MySQL connections.
+//! - `Engine`: Provides query execution and related utilities.
+//!
+//! ## MySqlConfigFactory
+//!
+//! Provides a singleton-based configuration loader for MySQL settings.
+//!
+//! - `create(path: &str, json: &str) -> Result<Config, String>`: Loads and returns a singleton configuration instance from the given path and JSON content.
+//!
+//! ## MySqlConnectionFactory
+//!
+//! Manages the lifecycle of MySQL connections using a singleton pattern.
+//!
+//! - `establishConnector(config: &Config) -> anyhow::Result<MysqlClient, welds_connections::Error>`: Establishes a MySQL connection using the provided configuration, with retry logic.
+//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current database connection if open.
+//! - `fetchData<T>(...) -> anyhow::Result<Vec<T>, welds_connections::Error>`: Fetches data from the database using the provided query parameters and connection.
+//! - `fetchMysqlConnection(config: &Config) -> anyhow::Result<MysqlClient, String>`: Asynchronously establishes a MySQL connection and updates the singleton state.
+//!
+//! # Thread Safety
+//!
+//! All singleton access is protected by `Mutex` to ensure thread safety.
+//!
+//! # Errors
+//!
+//! Functions return detailed errors if configuration loading or connection establishment fails.
 pub mod Config;
-pub mod Connector;
-pub mod Engine;
+pub(crate) mod Connector;
+pub(crate) mod Engine;
 
-pub mod ConfigFactory {
-    use super::Config::Config;
+pub(crate) mod MySqlConfigFactory {
+    use crate::Database::MySql::Config::MySqlConfig::Config;
     use std::sync::{Mutex, OnceLock};
 
-    struct SingletonReader {
+    pub(crate) struct SingletonReader {
         inner: Mutex<Config>,
     }
 
@@ -31,15 +61,6 @@ pub mod ConfigFactory {
         })
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if .
     pub fn create(path: &str, json: &str) -> Result<Config, String> {
         let s = getInstance(Some(path), json);
         let config_mutex = s.inner.lock();
@@ -52,8 +73,11 @@ pub mod ConfigFactory {
     }
 }
 
-pub mod ConnectionFactory {
-    use super::Connector::DbConnection;
+#[cfg(feature = "db_mysql")]
+pub(crate) mod MySqlConnectionFactory {
+    use crate::Database::MySql::Config::MySqlConfig::Config;
+    use crate::Database::MySql::Connector::MySqlConnection::DbConnection;
+    use crate::Database::MySql::Engine::MySqlQueryFactory;
     use sqlx::prelude::FromRow;
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
@@ -62,17 +86,17 @@ pub mod ConnectionFactory {
     /*
      * This struct represents the singleton reader
      */
-    struct SingletonReader {
+    pub(crate) struct SingletonReader {
         /*
          * This field represents the inner
          */
-        inner: Mutex<DbConnection>,
+        pub inner: Mutex<DbConnection>,
     }
 
     /*
      * This function returns the instance
      */
-    fn getInstance() -> &'static SingletonReader {
+    pub(crate) fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(DbConnection::default()),
@@ -80,7 +104,7 @@ pub mod ConnectionFactory {
     }
 
     pub fn establishConnector(
-        config: &super::Config::Config,
+        config: &Config,
     ) -> anyhow::Result<MysqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
         let maxLoop;
@@ -132,11 +156,6 @@ pub mod ConnectionFactory {
         Err("Database already closed.".to_string())
     }
 
-    /// Getter-function for database fetch data
-    ///
-    /// # Return
-    ///
-    /// * `connector` - as a MysqlConnection
     pub fn fetchData<T>(
         resourceOption: Option<&String>,
         sqlWhereclauseOption: Option<&String>,
@@ -149,7 +168,7 @@ pub mod ConnectionFactory {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
-            let result = super::Engine::QueryFactory::LoadData::<T>(
+            let result = MySqlQueryFactory::LoadData::<T>(
                 resourceOption,
                 sqlWhereclauseOption,
                 sqlLimitOption,
@@ -162,14 +181,13 @@ pub mod ConnectionFactory {
         result
     }
 
-    /// Getter-function for the database connection to read it from all over the code by calling the singelton
-    ///
-    /// # Return
-    ///
-    /// * `connection` - as a MysqlConnection
-    async fn fetchMysqlConnection(
-        config: &super::Config::Config,
-    ) -> anyhow::Result<MysqlClient, String> {
+    pub fn isConnected() -> bool {
+        let s = getInstance();
+        let data = s.inner.lock().unwrap();
+        data.connected
+    }
+
+    async fn fetchMysqlConnection(config: &Config) -> anyhow::Result<MysqlClient, String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 

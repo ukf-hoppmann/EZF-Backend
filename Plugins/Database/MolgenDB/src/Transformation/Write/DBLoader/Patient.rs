@@ -38,7 +38,7 @@
 /// ```
 use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchDataAsync;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::PatientCore::PatientCore;
 use Infrastructure::Datasource::QueryType;
 

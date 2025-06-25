@@ -7,7 +7,7 @@ use crate::{
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData};
+use Common::Database::MsSqlWorker::{executeAsync, fetchData};
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 

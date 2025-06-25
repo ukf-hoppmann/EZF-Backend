@@ -6,7 +6,7 @@
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::executeAsync;
+use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
 pub(crate) async fn SetBoolValue(

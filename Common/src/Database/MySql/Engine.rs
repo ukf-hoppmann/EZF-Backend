@@ -25,7 +25,8 @@
 //! - `connector`: A mutable reference to a `MysqlClient` for database connection.
 //!
 //! Returns a `Result` containing a vector of deserialized rows of type `T` or a database error.
-pub mod QueryFactory {
+#[cfg(feature = "db_mysql")]
+pub(crate) mod MySqlQueryFactory {
     use sqlx::prelude::FromRow;
     use std::collections::HashMap;
     use strfmt::strfmt;
@@ -35,7 +36,7 @@ pub mod QueryFactory {
     const LIMIT_PLACEHOLDER: &'static str = "OPTIONAL_LIMIT";
     const WHERECLAUSE_PLACEHOLDER: &'static str = "OPTIONAL_WHERECLAUSE";
 
-    pub fn BuildSqlExpression(
+    pub(crate) fn BuildSqlExpression(
         resourceOption: Option<&String>,
         params: Vec<&str>,
     ) -> anyhow::Result<String, ()> {

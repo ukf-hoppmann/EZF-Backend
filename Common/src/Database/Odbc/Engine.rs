@@ -1,8 +1,44 @@
+//! This module provides functionality for executing ODBC queries with parameter binding and result extraction.
+//!
+//! # Functions
+//!
+//! - `bindParameter`: Binds a parameter value to a SQL statement by replacing parameter placeholders with their actual values,
+//!   based on the ODBC SQL data type. Supports various types including integers, floats, booleans, strings, and date/time types.
+//!   Returns the SQL statement with parameters replaced.
+//!
+//! - `LoadData`: Executes a SQL query with the provided parameters using an ODBC connection, and loads the results into a vector of type `T`.
+//!   Handles parameter binding, statement preparation, execution, and result extraction. Returns a vector of results or an error.
+//!
+//! # Type Parameters
+//!
+//! - `T`: The type of data to extract from the query results. Must implement `OdbcSupportedType`.
+//! - `AC`: The autocommit mode for the ODBC connection. Must implement `odbc_safe::AutocommitMode`.
+//!
+//! # Errors
+//!
+//! Both functions return a `Result` type, with errors wrapped in `Box<dyn Error>` for flexibility.
+//!
+//! # Safety
+//!
+//! This module uses `unsafe` code to cast pointers for parameter extraction. Care must be taken to ensure type safety and validity of pointers.
+//!
+//! # Example
+//!
+//! ```rust
+//! let results: Vec<MyType> = OdbcQueryFacotry::LoadData(
+//!     "SELECT * FROM my_table WHERE id = @p1",
+//!     &[&my_param],
+//!     &connection
+//! )?;
+//! ```
+
+#[cfg(feature = "db_odbc")]
 pub mod OdbcQueryFacotry {
     extern crate odbc;
-    use crate::Database::Odbc::{Extract, OdbcSupportedType};
-    use odbc::*;
+    use odbc::{safe::AutocommitMode, *};
     use std::error::Error;
+
+    use crate::Database::Odbc::{Extract, OdbcSupportedType};
 
     fn bindParameter<'c, T>(
         sql: &str,
@@ -61,14 +97,14 @@ pub mod OdbcQueryFacotry {
         Ok(newSql)
     }
 
-    pub fn LoadData<T, AC>(
+    pub(crate) fn LoadData<T, AC>(
         sql: &str,
         params: &[&(impl OdbcType<'static> + Clone + 'static)],
         connector: &Connection<'_, AC>,
     ) -> anyhow::Result<Vec<T>, Box<dyn Error>>
     where
         T: OdbcSupportedType,
-        AC: odbc_safe::AutocommitMode,
+        AC: AutocommitMode,
     {
         let mut newSql = String::default();
         for (i, param) in params.into_iter().enumerate() {

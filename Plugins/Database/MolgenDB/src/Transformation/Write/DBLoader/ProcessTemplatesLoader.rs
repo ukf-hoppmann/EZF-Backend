@@ -24,7 +24,7 @@ use base64::{engine::general_purpose, Engine};
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
 use Entities::Data::FormData::Field;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 

@@ -11,7 +11,7 @@ use crate::{
 };
 use serde_json::Value;
 use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
 use Infrastructure::Datasource::QueryType;
 

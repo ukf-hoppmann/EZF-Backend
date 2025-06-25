@@ -45,7 +45,7 @@ use crate::{
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
-use Common::Database::MsSql::ConnectionFactory::fetchData;
+use Common::Database::MsSqlWorker::fetchData;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn LoadPatientAndProcessDatasets(
