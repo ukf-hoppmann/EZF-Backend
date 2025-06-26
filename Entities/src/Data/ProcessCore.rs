@@ -20,6 +20,7 @@ pub struct Process {
     pub process_id: String,
     pub process_name: String,
     pub process_value_id: Option<String>,
+    pub current_step: Option<i32>,
     pub created_at: Value,
     pub forms: Option<Vec<Form>>,
 }

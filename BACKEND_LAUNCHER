@@ -27,7 +27,7 @@ case "$1" in
       echo " Starting backend"
       echo "#########################################################################"
 
-		  cargo run --release&
+		  cargo run --release -q&
 		  _pid=$!
 
 	    echo "$_pid" > $PID_FILE

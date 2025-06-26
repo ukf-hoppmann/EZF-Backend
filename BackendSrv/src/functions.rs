@@ -101,7 +101,7 @@ pub(crate) fn loadFiles(args: &Args, username: &str) -> bool {
     result
 }
 
-pub(crate) fn testDbConnection() -> bool {
+pub(crate) fn testDatabaseConnection() -> bool {
     let mut result = false;
     let path = UseCases::GetPluginDatabaseConfigPath(
         &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string(),

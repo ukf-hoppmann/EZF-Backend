@@ -33,7 +33,7 @@ mod databasetests {
 
                 // Establish a connection to the database using the ODBC configuration.
                 let connectionResult =
-                    Common::Database::ODBClWorker::establishConnector(&e, &config);
+                    Common::Database::ODBClWorker::establishConnectorAutocommitOn(&e, &config);
                 result = connectionResult.is_ok();
                 if let Ok(connector) = connectionResult {
                     let ref id = 45395227;

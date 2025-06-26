@@ -3,8 +3,8 @@ SELECT DISTINCT
 	processvalues.id AS id
 	,processvalues.patient_id AS patientId
 	,processvalues.process_id AS processId
+	,processvalues.current_step AS currentStep
 	,processvalues.created_at AS createdAt
-	,processvalues.current_step AS currentstep
 FROM process_values processvalues
 WHERE
 	processvalues.id = @p1

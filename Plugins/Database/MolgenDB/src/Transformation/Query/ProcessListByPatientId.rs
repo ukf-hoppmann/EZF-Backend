@@ -45,6 +45,7 @@ pub(crate) fn CreateProcessListByPatientId(
                     let mut process = Box::new(Process::default());
                     process.process_id = foundProcess.1.id.clone();
                     process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+                    process.current_step = Some(processValue.currentStep);
                     process.process_value_id = Some(processValue.id.clone());
                     process.created_at = Value::from(processValue.createdAt.to_string());
                     repository.molgenDbData.push(process);

@@ -1,5 +1,31 @@
 #![allow(non_snake_case)]
-
+/// Module providing ODBC database connection functionality.
+///
+/// This module defines the `DbConnection` struct and its associated methods for establishing
+/// a connection to a database using ODBC. It supports configuration via environment variables
+/// and placeholder substitution from an ini file.
+///
+/// # Features
+/// - Only compiled if the `db_odbc` feature is enabled.
+///
+/// # Structs
+/// - `DbConnection`: Represents the state of a database connection.
+///
+/// # Safety
+/// - `DbConnection` is marked as `Send` and `Sync` for safe usage across threads.
+///
+/// # Methods
+/// - `establish_connection`: Asynchronously establishes a connection to the database using the provided
+///   environment and configuration. Supports placeholder substitution for sensitive information such as
+///   username, password, server, and database name.
+///
+/// # Errors
+/// Returns an `anyhow::Result` with a possible `DiagnosticRecord` error if the connection fails.
+///
+/// # Dependencies
+/// - Uses the `odbc` crate for ODBC operations.
+/// - Uses the `dyn_fmt` crate for formatting connection strings.
+/// - Loads environment variables using the `dotenvy` crate.
 #[cfg(feature = "db_odbc")]
 pub(crate) mod OdbcConnection {
     use crate::Database::{
@@ -23,7 +49,7 @@ pub(crate) mod OdbcConnection {
     unsafe impl Sync for DbConnection {}
 
     impl DbConnection {
-        pub(crate) async fn establish_connection<'env>(
+        pub(crate) fn establish_connection<'env>(
             &self,
             env: &'env Environment<Version3>,
             config: &Config,
@@ -71,14 +97,15 @@ pub(crate) mod OdbcConnection {
                 DATABASENAME,
                 &config.database_name,
             );
+
             if let Ok(databaseName) = databaseNameResult {
                 db_database_name = databaseName;
             }
 
             let db_connection_string = config.connection_string.clone().unwrap_or_else(|| {
-            "Uid={};Pwd={};Server={},{};Database={};Driver={{ODBC Driver 18 for SQL Server}};TrustServerCertificate=Yes"
-                .to_string()
-        });
+                "Uid={};Pwd={};Server={},{};Database={};Driver={{ODBC Driver 18 for SQL Server}};TrustServerCertificate=Yes"
+                    .to_string()
+            });
 
             let connectionStr = db_connection_string.format([
                 db_user,

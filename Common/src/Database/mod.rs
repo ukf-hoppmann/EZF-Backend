@@ -1,3 +1,41 @@
+//! This module provides database abstraction and connection management for different database backends,
+//! including Microsoft SQL Server (MsSql), MySQL, and ODBC-compatible databases. It exposes configuration
+//! constants and worker modules for each supported backend, which are conditionally compiled based on
+//! enabled features.
+//!
+//! # Modules
+//! - `MsSql`: Contains MsSql-specific configuration and connection logic.
+//! - `MySql`: Contains MySql-specific configuration and connection logic.
+//! - `Odbc`: Contains ODBC-specific configuration and connection logic.
+//!
+//! # Constants
+//! - `USERNAME`: Environment variable key for the database username.
+//! - `PASSWORD`: Environment variable key for the database password.
+//! - `DBSERVER`: Environment variable key for the database server address.
+//! - `DATABASENAME`: Environment variable key for the database name.
+//!
+//! # Worker Modules
+//! - `MsSqlWorker`: Provides functions for configuration, connection management, data fetching, and execution for MsSql databases.
+//! - `MySqlWorker`: Provides functions for configuration, connection management, data fetching, and SQL expression building for MySql databases.
+//! - `ODBClWorker`: Provides functions for configuration, connection management, and data fetching for ODBC-compatible databases.
+//!
+//! # Functions
+//! - `testConnection`: Attempts to establish a connection to the configured database using the provided configuration path and JSON string. Returns `true` if the connection is successful, otherwise `false`.
+//!
+//! # Feature Flags
+//! - `db_mssql`: Enables MsSql support and the `MsSqlWorker` module.
+//! - `db_mysql`: Enables MySql support and the `MySqlWorker` module.
+//! - `db_odbc`: Enables ODBC support and the `ODBClWorker` module.
+//!
+//! # Usage
+//! Enable the desired database backend feature in your `Cargo.toml` to use the corresponding worker module.
+//!
+//! ```toml
+//! [features]
+//! db_mssql = []
+//! db_mysql = []
+//! db_odbc = []
+//! ```
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
@@ -129,18 +167,26 @@ pub mod ODBClWorker {
 
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::Odbc::{self, OdbcSupportedType};
-    use odbc::safe::{AutocommitMode, AutocommitOn};
+    use odbc::safe::{AutocommitMode, AutocommitOff, AutocommitOn};
     use odbc::{Connection, DiagnosticRecord, Environment, OdbcType, Version3};
+    use welds_connections::ExecuteResult;
 
     pub fn getConfig(path: &str, json: &str) -> Result<Config, String> {
         super::MsSql::MsSqlConfigFactory::create(path, json)
     }
 
-    pub fn establishConnector<'env>(
+    pub fn establishConnectorAutocommitOn<'env>(
         enviro: &'env Environment<Version3>,
         config: &Config,
     ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
-        Odbc::OdbcConnectionFactory::establishConnector(enviro, config)
+        Odbc::OdbcConnectionFactory::establishConnectorAutoCommitOn(enviro, config)
+    }
+
+    pub fn establishConnectorAutocommitOff<'env>(
+        enviro: &'env Environment<Version3>,
+        config: &Config,
+    ) -> anyhow::Result<Connection<'env, AutocommitOff>, DiagnosticRecord> {
+        Odbc::OdbcConnectionFactory::establishConnectorAutoCommitOff(enviro, config)
     }
 
     pub fn fetchData<T, AC>(
@@ -153,6 +199,17 @@ pub mod ODBClWorker {
         AC: AutocommitMode,
     {
         Odbc::OdbcConnectionFactory::fetchData::<T, AC>(sql, params, connector)
+    }
+
+    pub fn Execute<AC>(
+        sql: &str,
+        params: &[&(impl OdbcType<'static> + Clone + 'static)],
+        connector: &mut Connection<'_, AutocommitOff>,
+    ) -> anyhow::Result<ExecuteResult, Box<dyn Error>>
+    where
+        AC: AutocommitMode,
+    {
+        Odbc::OdbcConnectionFactory::execute(sql, params, connector)
     }
 
     pub fn isConnected() -> bool {
@@ -173,7 +230,7 @@ pub fn testConnection(path: &str, json: &str) -> bool {
         if let Ok(e) = env {
             // Establish a connection to the database using the ODBC configuration.
 
-            let res = ODBClWorker::establishConnector(&e, config);
+            let res = ODBClWorker::establishConnectorAutocommitOn(&e, config);
             result = result && res.is_ok();
         }
     }

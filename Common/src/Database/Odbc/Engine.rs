@@ -33,10 +33,11 @@
 //! ```
 
 #[cfg(feature = "db_odbc")]
-pub mod OdbcQueryFacotry {
+pub(crate) mod OdbcQueryFacotry {
     extern crate odbc;
     use odbc::{safe::AutocommitMode, *};
     use std::error::Error;
+    use welds_connections::ExecuteResult;
 
     use crate::Database::Odbc::{Extract, OdbcSupportedType};
 
@@ -136,5 +137,33 @@ pub mod OdbcQueryFacotry {
         }
 
         Ok(results)
+    }
+
+    pub(crate) fn Execute<AC>(
+        sql: &str,
+        params: &[&(impl OdbcType<'static> + Clone + 'static)],
+        connector: &Connection<'_, AC>,
+    ) -> anyhow::Result<ExecuteResult, Box<dyn Error>>
+    where
+        AC: AutocommitMode,
+    {
+        let mut newSql = String::default();
+        let mut result = ExecuteResult::new(0);
+
+        for (i, param) in params.into_iter().enumerate() {
+            let p = param.to_owned();
+            newSql = bindParameter(sql, (i + 1) as u16, Box::leak(Box::new(p.to_owned())))?;
+        }
+
+        let stmt = Statement::with_parent(connector)?.prepare(&newSql)?;
+        let binding = stmt.execute()?;
+        match binding {
+            Data(boxed) => {
+                result = ExecuteResult::new(boxed.affected_row_count()? as u64);
+            }
+            NoData(_) => println!("Query executed, no data returned"),
+        }
+
+        Ok(result)
     }
 }

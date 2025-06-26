@@ -105,6 +105,7 @@ pub(crate) fn CreateFormlistByProcessId(
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
                 process.process_value_id = Some(processValue.id.clone());
+                process.current_step = Some(processValue.currentStep);
                 process.created_at = Value::from(processValue.createdAt.to_string());
                 processId = processValue.processId.clone();
             }

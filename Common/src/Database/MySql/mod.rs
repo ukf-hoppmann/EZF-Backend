@@ -61,7 +61,7 @@ pub(crate) mod MySqlConfigFactory {
         })
     }
 
-    pub fn create(path: &str, json: &str) -> Result<Config, String> {
+    pub(crate) fn create(path: &str, json: &str) -> Result<Config, String> {
         let s = getInstance(Some(path), json);
         let config_mutex = s.inner.lock();
         if config_mutex.is_ok() {
@@ -103,7 +103,7 @@ pub(crate) mod MySqlConnectionFactory {
         })
     }
 
-    pub fn establishConnector(
+    pub(crate) fn establishConnector(
         config: &Config,
     ) -> anyhow::Result<MysqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
@@ -144,7 +144,7 @@ pub(crate) mod MySqlConnectionFactory {
         err
     }
 
-    pub fn removeConnector() -> anyhow::Result<(), String> {
+    pub(crate) fn removeConnector() -> anyhow::Result<(), String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
@@ -156,7 +156,7 @@ pub(crate) mod MySqlConnectionFactory {
         Err("Database already closed.".to_string())
     }
 
-    pub fn fetchData<T>(
+    pub(crate) fn fetchData<T>(
         resourceOption: Option<&String>,
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,
@@ -181,7 +181,7 @@ pub(crate) mod MySqlConnectionFactory {
         result
     }
 
-    pub fn isConnected() -> bool {
+    pub(crate) fn isConnected() -> bool {
         let s = getInstance();
         let data = s.inner.lock().unwrap();
         data.connected

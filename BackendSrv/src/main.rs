@@ -1,29 +1,29 @@
-//! Main entry point for the EZF-Backend service.
-//!
-//! This module handles command-line argument parsing, system user creation, file loading, and API server startup.
-//!
-//! # Modules
-//! - `args`: Command-line argument parsing.
-//! - `Common::Helper::Functions`: Utility functions for file reading and string conversion.
-//! - `Entities::Data::UserCore`: User core entity definition.
-//! - `Infrastructure::MainSetup`: Startup preparation and configuration management.
-//! - `UserApi::ApiHelper`: API startup and processing helpers.
-//!
-//! # Functions
-//! - `createSystemUser`: Creates a system user based on configuration or defaults, persists it, and returns success status.
-//! - `loadFiles`: Loads and processes JSON files from a directory or file list for a given user.
-//! - `main`: Parses arguments, prepares startup, manages user creation, file loading, and API server startup.
-//!
-//! # Usage
-//! Run the binary with appropriate command-line arguments to create a system user, load files, or start the API server.
-//!
-//! # Exit Codes
-//! - `0`: Success
-//! - `1`: Failed to create system user
-//! - `2`: Failed to load files
-//! - `3`: Startup preparation failed
 #![allow(non_snake_case)]
-
+/// The main entry point for the EZF-Backend server application.
+///
+/// This function parses command-line arguments, prepares the application startup,
+/// and executes actions based on the provided arguments:
+/// - If the `--sysuser` flag is set, it creates a system user.
+/// - If a file or directory path is specified, it loads files for the user.
+/// - If the `--dbtest` flag is set, it tests the database connection.
+/// - If no specific action is requested, it starts the API server.
+///
+/// The function sets an appropriate exit code based on the outcome of each operation.
+/// Exit codes:
+/// - `0`: Success
+/// - `1`: Failed to create system user
+/// - `2`: Failed to load files
+/// - `3`: Database connection test failed
+/// - `4`: Startup preparation failed
+///
+/// # Async
+/// This function is asynchronous and uses the Tokio runtime.
+///
+/// # Panics
+/// The function may panic if the API server thread fails to start or join.
+///
+/// # Errors
+/// Errors are reported via exit codes and printed to the console.
 use clap::Parser;
 use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
 use UserApi::ApiHelper::ApiStartUp;
@@ -62,7 +62,7 @@ async fn main() {
         }
 
         if args.dbtest {
-            if functions::testDbConnection() {
+            if functions::testDatabaseConnection() {
                 println!("DB connection test sucessfully done.");
             } else {
                 exitcode = 3;

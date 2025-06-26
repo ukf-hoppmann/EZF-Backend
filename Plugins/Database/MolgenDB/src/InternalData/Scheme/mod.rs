@@ -332,8 +332,8 @@ pub(crate) struct ProcessValueIdResultData {
     pub id: String,
     pub patientId: String,
     pub processId: String,
+    pub currentStep: i32,
     pub createdAt: NaiveDateTime,
-    pub currentstep: i32,
 }
 
 impl OdbcSupportedType for ProcessValueIdResultData {
@@ -372,7 +372,7 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                     .unwrap();
                 }
                 5 => {
-                    this.currentstep = cursor.get_data::<i32>(i as u16)?.unwrap();
+                    this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -389,6 +389,7 @@ pub(crate) struct ProcessValueIdByPatientIdResultData {
     pub id: String,
     pub patientId: String,
     pub processId: String,
+    pub currentStep: i32,
     pub createdAt: NaiveDateTime,
 }
 

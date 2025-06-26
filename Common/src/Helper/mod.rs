@@ -1,3 +1,36 @@
+//! Helper module providing utility functions and macros for the EZF-Backend.
+//!
+//! # Modules
+//! - `Environment`: Environment-related helpers.
+//! - `vectorize`: Serialization/deserialization helpers for collections.
+//! - `Functions`: General-purpose helper functions (file I/O, path handling, logger registration).
+//!
+//! # Macros
+//! - `do_loop!`: A macro for executing a block at least once, then looping while a condition is true.
+//! - `combine!`: A macro for concatenating two string constants at compile time.
+//!
+//! # Constants
+//! - `LF`: Linefeed character (`"\n"`).
+//! - `CR`: Carriage return character (`"\r"`).
+//! - `CRLF`: Carriage return + linefeed (`"\r\n"`).
+//! - `HOMEPATH`: Name of the environment variable for the backend home directory.
+//!
+//! # Functions (in `Functions` module)
+//! - `to_static_str`: Converts a `String` to a `'static str` by leaking memory.
+//! - `getHomeDir`: Returns the backend home directory as a static string.
+//! - `getPluginRootDir`: Returns the plugin root directory as a static string.
+//! - `readfiletobytes`: Reads a file and returns its contents as a byte vector.
+//! - `readfiletostring`: Reads a file and returns its contents as a string.
+//! - `writefilefrombytes`: Writes a byte vector to a file.
+//! - `writefilefromstring`: Writes a string to a file.
+//! - `readinifile`: Reads an INI-like file and returns a key-value map.
+//! - `getsubsituteplaceholder`: Substitutes placeholders in a configuration string using values from an INI file.
+//! - `RegisterLogger`: Registers a logger with the provided configuration.
+//!
+//! # Notes
+//! - Some functions use unsafe code or memory leaks for static string conversion.
+//! - File I/O functions use mutexes for thread safety.
+//! - Platform-specific line ending handling is included for INI file parsing.
 pub mod Environment;
 
 #[macro_export]

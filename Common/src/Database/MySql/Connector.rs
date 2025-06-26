@@ -31,14 +31,13 @@
 
 #[cfg(feature = "db_mysql")]
 pub(crate) mod MySqlConnection {
+    use crate::Database::{
+        MySql::Config::MySqlConfig::Config, DATABASENAME, DBSERVER, PASSWORD, USERNAME,
+    };
     use log::LevelFilter;
     use sqlx::ConnectOptions;
     use std::{path::PathBuf, time::Duration};
     use welds_connections::{mysql::MysqlClient, Error};
-
-    use crate::Database::{
-        MySql::Config::MySqlConfig::Config, DATABASENAME, DBSERVER, PASSWORD, USERNAME,
-    };
 
     /// Struct for the database connection
     #[derive(Default)]

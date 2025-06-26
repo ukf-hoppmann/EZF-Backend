@@ -84,7 +84,7 @@ pub(crate) mod MsSqlConfigFactory {
     /// # Errors
     ///
     /// This function will return an error if .
-    pub fn create(path: &str, json: &str) -> Result<Config, String> {
+    pub(crate) fn create(path: &str, json: &str) -> Result<Config, String> {
         let s = getInstance(Some(path), json);
         let config_mutex = s.inner.lock();
         if config_mutex.is_ok() {
@@ -127,7 +127,7 @@ pub(crate) mod MsSqlConnectionFactory {
         })
     }
 
-    pub fn establishConnector(
+    pub(crate) fn establishConnector(
         config: &Config,
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
@@ -157,7 +157,7 @@ pub(crate) mod MsSqlConnectionFactory {
         result
     }
 
-    pub fn removeConnector() -> anyhow::Result<(), String> {
+    pub(crate) fn removeConnector() -> anyhow::Result<(), String> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();
 
@@ -198,7 +198,7 @@ pub(crate) mod MsSqlConnectionFactory {
     /// # Return
     ///
     /// * `connector` - as a MssqlConnection
-    pub async fn fetchDataAsync<T>(
+    pub(crate) async fn fetchDataAsync<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &dyn Client,
@@ -218,7 +218,7 @@ pub(crate) mod MsSqlConnectionFactory {
     /// # Return
     ///
     /// * `connector` - as a MssqlConnection
-    pub fn execute(
+    pub(crate) fn execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient,
@@ -244,7 +244,7 @@ pub(crate) mod MsSqlConnectionFactory {
     /// # Return
     ///s
     /// * `connector` - as a MssqlConnection
-    pub async fn executeAsync(
+    pub(crate) async fn executeAsync(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &dyn Client,
@@ -253,6 +253,12 @@ pub(crate) mod MsSqlConnectionFactory {
         let _data = s.inner.lock().unwrap();
         let result = MsSqlQueryFactory::Execute(sql, params, connector).await;
         result
+    }
+
+    pub(crate) fn isConnected() -> bool {
+        let s = getInstance();
+        let data = s.inner.lock().unwrap();
+        data.connected
     }
 
     /// Getter-function for the database connection to read it from all over the code by calling the singelton
@@ -274,11 +280,5 @@ pub(crate) mod MsSqlConnectionFactory {
         } else {
             return Err(connectionResult.err().unwrap());
         }
-    }
-
-    pub fn isConnected() -> bool {
-        let s = getInstance();
-        let data = s.inner.lock().unwrap();
-        data.connected
     }
 }
