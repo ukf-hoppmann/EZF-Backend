@@ -29,8 +29,10 @@ pub(crate) struct DBUser {
     pub username: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    pub api_key: Option<String>,
     pub created_by: String,
     pub created_at: NaiveDateTime,
+    pub changed_at: NaiveDateTime,
 }
 
 impl OdbcSupportedType for DBUser {
@@ -54,9 +56,12 @@ impl OdbcSupportedType for DBUser {
                     this.last_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
                 }
                 5 => {
-                    this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.api_key = Some(cursor.get_data::<String>(i as u16)?.unwrap());
                 }
                 6 => {
+                    this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                7 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();

@@ -1,9 +1,33 @@
-/// This module imports necessary components for user update operations:
-/// - `GetQueryExpression` and `GetWriteExpression` from `DataAccess::SqlScripts` for building SQL queries and write expressions.
-/// - `DBUser` from `InternalData::users` representing the database user entity.
+/// Inserts or updates a user in the database based on the provided username and expressions.
+///
+/// This function performs the following steps:
+/// 1. Parses the `username` string to extract user information such as whether the user is a system user,
+///    the system user's name, and the authenticated user's name.
+/// 2. Fetches the user from the database using the extracted user information.
+/// 3. Determines the appropriate SQL scripts for inserting or updating the user based on the provided expressions.
+/// 4. Decodes and deserializes user data from a base64-encoded JSON string.
+/// 5. Executes the insert operation if the user does not exist, using the appropriate SQL script and parameters.
+///
+/// # Arguments
+/// * `username` - A string slice containing user information, separated by '|'.
+/// * `expressions` - A vector of strings containing encoded user data and SQL script types.
+/// * `transaction` - A reference to a database transaction client.
+///
+/// # Returns
+/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+///
+/// # Errors
+/// Returns an error if any database operation fails, if decoding or deserialization of user data fails,
+/// or if required SQL expressions are not found.
+///
+/// # Example
+/// ```ignore
+/// let affected_rows = InsertOrUpdateUser("true|system_user|auth_user", &expressions, &transaction).await?;
+/// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,
+    Transformation::Write::API_KEY_NULLABLE,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
@@ -76,6 +100,7 @@ pub(crate) async fn InsertOrUpdateUser(
                         &systemUser,
                         &userCore.first_name,
                         &userCore.last_name,
+                        &API_KEY_NULLABLE,
                         &userCore.id,
                     ],
                     transaction,
@@ -93,6 +118,7 @@ pub(crate) async fn InsertOrUpdateUser(
                         &authUser,
                         &userCore.first_name,
                         &userCore.last_name,
+                        &API_KEY_NULLABLE,
                         &systemUserId,
                     ],
                     transaction,

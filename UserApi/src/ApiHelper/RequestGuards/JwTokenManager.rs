@@ -78,6 +78,7 @@ impl IAuthorize for JwTokenManager {
             user_name: jwt.claims[params[1]].as_str().unwrap().to_string(),
             first_name: jwt.claims[params[2]].as_str().unwrap().to_string(),
             last_name: jwt.claims[params[3]].as_str().unwrap().to_string(),
+            api_key: None,
         };
 
         serde_json::to_string(&user).unwrap()

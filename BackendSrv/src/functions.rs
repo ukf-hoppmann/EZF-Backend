@@ -32,6 +32,7 @@ pub(crate) fn createSystemUser(username: &mut String) -> bool {
         user_name: username.clone(),
         first_name: userparams.0.to_string(),
         last_name: userparams.1.to_string(),
+        api_key: None,
     };
 
     let userAsJson = serde_json::to_string(&user).unwrap();
