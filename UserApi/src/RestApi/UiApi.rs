@@ -471,7 +471,7 @@ pub fn getFormById(
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
-) -> Result<Json<bool>, NetworkResponse> {
+) -> Result<Json<String>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -483,7 +483,7 @@ pub fn persistProcessForm(
     );
 
     let data: WrapupProcess = process.into_inner();
-    let success = processPersistProcessForm(
+    let result = processPersistProcessForm(
         &username,
         data.isNew,
         &data.processValueId,
@@ -491,7 +491,11 @@ pub fn persistProcessForm(
         &data.processId,
         data.processForm,
     );
-    Ok(Json(success))
+    if result.is_err() {
+        return Ok(Json(result.err().unwrap()));
+    }
+
+    Ok(Json(String::default()))
 }
 
 #[named]
@@ -500,7 +504,7 @@ pub fn persistProcessForm(
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
-) -> Result<Json<bool>, NetworkResponse> {
+) -> Result<Json<String>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -512,6 +516,10 @@ pub fn persistPatient(
     );
 
     let data: WrapupPatient = patient.into_inner();
-    let success = processPersistPatient(&username, data.isNew, data.patient);
-    Ok(Json(success))
+    let result = processPersistPatient(&username, data.isNew, data.patient);
+    if result.is_err() {
+        return Ok(Json(result.err().unwrap()));
+    }
+
+    Ok(Json(String::default()))
 }

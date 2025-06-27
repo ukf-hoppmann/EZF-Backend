@@ -18,7 +18,7 @@ use UserApi::ApiHelper::ApiCalls::{processLoader, processSystemtUser};
 ///
 /// # Returns
 /// * `bool` - Returns `true` if the user was successfully persisted, `false` otherwise.
-pub(crate) fn createSystemUser(username: &mut String) -> bool {
+pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let mainConfig = MainConfigFactory::getConfig();
     let userparams = mainConfig.systemuser.split_once('_').unwrap_or((
         to_static_str("Darth".to_string()),
@@ -37,8 +37,10 @@ pub(crate) fn createSystemUser(username: &mut String) -> bool {
 
     let userAsJson = serde_json::to_string(&user).unwrap();
     let persistingResult = processSystemtUser(username, &userAsJson);
-    let result = persistingResult.is_ok();
-    result
+    if persistingResult.is_err() {
+        return Err(persistingResult.err().unwrap());
+    }
+    Ok(())
 }
 
 /// Loads JSON files specified by the provided arguments and processes each file's content.

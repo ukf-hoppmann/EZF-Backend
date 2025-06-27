@@ -42,11 +42,12 @@ async fn main() {
         let mut username = String::default();
         if args.sysuser {
             // If the system user flag is set, create a system user.
-            if functions::createSystemUser(&mut username) {
-                println!("System user created: {}", username);
+            let sysUserResult = functions::createSystemUser(&mut username);
+            if sysUserResult.is_ok() {
+                println!("System user sucessfully created/updated: {}", username);
             } else {
                 exitcode = 1;
-                println!("Error: Failed to create system user.");
+                println!("{}", sysUserResult.as_ref().err().unwrap());
             }
         } else {
             username = MainConfigFactory::getConfig().systemuser.to_string();

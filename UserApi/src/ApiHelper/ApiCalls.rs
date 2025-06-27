@@ -21,7 +21,7 @@
 /// - Uses plugins and protocol factories to abstract database and plugin operations.
 /// - Serializes and deserializes data using `serde_json`.
 /// - Encodes data as base64 for transmission.
-/// - Handles errors and logs plugin/database errors.
+/// - Handles errors and logs plugin/database errors.s
 /// - Returns results as `Result<T>` or boolean flags indicating success.
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
@@ -417,8 +417,7 @@ pub fn processPersistProcessForm(
     patientId: &str,
     processId: &str,
     form: Form,
-) -> bool {
-    let mut result = false;
+) -> anyhow::Result<(), String> {
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
@@ -443,18 +442,27 @@ pub fn processPersistProcessForm(
 
             if let Ok(response) = response.as_ref() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    result =
-                        serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                    let run = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                    if run.is_err() {
+                        if let Ok(errData) =
+                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        {
+                            return Err(errData.error);
+                        }
+                    }
                 }
             }
         }
     }
 
-    result
+    Ok(())
 }
 
-pub(crate) fn processPersistPatient(username: &str, isNew: bool, patient: PatientCore) -> bool {
-    let mut result = false;
+pub(crate) fn processPersistPatient(
+    username: &str,
+    isNew: bool,
+    patient: PatientCore,
+) -> anyhow::Result<(), String> {
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
@@ -477,10 +485,17 @@ pub(crate) fn processPersistPatient(username: &str, isNew: bool, patient: Patien
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
+                let run = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                if run.is_err() {
+                    if let Ok(errData) =
+                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                    {
+                        return Err(errData.error);
+                    }
+                }
             }
         }
     }
 
-    result
+    Ok(())
 }
