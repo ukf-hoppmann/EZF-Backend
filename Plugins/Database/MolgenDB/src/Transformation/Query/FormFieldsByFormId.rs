@@ -87,6 +87,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                 let mut form = Box::new(Form::default());
                 form.form_id = foundForm.1.form_id.clone();
                 form.form_name = foundForm.1.form_name.clone();
+                form.form_label = Some(foundForm.1.form_label.clone());
                 form.form_position = foundForm.1.form_position;
                 let mut fields = Vec::default();
                 let fieldListResult =
@@ -96,6 +97,7 @@ pub(crate) fn CreateFormFieldsByFormId(
                     let mut field = Field::default();
                     field.field_id = fieldResult.id.clone();
                     field.field_name = fieldResult.field_name.clone();
+                    field.field_label = Some(fieldResult.field_label.clone());
                     field.field_type = fieldResult.field_type.clone();
                     field.field_order = Some(fieldResult.field_order);
                     field.field_mandatory = Some(fieldResult.field_manatory);

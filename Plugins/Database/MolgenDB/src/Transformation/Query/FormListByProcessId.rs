@@ -38,12 +38,14 @@ fn CreateForms(
         let mut form = Form::default();
         form.form_id = formResult.form_id.clone();
         form.form_name = formResult.form_name.clone();
+        form.form_label = Some(formResult.form_label.clone());
         form.form_position = formResult.form_position;
         let mut fields = Vec::default();
         for fieldResult in fieldListResult.iter() {
             let mut field = Field::default();
             field.field_id = fieldResult.id.clone();
             field.field_name = fieldResult.field_name.clone();
+            field.field_label = Some(fieldResult.field_label.clone());
             field.field_type = fieldResult.field_type.clone();
             field.field_order = Some(fieldResult.field_order);
             field.field_mandatory = Some(fieldResult.field_manatory);

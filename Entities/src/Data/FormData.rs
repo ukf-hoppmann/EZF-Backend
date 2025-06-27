@@ -12,6 +12,8 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct Form {
     pub form_id: String,
     pub form_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form_label: Option<String>,
     pub form_position: i32,
     pub form_fields: Option<Vec<Field>>,
 }
@@ -67,6 +69,9 @@ pub struct Field {
     #[serde(rename = "field_abbreviation")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_abbreviation: Option<String>,
+    #[serde(rename = "field_label")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_label: Option<String>,
     #[serde(rename = "field_type")]
     pub field_type: String,
     #[serde(rename = "field_mandatory")]

@@ -3,6 +3,7 @@ SELECT DISTINCT
 	prc_forms.id AS id
 	,prc_forms.form_id AS form_id
 	,frms.form_name AS form_name
+	,frms.form_label AS form_label
 	,prc_forms.form_position AS form_position
 FROM process_forms prc_forms
 INNER JOIN processes procs ON

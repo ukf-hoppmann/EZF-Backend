@@ -149,11 +149,14 @@ async fn InsertForms(
     let processValueId = process.process_value_id.as_mut().unwrap();
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let formid = form.form_id.clone();
-        let formName = form.form_name.clone();
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
         let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertFormExpression,
-            &[&formid, &formName, userId],
+            &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
             transaction,
         )
         .await?;
@@ -213,6 +216,11 @@ async fn InsertFields(
     let mut enumValues: Option<Vec<String>> = None;
     for field in form.form_fields.as_mut().unwrap().iter_mut() {
         let fieldName = field.field_name.clone();
+
+        if field.field_label.is_none() {
+            field.field_label = Some(fieldName.clone());
+        }
+
         let fieldType = field.field_type.clone();
         let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
 
@@ -228,7 +236,13 @@ async fn InsertFields(
 
         let transactionResult = executeAsync(
             insertFieldExpression,
-            &[&fieldName, &fieldAbbreviation, &fieldType, userId],
+            &[
+                &fieldName,
+                field.field_label.as_ref().unwrap(),
+                &fieldAbbreviation,
+                &fieldType,
+                userId,
+            ],
             transaction,
         )
         .await?;

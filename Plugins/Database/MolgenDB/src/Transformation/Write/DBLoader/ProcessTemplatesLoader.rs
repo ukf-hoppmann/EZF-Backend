@@ -48,6 +48,8 @@ struct Form {
     pub form_id: String,
     #[serde(rename = "form_name")]
     pub form_name: String,
+    #[serde(rename = "form_label")]
+    pub form_label: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
     #[serde(rename = "form_fields")]
@@ -111,11 +113,14 @@ async fn InsertForms(
 ) -> anyhow::Result<u64, WeldsError> {
     for form in process.forms.iter_mut() {
         let formid = uuid::Uuid::new_v4().to_string();
-        let formName = form.form_name.clone();
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
         let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertFormExpression,
-            &[&formid, &formName, userId],
+            &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
             transaction,
         )
         .await?;
@@ -158,6 +163,12 @@ async fn InsertFields(
     let mut enumValues: Option<Vec<String>> = None;
     for field in form.form_fields.iter() {
         let fieldName = field.field_name.clone();
+
+        let mut fieldLabel = field.field_label.clone();
+        if fieldLabel.is_none() {
+            fieldLabel = Some(fieldName.clone());
+        }
+
         let fieldType = field.field_type.clone();
         let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
 
@@ -173,7 +184,13 @@ async fn InsertFields(
 
         let transactionResult = executeAsync(
             insertFieldExpression,
-            &[&fieldName, &fieldAbbreviation, &fieldType, userId],
+            &[
+                &fieldName,
+                fieldLabel.as_ref().unwrap(),
+                &fieldAbbreviation,
+                &fieldType,
+                userId,
+            ],
             transaction,
         )
         .await?;

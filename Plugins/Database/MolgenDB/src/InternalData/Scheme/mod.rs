@@ -140,6 +140,7 @@ pub(crate) struct FormListResultData {
     pub id: String,
     pub form_id: String,
     pub form_name: String,
+    pub form_label: String,
     pub form_position: i32,
 }
 
@@ -161,6 +162,9 @@ impl OdbcSupportedType for FormListResultData {
                     this.form_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 4 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                5 => {
                     this.form_position = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
@@ -177,6 +181,7 @@ pub(crate) struct FieldListResultData {
     #[welds(primary_key)]
     pub id: String,
     pub field_name: String,
+    pub field_label: String,
     pub field_type: String,
     pub field_manatory: bool,
     pub field_order: i32,
@@ -197,12 +202,15 @@ impl OdbcSupportedType for FieldListResultData {
                     this.field_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 3 => {
-                    this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.field_label = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 4 => {
-                    this.field_manatory = cursor.get_data::<bool>(i as u16)?.unwrap();
+                    this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 5 => {
+                    this.field_manatory = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
                     this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
@@ -354,6 +362,9 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                     this.processId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 4 => {
+                    this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                5 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();
@@ -370,9 +381,6 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                         ts.fraction as u32,
                     )
                     .unwrap();
-                }
-                5 => {
-                    this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -411,6 +419,9 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
                     this.processId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 4 => {
+                    this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                5 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();
