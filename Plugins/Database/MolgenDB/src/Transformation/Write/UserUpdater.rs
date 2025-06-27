@@ -27,9 +27,9 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,
-    Transformation::Write::API_KEY_NULLABLE,
 };
 use base64::{engine::general_purpose, Engine};
+use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchData};
 use Entities::Data::UserCore::UserCore;
@@ -40,6 +40,7 @@ pub(crate) async fn InsertOrUpdateUser(
     expressions: &Vec<String>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
+    let api_key = Uuid::new_v4().to_string();
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let userParams = username.split('|').collect::<Vec<_>>();
     let isSystemUser = userParams
@@ -100,7 +101,7 @@ pub(crate) async fn InsertOrUpdateUser(
                         &systemUser,
                         &userCore.first_name,
                         &userCore.last_name,
-                        &API_KEY_NULLABLE,
+                        &api_key,
                         &userCore.id,
                     ],
                     transaction,
@@ -118,7 +119,7 @@ pub(crate) async fn InsertOrUpdateUser(
                         &authUser,
                         &userCore.first_name,
                         &userCore.last_name,
-                        &API_KEY_NULLABLE,
+                        &api_key,
                         &systemUserId,
                     ],
                     transaction,
