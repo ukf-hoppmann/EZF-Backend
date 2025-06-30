@@ -131,6 +131,13 @@ pub(crate) async fn InsertOrUpdatePatient(
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
     let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
 
+    if user.is_empty() {
+        return Err(WeldsError::InsertFailed(format!(
+            "- '{}' not found",
+            username
+        )));
+    }
+
     let ref userId = user.first().unwrap().id;
 
     let ref mut affectedRows = 0;
