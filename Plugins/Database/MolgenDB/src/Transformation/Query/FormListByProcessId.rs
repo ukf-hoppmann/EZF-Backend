@@ -111,12 +111,13 @@ pub(crate) fn CreateFormlistByProcessId(
                 process.created_at = Value::from(processValue.createdAt.to_string());
                 processId = processValue.processId.clone();
             }
+        } else {
+            process.current_step = Some(1);
         }
 
         let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
             process.process_id = processId.clone();
-            process.current_step = Some(1);
             process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         }
 
