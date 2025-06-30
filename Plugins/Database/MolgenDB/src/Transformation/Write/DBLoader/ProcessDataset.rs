@@ -51,6 +51,7 @@ use crate::{
         TextValue::SetTextValue,
     },
 };
+use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
@@ -322,11 +323,28 @@ pub(crate) async fn InsertValues(
     )
     .await?;
 
+    let ref mut created_at = None;
     let isNew = new || processValueIdResults.is_empty();
     if isNew {
+        let utc = chrono::Utc::now();
+        let t = chrono::NaiveTime::from_hms_milli_opt(
+            utc.hour(),
+            utc.minute(),
+            utc.second(),
+            utc.nanosecond() / 1_000_000,
+        )
+        .unwrap();
+        *created_at = Some(chrono::NaiveDateTime::new(utc.date_naive(), t));
         let transactionResult = executeAsync(
             &insertProcessValuesExpression,
-            &[processValueId, patientId, processId, &1, userId],
+            &[
+                processValueId,
+                patientId,
+                processId,
+                &1,
+                userId,
+                &created_at.unwrap(),
+            ],
             transaction,
         )
         .await?;
@@ -340,7 +358,7 @@ pub(crate) async fn InsertValues(
             *processValueId = foundProcessValueId.1.id.clone();
             *patientId = foundProcessValueId.1.patientId.clone();
             *processId = foundProcessValueId.1.processId.clone();
-
+            *created_at = Some(foundProcessValueId.1.createdAt);
             if loading {
                 let currentStep = foundProcessValueId.1.currentStep;
                 let transactionResult = executeAsync(
@@ -371,6 +389,7 @@ pub(crate) async fn InsertValues(
                         processId,
                         &currentStep,
                         userId,
+                        &created_at.unwrap(),
                     ],
                     transaction,
                 )
