@@ -24,7 +24,7 @@ use base64::{engine::general_purpose, Engine};
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::FormData::Field;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
@@ -250,7 +250,8 @@ pub(crate) async fn LoadProcessTemplates(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
+    let user =
+        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
 
     if user.is_empty() {
         return Err(WeldsError::InsertFailed(format!(

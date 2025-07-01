@@ -177,7 +177,7 @@ pub(crate) mod MsSqlConnectionFactory {
     pub fn fetchData<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client,
+        connector: &mut MssqlClient,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
         T: TryFrom<Row>,
@@ -186,7 +186,13 @@ pub(crate) mod MsSqlConnectionFactory {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
+            let transaction = connector.begin().await?;
             let result = MsSqlQueryFactory::LoadData::<T>(sql, params, connector).await;
+            if result.is_ok() {
+                transaction.commit().await?;
+            } else {
+                transaction.rollback().await?;
+            }
             result
         });
 

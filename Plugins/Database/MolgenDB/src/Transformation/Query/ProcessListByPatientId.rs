@@ -10,15 +10,15 @@ use crate::{
     InternalData::{process::DBProcess, Scheme::ProcessValueIdByPatientIdResultData},
 };
 use serde_json::Value;
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSqlWorker::fetchData;
+use welds::{state::DbState, Client, WeldsError};
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn CreateProcessListByPatientId(
+pub(crate) async fn CreateProcessListByPatientId(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
@@ -30,11 +30,12 @@ pub(crate) fn CreateProcessListByPatientId(
         let expression =
             GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
                 .unwrap();
-        let processValues = fetchData::<ProcessValueIdByPatientIdResultData>(
+        let processValues = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
             &expression,
             &[&patientId],
             connector,
-        )?;
+        )
+        .await?;
 
         if !processValues.is_empty() {
             for processValue in processValues.iter() {

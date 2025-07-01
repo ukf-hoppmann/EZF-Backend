@@ -6,22 +6,22 @@ use crate::{
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
 };
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSqlWorker::fetchData;
+use welds::{state::DbState, Client, WeldsError};
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
-pub(crate) fn CreatePatientlist(
+pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &mut MssqlClient,
+    transaction: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
     let ref expression = GetQueryExpression(&expressions[0]).unwrap();
 
     let patients = async_std::task::block_on(async {
-        let result = readPatientTable(connector).await;
+        let result = readPatientTable(transaction).await;
         result
     })?;
 
@@ -41,8 +41,12 @@ pub(crate) fn CreatePatientlist(
             _ => patientCore.sex = Sex::Unknown,
         }
         let mut identifiers = Vec::new();
-        let patientIdentifiers =
-            fetchData::<PatientIdentifierListResultData>(expression, &[&patient.id], connector)?;
+        let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+            expression,
+            &[&patient.id],
+            transaction,
+        )
+        .await?;
         for patientIdentifier in patientIdentifiers.iter() {
             identifiers.push(Identifier {
                 identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),

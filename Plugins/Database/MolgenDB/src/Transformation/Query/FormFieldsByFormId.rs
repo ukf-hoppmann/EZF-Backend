@@ -10,18 +10,18 @@ use crate::{
         Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSqlWorker::fetchData;
+use welds::{state::DbState, Client, WeldsError};
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
     Data::FormData::{Field, Form},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn CreateFormFieldsByFormId(
+pub(crate) async fn CreateFormFieldsByFormId(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
@@ -61,8 +61,12 @@ pub(crate) fn CreateFormFieldsByFormId(
         if processValueId != "*" {
             let expression =
                 GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
-            let processValues =
-                fetchData::<ProcessValueIdResultData>(&expression, &[&processValueId], connector)?;
+            let processValues = fetchDataAsync::<ProcessValueIdResultData>(
+                &expression,
+                &[&processValueId],
+                connector,
+            )
+            .await?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
@@ -73,11 +77,12 @@ pub(crate) fn CreateFormFieldsByFormId(
 
         let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
         if let Some(foundProcess) = foundProcessOption {
-            let formListResult = fetchData::<FormListResultData>(
+            let formListResult = fetchDataAsync::<FormListResultData>(
                 &formlistExpression,
                 &[&foundProcess.1.id],
                 connector,
-            )?;
+            )
+            .await?;
 
             let foundFormOption = formListResult
                 .iter()
@@ -90,8 +95,12 @@ pub(crate) fn CreateFormFieldsByFormId(
                 form.form_label = Some(foundForm.1.form_label.clone());
                 form.form_position = foundForm.1.form_position;
                 let mut fields = Vec::default();
-                let fieldListResult =
-                    fetchData::<FieldListResultData>(&fieldlistExpression, &[&formId], connector)?;
+                let fieldListResult = fetchDataAsync::<FieldListResultData>(
+                    &fieldlistExpression,
+                    &[&formId],
+                    connector,
+                )
+                .await?;
 
                 for fieldResult in fieldListResult.iter() {
                     let mut field = Field::default();
@@ -111,7 +120,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                             &field.field_id,
                             &formId,
                             connector,
-                        );
+                        )
+                        .await;
                     }
 
                     // get values from database
@@ -124,7 +134,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             KindOfFieldType::STR => {
                                 field.field_value = super::Entities::TextValue::GetTextValue(
@@ -133,7 +144,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             KindOfFieldType::INTEGER => {
                                 field.field_value = super::Entities::NumberValue::GetIntValue(
@@ -142,7 +154,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             KindOfFieldType::DATE => {
                                 field.field_value = super::Entities::DatetimeValue::GetDateValue(
@@ -151,7 +164,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             KindOfFieldType::DATETIME => {
                                 field.field_value =
@@ -161,7 +175,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                         &processValueId,
                                         &formId,
                                         connector,
-                                    );
+                                    )
+                                    .await;
                             }
                             KindOfFieldType::BOOL => {
                                 field.field_value = super::Entities::BooleanValue::GetBoolValue(
@@ -170,7 +185,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             KindOfFieldType::FLOAT => {
                                 field.field_value = super::Entities::NumberValue::GetFloatValue(
@@ -179,7 +195,8 @@ pub(crate) fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     connector,
-                                );
+                                )
+                                .await;
                             }
                             _ => unreachable!(),
                         }

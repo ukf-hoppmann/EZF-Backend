@@ -31,7 +31,7 @@ use crate::{
 use base64::{engine::general_purpose, Engine};
 use uuid::Uuid;
 use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchData};
+use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
@@ -54,13 +54,14 @@ pub(crate) async fn InsertOrUpdateUser(
         .map_or_else(|| systemUser.clone(), |&s| s.to_string());
 
     let mut systemUserId = String::default();
-    let mut foundUser = fetchData::<DBUser>(&userExpression, &[&systemUser], transaction)?;
+    let mut foundUser =
+        fetchDataAsync::<DBUser>(&userExpression, &[&systemUser], transaction).await?;
     if !foundUser.is_empty() {
         systemUserId = foundUser.first().unwrap().id.clone();
     }
 
     if !isSystemUser {
-        foundUser = fetchData::<DBUser>(&userExpression, &[&authUser], transaction)?;
+        foundUser = fetchDataAsync::<DBUser>(&userExpression, &[&authUser], transaction).await?;
     }
 
     let mut affectedRows = 0;

@@ -9,7 +9,7 @@ use crate::{
 use base64::{engine::general_purpose, Engine};
 use chrono::NaiveDate;
 use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::PatientCore::{PatientCore, Sex};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
@@ -129,7 +129,8 @@ pub(crate) async fn InsertOrUpdatePatient(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
-    let user = fetchData::<DBUser>(&userExpression, &[&username.to_string()], transaction)?;
+    let user =
+        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
 
     if user.is_empty() {
         return Err(WeldsError::InsertFailed(format!(

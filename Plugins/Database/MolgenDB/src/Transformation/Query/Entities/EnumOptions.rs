@@ -5,19 +5,19 @@
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
 };
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSqlWorker::fetchData;
+use welds::Client;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn GetEnumOptions(
+pub(crate) async fn GetEnumOptions(
     fieldId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Option<Vec<String>> {
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
     let enumOptionsResult =
-        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector);
+        fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector).await;
     if let Ok(valueVec) = enumOptionsResult.as_ref() {
         return Some(
             valueVec

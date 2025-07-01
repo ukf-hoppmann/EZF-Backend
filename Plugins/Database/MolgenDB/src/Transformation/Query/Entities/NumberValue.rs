@@ -6,24 +6,25 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
 };
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSqlWorker::fetchData;
+use welds::Client;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn GetIntValue(
+pub(crate) async fn GetIntValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<NumberValueResultData>(
+    let valueResult = fetchDataAsync::<NumberValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
             if let Some(value) = valueVec.first() {
@@ -37,20 +38,21 @@ pub(crate) fn GetIntValue(
     serde_json::Value::Null
 }
 
-pub(crate) fn GetFloatValue(
+pub(crate) async fn GetFloatValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<NumberValueResultData>(
+    let valueResult = fetchDataAsync::<NumberValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
             if let Some(value) = valueVec.first() {

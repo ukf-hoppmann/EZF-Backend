@@ -6,23 +6,24 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionResultData,
 };
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSqlWorker::fetchData;
+use welds::Client;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn GetEnumValue(
+pub(crate) async fn GetEnumValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
-    let enumOptionResult = fetchData::<EnumOptionResultData>(
+    let enumOptionResult = fetchDataAsync::<EnumOptionResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(enumOptionVec) = enumOptionResult.as_ref() {
         if !enumOptionVec.is_empty() {
             if let Some(enumOption) = enumOptionVec.first() {

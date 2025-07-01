@@ -8,7 +8,7 @@ use crate::{
 };
 use serde_json::Value;
 use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchData, fetchDataAsync};
+use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn SetEnumValue(
@@ -47,7 +47,8 @@ pub(crate) async fn SetEnumValue(
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
     let enumOptionsResult =
-        fetchData::<EnumOptionsResultData>(&expression, &[fieldId, formId], transaction)?;
+        fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], transaction)
+            .await?;
 
     if let Some(enumOption) = value.as_str() {
         let enumValue = enumOption.to_lowercase();

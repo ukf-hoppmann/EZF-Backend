@@ -26,7 +26,7 @@ const _TIMESTAMP_FILE: &'static str = "timestamp.json";
 
 pub(crate) mod ProcessReader {
     use crate::InternalData::process::DBProcess;
-    use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+    use welds::{state::DbState, Client, WeldsError};
 
     /// Function that get the data for each attribute
     ///
@@ -34,7 +34,7 @@ pub(crate) mod ProcessReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) async fn readProcessTable(
-        connector: &MssqlClient,
+        connector: &dyn Client,
     ) -> Result<Vec<DbState<DBProcess>>, WeldsError> {
         let query = DBProcess::all();
         let processResults: Vec<_> = query.run(connector).await?.into_iter().collect();

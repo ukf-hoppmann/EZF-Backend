@@ -21,7 +21,7 @@
 /// ```
 pub(crate) mod PatientReader {
     use crate::InternalData::patient::DBPatient;
-    use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+    use welds::{state::DbState, Client, WeldsError};
 
     /// Function that get the data for each attribute
     ///
@@ -29,7 +29,7 @@ pub(crate) mod PatientReader {
     ///
     /// * `Self`- as type Patientidentifier
     pub(crate) async fn readPatientTable(
-        connector: &MssqlClient,
+        connector: &dyn Client,
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
         let query = DBPatient::all();
         let patientResults: Vec<_> = query.run(connector).await?.into_iter().collect();

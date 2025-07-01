@@ -5,23 +5,24 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TextValueResultData,
 };
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSqlWorker::fetchData;
+use welds::Client;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn GetTextValue(
+pub(crate) async fn GetTextValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<TextValueResultData>(
+    let valueResult = fetchDataAsync::<TextValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
             if let Some(value) = valueVec.first() {

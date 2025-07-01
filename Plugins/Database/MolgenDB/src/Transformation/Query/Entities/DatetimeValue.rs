@@ -6,24 +6,25 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
 };
 use serde_json::Value;
-use welds::connections::mssql::MssqlClient;
-use Common::Database::MsSqlWorker::fetchData;
+use welds::Client;
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) fn GetDateValue(
+pub(crate) async fn GetDateValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<DatetimeValueResultData>(
+    let valueResult = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
             if let Some(value) = valueVec.first() {
@@ -37,20 +38,21 @@ pub(crate) fn GetDateValue(
     serde_json::Value::Null
 }
 
-pub(crate) fn GetDatetimeValue(
+pub(crate) async fn GetDatetimeValue(
     fieldId: &String,
     patientId: &String,
     processValueId: &String,
     formId: &String,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> Value {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueResult = fetchData::<DatetimeValueResultData>(
+    let valueResult = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
-    );
+    )
+    .await;
     if let Ok(valueVec) = valueResult.as_ref() {
         if !valueVec.is_empty() {
             if let Some(value) = valueVec.first() {

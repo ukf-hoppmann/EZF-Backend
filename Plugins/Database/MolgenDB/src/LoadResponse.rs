@@ -2,7 +2,7 @@
 /// the name of the current function at runtime. This can be useful for logging, debugging, or
 /// tracing purposes by providing contextual information about where code is being executed.
 use function_name::named;
-use welds::connections::mssql::MssqlClient;
+use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
@@ -60,92 +60,142 @@ impl LoadResponse {
         if let Some(request) = requestOption {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
+                    let transActionResult;
                     let mut repository = Box::new(CoreDataRepository::default());
                     match request.userFunction {
                         KindOfUserFunction::PATIENTLIST => {
-                            let result =
-                                crate::Transformation::Query::Patientlist::CreatePatientlist(
-                                    &request.queries,
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                        &result.err().unwrap().to_string(),
-                                    )));
-                                this.repository = Some(errorRepo);
-                            }
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                        crate::Transformation::Query::Patientlist::CreatePatientlist(
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &result.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
                         }
                         KindOfUserFunction::PROCESSLISTTEMPLATES => {
-                            let result =
-                                crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                let errStr = result.err().unwrap().to_string();
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(&errStr)));
-                                this.repository = Some(errorRepo);
-                            }
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                    crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
+                                        &mut repository,
+                                        &transaction,
+                                    ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &result.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
                         }
                         KindOfUserFunction::PROCESSLISTBYPATIENTID => {
-                            let result =
-                                crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
-                                    &request.queries,
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                let errStr = result.err().unwrap().to_string();
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(&errStr)));
-                                this.repository = Some(errorRepo);
-                            }
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                    crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
+                                        &request.queries,
+                                        &mut repository,
+                                        &transaction,
+                                    ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &result.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
                         }
                         KindOfUserFunction::FORMLISTBYPROCESSID => {
-                            let result =
-                                crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
-                                    &request.queries,
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                let errStr = result.err().unwrap().to_string();
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(&errStr)));
-                                this.repository = Some(errorRepo);
-                            }
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                    crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
+                                        &request.queries,
+                                        &mut repository,
+                                        &transaction,
+                                    ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &result.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
                         }
                         KindOfUserFunction::FORMFIELDSBYFORMID => {
-                            let result =
-                                crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
-                                    &request.queries,
-                                    &mut repository,
-                                    connector,
-                                );
-                            if result.is_ok() {
-                                this.repository = Some(repository);
-                            } else {
-                                let mut errorRepo = Box::new(ErrorRepository::default());
-                                let errStr = result.err().unwrap().to_string();
-                                errorRepo.error =
-                                    Some(Box::new(Entities::Data::Error::ErrorData::new(&errStr)));
-                                this.repository = Some(errorRepo);
-                            }
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                    crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                        &request.queries,
+                                        &mut repository,
+                                        &transaction,
+                                    ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
+                                                &result.err().unwrap().to_string(),
+                                            )));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
                         }
 
                         _ => unimplemented!(),

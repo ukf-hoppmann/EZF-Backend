@@ -14,8 +14,8 @@ use crate::{
     },
 };
 use serde_json::Value;
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
-use Common::Database::MsSqlWorker::fetchData;
+use welds::{state::DbState, Client, WeldsError};
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
     Data::{
         FormData::{Field, Form},
@@ -26,15 +26,16 @@ use Entities::{
 };
 use Infrastructure::Datasource::QueryType;
 
-fn CreateForms(
+async fn CreateForms(
     expression: &str,
     formListResult: &Vec<DbState<FormListResultData>>,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<Form>, WeldsError> {
     let mut forms = Vec::default();
     for formResult in formListResult.iter() {
         let fieldListResult =
-            fetchData::<FieldListResultData>(expression, &[&formResult.form_id], connector)?;
+            fetchDataAsync::<FieldListResultData>(expression, &[&formResult.form_id], connector)
+                .await?;
         let mut form = Form::default();
         form.form_id = formResult.form_id.clone();
         form.form_name = formResult.form_name.clone();
@@ -58,10 +59,10 @@ fn CreateForms(
     Ok(forms)
 }
 
-pub(crate) fn CreateFormlistByProcessId(
+pub(crate) async fn CreateFormlistByProcessId(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
     let processes = async_std::task::block_on(async {
         let result = readProcessTable(connector).await;
@@ -101,8 +102,12 @@ pub(crate) fn CreateFormlistByProcessId(
         if processValueId != "*" {
             let expression =
                 GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
-            let processValues =
-                fetchData::<ProcessValueIdResultData>(&expression, &[&processValueId], connector)?;
+            let processValues = fetchDataAsync::<ProcessValueIdResultData>(
+                &expression,
+                &[&processValueId],
+                connector,
+            )
+            .await?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
@@ -122,9 +127,10 @@ pub(crate) fn CreateFormlistByProcessId(
         }
 
         let formListResult =
-            fetchData::<FormListResultData>(&formlistExpression, &[&processId], connector)?;
+            fetchDataAsync::<FormListResultData>(&formlistExpression, &[&processId], connector)
+                .await?;
 
-        let forms = CreateForms(&fieldlistExpression, &formListResult, connector)?;
+        let forms = CreateForms(&fieldlistExpression, &formListResult, connector).await?;
         process.forms = Some(forms);
         processInterface = process;
         repository.molgenDbData.push(processInterface);

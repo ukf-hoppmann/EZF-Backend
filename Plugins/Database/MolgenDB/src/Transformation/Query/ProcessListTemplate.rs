@@ -7,17 +7,14 @@
 use crate::{
     DataAccess::ProcessReader::ProcessReader::readProcessTable, InternalData::process::DBProcess,
 };
-use welds::{connections::mssql::MssqlClient, state::DbState, WeldsError};
+use welds::{state::DbState, Client, WeldsError};
 use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
 
-pub(crate) fn CreateTemplateProcessList(
+pub(crate) async fn CreateTemplateProcessList(
     repository: &mut Box<CoreDataRepository>,
-    connector: &mut MssqlClient,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
-        result
-    })?;
+    let processes = readProcessTable(connector).await?;
 
     for processItem in processes.iter() {
         let mut process = Box::new(Process::default());
