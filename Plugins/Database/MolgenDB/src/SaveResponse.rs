@@ -1,8 +1,13 @@
-/// Imports the `named` attribute macro from the `function_name` crate.
+/// Represents the response after attempting to save data to the database.
 ///
-/// The `named` macro can be used to annotate functions, allowing access to the function's name
-/// at runtime via the `function_name!()` macro. This is useful for logging, debugging, or
-/// tracing purposes where the function's name is required.
+/// # Fields
+/// - `repository`: Optionally holds a boxed repository implementing `IDataRepository` that contains the result or error information.
+///
+/// # Implementation Details
+/// Implements the `IResponse` trait, providing access to the underlying repository.
+///
+/// # Methods
+/// - `build`: Constructs a `SaveResponse` by processing the provided request, executing the appropriate database operation based on the request type and user function, and handling transactions and errors accordingly. The resulting repository (success or error) is stored in the response.
 use function_name::named;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};

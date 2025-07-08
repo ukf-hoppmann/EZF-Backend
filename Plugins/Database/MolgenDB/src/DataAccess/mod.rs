@@ -21,6 +21,10 @@ pub(crate) mod SqlScripts {
     #[folder = "sqlscripts/write/values/"]
     struct InsertOrUpdateValueAssets;
 
+    #[derive(RustEmbed)]
+    #[folder = "sqlscripts/activation/"]
+    struct ActivationAssets;
+
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
@@ -71,6 +75,9 @@ pub(crate) mod SqlScripts {
     const INSERT_OR_UPDATE_NUMBERVALUE: &'static str = "numbervalue.sql";
     const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
     const DEACTIVATE_ENUMVALUE: &'static str = "deactivateenumvalue.sql";
+
+    // activation ------------------
+    const ACTIVATE_PROCESS_FORMS: &'static str = "activateprocessforms.sql";
 
     pub(crate) fn GetQueryExpression(query: &str) -> Option<String> {
         let test = query.parse::<QueryType>();
@@ -469,6 +476,15 @@ pub(crate) mod SqlScripts {
                 }
                 WriteToDBType::DeactivateEnumValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_ENUMVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::ActivateProcessForms => {
+                    let ref resourceOption = ActivationAssets::get(ACTIVATE_PROCESS_FORMS);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

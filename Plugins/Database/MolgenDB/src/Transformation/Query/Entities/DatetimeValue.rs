@@ -6,7 +6,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
 };
 use serde_json::Value;
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -16,26 +16,24 @@ pub(crate) async fn GetDateValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<DatetimeValueResultData>(
+    let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                if let Some(timestamp) = value.timestamp {
-                    return serde_json::Value::from(timestamp.date().to_string());
-                }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            if let Some(timestamp) = value.timestamp {
+                return Ok(serde_json::Value::from(timestamp.date().to_string()));
             }
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }
 
 pub(crate) async fn GetDatetimeValue(
@@ -44,24 +42,22 @@ pub(crate) async fn GetDatetimeValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<DatetimeValueResultData>(
+    let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                if let Some(timestamp) = value.timestamp {
-                    return serde_json::Value::from(timestamp.to_string());
-                }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            if let Some(timestamp) = value.timestamp {
+                return Ok(serde_json::Value::from(timestamp.to_string()));
             }
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }

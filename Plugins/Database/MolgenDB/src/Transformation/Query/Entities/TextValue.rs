@@ -5,7 +5,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TextValueResultData,
 };
 use serde_json::Value;
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -15,21 +15,19 @@ pub(crate) async fn GetTextValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<TextValueResultData>(
+    let valueVec = fetchDataAsync::<TextValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                return serde_json::Value::from(value.value.clone());
-            }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            return Ok(serde_json::Value::from(value.value.clone()));
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }

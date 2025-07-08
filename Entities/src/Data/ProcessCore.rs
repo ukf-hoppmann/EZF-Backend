@@ -6,8 +6,10 @@
 /// ```
 /// let form = Form::new();
 /// ```
-use super::FormData::Form;
-use crate::Interfaces::{IData::IData, KindOfDataType};
+use crate::{
+    Data::FormCore::Form,
+    Interfaces::{IData::IData, KindOfDataType},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{error, Value};
@@ -22,6 +24,7 @@ pub struct Process {
     pub process_value_id: Option<String>,
     pub current_step: Option<i32>,
     pub created_at: Value,
+    pub active: Option<bool>,
     pub forms: Option<Vec<Form>>,
 }
 

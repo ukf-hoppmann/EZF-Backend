@@ -71,6 +71,8 @@ custom_derive! {
         InsertEnumOption = 0x140,
         InsertFormField = 0x150,
         InsertProcessForms = 0x160,
+            // Activation ---------------------------
+        ActivateProcessForms = 0x170,
     }
 }
 

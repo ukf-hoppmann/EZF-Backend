@@ -5,7 +5,7 @@
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
 };
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -13,20 +13,20 @@ pub(crate) async fn GetEnumOptions(
     fieldId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Option<Vec<String>> {
+) -> anyhow::Result<Option<Vec<String>>, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
-    let enumOptionsResult =
-        fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector).await;
-    if let Ok(valueVec) = enumOptionsResult.as_ref() {
-        return Some(
+    let valueVec =
+        fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector).await?;
+    if !valueVec.is_empty() {
+        return Ok(Some(
             valueVec
                 .iter()
                 .enumerate()
                 .map(|s| s.1.enum_option.clone())
                 .collect::<Vec<String>>(),
-        );
+        ));
     }
 
-    None
+    Ok(None)
 }

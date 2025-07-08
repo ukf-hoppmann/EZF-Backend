@@ -19,7 +19,7 @@
 /// This will enable schema generation for `MyStruct`.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use Entities::Data::FormData::Form;
+use Entities::Data::FormCore::Form;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct WrapupProcess {

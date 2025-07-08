@@ -6,7 +6,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionResultData,
 };
 use serde_json::Value;
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -16,21 +16,19 @@ pub(crate) async fn GetEnumValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
-    let enumOptionResult = fetchDataAsync::<EnumOptionResultData>(
+    let valueVec = fetchDataAsync::<EnumOptionResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(enumOptionVec) = enumOptionResult.as_ref() {
-        if !enumOptionVec.is_empty() {
-            if let Some(enumOption) = enumOptionVec.first() {
-                return serde_json::Value::from(enumOption.option.clone());
-            }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(enumOption) = valueVec.first() {
+            return Ok(serde_json::Value::from(enumOption.option.clone()));
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }

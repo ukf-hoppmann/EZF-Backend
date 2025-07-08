@@ -70,7 +70,7 @@ use rocket::{
 use rocket_okapi::openapi;
 use std::process::Command;
 use Common::{Helper::Functions::getHomeDir, Logging::Logger::Log};
-use Entities::Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process};
+use Entities::Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process};
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[options("/<_..>")]

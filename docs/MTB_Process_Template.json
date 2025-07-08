@@ -2,12 +2,14 @@
     {
       "process_id": "",
       "process_name": "Modellvorhaben",
+      "active": true,
       "created_at": "",
       "forms": [
         {
           "form_id": "",
           "form_name": "Koordination",
           "form_position": 1,
+          "active": true,
           "form_fields": [
             {
               "field_id": "",

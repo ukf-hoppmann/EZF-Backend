@@ -1,6 +1,6 @@
 pub mod ConfigCore;
 pub mod Error;
-pub mod FormData;
+pub mod FormCore;
 pub mod PatientCore;
 pub mod ProcessCore;
 pub mod Result;

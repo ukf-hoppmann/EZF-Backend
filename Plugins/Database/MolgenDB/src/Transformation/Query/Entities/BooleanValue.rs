@@ -6,7 +6,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::BooleanValueResultData,
 };
 use serde_json::Value;
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -16,24 +16,22 @@ pub(crate) async fn GetBoolValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<BooleanValueResultData>(
+    let valueVec = fetchDataAsync::<BooleanValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                if let Some(val) = value.value {
-                    return serde_json::Value::from(val);
-                }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            if let Some(val) = value.value {
+                return Ok(serde_json::Value::from(val));
             }
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }

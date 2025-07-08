@@ -11,7 +11,7 @@ mod infrastructuretests {
         getHomeDir, getPluginRootDir, readfiletostring, writefilefromstring,
     };
     use Entities::{
-        Data::{ConfigCore::ConfigCore, FormData::Form, ProcessCore::Process},
+        Data::{ConfigCore::ConfigCore, FormCore::Form, ProcessCore::Process},
         Interfaces::{
             IData::IData, KindOfDataAccessType, KindOfDataType, KindOfRepoType, KindOfUserFunction,
         },

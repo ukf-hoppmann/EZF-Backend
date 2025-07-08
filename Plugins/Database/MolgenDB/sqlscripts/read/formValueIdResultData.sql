@@ -8,4 +8,4 @@ WHERE
 	AND formvalues.form_id = @p3
     AND formvalues.active = 1
 )
-SELECT * FROM formValueIdResultData
+SELECT DISTINCT id FROM formValueIdResultData

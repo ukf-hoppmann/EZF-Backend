@@ -25,7 +25,7 @@ use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::FormData::Field;
+use Entities::Data::FormCore::Field;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 type Root = Vec<Proccess>;
@@ -36,6 +36,8 @@ struct Proccess {
     pub process_id: String,
     #[serde(rename = "process_name")]
     pub process_name: String,
+    #[serde(rename = "active")]
+    pub active: Option<bool>,
     #[serde(rename = "created_at")]
     pub created_at: String,
     pub forms: Vec<Form>,
@@ -52,6 +54,8 @@ struct Form {
     pub form_label: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
+    #[serde(rename = "active")]
+    pub active: Option<bool>,
     #[serde(rename = "form_fields")]
     pub form_fields: Vec<Field>,
 }
@@ -70,9 +74,11 @@ async fn InsertTemplates(
 ) -> anyhow::Result<u64, WeldsError> {
     for process in processes.iter_mut() {
         let processName = &process.process_name;
-        let transactionResult =
-            executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-        *affectedRows += transactionResult.rows_affected();
+        if process.active.is_none() || process.active.unwrap() {
+            let transactionResult =
+                executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
+            *affectedRows += transactionResult.rows_affected();
+        }
 
         let expression =
             GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string())
@@ -83,19 +89,26 @@ async fn InsertTemplates(
             transaction,
         )
         .await?;
-        process.process_id = processes.first().unwrap().id.clone();
-        InsertForms(
-            process,
-            userId,
-            affectedRows,
-            insertFormExpression,
-            insertProcessFormsExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFormFieldExpression,
-            transaction,
-        )
-        .await?;
+        if !processes.is_empty() {
+            process.process_id = processes.first().unwrap().id.clone();
+            InsertForms(
+                process,
+                userId,
+                affectedRows,
+                insertFormExpression,
+                insertProcessFormsExpression,
+                insertFieldExpression,
+                insertEnumOptionExpression,
+                insertFormFieldExpression,
+                transaction,
+            )
+            .await?;
+        } else {
+            return Err(WeldsError::InsertFailed(format!(
+                "- Process '{}' not found",
+                processName
+            )));
+        }
     }
     Ok(*affectedRows)
 }
@@ -112,38 +125,60 @@ async fn InsertForms(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     for form in process.forms.iter_mut() {
-        let formid = uuid::Uuid::new_v4().to_string();
-        let ref formName = form.form_name;
-        if form.form_label.is_none() {
-            form.form_label = Some(formName.clone());
-        }
-        let formPosition = form.form_position;
-        let transactionResult = executeAsync(
-            insertFormExpression,
-            &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+        if form.active.is_none() || form.active.unwrap() {
+            let formid = uuid::Uuid::new_v4().to_string();
+            let ref formName = form.form_name;
+            if form.form_label.is_none() {
+                form.form_label = Some(formName.clone());
+            }
+            let formPosition = form.form_position;
+            let transactionResult = executeAsync(
+                insertFormExpression,
+                &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
 
-        form.form_id = formid;
-        let transactionResult = executeAsync(
-            insertProcessFormsExpression,
-            &[&process.process_id, &form.form_id, &formPosition, userId],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
-        InsertFields(
-            form,
-            userId,
-            affectedRows,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFormFieldExpression,
-            transaction,
-        )
-        .await?;
+            form.form_id = formid;
+            let transactionResult = executeAsync(
+                insertProcessFormsExpression,
+                &[&process.process_id, &form.form_id, &formPosition, userId],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+            InsertFields(
+                form,
+                userId,
+                affectedRows,
+                insertFieldExpression,
+                insertEnumOptionExpression,
+                insertFormFieldExpression,
+                transaction,
+            )
+            .await?;
+            let expression =
+                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+            let transactionResult = executeAsync(
+                &expression,
+                &[&form.form_id, &process.process_id, &0, &1],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        } else {
+            // If the form is not active, we need to remove it from the process
+            let expression =
+                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+            let transactionResult = executeAsync(
+                &expression,
+                &[&form.form_id, &process.process_id, &1, &0],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        }
     }
 
     Ok(*affectedRows)

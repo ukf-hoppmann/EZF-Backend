@@ -36,7 +36,7 @@ use crate::{
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::FormData::Form;
+use Entities::Data::FormCore::Form;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn InsertOrUpdateForm(

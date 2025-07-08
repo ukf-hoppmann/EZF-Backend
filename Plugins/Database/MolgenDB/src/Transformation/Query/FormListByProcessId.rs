@@ -18,7 +18,7 @@ use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
     Data::{
-        FormData::{Field, Form},
+        FormCore::{Field, Form},
         ProcessCore::Process,
     },
     Interfaces::IData::IData,

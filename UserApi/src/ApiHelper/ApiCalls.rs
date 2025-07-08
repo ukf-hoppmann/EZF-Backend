@@ -28,7 +28,7 @@ use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
-    Data::{FormData::Form, PatientCore::PatientCore, ProcessCore::Process},
+    Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process},
     Interfaces::IData::IData,
 };
 use Infrastructure::{

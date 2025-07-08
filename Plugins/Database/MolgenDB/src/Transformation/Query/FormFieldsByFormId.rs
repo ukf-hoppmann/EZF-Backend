@@ -13,7 +13,7 @@ use crate::{
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::FormData::{Field, Form},
+    Data::FormCore::{Field, Form},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
@@ -121,7 +121,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             &formId,
                             connector,
                         )
-                        .await;
+                        .await?;
                     }
 
                     // get values from database
@@ -135,7 +135,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             KindOfFieldType::STR => {
                                 field.field_value = super::Entities::TextValue::GetTextValue(
@@ -145,7 +145,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             KindOfFieldType::INTEGER => {
                                 field.field_value = super::Entities::NumberValue::GetIntValue(
@@ -155,7 +155,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             KindOfFieldType::DATE => {
                                 field.field_value = super::Entities::DatetimeValue::GetDateValue(
@@ -165,7 +165,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             KindOfFieldType::DATETIME => {
                                 field.field_value =
@@ -176,7 +176,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         &formId,
                                         connector,
                                     )
-                                    .await;
+                                    .await?;
                             }
                             KindOfFieldType::BOOL => {
                                 field.field_value = super::Entities::BooleanValue::GetBoolValue(
@@ -186,7 +186,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             KindOfFieldType::FLOAT => {
                                 field.field_value = super::Entities::NumberValue::GetFloatValue(
@@ -196,7 +196,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &formId,
                                     connector,
                                 )
-                                .await;
+                                .await?;
                             }
                             _ => unreachable!(),
                         }

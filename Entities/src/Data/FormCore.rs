@@ -15,6 +15,7 @@ pub struct Form {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_label: Option<String>,
     pub form_position: i32,
+    pub active: Option<bool>,
     pub form_fields: Option<Vec<Field>>,
 }
 

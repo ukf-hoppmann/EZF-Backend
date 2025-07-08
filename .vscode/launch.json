@@ -85,7 +85,7 @@
           "kind": "bin"
         }
       },
-      "args": ["-l", "docs/out/10415896.json"],
+      "args": ["-l", "docs/out/10139686.json"],
       "cwd": "${workspaceFolder}"
     }
     // {

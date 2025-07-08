@@ -6,7 +6,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::NumberValueResultData,
 };
 use serde_json::Value;
-use welds::Client;
+use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -16,26 +16,24 @@ pub(crate) async fn GetIntValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<NumberValueResultData>(
+    let valueVec = fetchDataAsync::<NumberValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                if let Some(value) = value.value {
-                    return serde_json::Value::from(value as i64);
-                }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            if let Some(value) = value.value {
+                return Ok(serde_json::Value::from(value as i64));
             }
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }
 
 pub(crate) async fn GetFloatValue(
@@ -44,24 +42,22 @@ pub(crate) async fn GetFloatValue(
     processValueId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> Value {
+) -> anyhow::Result<Value, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueResult = fetchDataAsync::<NumberValueResultData>(
+    let valueVec = fetchDataAsync::<NumberValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
         connector,
     )
-    .await;
-    if let Ok(valueVec) = valueResult.as_ref() {
-        if !valueVec.is_empty() {
-            if let Some(value) = valueVec.first() {
-                if let Some(value) = value.value {
-                    return serde_json::Value::from(value);
-                }
+    .await?;
+    if !valueVec.is_empty() {
+        if let Some(value) = valueVec.first() {
+            if let Some(value) = value.value {
+                return Ok(serde_json::Value::from(value));
             }
         }
     }
 
-    serde_json::Value::Null
+    Ok(serde_json::Value::Null)
 }
