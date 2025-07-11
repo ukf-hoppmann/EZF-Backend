@@ -13,6 +13,7 @@ DECLARE @finalIncludedPatients INT
 
 DECLARE @includedPatientsList TABLE (includedPatId uniqueidentifier)
 DECLARE @excludedPatientsList TABLE (excludedPatId uniqueidentifier)
+DECLARE @patientsIntroducedInMtb TABLE (introducedInMtbPatId uniqueidentifier)
 
 
 BEGIN
@@ -36,6 +37,32 @@ END
 
 BEGIN
 	WITH fieldId AS (
+	SELECT f.id 
+	FROM fields f 
+	WHERE f.field_name = 'Nicht-Teilnahme MV' AND f.active = 1
+), 
+enumOptionId AS (
+	SELECT eo.id, eo.enum_option
+	FROM enum_options eo 
+	WHERE eo.field_id = (SELECT id FROM fieldId) 
+),
+enumValuesWithPatients AS (
+	SELECT 
+		ev.id AS enum_value_id,
+		ev.enum_id,
+		ev.form_value_id,
+		eo.enum_option,
+		fv.patient_id,
+		ev.active
+	FROM enum_values ev
+	JOIN enumOptionId eo ON ev.enum_id = eo.id
+	JOIN form_values fv ON ev.form_value_id = fv.id
+)
+INSERT INTO @excludedPatientsList (excludedPatId)
+SELECT patient_id FROM enumValuesWithPatients;
+
+/*
+	WITH fieldId AS (
 		SELECT f.id 
 		FROM fields f 
 		WHERE f.field_name = 'Keine Teilnahme am Modellvorhaben' AND f.active = 1
@@ -49,9 +76,8 @@ BEGIN
 	SELECT fv.patient_id FROM form_values fv
 	WHERE fv.id in (SELECT form_value_id FROM formValueIdListExcluded) 
 	AND fv.active = 1
+*/
 END
-
-
 
 BEGIN
 	SELECT @finalIncludedPatients = 
@@ -64,10 +90,8 @@ END
 
 
 /*
- * Select all patients that are included
+ * Select all paitents that were presented in the MTB
  */
-
-DECLARE @numberOfCasesPresentedInMtb INT
 
 BEGIN
 	WITH fieldId AS (
@@ -80,14 +104,26 @@ BEGIN
 		FROM datetime_values d 
 		WHERE d.field_id = (SELECT id FROM fieldId)
 	)
-	SELECT @numberOfCasesPresentedInMtb =
-		COUNT(DISTINCT fv.patient_id)
+	INSERT INTO @patientsIntroducedInMtb (introducedInMtbPatId) 
+	SELECT DISTINCT fv.patient_id
 	FROM form_values fv 
 	WHERE fv.id IN (
 		SELECT form_value_id FROM formValueIdList
 	) 
 	AND fv.active = 1;
 END
+
+DECLARE @numberOfCasesPresentedInMTB INT;
+BEGIN
+	SELECT @numberOfCasesPresentedInMTB = COUNT(*) FROM @patientsIntroducedInMtb;
+END
+
+
+
+
+/*
+ * Select all paitents that are included and presented at the mtb but then were excluded
+ */
 
 
 
@@ -239,6 +275,99 @@ END
 
 
 /*
+ * Gathre information about number of already billed patients
+ */
+
+
+DECLARE @numberOfBilledPatients INT
+BEGIN
+	WITH fieldId AS (
+		SELECT f.id 
+		FROM fields f 
+		WHERE f.field_name = 'abgerechnet'
+		AND f.active = 1
+	), 
+	formValueIdList AS (
+		SELECT b.form_value_id 
+		FROM boolean_values b
+		WHERE b.field_id = (SELECT id FROM fieldId)
+		AND b.active = 1
+		AND b.value = 1
+		
+	)
+	SELECT @numberOfBilledPatients =
+		COUNT(DISTINCT fv.patient_id)
+	FROM form_values fv 
+	WHERE fv.id IN (
+		SELECT form_value_id FROM formValueIdList
+	) 
+	AND fv.active = 1;
+END
+
+
+
+/*
+ * Collect number of patient whose data is send to KDK
+ */
+
+DECLARE @numberOfDataToKdk INT
+BEGIN
+	WITH fieldId AS (
+		SELECT f.id 
+		FROM fields f 
+		WHERE f.field_name = 'Daten an KDK'
+		AND f.active = 1
+	), 
+	formValueIdList AS (
+		SELECT d.form_value_id 
+		FROM datetime_values d 
+		WHERE d.field_id = (SELECT id FROM fieldId)
+	)
+	SELECT @numberOfDataToKdk =
+		COUNT(DISTINCT fv.patient_id)
+	FROM form_values fv 
+	WHERE fv.id IN (
+		SELECT form_value_id FROM formValueIdList
+	) 
+	AND fv.active = 1;
+END
+
+
+
+
+/*
+ * Collect number of patients whose data is send to GRZ
+ */
+
+
+DECLARE @numberOfDataToGrz INT
+BEGIN
+	WITH fieldId AS (
+		SELECT f.id 
+		FROM fields f 
+		WHERE f.field_name = 'Daten an GRZ'
+		AND f.active = 1
+	), 
+	formValueIdList AS (
+		SELECT d.form_value_id 
+		FROM datetime_values d 
+		WHERE d.field_id = (SELECT id FROM fieldId)
+	)
+	SELECT @numberOfDataToGrz =
+		COUNT(DISTINCT fv.patient_id)
+	FROM form_values fv 
+	WHERE fv.id IN (
+		SELECT form_value_id FROM formValueIdList
+	) 
+	AND fv.active = 1;
+END
+
+
+
+
+
+
+/*
  * Collect results
  */
 
@@ -247,12 +376,15 @@ END
 
 SELECT 
 	@finalIncludedPatients AS AnzahlEingeschlossenerPatienten,
-	@numberOfCasesPresentedInMtb AS NumberOfCasesPresentedInMTB,
+	@numberOfCasesPresentedInMTB AS NumberOfCasesPresentedInMTB,
 	@numberOfCasesWithReport AS NumberOfCasesWithReport,
 	@plannedWgs AS AnzahlGeplanterWGS,
 	@plannedWes AS AnzahlGeplanterWES,
 	@plannedTso AS AnzahlGeplanterTSO500,
 	@performedWgs AS AnzahlDurchgefuerterWGS,
 	@performedWes AS AnzahlDurchgefuerterWES,
-	@performedTso AS AnzahlDurchgefuerterTSO500;
+	@performedTso AS AnzahlDurchgefuerterTSO500,
+	@numberOfBilledPatients AS NumberOfBilledPatients,
+	@numberOfDataToKdk AS NumberOfDataToKdk,
+	@numberOfDataToGrz AS NumberOfDataToGrz
 	
