@@ -45,10 +45,8 @@ use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf};
 use uuid::Uuid;
 use Common::{
-    Helper::Functions::getHomeDir,
-    Interfaces::IAuthorize::IAuthorize,
-    Net::SecureHttp::{SecureHttpFactory, SecureHttpResponse},
-    User::UserAuthManager::UserAuthManager,
+    Helper::Functions::getHomeDir, Interfaces::IAuthorize::IAuthorize,
+    Net::SecureHttp::SecureHttpFactory, User::UserAuthManager::UserAuthManager,
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
@@ -146,7 +144,7 @@ impl JwTokenManager {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
 
-        let responseResult: Option<SecureHttpResponse> = async_std::task::block_on(async {
+        let responseResult = async_std::task::block_on(async {
             let response = SecureHttpFactory::Get(
                 path.as_os_str().to_str().unwrap(),
                 endpoint,

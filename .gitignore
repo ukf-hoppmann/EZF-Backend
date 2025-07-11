@@ -1,10 +1,12 @@
 .git
 *.lock
 *.bak
+*.zip
 target
 *.ini*
 *_test.json
 docs/out
+docs/*.sql
 Config/config.json
 srvlog*.yml
 deployment
