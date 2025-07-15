@@ -1,10 +1,26 @@
-/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or type from the `Interfaces` module.
-/// These imports are likely used for defining or handling data-related errors in this module.
+/// Represents error information to be used in the system.
+///
+/// # Fields
+/// - `id`: Unique identifier for the error (skipped during serialization).
+/// - `userMessage`: Human-readable message describing the error.
+/// - `detailedMessage`: Optional detailed message for debugging or logging purposes.
+///
+/// # Usage
+/// This struct is intended to encapsulate error details that can be communicated to users or logged for diagnostics.
+/// It implements traits for dynamic dispatch, serialization, and integration with the data interface system.
+///
+/// # Safety
+/// `ErrorData` is marked as `Send` and `Sync` for safe usage across threads.
+///
+/// # Example
+/// ```rust
+/// let error = ErrorData::new("An error occurred", Some(&"Detailed error info".to_string()));
+/// ```
 use crate::Interfaces::{IData::IData, KindOfDataType};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 use std::any::Any;
-use uuid::Uuid;
 use Common::Interfaces::IDynamic::IDynamic;
 
 /*
@@ -13,10 +29,8 @@ use Common::Interfaces::IDynamic::IDynamic;
     Genetic data will be linked but stored in a different struct.
 */
 #[repr(C)]
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorData {
-    #[serde(skip)]
-    pub id: Uuid,
     pub userMessage: String,
     pub detailedMessage: Option<String>,
 }

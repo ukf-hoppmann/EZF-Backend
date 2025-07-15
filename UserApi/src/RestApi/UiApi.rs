@@ -48,9 +48,7 @@ use crate::ApiHelper::{
         processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
         processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
     },
-    EntityWrapper::{
-        WrapupError::WrapupError, WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess,
-    },
+    EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
     RequestGuards::{
         ApiKey::ApiKey,
         JWToken::{JwToken, NetworkResponse},
@@ -72,7 +70,9 @@ use rocket::{
 use rocket_okapi::openapi;
 use std::process::Command;
 use Common::{Helper::Functions::getHomeDir, Logging::Logger::Log};
-use Entities::Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process};
+use Entities::Data::{
+    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
+};
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[options("/<_..>")]
@@ -473,7 +473,7 @@ pub fn getFormById(
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
-) -> Result<Json<Option<WrapupError>>, NetworkResponse> {
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -495,11 +495,7 @@ pub fn persistProcessForm(
     );
 
     if result.is_err() {
-        let errdata = result.err().unwrap();
-        return Ok(Json(Some(WrapupError {
-            userMessage: errdata.userMessage,
-            detailedMessage: errdata.detailedMessage.map(|d| d.to_string()),
-        })));
+        return Ok(Json(Some(result.err().unwrap())));
     }
 
     Ok(Json(None))
@@ -511,7 +507,7 @@ pub fn persistProcessForm(
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
-) -> Result<Json<Option<WrapupError>>, NetworkResponse> {
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -524,12 +520,9 @@ pub fn persistPatient(
 
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&username, data.isNew, data.patient);
+
     if result.is_err() {
-        let errdata = result.err().unwrap();
-        return Ok(Json(Some(WrapupError {
-            userMessage: errdata.userMessage,
-            detailedMessage: errdata.detailedMessage.map(|d| d.to_string()),
-        })));
+        return Ok(Json(Some(result.err().unwrap())));
     }
 
     Ok(Json(None))
