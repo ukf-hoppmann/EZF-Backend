@@ -63,8 +63,10 @@ impl LoadDatabaseResponse {
                     if result {
                         repository = Some(Box::new(TestRepository::default()));
                     } else {
-                        repository =
-                            Some(Box::new(ErrorRepository::new("Queries ar empty.", None)));
+                        repository = Some(Box::new(ErrorRepository::new(
+                            "Queries should not be empty",
+                            None,
+                        )));
                     }
 
                     this.repository = repository;

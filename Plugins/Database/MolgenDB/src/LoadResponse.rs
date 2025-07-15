@@ -78,12 +78,10 @@ impl LoadResponse {
                                         this.repository = Some(repository);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading patient list.",
-                                                Some(&result.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading patient list",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -105,12 +103,10 @@ impl LoadResponse {
                                         this.repository = Some(repository);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading process list templates.",
-                                                Some(&result.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading process list templates",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -133,12 +129,10 @@ impl LoadResponse {
                                         this.repository = Some(repository);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading process list by patient id.",
-                                                Some(&result.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading process list by patient id",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -161,12 +155,10 @@ impl LoadResponse {
                                         this.repository = Some(repository);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading form list by process id.",
-                                                Some(&result.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading form list by process id",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -189,12 +181,10 @@ impl LoadResponse {
                                         this.repository = Some(repository);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading form fields by form id.",
-                                                Some(&result.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading form fields by form id",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 }

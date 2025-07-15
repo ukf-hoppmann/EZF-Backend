@@ -92,21 +92,18 @@ impl SaveResponse {
                                         affRows = updatedRows;
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading patient and process datasets.",
-                                                Some(&updatingResult.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading patient and process datasets",
+                                            Some(updatingResult.err().unwrap().to_string())
+                                                .as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            "Error while starting transaction.",
-                                            Some(&transactionResult.err().unwrap().to_string()),
-                                        )));
+                                    let errorRepo = Box::new(ErrorRepository::new(
+                                        "Error while starting transaction.",
+                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
+                                    ));
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -129,21 +126,18 @@ impl SaveResponse {
                                         affRows = updatedRows;
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while loading process templates.",
-                                                Some(&updatingResult.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading process templates",
+                                            Some(updatingResult.err().unwrap().to_string())
+                                                .as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            "Error while starting transaction.",
-                                            Some(&transactionResult.err().unwrap().to_string()),
-                                        )));
+                                    let errorRepo = Box::new(ErrorRepository::new(
+                                        "Error while starting transaction.",
+                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
+                                    ));
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -161,21 +155,18 @@ impl SaveResponse {
                                         affRows = updatedRows;
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while inserting or updating user.",
-                                                Some(&updatingResult.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while inserting or updating user",
+                                            Some(updatingResult.err().unwrap().to_string())
+                                                .as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            "Error while starting transaction.",
-                                            Some(&transactionResult.err().unwrap().to_string()),
-                                        )));
+                                    let errorRepo = Box::new(ErrorRepository::new(
+                                        "Error while starting transaction.",
+                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
+                                    ));
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -193,21 +184,18 @@ impl SaveResponse {
                                         affRows = updatedRows;
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while inserting or updating patient.",
-                                                Some(&updatingResult.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while inserting or updating patient",
+                                            Some(updatingResult.err().unwrap().to_string())
+                                                .as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            "Error while starting transaction.",
-                                            Some(&transactionResult.err().unwrap().to_string()),
-                                        )));
+                                    let errorRepo = Box::new(ErrorRepository::new(
+                                        "Error while starting transaction.",
+                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
+                                    ));
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -230,21 +218,18 @@ impl SaveResponse {
                                         affRows = updatedRows;
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                "Error while inserting or updating form.",
-                                                Some(&updatingResult.err().unwrap().to_string()),
-                                            )));
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while inserting or updating form",
+                                            Some(updatingResult.err().unwrap().to_string())
+                                                .as_ref(),
+                                        ));
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            "Error while starting transaction.",
-                                            Some(&transactionResult.err().unwrap().to_string()),
-                                        )));
+                                    let errorRepo = Box::new(ErrorRepository::new(
+                                        "Error while starting transaction.",
+                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
+                                    ));
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows

@@ -53,7 +53,16 @@ impl IDataRepository for ErrorRepository {
 impl ErrorRepository {
     pub fn new(msg: &str, detail: Option<&String>) -> Self {
         let mut this = ErrorRepository::default();
-        this.error = Some(Box::new(ErrorData::new(msg, detail)));
+        this.error = Some(Box::new(ErrorData::new(
+            &format!(
+                "{} on {}.",
+                msg,
+                chrono::Utc::now()
+                    .format("%Y-%m-%dT%H:%M:%S UTC")
+                    .to_string()
+            ),
+            detail,
+        )));
         this
     }
 }
