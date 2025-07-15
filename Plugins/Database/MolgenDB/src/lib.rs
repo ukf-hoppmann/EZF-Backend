@@ -266,7 +266,7 @@ impl IDataSource for MolgenDb {
                     return Ok(Box::new(response));
                 } else if let Err(err) = connectorResult.as_ref() {
                     let error = welds::connections::Error::ColumnNotFound(err.to_string());
-                    let response = ErrorResponse::build::<welds::connections::Error>(&error);
+                    let response = ErrorResponse::build::<welds::connections::Error>(&error, None);
                     return Ok(Box::new(response));
                 }
             }
@@ -283,7 +283,7 @@ impl IDataSource for MolgenDb {
                     return Ok(Box::new(response));
                 } else if let Err(err) = connectorResult.as_ref() {
                     let error = welds::connections::Error::ColumnNotFound(err.to_string());
-                    let response = ErrorResponse::build::<welds::connections::Error>(&error);
+                    let response = ErrorResponse::build::<welds::connections::Error>(&error, None);
                     return Ok(Box::new(response));
                 }
             }

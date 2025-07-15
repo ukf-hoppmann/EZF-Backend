@@ -48,7 +48,9 @@ use crate::ApiHelper::{
         processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
         processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
     },
-    EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
+    EntityWrapper::{
+        WrapupError::WrapupError, WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess,
+    },
     RequestGuards::{
         ApiKey::ApiKey,
         JWToken::{JwToken, NetworkResponse},
@@ -471,7 +473,7 @@ pub fn getFormById(
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
-) -> Result<Json<String>, NetworkResponse> {
+) -> Result<Json<Option<WrapupError>>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -491,11 +493,16 @@ pub fn persistProcessForm(
         &data.processId,
         data.processForm,
     );
+
     if result.is_err() {
-        return Ok(Json(result.err().unwrap()));
+        let errdata = result.err().unwrap();
+        return Ok(Json(Some(WrapupError {
+            userMessage: errdata.userMessage,
+            detailedMessage: errdata.detailedMessage.map(|d| d.to_string()),
+        })));
     }
 
-    Ok(Json(String::default()))
+    Ok(Json(None))
 }
 
 #[named]
@@ -504,7 +511,7 @@ pub fn persistProcessForm(
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
-) -> Result<Json<String>, NetworkResponse> {
+) -> Result<Json<Option<WrapupError>>, NetworkResponse> {
     let token = key?;
     let username = token.0 .0.to_string();
 
@@ -518,8 +525,12 @@ pub fn persistPatient(
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&username, data.isNew, data.patient);
     if result.is_err() {
-        return Ok(Json(result.err().unwrap()));
+        let errdata = result.err().unwrap();
+        return Ok(Json(Some(WrapupError {
+            userMessage: errdata.userMessage,
+            detailedMessage: errdata.detailedMessage.map(|d| d.to_string()),
+        })));
     }
 
-    Ok(Json(String::default()))
+    Ok(Json(None))
 }

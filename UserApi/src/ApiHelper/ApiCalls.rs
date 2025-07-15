@@ -28,7 +28,7 @@ use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
-    Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process},
+    Data::{Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process},
     Interfaces::IData::IData,
 };
 use Infrastructure::{
@@ -73,7 +73,7 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!("Dataset loader error: {}", error.error);
+                        println!("Dataset loader error: {}", error.userMessage);
                     }
                 }
             }
@@ -110,7 +110,7 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!("Template loader error: {}", error.error);
+                        println!("Template loader error: {}", error.userMessage);
                     }
                 }
             }
@@ -173,7 +173,7 @@ pub(crate) fn processPersistUser(
         if conversion.is_err() {
             let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
             if conversion.is_ok() {
-                return Err(format!("Database -> {}", conversion.unwrap().error));
+                return Err(format!("Database -> {}", conversion.unwrap().userMessage));
             }
         }
     }
@@ -417,7 +417,7 @@ pub fn processPersistProcessForm(
     patientId: &str,
     processId: &str,
     form: Form,
-) -> anyhow::Result<(), String> {
+) -> anyhow::Result<(), ErrorData> {
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
@@ -447,7 +447,7 @@ pub fn processPersistProcessForm(
                         if let Ok(errData) =
                             serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                         {
-                            return Err(errData.error);
+                            return Err(errData);
                         }
                     }
                 }
@@ -462,7 +462,7 @@ pub(crate) fn processPersistPatient(
     username: &str,
     isNew: bool,
     patient: PatientCore,
-) -> anyhow::Result<(), String> {
+) -> anyhow::Result<(), ErrorData> {
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
@@ -490,7 +490,7 @@ pub(crate) fn processPersistPatient(
                     if let Ok(errData) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        return Err(errData.error);
+                        return Err(errData);
                     }
                 }
             }

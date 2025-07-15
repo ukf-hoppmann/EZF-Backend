@@ -31,7 +31,7 @@ impl IResponse for ErrorResponse {
 
 impl ErrorResponse {
     #[named]
-    pub fn build<T>(error: &T) -> Self
+    pub fn build<T>(error: &T, detail: Option<&T>) -> Self
     where
         T: ToString,
     {
@@ -43,8 +43,9 @@ impl ErrorResponse {
         );
 
         let mut this = ErrorResponse::default();
-        let err = error.to_string();
-        this.repository = Some(Box::new(ErrorRepository::new(&err)));
+        let error = error.to_string();
+        let detail = detail.map(|d| d.to_string());
+        this.repository = Some(Box::new(ErrorRepository::new(&error, detail.as_ref())));
         this
     }
 }

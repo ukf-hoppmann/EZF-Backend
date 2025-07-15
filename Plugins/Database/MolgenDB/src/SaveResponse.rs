@@ -95,7 +95,8 @@ impl SaveResponse {
                                         let mut errorRepo = Box::new(ErrorRepository::default());
                                         errorRepo.error =
                                             Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                &updatingResult.err().unwrap().to_string(),
+                                                "Error while loading patient and process datasets.",
+                                                Some(&updatingResult.err().unwrap().to_string()),
                                             )));
                                         this.repository = Some(errorRepo);
                                     }
@@ -103,7 +104,8 @@ impl SaveResponse {
                                     let mut errorRepo = Box::new(ErrorRepository::default());
                                     errorRepo.error =
                                         Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            &transactionResult.err().unwrap().to_string(),
+                                            "Error while starting transaction.",
+                                            Some(&transactionResult.err().unwrap().to_string()),
                                         )));
                                     this.repository = Some(errorRepo);
                                 }
@@ -130,7 +132,8 @@ impl SaveResponse {
                                         let mut errorRepo = Box::new(ErrorRepository::default());
                                         errorRepo.error =
                                             Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                &updatingResult.err().unwrap().to_string(),
+                                                "Error while loading process templates.",
+                                                Some(&updatingResult.err().unwrap().to_string()),
                                             )));
                                         this.repository = Some(errorRepo);
                                     }
@@ -138,7 +141,8 @@ impl SaveResponse {
                                     let mut errorRepo = Box::new(ErrorRepository::default());
                                     errorRepo.error =
                                         Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            &transactionResult.err().unwrap().to_string(),
+                                            "Error while starting transaction.",
+                                            Some(&transactionResult.err().unwrap().to_string()),
                                         )));
                                     this.repository = Some(errorRepo);
                                 }
@@ -160,7 +164,8 @@ impl SaveResponse {
                                         let mut errorRepo = Box::new(ErrorRepository::default());
                                         errorRepo.error =
                                             Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                &updatingResult.err().unwrap().to_string(),
+                                                "Error while inserting or updating user.",
+                                                Some(&updatingResult.err().unwrap().to_string()),
                                             )));
                                         this.repository = Some(errorRepo);
                                     }
@@ -168,7 +173,8 @@ impl SaveResponse {
                                     let mut errorRepo = Box::new(ErrorRepository::default());
                                     errorRepo.error =
                                         Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            &transactionResult.err().unwrap().to_string(),
+                                            "Error while starting transaction.",
+                                            Some(&transactionResult.err().unwrap().to_string()),
                                         )));
                                     this.repository = Some(errorRepo);
                                 }
@@ -190,7 +196,8 @@ impl SaveResponse {
                                         let mut errorRepo = Box::new(ErrorRepository::default());
                                         errorRepo.error =
                                             Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                &updatingResult.err().unwrap().to_string(),
+                                                "Error while inserting or updating patient.",
+                                                Some(&updatingResult.err().unwrap().to_string()),
                                             )));
                                         this.repository = Some(errorRepo);
                                     }
@@ -198,7 +205,8 @@ impl SaveResponse {
                                     let mut errorRepo = Box::new(ErrorRepository::default());
                                     errorRepo.error =
                                         Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            &transactionResult.err().unwrap().to_string(),
+                                            "Error while starting transaction.",
+                                            Some(&transactionResult.err().unwrap().to_string()),
                                         )));
                                     this.repository = Some(errorRepo);
                                 }
@@ -225,7 +233,8 @@ impl SaveResponse {
                                         let mut errorRepo = Box::new(ErrorRepository::default());
                                         errorRepo.error =
                                             Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                                &updatingResult.err().unwrap().to_string(),
+                                                "Error while inserting or updating form.",
+                                                Some(&updatingResult.err().unwrap().to_string()),
                                             )));
                                         this.repository = Some(errorRepo);
                                     }
@@ -233,7 +242,8 @@ impl SaveResponse {
                                     let mut errorRepo = Box::new(ErrorRepository::default());
                                     errorRepo.error =
                                         Some(Box::new(Entities::Data::Error::ErrorData::new(
-                                            &transactionResult.err().unwrap().to_string(),
+                                            "Error while starting transaction.",
+                                            Some(&transactionResult.err().unwrap().to_string()),
                                         )));
                                     this.repository = Some(errorRepo);
                                 }

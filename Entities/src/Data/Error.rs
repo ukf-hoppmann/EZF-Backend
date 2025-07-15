@@ -17,7 +17,8 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct ErrorData {
     #[serde(skip)]
     pub id: Uuid,
-    pub error: String,
+    pub userMessage: String,
+    pub detailedMessage: Option<String>,
 }
 
 /*
@@ -62,9 +63,10 @@ impl IData for ErrorData {
 }
 
 impl ErrorData {
-    pub fn new(error: &str) -> Self {
+    pub fn new(error: &str, detail: Option<&String>) -> Self {
         let mut this = ErrorData::default();
-        this.error = error.to_string();
+        this.userMessage = error.to_string();
+        this.detailedMessage = detail.map(|d| d.to_string());
         this
     }
 }

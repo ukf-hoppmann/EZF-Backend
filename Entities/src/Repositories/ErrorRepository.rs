@@ -51,9 +51,9 @@ impl IDataRepository for ErrorRepository {
 }
 
 impl ErrorRepository {
-    pub fn new(error: &str) -> Self {
+    pub fn new(msg: &str, detail: Option<&String>) -> Self {
         let mut this = ErrorRepository::default();
-        this.error = Some(Box::new(ErrorData::new(error)));
+        this.error = Some(Box::new(ErrorData::new(msg, detail)));
         this
     }
 }
