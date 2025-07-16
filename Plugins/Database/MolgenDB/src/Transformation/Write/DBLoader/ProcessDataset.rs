@@ -44,11 +44,11 @@ use crate::{
         },
     },
     Transformation::Write::Entities::{
-        BooleanValue::SetBoolValue,
-        DatetimeValue::{SetDateValue, SetDatetimeValue},
-        EnumValue::SetEnumValue,
-        NumberValue::{SetFloatValue, SetIntValue},
-        TextValue::SetTextValue,
+        BooleanValue::{InvalidateBooleanValue, SetBoolValue},
+        DatetimeValue::{InvalidateDatetimeValue, SetDateValue, SetDatetimeValue},
+        EnumValue::{InvalidateEnumValue, SetEnumValue},
+        NumberValue::{InvalidateNumberValue, SetFloatValue, SetIntValue},
+        TextValue::{InvalidateTextValue, SetTextValue},
     },
 };
 use chrono::Timelike;
@@ -540,6 +540,16 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
+                    } else {
+                        *affectedRows += InvalidateEnumValue(
+                            patientId,
+                            processValueId,
+                            &form.form_id,
+                            &formValueId,
+                            &field.field_id,
+                            transaction,
+                        )
+                        .await?;
                     }
                 }
                 KindOfFieldType::STR => {
@@ -552,9 +562,9 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateTextValue(&formValueId, &field.field_id, transaction).await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateTextValue(&formValueId, &field.field_id, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATE => {
@@ -567,10 +577,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
-                        //             .await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::DATETIME => {
@@ -583,10 +593,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
-                        //             .await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::BOOL => {
@@ -599,10 +609,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateBooleanValue(&formValueId, &field.field_id, transaction)
-                        //             .await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateBooleanValue(&formValueId, &field.field_id, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::INTEGER => {
@@ -615,10 +625,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateNumberValue(&formValueId, &field.field_id, transaction)
-                        //             .await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateNumberValue(&formValueId, &field.field_id, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::FLOAT => {
@@ -631,10 +641,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                        // } else {
-                        //     *affectedRows +=
-                        //         InvalidateNumberValue(&formValueId, &field.field_id, transaction)
-                        //             .await?;
+                    } else {
+                        *affectedRows +=
+                            InvalidateNumberValue(&formValueId, &field.field_id, transaction)
+                                .await?;
                     }
                 }
                 _ => unreachable!(),

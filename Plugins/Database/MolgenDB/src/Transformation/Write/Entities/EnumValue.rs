@@ -21,26 +21,38 @@ pub(crate) async fn SetEnumValue(
     value: &Value,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
-    let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId, formValueId],
+    // let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
+    // let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
+    //     &expression,
+    //     &[fieldId, patientId, processValueId, formId, formValueId],
+    //     transaction,
+    // )
+    // .await?;
+
+    // let mut affectedRows = 0;
+    // let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
+
+    // // then set all these found items to non active
+    // for enumOption in enumOptionsResult.iter() {
+    //     executeAsync(
+    //         &expression,
+    //         &[formValueId, &enumOption.enum_id],
+    //         transaction,
+    //     )
+    //     .await?;
+    // }
+
+    let mut affectedRows = 0;
+
+    InvalidateEnumValue(
+        patientId,
+        processValueId,
+        formId,
+        formValueId,
+        fieldId,
         transaction,
     )
     .await?;
-
-    let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
-
-    // then set all these found items to non active
-    for enumOption in enumOptionsResult.iter() {
-        executeAsync(
-            &expression,
-            &[formValueId, &enumOption.enum_id],
-            transaction,
-        )
-        .await?;
-    }
 
     // then get the enum id of the enum option
     // that is selected in the form
@@ -69,6 +81,38 @@ pub(crate) async fn SetEnumValue(
             .await?;
             affectedRows += transactionResult.rows_affected();
         }
+    }
+
+    Ok(affectedRows)
+}
+
+pub(crate) async fn InvalidateEnumValue(
+    patientId: &String,
+    processValueId: &String,
+    formId: &String,
+    formValueId: &String,
+    fieldId: &String,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+
+    let expression = GetQueryExpression(&QueryType::QueryEnumValueResultData.to_string()).unwrap();
+    let enumOptionsResult = fetchDataAsync::<EnumValueResultData>(
+        &expression,
+        &[fieldId, patientId, processValueId, formId, formValueId],
+        transaction,
+    )
+    .await?;
+
+    let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
+    for enumOption in enumOptionsResult.iter() {
+        let transactionResult = executeAsync(
+            &expression,
+            &[formValueId, &enumOption.enum_id],
+            transaction,
+        )
+        .await?;
+        affectedRows += transactionResult.rows_affected();
     }
 
     Ok(affectedRows)

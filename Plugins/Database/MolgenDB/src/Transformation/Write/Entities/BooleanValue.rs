@@ -33,7 +33,7 @@ pub(crate) async fn SetBoolValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn _InvalidateBooleanValue(
+pub(crate) async fn InvalidateBooleanValue(
     formValueId: &String,
     fieldId: &String,
     transaction: &dyn Client,

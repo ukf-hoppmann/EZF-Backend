@@ -34,7 +34,7 @@ pub(crate) async fn SetTextValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn _InvalidateTextValue(
+pub(crate) async fn InvalidateTextValue(
     formValueId: &String,
     fieldId: &String,
     transaction: &dyn Client,
