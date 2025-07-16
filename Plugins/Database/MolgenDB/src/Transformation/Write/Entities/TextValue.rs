@@ -33,3 +33,16 @@ pub(crate) async fn SetTextValue(
 
     Ok(affectedRows)
 }
+
+pub(crate) async fn _InvalidateTextValue(
+    formValueId: &String,
+    fieldId: &String,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let expression = GetWriteExpression(&WriteToDBType::DeactivateTextValue.to_string()).unwrap();
+    let transactionResult = executeAsync(&expression, &[formValueId, fieldId], transaction).await?;
+    affectedRows += transactionResult.rows_affected();
+
+    Ok(affectedRows)
+}

@@ -552,18 +552,9 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
-                    }
-                }
-                KindOfFieldType::INTEGER => {
-                    if !field.field_value.is_null() {
-                        *affectedRows += SetIntValue(
-                            &formValueId,
-                            &field.field_id,
-                            userId,
-                            &field.field_value,
-                            transaction,
-                        )
-                        .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateTextValue(&formValueId, &field.field_id, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATE => {
@@ -576,6 +567,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
+                        //             .await?;
                     }
                 }
                 KindOfFieldType::DATETIME => {
@@ -588,6 +583,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
+                        //             .await?;
                     }
                 }
                 KindOfFieldType::BOOL => {
@@ -600,6 +599,26 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateBooleanValue(&formValueId, &field.field_id, transaction)
+                        //             .await?;
+                    }
+                }
+                KindOfFieldType::INTEGER => {
+                    if !field.field_value.is_null() {
+                        *affectedRows += SetIntValue(
+                            &formValueId,
+                            &field.field_id,
+                            userId,
+                            &field.field_value,
+                            transaction,
+                        )
+                        .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateNumberValue(&formValueId, &field.field_id, transaction)
+                        //             .await?;
                     }
                 }
                 KindOfFieldType::FLOAT => {
@@ -612,6 +631,10 @@ async fn InsertFormFieldValues(
                             transaction,
                         )
                         .await?;
+                        // } else {
+                        //     *affectedRows +=
+                        //         InvalidateNumberValue(&formValueId, &field.field_id, transaction)
+                        //             .await?;
                     }
                 }
                 _ => unreachable!(),

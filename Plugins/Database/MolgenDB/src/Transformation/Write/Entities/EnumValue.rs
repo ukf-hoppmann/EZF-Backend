@@ -59,7 +59,7 @@ pub(crate) async fn SetEnumValue(
 
         if let Some(enumOption) = enumOptionResultData.as_ref() {
             let expression =
-                GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValues.to_string()).unwrap();
+                GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValue.to_string()).unwrap();
 
             let transactionResult = executeAsync(
                 &expression,

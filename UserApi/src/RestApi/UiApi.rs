@@ -78,6 +78,37 @@ use Infrastructure::MainSetup::MainConfigFactory;
 #[options("/<_..>")]
 pub fn all_options() {}
 
+// #[named]
+// #[openapi]
+// #[get("/api/<caller>?<parameters..>")]
+// pub fn callFunction(
+//     key: Result<JwToken<'_>, NetworkResponse>,
+//     caller: &str,
+//     parameters: Option<&str>,
+// ) -> Result<Json<Option<String>>, NetworkResponse> {
+//     let token = key?;
+//     Common::Logging::Logger::Log::Dump(
+//         "User identity {} for rest api function: {}",
+//         Common::Logging::LogConstants::LOGGERDEF,
+//         log::LevelFilter::Debug,
+//         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+//     );
+
+//     let apiFunctionCaller = caller
+//         .to_uppercase()
+//         .parse::<crate::ApiHelper::RequestGuards::Urls::ApiUrlFunctionCaller>()
+//         .unwrap();
+
+//     match apiFunctionCaller {
+//         crate::ApiHelper::RequestGuards::Urls::ApiUrlFunctionCaller::VERSION => {
+//             let version_result = getVersion(Ok(token)).unwrap();
+//             return Ok(Json(Some(version_result)));
+//         } //_ => unreachable!(),
+//     }
+
+//     //Ok(Json(None))
+// }
+
 #[named]
 #[get("/version")]
 pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {

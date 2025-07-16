@@ -69,12 +69,21 @@ pub(crate) mod SqlScripts {
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_FORMVALUES: &'static str = "insertformvalues.sql";
     const UPDATE_FORMVALUES: &'static str = "updateformvalues.sql";
-    const INSERT_OR_UPDATE_ENUMVALUES: &'static str = "enumvalues.sql";
+
+    const INSERT_OR_UPDATE_ENUMVALUE: &'static str = "enumvalue.sql";
+    const DEACTIVATE_ENUMVALUE: &'static str = "enumvaluedeactivate.sql";
+
     const INSERT_OR_UPDATE_DATETIMEVALUE: &'static str = "datetimevalue.sql";
+    const DEACTIVATE_DATETIMEVALUE: &'static str = "datetimevaluedeactivate.sql";
+
     const INSERT_OR_UPDATE_TEXTVALUE: &'static str = "textvalue.sql";
+    const DEACTIVATE_TEXTVALUE: &'static str = "textvaluedeactivate.sql";
+
     const INSERT_OR_UPDATE_NUMBERVALUE: &'static str = "numbervalue.sql";
+    const DEACTIVATE_NUMBERVALUE: &'static str = "numbervaluedeactivate.sql";
+
     const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
-    const DEACTIVATE_ENUMVALUE: &'static str = "deactivateenumvalue.sql";
+    const DEACTIVATE_BOOLEANVALUE: &'static str = "booleanvaluedeactivate.sql";
 
     // activation ------------------
     const ACTIVATE_PROCESS_FORMS: &'static str = "activateprocessforms.sql";
@@ -424,9 +433,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::InsertOrUpdateEnumValues => {
+                WriteToDBType::InsertOrUpdateEnumValue => {
                     let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_ENUMVALUES);
+                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_ENUMVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -476,6 +485,44 @@ pub(crate) mod SqlScripts {
                 }
                 WriteToDBType::DeactivateEnumValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_ENUMVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateDatetimeValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateValueAssets::get(DEACTIVATE_DATETIMEVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateTextValue => {
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_TEXTVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateNumberValue => {
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_NUMBERVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateBooleanValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateValueAssets::get(DEACTIVATE_BOOLEANVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

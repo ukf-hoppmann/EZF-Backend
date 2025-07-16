@@ -13,4 +13,12 @@ pub(crate) mod Urls {
             LogoutUrl = 0x2,
         }
     }
+
+    custom_derive! {
+        #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+        pub enum ApiUrlFunctionCaller {
+            #[default]
+            VERSION = 0x1,
+         }
+    }
 }
