@@ -31,7 +31,17 @@ pub(crate) async fn SetDateValue(
             .await?;
 
             affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(WeldsError::InsertFailed(format!(
+                "Invalid date format: {}",
+                dateStr
+            )));
         }
+    } else {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "Invalid data value format: {:?}",
+            value
+        )));
     }
 
     Ok(affectedRows)
@@ -45,8 +55,8 @@ pub(crate) async fn SetDatetimeValue(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    if let Some(dateStr) = value.as_str() {
-        let valueResult = chrono::NaiveDateTime::parse_from_str(dateStr, "%Y-%m-%dT%H:%M");
+    if let Some(datetimeStr) = value.as_str() {
+        let valueResult = chrono::NaiveDateTime::parse_from_str(datetimeStr, "%Y-%m-%dT%H:%M");
         if let Ok(timestamp) = valueResult.as_ref() {
             let expression =
                 GetWriteExpression(&WriteToDBType::InsertOrUpdateDatetimeValue.to_string())
@@ -59,7 +69,17 @@ pub(crate) async fn SetDatetimeValue(
             .await?;
 
             affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(WeldsError::InsertFailed(format!(
+                "Invalid datetime format: {}",
+                datetimeStr
+            )));
         }
+    } else {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "Invalid time value format: {:?}",
+            value
+        )));
     }
 
     Ok(affectedRows)

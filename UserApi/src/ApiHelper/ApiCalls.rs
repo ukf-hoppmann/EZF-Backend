@@ -73,7 +73,11 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!("Dataset loader error: {}", error.userMessage);
+                        println!(
+                            "Dataset loader error: {}\n{}",
+                            error.userMessage,
+                            error.detailedMessage.as_ref().unwrap_or(&"".to_string())
+                        );
                     }
                 }
             }
@@ -110,7 +114,11 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!("Template loader error: {}", error.userMessage);
+                        println!(
+                            "Template loader error: {}\n{}",
+                            error.userMessage,
+                            error.detailedMessage.as_ref().unwrap_or(&"".to_string())
+                        );
                     }
                 }
             }
