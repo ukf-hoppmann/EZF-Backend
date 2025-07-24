@@ -36,6 +36,7 @@ pub struct Form {
     #[serde(rename = "form_position")]
     pub form_position: i32,
     #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
     #[serde(rename = "form_fields")]
     pub form_fields: Option<Vec<Field>>,

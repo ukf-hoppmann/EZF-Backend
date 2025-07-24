@@ -7,6 +7,7 @@
 /// This import enables the use of CORS fairings in the API startup configuration,
 /// ensuring that the API can handle cross-origin requests according to the specified policies.
 use super::ApiFairings::ApiCors;
+use crate::RestApi::ApiDef;
 use crate::RestApi::UiApi;
 use rocket::{routes, Build, Config, Rocket, Route};
 use rocket_okapi::openapi_get_routes;
@@ -28,7 +29,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getLogoutUrl,
         UiApi::getLogout,
         UiApi::getPatientList,
-        // ProcessManger api endpoints
+        // --- ProcessManger api endpoints
         UiApi::getTemplateProcessList,
         UiApi::getTemplateProcess,
         UiApi::getTemplateForm,
@@ -37,6 +38,11 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getProcessListByPatientId,
         UiApi::getProcessByProcessValueId,
         UiApi::getFormByProcessValueId,
+        // new API function calls
+        ApiDef::_getProcessListById,
+        ApiDef::_getProcessById,
+        ApiDef::_getFormById,
+        // persiting API functon calls
         UiApi::persistProcessForm,
         UiApi::persistPatient,
     ];
@@ -127,17 +133,33 @@ pub fn preapreRocketRestApi(
 
         #[cfg(feature = "swagger")]
         {
+            // deep_linking: false,
+            // display_operation_id: false,
+            // default_model_expand_depth: 1,
+            // default_model_rendering: DefaultModelRendering::Example,
+            // default_models_expand_depth: 1,
+            // display_request_duration: false,
+            // doc_expansion: DocExpansion::List,
+            // filter: Filter::Bool(false),
+            // max_displayed_tags: 0,
+            // show_extensions: false,
+            // show_common_extensions: false,
+
+            let mut uiConfig = SwaggerUIConfig {
+                url: "../openapi.json".to_owned(),
+                ..Default::default()
+            };
+
+            uiConfig.show_extensions = true;
+            uiConfig.max_displayed_tags = 5;
+            uiConfig.default_model_expand_depth = 3;
+            uiConfig.doc_expansion = rocket_okapi::swagger_ui::DocExpansion::List;
+            uiConfig.default_model_rendering =
+                rocket_okapi::swagger_ui::DefaultModelRendering::Example;
+
             // Add swagger ui
             let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
-            api = api.mount(
-                swaggerUri,
-                make_swagger_ui(
-                    &(SwaggerUIConfig {
-                        url: "../openapi.json".to_owned(),
-                        ..Default::default()
-                    }),
-                ),
-            );
+            api = api.mount(swaggerUri, make_swagger_ui(&uiConfig));
         }
     }
 

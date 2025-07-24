@@ -219,7 +219,7 @@ pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
     This function is used to process the get process template list from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetTemplateProcessList() -> Result<Vec<Process>> {
+pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -355,7 +355,7 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
     This function is used to process the get process by process id from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetProcessByPatientId(processValueId: &str) -> Result<Process> {
+pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();

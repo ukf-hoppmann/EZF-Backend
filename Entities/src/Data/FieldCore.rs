@@ -42,6 +42,7 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_order: Option<i32>,
     #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
     #[serde(rename = "enum_values")]
     #[serde(skip_serializing_if = "Option::is_none")]

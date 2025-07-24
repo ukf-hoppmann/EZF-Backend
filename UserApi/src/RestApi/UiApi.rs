@@ -44,9 +44,9 @@
 //! - Relies on internal modules for business logic, authentication, and logging.
 use crate::ApiHelper::{
     ApiCalls::{
-        processGetFormByFormId, processGetPatientList, processGetProcessByPatientId,
-        processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
-        processGetTemplateProcessList, processPersistPatient, processPersistProcessForm,
+        getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
+        processGetProcessById, processGetProcessListByPatientId, processGetTemplateForm,
+        processGetTemplateProcess, processPersistPatient, processPersistProcessForm,
     },
     EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
     RequestGuards::{
@@ -296,7 +296,7 @@ pub fn getTemplateProcessList(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
-    let result = processGetTemplateProcessList();
+    let result = getProcessListByTemplate();
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
@@ -395,7 +395,7 @@ pub fn getProcessByProcessValueId(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
-    let result = processGetProcessByPatientId(processValueId);
+    let result = processGetProcessById(processValueId);
     let returnValue = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
@@ -451,7 +451,7 @@ pub fn getProcessById(
     if isTemplate {
         result = processGetTemplateProcess(id);
     } else {
-        result = processGetProcessByPatientId(id);
+        result = processGetProcessById(id);
     }
 
     let returnData = match result {
