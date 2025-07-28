@@ -125,6 +125,18 @@ END
  * Select all paitents that are included and presented at the mtb but then were excluded
  */
 
+DECLARE @numberOfPatientsIncludedPresentedAndThenExcluded INT;
+BEGIN
+	SELECT @numberOfPatientsIncludedPresentedAndThenExcluded = COUNT(i.includedPatId)
+	FROM @includedPatientsList i
+	JOIN @patientsIntroducedInMtb m ON i.includedPatId = m.introducedInMtbPatId
+	WHERE EXISTS (
+	    SELECT 1
+	    FROM @excludedPatientsList e
+	    WHERE e.excludedPatId = i.includedPatId
+	);
+END
+
 
 
 /*
@@ -378,6 +390,7 @@ SELECT
 	@finalIncludedPatients AS AnzahlEingeschlossenerPatienten,
 	@numberOfCasesPresentedInMTB AS NumberOfCasesPresentedInMTB,
 	@numberOfCasesWithReport AS NumberOfCasesWithReport,
+	@numberOfPatientsIncludedPresentedAndThenExcluded AS NumberOfPatientsIncludedPresentedAndThenExcluded,
 	@plannedWgs AS AnzahlGeplanterWGS,
 	@plannedWes AS AnzahlGeplanterWES,
 	@plannedTso AS AnzahlGeplanterTSO500,
