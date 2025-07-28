@@ -1,67 +1,57 @@
-//! This module provides functionality for loading and processing templates into the database.
-//!
-//! It utilizes SQL scripts for querying and writing data, and interacts with internal data structures
-//! such as users, field types, and scheme-related result data.
-//!
-//! # Modules Used
-//! - `DataAccess::SqlScripts`: Provides functions for obtaining SQL query and write expressions.
-//! - `InternalData::users::DBUser`: Represents a database user.
-//! - `InternalData::KindOfFieldType`: Enum for different field types.
-//! - `InternalData::Scheme`: Contains result data types for field and process identification.
-//!
-//! # Purpose
-//! The main purpose of this module is to facilitate the transformation and writing of process templates
-//! into the MolgenDB database, ensuring correct mapping and handling of internal data structures.
+/// Loads process templates into the database for a given user, using provided SQL expressions and a database transaction.
+///
+/// # Arguments
+///
+/// * `username` - The username of the user performing the operation.
+/// * `expressions` - A vector of strings containing encoded SQL expressions and parameters.
+/// * `transaction` - A reference to the database transaction client.
+///
+/// # Returns
+///
+/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - The user is not found in the database.
+/// - Any of the SQL expressions fail to execute.
+/// - The provided JSON cannot be decoded or deserialized.
+/// - Any insert operation fails.
+///
+/// # Workflow
+///
+/// 1. Fetches the user from the database using the provided username.
+/// 2. Parses and prepares SQL expressions for inserting processes, forms, fields, enum options, and form fields.
+/// 3. Decodes and deserializes the process templates from a base64-encoded JSON string.
+/// 4. Iteratively inserts processes, forms, fields, and related data into the database, updating the number of affected rows.
+/// 5. Returns the total number of affected rows.
+///
+/// # Example
+///
+/// ```rust
+/// let affected_rows = LoadProcessTemplates("username", &expressions, &transaction).await?;
+/// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{
         users::DBUser,
         KindOfFieldType,
-        Scheme::{FieldIdByFieldNameResultData, ProcessIdByProcessNameResultData},
+        Scheme::{
+            FieldIdByFieldNameResultData, FormIdByFormNameResultData,
+            ProcessIdByProcessNameResultData,
+        },
     },
 };
 use base64::{engine::general_purpose, Engine};
-use serde_derive::Deserialize;
-use serde_derive::Serialize;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::FormCore::Field;
+use Entities::Data::{FormCore::Form, ProcessCore::Process};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
-type Root = Vec<Proccess>;
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Proccess {
-    #[serde(rename = "process_id")]
-    pub process_id: String,
-    #[serde(rename = "process_name")]
-    pub process_name: String,
-    #[serde(rename = "active")]
-    pub active: Option<bool>,
-    #[serde(rename = "created_at")]
-    pub created_at: String,
-    pub forms: Vec<Form>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Form {
-    #[serde(rename = "form_id")]
-    pub form_id: String,
-    #[serde(rename = "form_name")]
-    pub form_name: String,
-    #[serde(rename = "form_label")]
-    pub form_label: Option<String>,
-    #[serde(rename = "form_position")]
-    pub form_position: i32,
-    #[serde(rename = "active")]
-    pub active: Option<bool>,
-    #[serde(rename = "form_fields")]
-    pub form_fields: Vec<Field>,
-}
+type Root = Vec<Process>;
 
 async fn InsertTemplates(
-    processes: &mut Vec<Proccess>,
+    processes: &mut Vec<Process>,
     userId: &String,
     affectedRows: &mut u64,
     insertProcessExpression: &str,
@@ -74,23 +64,32 @@ async fn InsertTemplates(
 ) -> anyhow::Result<u64, WeldsError> {
     for process in processes.iter_mut() {
         let processName = &process.process_name;
-        if process.active.is_none() || process.active.unwrap() {
-            let transactionResult =
-                executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-            *affectedRows += transactionResult.rows_affected();
-        }
 
         let expression =
             GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string())
                 .unwrap();
-        let processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+        let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
             &expression,
             &[processName],
             transaction,
         )
         .await?;
+
+        if processes.is_empty() {
+            let transactionResult =
+                executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
+            *affectedRows += transactionResult.rows_affected();
+
+            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+                &expression,
+                &[processName],
+                transaction,
+            )
+            .await?;
+        }
+
         if !processes.is_empty() {
-            process.process_id = processes.first().unwrap().id.clone();
+            process.process_id = Some(processes.first().unwrap().id.clone());
             InsertForms(
                 process,
                 userId,
@@ -114,7 +113,7 @@ async fn InsertTemplates(
 }
 
 async fn InsertForms(
-    process: &mut Proccess,
+    process: &mut Process,
     userId: &String,
     affectedRows: &mut u64,
     insertFormExpression: &str,
@@ -124,68 +123,87 @@ async fn InsertForms(
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    for form in process.forms.iter_mut() {
-        if form.active.is_none() || form.active.unwrap() {
-            let formid = uuid::Uuid::new_v4().to_string();
-            let ref formName = form.form_name;
-            if form.form_label.is_none() {
-                form.form_label = Some(formName.clone());
-            }
-            let formPosition = form.form_position;
+    for form in process.forms.as_mut().unwrap().iter_mut() {
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
+
+        let active = (form.active.is_none() || form.active.unwrap()) as i32;
+
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
+        let forms =
+            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
+                .await?;
+
+        if forms.is_empty() {
+            form.form_id = Some(uuid::Uuid::new_v4().to_string());
             let transactionResult = executeAsync(
                 insertFormExpression,
-                &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            form.form_id = formid;
-            let transactionResult = executeAsync(
-                insertProcessFormsExpression,
-                &[&process.process_id, &form.form_id, &formPosition, userId],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
-            InsertFields(
-                form,
-                userId,
-                affectedRows,
-                insertFieldExpression,
-                insertEnumOptionExpression,
-                insertFormFieldExpression,
-                transaction,
-            )
-            .await?;
-            let expression =
-                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-            let transactionResult = executeAsync(
-                &expression,
-                &[&form.form_id, &process.process_id, &0, &1],
+                &[
+                    form.form_id.as_ref().unwrap(),
+                    formName,
+                    form.form_label.as_ref().unwrap(),
+                    userId,
+                    &active,
+                ],
                 transaction,
             )
             .await?;
             *affectedRows += transactionResult.rows_affected();
         } else {
-            // If the form is not active, we need to remove it from the process
-            let expression =
-                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+            form.form_id = Some(forms.first().unwrap().id.clone());
             let transactionResult = executeAsync(
-                &expression,
-                &[&form.form_id, &process.process_id, &1, &0],
+                insertFormExpression,
+                &[
+                    form.form_id.as_ref().unwrap(),
+                    formName,
+                    form.form_label.as_ref().unwrap(),
+                    userId,
+                    &active,
+                ],
                 transaction,
             )
             .await?;
             *affectedRows += transactionResult.rows_affected();
         }
+
+        let formId = form.form_id.as_ref().unwrap();
+        let formPosition = form.form_position;
+        let transactionResult = executeAsync(
+            insertProcessFormsExpression,
+            &[&process.process_id, formId, &formPosition, userId],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+        InsertFields(
+            form,
+            userId,
+            affectedRows,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
+        let expression =
+            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+        let transactionResult = executeAsync(
+            &expression,
+            &[&form.form_id, &process.process_id, &0, &1],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)
 }
 
 async fn InsertFields(
-    form: &Form,
+    form: &mut Form,
     userId: &String,
     affectedRows: &mut u64,
     insertFieldExpression: &str,
@@ -196,7 +214,10 @@ async fn InsertFields(
     let mut fieldPosition = 0;
     let mut fieldMandatory: bool = false;
     let mut enumValues: Option<Vec<String>> = None;
-    for field in form.form_fields.iter() {
+    let formId = form.form_id.as_ref().unwrap();
+
+    for field in form.form_fields.as_mut().unwrap().iter_mut() {
+        let fieldId;
         let fieldName = field.field_name.clone();
 
         let mut fieldLabel = field.field_label.clone();
@@ -217,19 +238,8 @@ async fn InsertFields(
             fieldMandatory = field.field_mandatory.unwrap();
         }
 
-        let transactionResult = executeAsync(
-            insertFieldExpression,
-            &[
-                &fieldName,
-                fieldLabel.as_ref().unwrap(),
-                &fieldAbbreviation,
-                &fieldType,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+        let active = (field.active.is_none() || field.active.unwrap()) as i32;
+
         let expression =
             GetQueryExpression(&QueryType::QueryFieldIdByFieldNameResultData.to_string()).unwrap();
         let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
@@ -238,17 +248,55 @@ async fn InsertFields(
             transaction,
         )
         .await?;
-        let fieldId = fields.first().unwrap().id.clone();
+
+        if fields.is_empty() {
+            field.field_id = Some(uuid::Uuid::new_v4().to_string());
+            fieldId = field.field_id.as_ref().unwrap();
+            let transactionResult = executeAsync(
+                insertFieldExpression,
+                &[
+                    fieldId,
+                    &fieldName,
+                    fieldLabel.as_ref().unwrap(),
+                    &fieldAbbreviation,
+                    &fieldType,
+                    userId,
+                    &active, // active
+                ],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        } else {
+            field.field_id = Some(fields.first().unwrap().id.clone());
+            fieldId = field.field_id.as_ref().unwrap();
+            let transactionResult = executeAsync(
+                insertFieldExpression,
+                &[
+                    fieldId,
+                    &fieldName,
+                    fieldLabel.as_ref().unwrap(),
+                    &fieldAbbreviation,
+                    &fieldType,
+                    userId,
+                    &active,
+                ],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        }
+
         let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
             match fieldEnumType {
                 KindOfFieldType::ENUM => {
                     if let Some(enums) = enumValues.as_ref() {
                         let mut enumPosition = 0;
-                        for enumOption in enums.iter() {
+                        for enumOption in enums.into_iter() {
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
-                                &[&fieldId, enumOption, &enumPosition, userId],
+                                &[fieldId, enumOption, &enumPosition, userId],
                                 transaction,
                             )
                             .await?;
@@ -260,15 +308,10 @@ async fn InsertFields(
                 _ => {}
             }
         }
+
         let transactionResult = executeAsync(
             insertFormFieldExpression,
-            &[
-                &form.form_id,
-                &fieldId,
-                &fieldMandatory,
-                &fieldPosition,
-                userId,
-            ],
+            &[formId, fieldId, &fieldMandatory, &fieldPosition, userId],
             transaction,
         )
         .await?;

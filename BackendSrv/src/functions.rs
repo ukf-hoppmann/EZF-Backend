@@ -21,8 +21,8 @@ use UserApi::ApiHelper::ApiCalls::{processLoader, processSystemtUser};
 pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let mainConfig = MainConfigFactory::getConfig();
     let userparams = mainConfig.systemuser.split_once('_').unwrap_or((
-        to_static_str("Darth".to_string()),
-        to_static_str("Vader".to_string()),
+        to_static_str("system".to_string()),
+        to_static_str("user".to_string()),
     ));
 
     *username = format!("{}_{}", userparams.0.to_string(), userparams.1.to_string());

@@ -39,8 +39,8 @@ use crate::{
     InternalData::{
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, FormValueIdResultData, ProcessIdByProcessNameResultData,
-            ProcessValueIdByPatientIdAndProcessIdResultData,
+            FieldIdByFieldNameResultData, FormIdByFormNameResultData, FormValueIdResultData,
+            ProcessIdByProcessNameResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
         },
     },
     Transformation::Write::Entities::{
@@ -106,7 +106,7 @@ async fn InsertDataset(
         .await?;
     }
 
-    process.process_id = processes.first().unwrap().id.clone();
+    process.process_id = Some(processes.first().unwrap().id.clone());
     InsertForms(
         process,
         userId,
@@ -146,80 +146,100 @@ async fn InsertForms(
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
     let loading = true;
-    let ref mut processId = process.process_id.clone();
+    let processId = process.process_id.as_mut().unwrap();
     let processValueId = process.process_value_id.as_mut().unwrap();
     for form in process.forms.as_mut().unwrap().iter_mut() {
-        if form.active.is_none() || form.active.unwrap() {
-            let formid = form.form_id.clone();
-            let ref formName = form.form_name;
-            if form.form_label.is_none() {
-                form.form_label = Some(formName.clone());
-            }
-            let formPosition = form.form_position;
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
+
+        let active = (form.active.is_none() || form.active.unwrap()) as i32;
+
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
+        let forms =
+            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
+                .await?;
+
+        if forms.is_empty() {
+            form.form_id = Some(uuid::Uuid::new_v4().to_string());
             let transactionResult = executeAsync(
                 insertFormExpression,
-                &[&formid, formName, form.form_label.as_ref().unwrap(), userId],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            let transactionResult = executeAsync(
-                insertProcessFormsExpression,
-                &[processId, &formid, &formPosition, userId],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            InsertFields(
-                form,
-                userId,
-                affectedRows,
-                insertFieldExpression,
-                insertEnumOptionExpression,
-                insertFormFieldExpression,
-                transaction,
-            )
-            .await?;
-
-            InsertValues(
-                new,
-                loading, // Indicates if value inserting based on loader
-                form,
-                userId,
-                patientId,
-                processId,
-                processValueId,
-                insertFormvaluesExpression,
-                updateFormValuesExpression,
-                insertProcessValuesExpression,
-                updateProcessValuesExpression,
-                affectedRows,
-                transaction,
-            )
-            .await?;
-            let expression =
-                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-            let transactionResult = executeAsync(
-                &expression,
-                &[&form.form_id, processId, &0, &1],
+                &[
+                    form.form_id.as_ref().unwrap(),
+                    formName,
+                    form.form_label.as_ref().unwrap(),
+                    userId,
+                    &active,
+                ],
                 transaction,
             )
             .await?;
             *affectedRows += transactionResult.rows_affected();
         } else {
-            // If the form is not active, we need to remove it from the process
-            let expression =
-                GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+            form.form_id = Some(forms.first().unwrap().id.clone());
             let transactionResult = executeAsync(
-                &expression,
-                &[&form.form_id, processId, &1, &0],
+                insertFormExpression,
+                &[
+                    form.form_id.as_ref().unwrap(),
+                    formName,
+                    form.form_label.as_ref().unwrap(),
+                    userId,
+                    &active,
+                ],
                 transaction,
             )
             .await?;
             *affectedRows += transactionResult.rows_affected();
         }
+
+        let formId = form.form_id.as_ref().unwrap();
+        let formPosition = form.form_position;
+        let transactionResult = executeAsync(
+            insertProcessFormsExpression,
+            &[processId, formId, &formPosition, userId],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+
+        InsertFields(
+            form,
+            userId,
+            affectedRows,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
+
+        InsertValues(
+            new,
+            loading, // Indicates if value inserting based on loader
+            form,
+            userId,
+            patientId,
+            processId,
+            processValueId,
+            insertFormvaluesExpression,
+            updateFormValuesExpression,
+            insertProcessValuesExpression,
+            updateProcessValuesExpression,
+            affectedRows,
+            transaction,
+        )
+        .await?;
+        let expression =
+            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
+        let transactionResult = executeAsync(
+            &expression,
+            &[&form.form_id, processId, &0, &1],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)
@@ -237,11 +257,15 @@ async fn InsertFields(
     let mut fieldPosition = 0;
     let mut fieldMandatory: bool = false;
     let mut enumValues: Option<Vec<String>> = None;
+    let formId = form.form_id.as_ref().unwrap();
+
     for field in form.form_fields.as_mut().unwrap().iter_mut() {
+        let fieldId;
         let fieldName = field.field_name.clone();
 
-        if field.field_label.is_none() {
-            field.field_label = Some(fieldName.clone());
+        let mut fieldLabel = field.field_label.clone();
+        if fieldLabel.is_none() {
+            fieldLabel = Some(fieldName.clone());
         }
 
         let fieldType = field.field_type.clone();
@@ -257,19 +281,8 @@ async fn InsertFields(
             fieldMandatory = field.field_mandatory.unwrap();
         }
 
-        let transactionResult = executeAsync(
-            insertFieldExpression,
-            &[
-                &fieldName,
-                field.field_label.as_ref().unwrap(),
-                &fieldAbbreviation,
-                &fieldType,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+        let active = (field.active.is_none() || field.active.unwrap()) as i32;
+
         let expression =
             GetQueryExpression(&QueryType::QueryFieldIdByFieldNameResultData.to_string()).unwrap();
         let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
@@ -278,7 +291,45 @@ async fn InsertFields(
             transaction,
         )
         .await?;
-        field.field_id = fields.first().unwrap().id.clone();
+
+        if fields.is_empty() {
+            field.field_id = Some(uuid::Uuid::new_v4().to_string());
+            fieldId = field.field_id.as_ref().unwrap();
+            let transactionResult = executeAsync(
+                insertFieldExpression,
+                &[
+                    fieldId,
+                    &fieldName,
+                    fieldLabel.as_ref().unwrap(),
+                    &fieldAbbreviation,
+                    &fieldType,
+                    userId,
+                    &active, // active
+                ],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        } else {
+            field.field_id = Some(fields.first().unwrap().id.clone());
+            fieldId = field.field_id.as_ref().unwrap();
+            let transactionResult = executeAsync(
+                insertFieldExpression,
+                &[
+                    fieldId,
+                    &fieldName,
+                    fieldLabel.as_ref().unwrap(),
+                    &fieldAbbreviation,
+                    &fieldType,
+                    userId,
+                    &active,
+                ],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+        }
+
         let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
             match fieldEnumType {
@@ -288,7 +339,7 @@ async fn InsertFields(
                         for enumOption in enums.iter() {
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
-                                &[&field.field_id, enumOption, &enumPosition, userId],
+                                &[fieldId, enumOption, &enumPosition, userId],
                                 transaction,
                             )
                             .await?;
@@ -302,13 +353,7 @@ async fn InsertFields(
         }
         let transactionResult = executeAsync(
             insertFormFieldExpression,
-            &[
-                &form.form_id,
-                &field.field_id,
-                &fieldMandatory,
-                &fieldPosition,
-                userId,
-            ],
+            &[formId, fieldId, &fieldMandatory, &fieldPosition, userId],
             transaction,
         )
         .await?;
@@ -420,16 +465,6 @@ pub(crate) async fn InsertValues(
                 )
                 .await?;
                 *affectedRows += transactionResult.rows_affected();
-
-                // let transactionResult = executeAsync(
-                //     &updateFormValuesExpression,
-                //     &[patientId, oldProcessValueId, newprocessValueId],
-                //     transaction,
-                // )
-                // .await?;
-                // *affectedRows += transactionResult.rows_affected();
-
-                // *processValueId = newprocessValueId.clone();
             }
         }
     }
@@ -461,20 +496,13 @@ async fn InsertFormFieldValues(
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    // let transactionResult = executeAsync(
-    //     &insertFormValuesExpression,
-    //     &[processValueId, &form.form_id, patientId, userId],
-    //     transaction,
-    // )
-    // .await?;
-    // *affectedRows += transactionResult.rows_affected();
-
     // get the form value id of the form values mapping table
+    let formId = form.form_id.as_ref().unwrap();
     let expression =
         GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
     let mut formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
         &expression,
-        &[patientId, processValueId, &form.form_id],
+        &[patientId, processValueId, formId],
         transaction,
     )
     .await?;
@@ -483,7 +511,7 @@ async fn InsertFormFieldValues(
     if hasAdded {
         let transactionResult = executeAsync(
             &insertFormValuesExpression,
-            &[processValueId, &form.form_id, patientId, userId, &1],
+            &[processValueId, formId, patientId, userId, &1],
             transaction,
         )
         .await?;
@@ -491,7 +519,7 @@ async fn InsertFormFieldValues(
 
         formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
             &expression,
-            &[patientId, processValueId, &form.form_id],
+            &[patientId, processValueId, formId],
             transaction,
         )
         .await?;
@@ -501,29 +529,16 @@ async fn InsertFormFieldValues(
     if !loading && !hasAdded {
         let transactionResult = executeAsync(
             &insertFormValuesExpression,
-            &[processValueId, &form.form_id, patientId, userId, &0],
+            &[processValueId, formId, patientId, userId, &0],
             transaction,
         )
         .await?;
         *affectedRows += transactionResult.rows_affected();
-        // let transactionResult = executeAsync(
-        //     &updateFormValuesExpression,
-        //     &[
-        //         &formValueId,
-        //         processValueId,
-        //         &form.form_id,
-        //         patientId,
-        //         &1,
-        //         &0,
-        //     ],
-        //     transaction,
-        // )
-        // .await?;
-        // *affectedRows += transactionResult.rows_affected();
     }
 
     let fields = form.form_fields.as_ref().unwrap();
     for field in fields.iter() {
+        let fieldId = field.field_id.as_ref().unwrap();
         let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
             match fieldEnumType {
@@ -532,9 +547,9 @@ async fn InsertFormFieldValues(
                         *affectedRows += SetEnumValue(
                             patientId,
                             processValueId,
-                            &form.form_id,
+                            formId,
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -544,19 +559,21 @@ async fn InsertFormFieldValues(
                         *affectedRows += InvalidateEnumValue(
                             patientId,
                             processValueId,
-                            &form.form_id,
+                            formId,
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             transaction,
                         )
                         .await?;
                     }
                 }
                 KindOfFieldType::STR => {
-                    if !field.field_value.is_null() {
+                    if !field.field_value.is_null()
+                        && !field.field_value.as_str().unwrap().is_empty()
+                    {
                         *affectedRows += SetTextValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -564,14 +581,14 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateTextValue(&formValueId, &field.field_id, transaction).await?;
+                            InvalidateTextValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATE => {
                     if !field.field_value.is_null() {
                         *affectedRows += SetDateValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -579,15 +596,14 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
-                                .await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATETIME => {
                     if !field.field_value.is_null() {
                         *affectedRows += SetDatetimeValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -595,15 +611,14 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, &field.field_id, transaction)
-                                .await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 KindOfFieldType::BOOL => {
                     if !field.field_value.is_null() {
                         *affectedRows += SetBoolValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -611,15 +626,14 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateBooleanValue(&formValueId, &field.field_id, transaction)
-                                .await?;
+                            InvalidateBooleanValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 KindOfFieldType::INTEGER => {
                     if !field.field_value.is_null() {
                         *affectedRows += SetIntValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -627,15 +641,14 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, &field.field_id, transaction)
-                                .await?;
+                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 KindOfFieldType::FLOAT => {
                     if !field.field_value.is_null() {
                         *affectedRows += SetFloatValue(
                             &formValueId,
-                            &field.field_id,
+                            fieldId,
                             userId,
                             &field.field_value,
                             transaction,
@@ -643,8 +656,7 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, &field.field_id, transaction)
-                                .await?;
+                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
                     }
                 }
                 _ => unreachable!(),

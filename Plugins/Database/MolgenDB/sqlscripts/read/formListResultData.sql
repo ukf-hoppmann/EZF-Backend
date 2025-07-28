@@ -14,6 +14,7 @@ WHERE
 	prc_forms.process_id = @p1
 	AND prc_forms.active = 1
 	AND procs.active = 1
+	AND frms.active = 1
 )
 SELECT DISTINCT * FROM formListResultData
 ORDER BY formListResultData.form_position ASC

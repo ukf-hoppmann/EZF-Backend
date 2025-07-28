@@ -29,6 +29,11 @@ pub(crate) async fn SetTextValue(
         .await?;
 
         affectedRows += transactionResult.rows_affected();
+    } else {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "Invalid text value format: {:?}",
+            value
+        )));
     }
 
     Ok(affectedRows)

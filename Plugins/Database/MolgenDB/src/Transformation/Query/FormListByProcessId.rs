@@ -17,10 +17,7 @@ use serde_json::Value;
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{
-        FormCore::{Field, Form},
-        ProcessCore::Process,
-    },
+    Data::{FieldCore::Field, FormCore::Form, ProcessCore::Process},
     Interfaces::IData::IData,
     Repositories::CoreDataRepository::CoreDataRepository,
 };
@@ -37,14 +34,14 @@ async fn CreateForms(
             fetchDataAsync::<FieldListResultData>(expression, &[&formResult.form_id], connector)
                 .await?;
         let mut form = Form::default();
-        form.form_id = formResult.form_id.clone();
+        form.form_id = Some(formResult.form_id.clone());
         form.form_name = formResult.form_name.clone();
         form.form_label = Some(formResult.form_label.clone());
         form.form_position = formResult.form_position;
         let mut fields = Vec::default();
         for fieldResult in fieldListResult.iter() {
             let mut field = Field::default();
-            field.field_id = fieldResult.id.clone();
+            field.field_id = Some(fieldResult.id.clone());
             field.field_name = fieldResult.field_name.clone();
             field.field_label = Some(fieldResult.field_label.clone());
             field.field_type = fieldResult.field_type.clone();
@@ -122,7 +119,7 @@ pub(crate) async fn CreateFormlistByProcessId(
 
         let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
-            process.process_id = processId.clone();
+            process.process_id = Some(processId.clone());
             process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         }
 

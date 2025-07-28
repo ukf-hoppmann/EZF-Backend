@@ -13,7 +13,7 @@ use crate::{
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::FormCore::{Field, Form},
+    Data::{FieldCore::Field, FormCore::Form},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
@@ -90,7 +90,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 .find(|s| *s.1.form_id == formId);
             if let Some(foundForm) = foundFormOption {
                 let mut form = Box::new(Form::default());
-                form.form_id = foundForm.1.form_id.clone();
+                form.form_id = Some(foundForm.1.form_id.clone());
                 form.form_name = foundForm.1.form_name.clone();
                 form.form_label = Some(foundForm.1.form_label.clone());
                 form.form_position = foundForm.1.form_position;
@@ -104,7 +104,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
 
                 for fieldResult in fieldListResult.iter() {
                     let mut field = Field::default();
-                    field.field_id = fieldResult.id.clone();
+                    field.field_id = Some(fieldResult.id.clone());
                     field.field_name = fieldResult.field_name.clone();
                     field.field_label = Some(fieldResult.field_label.clone());
                     field.field_type = fieldResult.field_type.clone();
@@ -115,11 +115,10 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     let fieldEnumType = fieldEnumTypeResult.unwrap();
 
                     // get options for enumerations
+                    let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldEnumType {
                         field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
-                            &field.field_id,
-                            &formId,
-                            connector,
+                            fieldId, &formId, connector,
                         )
                         .await?;
                     }
@@ -129,7 +128,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                         match fieldEnumType {
                             KindOfFieldType::ENUM => {
                                 field.field_value = super::Entities::EnumValue::GetEnumValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,
@@ -139,7 +138,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             }
                             KindOfFieldType::STR => {
                                 field.field_value = super::Entities::TextValue::GetTextValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,
@@ -149,7 +148,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             }
                             KindOfFieldType::INTEGER => {
                                 field.field_value = super::Entities::NumberValue::GetIntValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,
@@ -159,7 +158,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             }
                             KindOfFieldType::DATE => {
                                 field.field_value = super::Entities::DatetimeValue::GetDateValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,
@@ -170,7 +169,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             KindOfFieldType::DATETIME => {
                                 field.field_value =
                                     super::Entities::DatetimeValue::GetDatetimeValue(
-                                        &field.field_id,
+                                        fieldId,
                                         &patientId,
                                         &processValueId,
                                         &formId,
@@ -180,7 +179,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             }
                             KindOfFieldType::BOOL => {
                                 field.field_value = super::Entities::BooleanValue::GetBoolValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,
@@ -190,7 +189,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             }
                             KindOfFieldType::FLOAT => {
                                 field.field_value = super::Entities::NumberValue::GetFloatValue(
-                                    &field.field_id,
+                                    fieldId,
                                     &patientId,
                                     &processValueId,
                                     &formId,

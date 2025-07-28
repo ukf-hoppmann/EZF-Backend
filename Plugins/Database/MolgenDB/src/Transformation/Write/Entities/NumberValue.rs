@@ -27,6 +27,11 @@ pub(crate) async fn SetIntValue(
         .await?;
 
         affectedRows += transactionResult.rows_affected();
+    } else {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "Invalid integer mumber value format: {:?}",
+            value
+        )));
     }
 
     Ok(affectedRows)
@@ -51,6 +56,11 @@ pub(crate) async fn SetFloatValue(
         .await?;
 
         affectedRows += transactionResult.rows_affected();
+    } else {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "Invalid float number value format: {:?}",
+            value
+        )));
     }
 
     Ok(affectedRows)

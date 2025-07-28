@@ -1,6 +1,6 @@
 /// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or struct
 /// from the `Interfaces` module. These imports are used for handling data interfaces and specifying
-/// the kind of data type within the patient core data context.
+/// the type of data within the `PatientCore` module.
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -29,11 +29,6 @@ pub struct Identifier {
     pub value: Option<String>,
 }
 
-/*
-    This struct is used to store the core information of a patient.
-    It will be used to identy a patient and to store the basic information of a patient.
-    Genetic data will be linked but stored in a different struct.
-*/
 #[repr(C)]
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
@@ -47,15 +42,9 @@ pub struct PatientCore {
     pub identifiers: Vec<Identifier>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
 unsafe impl Send for PatientCore {}
 unsafe impl Sync for PatientCore {}
 
-/*
- * This implementation is used to implement the IDynamic trait
- */
 impl IDynamic for PatientCore {
     /*
      * This function returns the plugin as any
