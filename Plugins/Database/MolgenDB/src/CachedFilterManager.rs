@@ -17,7 +17,7 @@
 /// - `getFilterruleQueryValueByColumn`: Parses the filter query string to extract filtering rules for each column.
 /// - `buildSqlQueryExpression`: Constructs a SQL query expression based on the current filter and sort settings.
 /// # Example
-/// sortcols=first_name+desc&filtercols=[first_name, last_name]&first_name=contains+an+AND+contains+gef&last_name=notblank+OR+contains+Wei&startrow=20&endrow=40
+/// sortcols=first_name+asc&filtercols=[first_name,last_name]&first_name=contains+ka+AND+contains+n&last_name=notblank+OR+contains+Wei&startrow=20&endrow=40
 use crate::Transformation::Query::UriFilterTableKey;
 use dyn_fmt::AsStrFormatExt;
 use std::collections::HashMap;
@@ -68,6 +68,8 @@ const FILTER_BEGINSWITH_PART: &'static str = "LIKE '{}%'";
 const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
 const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
 const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
+const FILTER_STARTROW_PART: &'static str = "OFFSET {} ROWS";
+const FILTER_ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
 
 const SORT_ASC_PART: &'static str = "ORDER BY {} ASC";
 const SORT_DESC_PART: &'static str = "ORDER BY {} DESC";
@@ -335,7 +337,7 @@ where
                 builder.append(")");
             }
 
-            if let Some(sort) = &self.sortColumn {
+            if let Some(sort) = self.sortColumn.as_ref() {
                 let sortRule = match sort.rule {
                     SortRule::ASC => SORT_ASC_PART,
                     SortRule::DESC => SORT_DESC_PART,
@@ -343,6 +345,18 @@ where
                 };
                 let sortComplete = sortRule.format(&[&sort.columnName]);
                 builder.append(format!("\n{}", sortComplete));
+            }
+
+            let mut startrow = 1;
+            if let Some(start) = self.startRow {
+                startrow = start;
+                let offset = FILTER_STARTROW_PART.format(&[&(startrow - 1).to_string()]);
+                builder.append(format!("\n{}", offset));
+            }
+
+            if let Some(end) = self.endRow {
+                let fetchNext = FILTER_ENDROW_PART.format(&[&(end - startrow + 1).to_string()]);
+                builder.append(format!("\n{}", fetchNext));
             }
 
             return Some(builder.string().unwrap());
@@ -413,7 +427,7 @@ pub(crate) mod CacheFactory {
         D: TryFrom<Row>,
         WeldsError: From<<D as TryFrom<Row>>::Error>,
     {
-        let s = getInstance::<T>(instance, None);
+        let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
         if rebuild {
             // Rebuild the filter manager if needed
