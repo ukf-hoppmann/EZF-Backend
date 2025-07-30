@@ -37,7 +37,7 @@
       "ProcessTracker"
     ]
   ],
-  "loglevel": "info",
+  "loglevel": "debug",
   "apikey": "1234",
   "domain": "localhost",
   "secureCookie": true,
