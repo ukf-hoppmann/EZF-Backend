@@ -39,6 +39,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getProcessByProcessValueId,
         UiApi::getFormByProcessValueId,
         // new API function calls
+        ApiDef::_getPatientList,
         ApiDef::_getProcessListById,
         ApiDef::_getProcessById,
         ApiDef::_getFormById,

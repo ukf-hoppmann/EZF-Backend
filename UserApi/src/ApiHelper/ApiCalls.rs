@@ -38,6 +38,8 @@ use Infrastructure::{
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
+use crate::RestApi::ApiDef::QuerySearch;
+
 fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
     let mut result = false;
     let mainConfig = MainConfigFactory::getConfig();
@@ -193,13 +195,22 @@ pub(crate) fn processPersistUser(
     This function is used to process the get patient list from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetPatientList() -> Result<Vec<PatientCore>> {
+pub(crate) fn processGetPatientList(query: Option<&QuerySearch>) -> Result<Vec<PatientCore>> {
+    let filter = match query {
+        Some(x) => format!(";{}", x.search),
+        None => String::default(),
+    };
+
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryPatientIdentifierListResultData.to_string()
+            format!(
+                "{}{}",
+                QueryType::QueryPatientIdentifierListResultData.to_string(),
+                filter
+            )
         ),
     );
 

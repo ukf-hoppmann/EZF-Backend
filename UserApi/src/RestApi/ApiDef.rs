@@ -1,23 +1,49 @@
-use crate::ApiHelper::{
-    ApiCalls::{
-        processGetFormByFormId, processGetProcessById, processGetProcessListByPatientId,
-        processGetTemplateForm, processGetTemplateProcess,
+use crate::{
+    ApiHelper::{
+        ApiCalls::{
+            processGetFormByFormId, processGetPatientList, processGetProcessById,
+            processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
+        },
+        RequestGuards::JWToken::{JwToken, NetworkResponse},
     },
-    RequestGuards::JWToken::{JwToken, NetworkResponse},
+    RestApi::UriQueryKey,
 };
 use function_name::named;
 use rocket::{form::FromForm, get, serde::json::Json};
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
-use Common::{
-    Helper::Functions::to_static_str,
-    Net::{getUrlQueryValueByKey, UriQueryKey},
-};
-use Entities::Data::{FormCore::Form, ProcessCore::Process};
+use Common::{Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
+use Entities::Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process};
 
 #[derive(FromForm, JsonSchema)]
 pub struct QuerySearch {
-    search: String,
+    pub(crate) search: String,
+}
+
+#[named]
+#[openapi(
+    tag = "Query: [sort=first_name+desc[&first_name=contains+{abc}+AND+contains+{def}][&last_name=blank+OR+contains+{test}][&start_row=20&end_row=40]]"
+)]
+#[get("/_getPatientList?<query..>")]
+pub fn _getPatientList(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let result = processGetPatientList(query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
 }
 
 #[named]

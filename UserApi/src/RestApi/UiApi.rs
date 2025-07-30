@@ -267,7 +267,7 @@ pub fn getPatientList(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
-    let result = processGetPatientList();
+    let result = processGetPatientList(None);
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),

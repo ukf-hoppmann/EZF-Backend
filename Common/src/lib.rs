@@ -7,11 +7,6 @@ pub mod Logging;
 pub mod Net;
 pub mod User;
 
-#[macro_use]
-extern crate custom_derive;
-#[macro_use]
-extern crate enum_derive;
-
 pub mod Templates {
     use rust_embed::RustEmbed;
 

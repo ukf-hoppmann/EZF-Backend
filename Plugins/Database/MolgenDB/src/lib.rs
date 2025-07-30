@@ -57,6 +57,7 @@ extern crate custom_derive;
 #[macro_use]
 extern crate enum_derive;
 
+pub(crate) mod CachedFilterManager;
 mod DataAccess;
 mod InternalData;
 mod LoadResponse;

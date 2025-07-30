@@ -23,10 +23,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
-        result
-    })?;
+    let processes = readProcessTable(connector).await?;
 
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();

@@ -1,6 +1,24 @@
-/// Imports the `named` attribute macro from the `function_name` crate, which allows you to retrieve
-/// the name of the current function at runtime. This can be useful for logging, debugging, or
-/// tracing purposes by providing contextual information about where code is being executed.
+/// Represents the response from loading data from the database.
+///
+/// # Fields
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which stores the result of the database operation.
+///
+/// # Implementation Details
+/// Implements the `IResponse` trait, providing access to the underlying repository.
+///
+/// The `build` function constructs a `LoadResponse` by:
+/// - Logging the invocation.
+/// - Downcasting the incoming request to a `LoadDatabaseRequest`.
+/// - Matching on the repository type and user function to determine the appropriate database operation.
+/// - Executing the operation within a transaction, committing on success or rolling back and storing an error repository on failure.
+/// - Returning the constructed `LoadResponse` with the resulting repository.
+///
+/// # Errors
+/// If an error occurs during the database operation, an `ErrorRepository` is created and stored in the response.
+///
+/// # Panics
+/// - If the repository type or user function is not implemented, the function will panic with `unimplemented!()`.
+/// - If `getRepository` is called when `repository` is `None`, it will panic due to `unwrap()`.
 use function_name::named;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;

@@ -1,8 +1,11 @@
+use std::sync::OnceLock;
+
 /// This module imports necessary components for patient list queries:
 /// - `readPatientTable` from `PatientReader` for reading patient data from the database.
 /// - `GetQueryExpression` from `SqlScripts` for constructing SQL query expressions.
 /// - Data structures `DBPatient`, `DBUser`, and `PatientIdentifierListResultData` for handling internal patient and user data representations.
 use crate::{
+    CachedFilterManager::CacheFactory::{createFilterManager, getFilterResults, SingletonReader},
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
 };
@@ -13,17 +16,33 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
+const FILTERED_PATIENT_SQL_HEADER: &'static str = "SELECT DISTINCT * FROM patients\nWHERE\n";
+
 pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     transaction: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
-    let ref expression = GetQueryExpression(&expressions[0]).unwrap();
+    static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
+    let options = expressions[0].split(';').collect::<Vec<&str>>();
+    let ref expression = GetQueryExpression(&options.iter().nth(0).unwrap()).unwrap();
+    let filter = options.into_iter().nth(1);
 
-    let patients = async_std::task::block_on(async {
-        let result = readPatientTable(transaction).await;
-        result
-    })?;
+    let patients;
+
+    if filter.is_none() {
+        patients = readPatientTable(transaction).await?;
+    } else {
+        createFilterManager(&INSTANCE, filter.as_ref().unwrap());
+        patients = getFilterResults::<PatientCore, DBPatient>(
+            &INSTANCE,
+            FILTERED_PATIENT_SQL_HEADER,
+            filter.as_ref().unwrap(),
+            true,
+            transaction,
+        )
+        .await?;
+    }
 
     for patient in patients.iter() {
         let mut patientCore = PatientCore::default();

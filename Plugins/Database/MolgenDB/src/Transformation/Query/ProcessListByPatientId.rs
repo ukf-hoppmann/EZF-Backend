@@ -20,10 +20,7 @@ pub(crate) async fn CreateProcessListByPatientId(
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = async_std::task::block_on(async {
-        let result = readProcessTable(connector).await;
-        result
-    })?;
+    let processes = readProcessTable(connector).await?;
 
     if !expressions.is_empty() {
         let patientId = expressions[0].to_lowercase().trim().to_string();
