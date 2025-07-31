@@ -46,6 +46,55 @@ pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
 
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum SortRule {
+        #[default]
+        Unknown = 0x0,
+        ASC = 0x1,
+        DESC = 0x2,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum LogicalConjunctionKey {
+        #[default]
+        Unknown = 0x0,
+        AND = 0x1,
+        OR = 0x2,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum FilterFunctionKey {
+        #[default]
+        Unknown = 0x0,
+        CONTAINS = 0x1,
+        DOESNOTCONTAIN = 0x2,
+        EQUALS = 0x3,
+        DOESNOTEQUAL = 0x4,
+        BEGINSWITH = 0x5,
+        ENDSWITH = 0x6,
+        BLANK = 0x7,
+        NOTBLANK = 0x8,
+    }
+}
+
+pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
+pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
+pub(crate) const FILTER_EQUALS_PART: &'static str = "= '{}'";
+pub(crate) const FILTER_NOTEQUALS_PART: &'static str = "!= '{}'";
+pub(crate) const FILTER_BEGINSWITH_PART: &'static str = "LIKE '{}%'";
+pub(crate) const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
+pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
+pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
+pub(crate) const FILTER_STARTROW_PART: &'static str = "OFFSET {} ROWS";
+pub(crate) const FILTER_ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
+pub(crate) const SORT_ASC_PART: &'static str = "ORDER BY {} ASC";
+pub(crate) const SORT_DESC_PART: &'static str = "ORDER BY {} DESC";
+
 pub(crate) mod MsSqlConfigFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use std::sync::{Mutex, OnceLock};

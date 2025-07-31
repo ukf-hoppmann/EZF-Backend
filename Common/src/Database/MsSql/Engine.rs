@@ -24,6 +24,17 @@
 
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
+    use crate::Database::{
+        MsSql::{
+            FilterFunctionKey, SortRule, FILTER_BEGINSWITH_PART, FILTER_BLANK_PART,
+            FILTER_CONTAINS_PART, FILTER_ENDROW_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART,
+            FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART, FILTER_NOTEQUALS_PART,
+            FILTER_STARTROW_PART, SORT_ASC_PART, SORT_DESC_PART,
+        },
+        MsSqlWorker::{ColumnFilter, ColumnSort},
+        WHERE_PART,
+    };
+    use dyn_fmt::AsStrFormatExt;
     use welds::{state::DbState, Client, Row, WeldsError};
     use welds_connections::ExecuteResult;
 
@@ -52,5 +63,106 @@ pub(crate) mod MsSqlQueryFactory {
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         let result = client.execute(sql, params).await?;
         Ok(result)
+    }
+
+    pub(crate) fn buildSqlFilterQuery(
+        sqlHeader: &str,
+        filterRules: Option<&Vec<(String, ColumnFilter)>>,
+        sortColumn: Option<&ColumnSort>,
+        startRow: Option<usize>,
+        endRow: Option<usize>,
+    ) -> anyhow::Result<String, WeldsError> {
+        let mut builder = string_builder::Builder::default();
+        builder.append(sqlHeader);
+
+        if let Some(filterRules) = filterRules {
+            let mut filterRun = 0;
+            let mut prevColumn: Option<String> = None;
+            builder.append(format!("{}\n", WHERE_PART));
+            builder.append("(");
+            for (column, filter) in filterRules.iter() {
+                if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
+                    builder.append(")\nAND (");
+                }
+                for (key, logical) in filter.rule.iter() {
+                    let filterPart = match key.1 {
+                        Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
+                        Some(FilterFunctionKey::DOESNOTCONTAIN) => FILTER_NOTCONTAINS_PART,
+                        Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
+                        Some(FilterFunctionKey::DOESNOTEQUAL) => FILTER_NOTEQUALS_PART,
+                        Some(FilterFunctionKey::BEGINSWITH) => FILTER_BEGINSWITH_PART,
+                        Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
+                        Some(FilterFunctionKey::BLANK) => &FILTER_BLANK_PART.format(&[column]),
+                        Some(FilterFunctionKey::NOTBLANK) => {
+                            &FILTER_NOTBLANK_PART.format(&[column])
+                        }
+                        _ => continue, // Skip unknown filter functions
+                    };
+
+                    let filterComplete = filterPart.format(&[&key.0]);
+                    if 0 == filterRun {
+                        filterRun += 1;
+                        builder.append(format!("({} {})", column, filterComplete));
+                    } else {
+                        if logical.is_none() {
+                            builder.append(format!("({} {})", column, filterComplete));
+                        } else {
+                            builder.append(format!(
+                                " {} ({} {})",
+                                logical.unwrap().to_string().to_uppercase(),
+                                column,
+                                filterComplete
+                            ));
+                        }
+                    }
+                }
+
+                prevColumn = Some(column.to_string());
+            }
+            builder.append(")");
+        }
+
+        if let Some(sort) = sortColumn.as_ref() {
+            let sortRule = match sort.rule {
+                SortRule::ASC => SORT_ASC_PART,
+                SortRule::DESC => SORT_DESC_PART,
+                _ => {
+                    return Err(WeldsError::Other(anyhow::anyhow!(
+                        "Sort rule is invalid: is {}",
+                        sort.rule
+                    )));
+                }
+            };
+            let sortComplete = sortRule.format(&[&sort.columnName]);
+            builder.append(format!("\n{}", sortComplete));
+        }
+
+        let mut startrow = 1;
+        if let Some(start) = startRow {
+            startrow = start;
+            if startrow >= 1 {
+                let offset = FILTER_STARTROW_PART.format(&[&(startrow - 1).to_string()]);
+                builder.append(format!("\n{}", offset));
+            } else {
+                return Err(WeldsError::Other(anyhow::anyhow!(
+                    "Start row must not less then 1 but is {}",
+                    startrow
+                )));
+            }
+        }
+
+        if let Some(endrow) = endRow {
+            if endrow >= startrow {
+                let fetchNext = FILTER_ENDROW_PART.format(&[&(endrow - startrow + 1).to_string()]);
+                builder.append(format!("\n{}", fetchNext));
+            } else {
+                return Err(WeldsError::Other(anyhow::anyhow!(
+                    "End row must not less then startrow but is {}",
+                    endrow
+                )));
+            }
+        }
+
+        Ok(builder.string().unwrap())
     }
 }

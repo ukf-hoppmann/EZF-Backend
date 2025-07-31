@@ -16,8 +16,6 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
-const FILTERED_PATIENT_SQL_HEADER: &'static str = "SELECT DISTINCT * FROM patients\nWHERE\n";
-
 pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
@@ -33,6 +31,8 @@ pub(crate) async fn CreatePatientlist(
     if filter.is_none() {
         patients = readPatientTable(transaction).await?;
     } else {
+        static FILTERED_PATIENT_SQL_HEADER: &'static str = "SELECT DISTINCT * FROM patients\n";
+
         createFilterManager(&INSTANCE, filter.as_ref().unwrap());
         patients = getFilterResults::<PatientCore, DBPatient>(
             &INSTANCE,

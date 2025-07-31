@@ -45,13 +45,119 @@ pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
 
+pub(crate) const WHERE_PART: &'static str = "WHERE";
+
 #[cfg(feature = "db_mssql")]
 pub mod MsSqlWorker {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
+    use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlFilterQuery;
+    use crate::Database::MsSql::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
+    use crate::Helper::Functions::to_static_str;
+    use crate::Net::getUrlQueryValueByKey;
     use welds::state::DbState;
     use welds::{Client, Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
+
+    #[derive(Default)]
+    pub struct ColumnSort {
+        pub columnName: String, // Column name with rule of sorting
+        pub rule: SortRule,     // rule: ascent, descent
+    }
+
+    impl ColumnSort {
+        pub fn build(rules: &str) -> Option<Self> {
+            let columnName = rules
+                .split('+')
+                .nth(0)
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            if !columnName.is_empty() {
+                let mut this = ColumnSort::default();
+                this.columnName = columnName;
+                let rule = rules
+                    .split('+')
+                    .nth(1)
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+
+                if rule.contains(&SortRule::DESC.to_string().to_lowercase()) {
+                    this.rule = SortRule::DESC;
+                } else if rule.contains(&SortRule::ASC.to_string().to_lowercase()) {
+                    this.rule = SortRule::ASC;
+                }
+
+                return Some(this);
+            }
+
+            None
+        }
+    }
+
+    #[derive(Default)]
+    pub struct ColumnFilter {
+        pub rule: Vec<(
+            (String, Option<FilterFunctionKey>),
+            Option<LogicalConjunctionKey>,
+        )>, // filter regex and releated filtering function
+    }
+
+    impl ColumnFilter {
+        pub fn build(rules: &'static str) -> Option<Self> {
+            let mut this = ColumnFilter::default();
+            let mut rule = Vec::new();
+
+            let mut logicalKey = LogicalConjunctionKey::Unknown;
+            if rules.contains(&LogicalConjunctionKey::AND.to_string().to_uppercase()) {
+                logicalKey = LogicalConjunctionKey::AND;
+            } else if rules.contains(&LogicalConjunctionKey::OR.to_string().to_uppercase()) {
+                logicalKey = LogicalConjunctionKey::OR;
+            }
+
+            let locicalKeyStr = logicalKey.to_string().to_uppercase();
+
+            let cnt = rules.split(&format!("+{}+", locicalKeyStr)).count();
+
+            for i in 0..cnt {
+                let leftRuleSearchString = rules
+                    .split(&format!("+{}+", locicalKeyStr))
+                    .nth(i)
+                    .map(|s| s.to_string())
+                    .as_ref()
+                    .and_then(|s| s.split('+').nth(1))
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+
+                let leftRuleSearchFunction = rules
+                    .split(&format!("+{}+", locicalKeyStr))
+                    .nth(i)
+                    .map(|s| s.to_string())
+                    .as_ref()
+                    .and_then(|s| s.split('+').nth(0))
+                    .map(|s| s.to_string().to_uppercase())
+                    .unwrap_or_default();
+
+                let mut functionKey = None;
+                let functionKeyResult = leftRuleSearchFunction.parse::<FilterFunctionKey>();
+                if let Ok(function) = functionKeyResult {
+                    functionKey = Some(function);
+                }
+
+                if 0 == i {
+                    rule.push(((leftRuleSearchString, functionKey), None));
+                } else {
+                    rule.push(((leftRuleSearchString, functionKey), Some(logicalKey)));
+                }
+            }
+
+            if !rule.is_empty() {
+                this.rule = rule;
+                return Some(this);
+            }
+
+            None
+        }
+    }
 
     pub fn getConfig(path: &str, json: &str) -> Result<Config, String> {
         super::MsSql::MsSqlConfigFactory::create(path, json)
@@ -109,6 +215,62 @@ pub mod MsSqlWorker {
 
     pub fn isConnected() -> bool {
         super::MsSql::MsSqlConnectionFactory::isConnected()
+    }
+
+    pub fn getSortQueryValueByKey(sortQuery: &str) -> Option<ColumnSort> {
+        ColumnSort::build(sortQuery)
+    }
+
+    pub fn getFilterruleQueryValueByColumn(
+        filterQuery: &'static str,
+        filterKey: &str,
+    ) -> Option<Vec<(String, ColumnFilter)>> {
+        let filterResult = getUrlQueryValueByKey(filterQuery, filterKey).unwrap_or_default();
+        if !filterResult.is_empty() {
+            let trimmed = filterResult.trim_matches(&['[', ']'][..]);
+            let columns = trimmed
+                .split(",")
+                .map(|s| s.trim().to_lowercase())
+                .collect::<Vec<_>>();
+            if !columns.is_empty() {
+                let mut filterMap = Vec::new();
+
+                for column in columns.iter() {
+                    let colFilterRule =
+                        getUrlQueryValueByKey(filterQuery, column).unwrap_or_default();
+                    if !colFilterRule.is_empty() {
+                        let columFilter = ColumnFilter::build(to_static_str(colFilterRule));
+                        if let Some(filter) = columFilter {
+                            filterMap.push((column.to_string(), filter));
+                        }
+                    }
+                }
+
+                if !filterMap.is_empty() {
+                    return Some(filterMap);
+                }
+            }
+        }
+
+        None
+    }
+
+    pub async fn executeFilterQuery<T>(
+        sqlHeader: &str,
+        filterRules: Option<&Vec<(String, ColumnFilter)>>,
+        sortColumn: Option<&ColumnSort>,
+        startRow: Option<usize>,
+        endRow: Option<usize>,
+        connector: &dyn Client,
+    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    where
+        T: TryFrom<Row>,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let ref expression =
+            buildSqlFilterQuery(sqlHeader, filterRules, sortColumn, startRow, endRow)?;
+        let patients = fetchDataAsync::<T>(expression, &[], connector).await;
+        return patients;
     }
 }
 
