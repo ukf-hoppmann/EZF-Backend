@@ -66,12 +66,8 @@ where
             None => None,
         };
 
-        if self.sortColumn.is_some() {
-            self.filterRules = getFilterruleQueryValueByColumn(
-                statFilter,
-                &UriFilterTableKey::FILTERCOLS.to_string(),
-            );
-        }
+        self.filterRules =
+            getFilterruleQueryValueByColumn(statFilter, &UriFilterTableKey::FILTERCOLS.to_string());
 
         let startRow = getUrlQueryValueByKey(statFilter, &UriFilterTableKey::STARTROW.to_string());
         if let Some(row) = startRow {

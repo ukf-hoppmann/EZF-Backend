@@ -26,10 +26,10 @@
 pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{
         MsSql::{
-            FilterFunctionKey, SortRule, FILTER_BEGINSWITH_PART, FILTER_BLANK_PART,
-            FILTER_CONTAINS_PART, FILTER_ENDROW_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART,
-            FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART, FILTER_NOTEQUALS_PART,
-            FILTER_STARTROW_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART,
+            FilterFunctionKey, SortRule, ENDROW_PART, FILTER_BLANK_PART, FILTER_CONTAINS_PART,
+            FILTER_ENDSWITH_PART, FILTER_EQUALS_PART, FILTER_NOTBLANK_PART,
+            FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART, ORDER_BY_PART,
+            SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
         },
         MsSqlWorker::{ColumnFilter, ColumnSort},
         WHERE_PART,
@@ -87,16 +87,21 @@ pub(crate) mod MsSqlQueryFactory {
                 for (key, logical) in filter.rule.iter() {
                     let filterPart = match key.1 {
                         Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
-                        Some(FilterFunctionKey::DOESNOTCONTAIN) => FILTER_NOTCONTAINS_PART,
+                        Some(FilterFunctionKey::NOTCONTAINS) => FILTER_NOTCONTAINS_PART,
                         Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
-                        Some(FilterFunctionKey::DOESNOTEQUAL) => FILTER_NOTEQUALS_PART,
-                        Some(FilterFunctionKey::BEGINSWITH) => FILTER_BEGINSWITH_PART,
+                        Some(FilterFunctionKey::NOTEQUAL) => FILTER_NOTEQUAL_PART,
+                        Some(FilterFunctionKey::STARTSWITH) => FILTER_STARTSWITH_PART,
                         Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
                         Some(FilterFunctionKey::BLANK) => &FILTER_BLANK_PART.format(&[column]),
                         Some(FilterFunctionKey::NOTBLANK) => {
                             &FILTER_NOTBLANK_PART.format(&[column])
                         }
-                        _ => continue, // Skip unknown filter functions
+                        _ => {
+                            return Err(WeldsError::Other(anyhow::anyhow!(
+                                "Filter function key is invalid: {:?}",
+                                key.1
+                            )))
+                        } // fire an error if the key is not recognized
                     };
 
                     let filterComplete = filterPart.format(&[&key.0]);
@@ -145,7 +150,7 @@ pub(crate) mod MsSqlQueryFactory {
             }
 
             if startrow >= 1 {
-                let offset = FILTER_STARTROW_PART.format(&[&(startrow - 1).to_string()]);
+                let offset = STARTROW_PART.format(&[&(startrow - 1).to_string()]);
                 if sortColumn.is_some() {
                     builder.append(format!("\n{}", offset));
                 } else {
@@ -162,7 +167,7 @@ pub(crate) mod MsSqlQueryFactory {
 
         if let Some(endrow) = endRow {
             if endrow >= startrow {
-                let fetchNext = FILTER_ENDROW_PART.format(&[&(endrow - startrow + 1).to_string()]);
+                let fetchNext = ENDROW_PART.format(&[&(endrow - startrow + 1).to_string()]);
                 builder.append(format!("\n{}", fetchNext));
             } else {
                 return Err(WeldsError::Other(anyhow::anyhow!(

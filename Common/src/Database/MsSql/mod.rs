@@ -74,10 +74,10 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         CONTAINS = 0x1,
-        DOESNOTCONTAIN = 0x2,
+        NOTCONTAINS = 0x2,
         EQUALS = 0x3,
-        DOESNOTEQUAL = 0x4,
-        BEGINSWITH = 0x5,
+        NOTEQUAL = 0x4,
+        STARTSWITH = 0x5,
         ENDSWITH = 0x6,
         BLANK = 0x7,
         NOTBLANK = 0x8,
@@ -87,13 +87,15 @@ custom_derive! {
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
 pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
 pub(crate) const FILTER_EQUALS_PART: &'static str = "= '{}'";
-pub(crate) const FILTER_NOTEQUALS_PART: &'static str = "!= '{}'";
-pub(crate) const FILTER_BEGINSWITH_PART: &'static str = "LIKE '{}%'";
+pub(crate) const FILTER_NOTEQUAL_PART: &'static str = "!= '{}'";
+pub(crate) const FILTER_STARTSWITH_PART: &'static str = "LIKE '{}%'";
 pub(crate) const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
 pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
-pub(crate) const FILTER_STARTROW_PART: &'static str = "OFFSET {} ROWS";
-pub(crate) const FILTER_ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
+
+pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";
+pub(crate) const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
+
 pub(crate) const ORDER_BY_PART: &'static str = "ORDER BY {}";
 pub(crate) const SORT_ASC_PART: &'static str = combine!(ORDER_BY_PART, " ASC");
 pub(crate) const SORT_DESC_PART: &'static str = combine!(ORDER_BY_PART, " DESC");
