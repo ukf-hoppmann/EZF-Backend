@@ -12,22 +12,59 @@ use function_name::named;
 use rocket::{form::FromForm, get, serde::json::Json};
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
+use urlencoding::encode;
 use Common::{Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process};
+use Infrastructure::MainSetup::MainConfigFactory;
 
-#[derive(FromForm, JsonSchema)]
+#[derive(Default, FromForm, JsonSchema)]
+
 pub struct QuerySearch {
-    pub(crate) search: String,
+    pub(crate) testparams: String,
 }
 
 #[named]
 #[openapi(
-    tag = "Query: [sort=first_name+desc[&first_name=contains+{abc}+AND+contains+{def}][&last_name=blank+OR+contains+{test}][&start_row=20&end_row=40]]"
+    tag = "Query: [sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]"
 )]
-#[get("/_getPatientList?<query..>")]
-pub fn _getPatientList(
+#[get("/_getPatientListTest?<query..>")]
+pub fn _getPatientListTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getPatientList?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
+#[get("/_getPatientList?<query>")]
+pub fn _getPatientList(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
@@ -36,6 +73,15 @@ pub fn _getPatientList(
         log::LevelFilter::Debug,
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Patient list parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
 
     let result = processGetPatientList(query.as_ref());
     let returnData = match result {
@@ -48,10 +94,44 @@ pub fn _getPatientList(
 
 #[named]
 #[openapi(tag = "Query: pid={patientId}")]
+#[get("/_getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
+pub fn _getProcessListByIdTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getProcessListById?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/_getProcessListById?<query..>")] // get former getProcessListByPatientId
 pub fn _getProcessListById(
     key: Result<JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
@@ -61,10 +141,19 @@ pub fn _getProcessListById(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Process list parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
     let mut returnData = Json(None);
 
-    if let Some(querySearch) = query {
-        let uri = to_static_str(querySearch.search);
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
 
         let ref id =
             getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
@@ -83,10 +172,44 @@ pub fn _getProcessListById(
 
 #[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
+#[get("/_getProcessByIdTest?<query..>")]
+pub fn _getProcessByIdTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getProcessById?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/_getProcessById?<query..>")]
 pub fn _getProcessById(
     key: Result<JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<String>,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
@@ -96,10 +219,19 @@ pub fn _getProcessById(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Process parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
     let mut returnData = Json(None);
 
-    if let Some(querySearch) = query {
-        let uri = to_static_str(querySearch.search);
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -133,10 +265,44 @@ pub fn _getProcessById(
 
 #[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
+#[get("/_getFormByIdTest?<query..>")]
+pub fn _getFormByIdTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getFormById?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/_getFormById?<query..>")]
 pub fn _getFormById(
     key: Result<JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<String>,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
@@ -146,10 +312,19 @@ pub fn _getFormById(
         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
     );
 
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
     let mut returnData = Json(None);
 
-    if let Some(querySearch) = query {
-        let uri = to_static_str(querySearch.search);
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {

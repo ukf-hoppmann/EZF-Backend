@@ -42,6 +42,8 @@
 //! # Error Handling
 //!
 //! Most functions return `Result` types, propagating errors from underlying connection or configuration logic.
+
+use crate::combine;
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
@@ -92,8 +94,9 @@ pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
 pub(crate) const FILTER_STARTROW_PART: &'static str = "OFFSET {} ROWS";
 pub(crate) const FILTER_ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
-pub(crate) const SORT_ASC_PART: &'static str = "ORDER BY {} ASC";
-pub(crate) const SORT_DESC_PART: &'static str = "ORDER BY {} DESC";
+pub(crate) const ORDER_BY_PART: &'static str = "ORDER BY {}";
+pub(crate) const SORT_ASC_PART: &'static str = combine!(ORDER_BY_PART, " ASC");
+pub(crate) const SORT_DESC_PART: &'static str = combine!(ORDER_BY_PART, " DESC");
 
 pub(crate) mod MsSqlConfigFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;

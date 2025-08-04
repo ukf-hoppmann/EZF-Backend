@@ -29,7 +29,7 @@ pub(crate) mod MsSqlQueryFactory {
             FilterFunctionKey, SortRule, FILTER_BEGINSWITH_PART, FILTER_BLANK_PART,
             FILTER_CONTAINS_PART, FILTER_ENDROW_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART,
             FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART, FILTER_NOTEQUALS_PART,
-            FILTER_STARTROW_PART, SORT_ASC_PART, SORT_DESC_PART,
+            FILTER_STARTROW_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART,
         },
         MsSqlWorker::{ColumnFilter, ColumnSort},
         WHERE_PART,
@@ -140,9 +140,18 @@ pub(crate) mod MsSqlQueryFactory {
         let mut startrow = 1;
         if let Some(start) = startRow {
             startrow = start;
+            if startrow < 1 {
+                startrow = 1;
+            }
+
             if startrow >= 1 {
                 let offset = FILTER_STARTROW_PART.format(&[&(startrow - 1).to_string()]);
-                builder.append(format!("\n{}", offset));
+                if sortColumn.is_some() {
+                    builder.append(format!("\n{}", offset));
+                } else {
+                    let orderBy = ORDER_BY_PART.format(&["id"]);
+                    builder.append(format!("\n{}\n{}", orderBy, offset));
+                }
             } else {
                 return Err(WeldsError::Other(anyhow::anyhow!(
                     "Start row must not less then 1 but is {}",

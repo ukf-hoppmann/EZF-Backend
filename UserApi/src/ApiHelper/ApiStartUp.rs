@@ -43,6 +43,11 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::_getProcessListById,
         ApiDef::_getProcessById,
         ApiDef::_getFormById,
+        // new API function calls as test version for swagger ui
+        ApiDef::_getPatientListTest,
+        ApiDef::_getProcessListByIdTest,
+        ApiDef::_getProcessByIdTest,
+        ApiDef::_getFormByIdTest,
         // persiting API functon calls
         UiApi::persistProcessForm,
         UiApi::persistPatient,

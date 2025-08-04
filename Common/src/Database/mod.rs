@@ -269,6 +269,14 @@ pub mod MsSqlWorker {
     {
         let ref expression =
             buildSqlFilterQuery(sqlHeader, filterRules, sortColumn, startRow, endRow)?;
+
+        crate::Logging::Logger::Log::Dump(
+            "Generated sql script: {}",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&expression],
+        );
+
         let patients = fetchDataAsync::<T>(expression, &[], connector).await;
         return patients;
     }
