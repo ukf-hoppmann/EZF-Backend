@@ -44,6 +44,12 @@ use welds::WeldsModel;
 use Common::Database::Odbc::OdbcSupportedType;
 
 #[derive(Default, Debug, WeldsModel)]
+#[welds(table = "tableRowCountResultData")]
+pub(crate) struct TableRowCountResultData {
+    pub counter: i32,
+}
+
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "patientResultData")]
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]

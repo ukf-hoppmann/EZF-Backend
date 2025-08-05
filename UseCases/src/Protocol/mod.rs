@@ -32,11 +32,13 @@ custom_derive! {
         // reading data
         GetPatientListFromFiles = 0x2,
         GetPatientListFromDatabase = 0x3,
+        GetTableRowCountFromFiles = 0x4,
+        GetTableRowCountFromDatabase = 0x5,
         // writing data
-        SetPatientToFile = 0x4,
-        SetPatientToDatabase = 0x5,
-        SetUserToFile = 0x6,
-        SetUserToDatabase = 0x7,
+        SetPatientToFile = 0x10,
+        SetPatientToDatabase = 0x11,
+        SetUserToFile = 0x12,
+        SetUserToDatabase = 0x13,
     }
 }
 

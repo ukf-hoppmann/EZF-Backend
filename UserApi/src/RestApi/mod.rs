@@ -6,6 +6,7 @@ custom_derive! {
     pub enum UriQueryKey {
         PId = 0x1,
         FId = 0x2,
-        Template = 0x3
+        Table = 0x3,
+        Template = 0x4
     }
 }

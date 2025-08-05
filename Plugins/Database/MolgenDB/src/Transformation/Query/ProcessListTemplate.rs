@@ -1,9 +1,18 @@
-/// This module imports necessary components for processing and querying the process list template.
+/// Creates a template list of processes by reading the process table from the database,
+/// initializing default `Process` objects, and pushing them into the repository's `molgenDbData`.
 ///
-/// - `readProcessTable` from `ProcessReader`: Used to read data from the process table.
-/// - `GetQueryExpression` from `SqlScripts`: Provides SQL query expressions.
-/// - `DBProcess` from `InternalData::process`: Represents a database process entity.
-/// - `DBUser` from `InternalData::users`: Represents a database user entity.
+/// # Arguments
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where new processes will be stored.
+/// * `connector` - A reference to a database client used to read the process table.
+///
+/// # Returns
+/// Returns a `Result` containing a vector of `DbState<DBProcess>` on success, or a `WeldsError` on failure.
+///
+/// # Errors
+/// Returns an error if reading the process table fails.
+///
+/// # Side Effects
+/// Modifies the `molgenDbData` field of the provided repository by adding new `Process` objects.
 use crate::{
     DataAccess::ProcessReader::ProcessReader::readProcessTable, InternalData::process::DBProcess,
 };

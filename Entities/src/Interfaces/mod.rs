@@ -38,10 +38,11 @@ custom_derive! {
         SINGLEUSER = 0x2,
         SINGLEPATIENT = 0x3,
         PATIENTLIST = 0x4,
-        PROCESSLISTTEMPLATES = 0x5,
-        PROCESSLISTBYPATIENTID = 0x6,
-        FORMLISTBYPROCESSID = 0x7,
-        FORMFIELDSBYFORMID = 0x8,
+        TABLEROWCOUNT = 0x5,
+        PROCESSLISTTEMPLATES = 0x6,
+        PROCESSLISTBYPATIENTID = 0x7,
+        FORMLISTBYPROCESSID = 0x8,
+        FORMFIELDSBYFORMID = 0x9,
         // ----------------------
         FORMBYPATIENTID = 0x10,
         // loader ---------------

@@ -39,11 +39,13 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         UiApi::getProcessByProcessValueId,
         UiApi::getFormByProcessValueId,
         // new API function calls
+        ApiDef::_getTableRowCount,
         ApiDef::_getPatientList,
         ApiDef::_getProcessListById,
         ApiDef::_getProcessById,
         ApiDef::_getFormById,
         // new API function calls as test version for swagger ui
+        ApiDef::_getTableRowCountTest,
         ApiDef::_getPatientListTest,
         ApiDef::_getProcessListByIdTest,
         ApiDef::_getProcessByIdTest,

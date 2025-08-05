@@ -74,6 +74,28 @@ pub mod GeneralFunctionFactory {
     };
     use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 
+    fn BuildTableRowCountFromDatabase(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::TABLEROWCOUNT,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
+    fn BuildTableRowCountFromFiles(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::TABLEROWCOUNT,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::FILES,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
     fn BuildPatientListFromDatabase(params: &str) -> Protocol {
         ProtocolBuilder::new(
             KindOfUserFunction::PATIENTLIST,
@@ -157,6 +179,12 @@ pub mod GeneralFunctionFactory {
             match functionEnum {
                 GeneralFuncton::GetMainConfig => {
                     return BuildMainConfig(params);
+                }
+                GeneralFuncton::GetTableRowCountFromDatabase => {
+                    return BuildTableRowCountFromDatabase(params);
+                }
+                GeneralFuncton::GetTableRowCountFromFiles => {
+                    return BuildTableRowCountFromFiles(params);
                 }
                 GeneralFuncton::GetPatientListFromDatabase => {
                     return BuildPatientListFromDatabase(params);

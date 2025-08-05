@@ -18,9 +18,11 @@ custom_derive! {
         #[default]
         Unknown = 0x0,
         QueryUser = 0x1,
-        QueryPatientResultData = 0x2,
-        QueryPatientIdentifierResultData = 0x3,
-        QueryPatientIdentifierListResultData = 0x4,
+        QueryTableRowCountResultData = 0x2,
+        // -----------------------
+        QueryPatientResultData = 0x10,
+        QueryPatientIdentifierResultData = 0x11,
+        QueryPatientIdentifierListResultData = 0x12,
         // -----------------------
         QueryFormListResultData = 0x100,
         QueryFieldListResultData = 0x101,

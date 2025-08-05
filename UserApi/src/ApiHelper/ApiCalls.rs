@@ -28,7 +28,10 @@ use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
-    Data::{Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process},
+    Data::{
+        Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
+        Result::ResultData,
+    },
     Interfaces::IData::IData,
 };
 use Infrastructure::{
@@ -187,6 +190,32 @@ pub(crate) fn processPersistUser(
     }
 
     Ok(response)
+}
+
+pub(crate) fn processGetTableCount(tablename: &str) -> Result<u32> {
+    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+        &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            format!(
+                "{};{}",
+                QueryType::QueryTableRowCountResultData.to_string(),
+                tablename
+            )
+        ),
+    );
+
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    if let Ok(response) = responseResult.as_ref() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let resultData = serde_json::from_str::<ResultData>(&json)?;
+            returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+        }
+    }
+
+    returnValue
 }
 
 /*

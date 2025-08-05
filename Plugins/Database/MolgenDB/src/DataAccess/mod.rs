@@ -27,6 +27,8 @@ pub(crate) mod SqlScripts {
 
     // Select ----------------------------
     const QUERY_USER: &'static str = "user.sql";
+    const QUERY_TAVLEROWCOUNTRESULTDATA: &'static str = "tablerowcountresultdata.sql";
+
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
     const QUERY_PATIENTIDENTIFIERRESULTDATA: &'static str = "patientIdentifierResultData.sql";
     const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
@@ -94,6 +96,15 @@ pub(crate) mod SqlScripts {
             match query {
                 QueryType::QueryUser => {
                     let ref resourceOption = QueryAssets::get(QUERY_USER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryTableRowCountResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_TAVLEROWCOUNTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

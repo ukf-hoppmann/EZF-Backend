@@ -24,7 +24,10 @@ use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
-    Repositories::{CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository},
+    Repositories::{
+        CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
+        ResultDataRepository::ResultDataRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -211,6 +214,39 @@ impl LoadResponse {
                             this.repository = transActionResult;
                         }
 
+                        _ => unimplemented!(),
+                    }
+                }
+                KindOfRepoType::RESULTREPO => {
+                    let transActionResult;
+                    let mut repository = Box::new(ResultDataRepository::default());
+                    match request.userFunction {
+                        KindOfUserFunction::TABLEROWCOUNT => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result =
+                                        crate::Transformation::Query::TableRowCount::GetTableRowCount(
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        ).await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while loading patient list",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
                         _ => unimplemented!(),
                     }
                 }

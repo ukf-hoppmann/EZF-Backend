@@ -1,7 +1,32 @@
-//! This module provides functionality for querying form fields by form ID from the database.
-//!
-//! It imports necessary data access utilities and internal data structures, including process and user models,
-//! field type enumerations, and result data schemes for fields, forms, and process value IDs.
+/// Asynchronously creates and populates form fields for a given form ID, using provided query expressions,
+/// a mutable repository, and a database connector. This function performs the following steps:
+/// - Parses the query expressions to extract SQL scripts for form and field data retrieval.
+/// - Extracts parameters (process value ID, process ID, form ID) from the expressions.
+/// - If a specific process value ID is provided, fetches related patient and process IDs.
+/// - Finds the corresponding process and form in the database.
+/// - Retrieves the list of fields for the form, and for each field:
+///     - Determines its type and fetches enumeration options if applicable.
+///     - If patient and process value IDs are specified, fetches the field's value from the database,
+///       handling different field types (enum, string, integer, date, datetime, boolean, float).
+/// - Populates the repository with the form and its fields.
+/// - Returns the list of processes if successful, or a `RowNowFound` error if no matching form is found.
+///
+/// # Arguments
+/// * `expressions` - A vector of query expression strings used to determine SQL scripts and parameters.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` for storing the resulting form data.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
+///
+/// # Returns
+/// * `Ok(Vec<DbState<DBProcess>>)` - The list of processes if the form and fields are successfully created.
+/// * `Err(WeldsError)` - If no matching form is found or a database error occurs.
+///
+/// # Errors
+/// Returns `WeldsError::RowNowFound` if the form or process cannot be found, or propagates any database errors encountered.
+///
+/// # Example
+/// ```rust
+/// let result = CreateFormFieldsByFormId(&expressions, &mut repository, connector).await?;
+/// ```
 use crate::{
     DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
     InternalData::{

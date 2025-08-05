@@ -2,7 +2,8 @@ use crate::{
     ApiHelper::{
         ApiCalls::{
             processGetFormByFormId, processGetPatientList, processGetProcessById,
-            processGetProcessListByPatientId, processGetTemplateForm, processGetTemplateProcess,
+            processGetProcessListByPatientId, processGetTableCount, processGetTemplateForm,
+            processGetTemplateProcess,
         },
         RequestGuards::JWToken::{JwToken, NetworkResponse},
     },
@@ -21,6 +22,84 @@ use Infrastructure::MainSetup::MainConfigFactory;
 
 pub struct QuerySearch {
     pub(crate) testparams: String,
+}
+
+#[named]
+#[openapi(tag = "Query: table={tablename}")]
+#[get("/_getTableRowCountTest?<query..>")]
+pub fn _getTableRowCountTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getTableRowCount?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/_getTableRowCount?<query..>")]
+pub fn _getTableRowCount(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<String>,
+) -> Result<Json<Option<u32>>, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Table name parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
+
+        let ref tablename = getUrlQueryValueByKey(uri, &UriQueryKey::Table.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing table name parameter".to_string())
+            })?;
+
+        let result = processGetTableCount(tablename);
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
 }
 
 #[named]
