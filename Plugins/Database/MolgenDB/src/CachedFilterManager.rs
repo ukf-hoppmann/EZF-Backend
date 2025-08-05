@@ -100,7 +100,7 @@ pub(crate) mod CacheFactory {
     use crate::CachedFilterManager::FilterManager;
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
-    use Common::Database::MsSqlWorker::executeFilterQuery;
+    use Common::Database::MsSqlWorker::executeTableFilterQuery;
     use Entities::Interfaces::IData::IData;
 
     pub(crate) struct SingletonReader<T>
@@ -145,9 +145,9 @@ pub(crate) mod CacheFactory {
         manager.rebuild(filter);
     }
 
-    pub async fn getFilterResults<T1, T2>(
+    pub async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
-        sqlHeader: &'static str,
+        tablename: &str,
         filter: &str,
         rebuild: bool,
         connector: &dyn Client,
@@ -165,8 +165,8 @@ pub(crate) mod CacheFactory {
         }
 
         if manager.mustFilterd() {
-            let results = executeFilterQuery(
-                sqlHeader,
+            let results = executeTableFilterQuery(
+                tablename,
                 manager.filterRules.as_ref(),
                 manager.sortColumn.as_ref(),
                 manager.startRow,

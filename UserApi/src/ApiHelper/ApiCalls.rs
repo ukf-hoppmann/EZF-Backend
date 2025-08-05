@@ -224,7 +224,7 @@ pub(crate) fn processGetTableCount(tablename: &str) -> Result<u32> {
 */
 pub(crate) fn processGetPatientList(query: Option<&String>) -> Result<Vec<PatientCore>> {
     let filter = match query {
-        Some(x) => format!(";{}", x),
+        Some(x) => format!(";{}&table=patients", x),
         None => String::default(),
     };
 
@@ -236,7 +236,7 @@ pub(crate) fn processGetPatientList(query: Option<&String>) -> Result<Vec<Patien
             format!(
                 "{}{}",
                 QueryType::QueryPatientIdentifierListResultData.to_string(),
-                filter
+                filter,
             )
         ),
     );

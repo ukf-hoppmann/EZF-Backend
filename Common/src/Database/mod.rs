@@ -46,12 +46,59 @@ pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
 
 pub(crate) const WHERE_PART: &'static str = "WHERE";
+pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {}";
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum UriQueryKey {
+        PId = 0x1,
+        FId = 0x2,
+        Table = 0x3,
+        Template = 0x4
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum SortRule {
+        #[default]
+        Unknown = 0x0,
+        ASC = 0x1,
+        DESC = 0x2,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum LogicalConjunctionKey {
+        #[default]
+        Unknown = 0x0,
+        AND = 0x1,
+        OR = 0x2,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum FilterFunctionKey {
+        #[default]
+        Unknown = 0x0,
+        CONTAINS = 0x1,
+        NOTCONTAINS = 0x2,
+        EQUALS = 0x3,
+        NOTEQUAL = 0x4,
+        STARTSWITH = 0x5,
+        ENDSWITH = 0x6,
+        BLANK = 0x7,
+        NOTBLANK = 0x8,
+    }
+}
 
 #[cfg(feature = "db_mssql")]
 pub mod MsSqlWorker {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlFilterQuery;
-    use crate::Database::MsSql::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
+    use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery;
+    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
     use crate::Helper::Functions::to_static_str;
     use crate::Net::getUrlQueryValueByKey;
     use welds::state::DbState;
@@ -255,8 +302,8 @@ pub mod MsSqlWorker {
         None
     }
 
-    pub async fn executeFilterQuery<T>(
-        sqlHeader: &str,
+    pub async fn executeTableFilterQuery<T>(
+        tablename: &str,
         filterRules: Option<&Vec<(String, ColumnFilter)>>,
         sortColumn: Option<&ColumnSort>,
         startRow: Option<usize>,
@@ -268,7 +315,7 @@ pub mod MsSqlWorker {
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let ref expression =
-            buildSqlFilterQuery(sqlHeader, filterRules, sortColumn, startRow, endRow)?;
+            buildSqlTableFilterQuery(tablename, filterRules, sortColumn, startRow, endRow)?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated sql script: {}",

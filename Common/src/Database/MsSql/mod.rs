@@ -48,42 +48,6 @@ pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
 
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum SortRule {
-        #[default]
-        Unknown = 0x0,
-        ASC = 0x1,
-        DESC = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum LogicalConjunctionKey {
-        #[default]
-        Unknown = 0x0,
-        AND = 0x1,
-        OR = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum FilterFunctionKey {
-        #[default]
-        Unknown = 0x0,
-        CONTAINS = 0x1,
-        NOTCONTAINS = 0x2,
-        EQUALS = 0x3,
-        NOTEQUAL = 0x4,
-        STARTSWITH = 0x5,
-        ENDSWITH = 0x6,
-        BLANK = 0x7,
-        NOTBLANK = 0x8,
-    }
-}
-
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
 pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
 pub(crate) const FILTER_EQUALS_PART: &'static str = "= '{}'";
@@ -92,7 +56,6 @@ pub(crate) const FILTER_STARTSWITH_PART: &'static str = "LIKE '{}%'";
 pub(crate) const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
 pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
-
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";
 pub(crate) const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
 

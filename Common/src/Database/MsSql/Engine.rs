@@ -25,14 +25,15 @@
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{
+        FilterFunctionKey,
         MsSql::{
-            FilterFunctionKey, SortRule, ENDROW_PART, FILTER_BLANK_PART, FILTER_CONTAINS_PART,
-            FILTER_ENDSWITH_PART, FILTER_EQUALS_PART, FILTER_NOTBLANK_PART,
-            FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART, ORDER_BY_PART,
-            SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
+            ENDROW_PART, FILTER_BLANK_PART, FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART,
+            FILTER_EQUALS_PART, FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART,
+            FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART, ORDER_BY_PART, SORT_ASC_PART,
+            SORT_DESC_PART, STARTROW_PART,
         },
         MsSqlWorker::{ColumnFilter, ColumnSort},
-        WHERE_PART,
+        SortRule, SELECT_TABLE_PART, WHERE_PART,
     };
     use dyn_fmt::AsStrFormatExt;
     use welds::{state::DbState, Client, Row, WeldsError};
@@ -65,20 +66,21 @@ pub(crate) mod MsSqlQueryFactory {
         Ok(result)
     }
 
-    pub(crate) fn buildSqlFilterQuery(
-        sqlHeader: &str,
+    pub(crate) fn buildSqlTableFilterQuery(
+        tablename: &str,
         filterRules: Option<&Vec<(String, ColumnFilter)>>,
         sortColumn: Option<&ColumnSort>,
         startRow: Option<usize>,
         endRow: Option<usize>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut builder = string_builder::Builder::default();
+        let sqlHeader = SELECT_TABLE_PART.format(&[tablename]);
         builder.append(sqlHeader);
 
         if let Some(filterRules) = filterRules {
             let mut filterRun = 0;
             let mut prevColumn: Option<String> = None;
-            builder.append(format!("{}\n", WHERE_PART));
+            builder.append(format!("\n{}\n", WHERE_PART));
             builder.append("(");
             for (column, filter) in filterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {

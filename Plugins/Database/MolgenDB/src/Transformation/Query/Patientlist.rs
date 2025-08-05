@@ -28,13 +28,19 @@
 /// let patients = CreatePatientlist(&expressions, &mut repository, transaction).await?;
 /// ```
 use crate::{
-    CachedFilterManager::CacheFactory::{createFilterManager, getFilterResults, SingletonReader},
+    CachedFilterManager::CacheFactory::{
+        createFilterManager, getTableFilterResults, SingletonReader,
+    },
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
 };
 use std::sync::OnceLock;
 use welds::{state::DbState, Client, WeldsError};
-use Common::Database::MsSqlWorker::fetchDataAsync;
+use Common::{
+    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
+    Helper::Functions::to_static_str,
+    Net::getUrlQueryValueByKey,
+};
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
@@ -55,13 +61,17 @@ pub(crate) async fn CreatePatientlist(
     if filter.is_none() {
         patients = readPatientTable(transaction).await?;
     } else {
-        static FILTERED_PATIENT_SQL_HEADER: &'static str = "SELECT DISTINCT * FROM patients\n";
+        let uri = to_static_str(filter.as_ref().unwrap().to_string());
+        let ref tablename = getUrlQueryValueByKey(uri, &UriQueryKey::Table.to_string())
+            .ok_or_else(|| {
+                WeldsError::Other(anyhow::anyhow!("No specified table key found {:?}", uri))
+            })?;
 
-        createFilterManager(&INSTANCE, filter.as_ref().unwrap());
-        patients = getFilterResults::<PatientCore, DBPatient>(
+        createFilterManager(&INSTANCE, uri);
+        patients = getTableFilterResults::<PatientCore, DBPatient>(
             &INSTANCE,
-            FILTERED_PATIENT_SQL_HEADER,
-            filter.as_ref().unwrap(),
+            tablename,
+            uri,
             true,
             transaction,
         )
