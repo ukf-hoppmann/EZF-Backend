@@ -192,16 +192,21 @@ pub(crate) fn processPersistUser(
     Ok(response)
 }
 
-pub(crate) fn processGetTableCount(tablename: &str) -> Result<u32> {
+pub(crate) fn processGetTableCount(query: Option<&String>) -> Result<u32> {
+    let filter = match query {
+        Some(x) => format!(";{}", x),
+        None => String::default(),
+    };
+
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
         &format!(
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             format!(
-                "{};{}",
+                "{}{}",
                 QueryType::QueryTableRowCountResultData.to_string(),
-                tablename
+                filter
             )
         ),
     );
@@ -224,7 +229,7 @@ pub(crate) fn processGetTableCount(tablename: &str) -> Result<u32> {
 */
 pub(crate) fn processGetPatientList(query: Option<&String>) -> Result<Vec<PatientCore>> {
     let filter = match query {
-        Some(x) => format!(";{}&table=patients", x),
+        Some(x) => format!(";{}", x),
         None => String::default(),
     };
 

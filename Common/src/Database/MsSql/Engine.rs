@@ -74,8 +74,8 @@ pub(crate) mod MsSqlQueryFactory {
         endRow: Option<usize>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut builder = string_builder::Builder::default();
-        let sqlHeader = SELECT_TABLE_PART.format(&[tablename]);
-        builder.append(sqlHeader);
+        let sqlSelectionHeader = SELECT_TABLE_PART.format(&[tablename]);
+        builder.append(sqlSelectionHeader);
 
         if let Some(filterRules) = filterRules {
             let mut filterRun = 0;

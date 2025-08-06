@@ -303,6 +303,7 @@ pub mod MsSqlWorker {
     }
 
     pub async fn executeTableFilterQuery<T>(
+        expressionEnvelope: Option<&String>,
         tablename: &str,
         filterRules: Option<&Vec<(String, ColumnFilter)>>,
         sortColumn: Option<&ColumnSort>,
@@ -314,18 +315,25 @@ pub mod MsSqlWorker {
         T: TryFrom<Row>,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let ref expression =
+        let ref filterExpression =
             buildSqlTableFilterQuery(tablename, filterRules, sortColumn, startRow, endRow)?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated sql script: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&expression],
+            &[&filterExpression],
         );
 
-        let patients = fetchDataAsync::<T>(expression, &[], connector).await;
-        return patients;
+        let filterResult;
+
+        if let Some(expression) = expressionEnvelope {
+            filterResult = fetchDataAsync::<T>(expression, &[filterExpression], connector).await;
+        } else {
+            filterResult = fetchDataAsync::<T>(filterExpression, &[], connector).await;
+        }
+
+        filterResult
     }
 }
 

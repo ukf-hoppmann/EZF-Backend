@@ -36,11 +36,7 @@ use crate::{
 };
 use std::sync::OnceLock;
 use welds::{state::DbState, Client, WeldsError};
-use Common::{
-    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
-    Helper::Functions::to_static_str,
-    Net::getUrlQueryValueByKey,
-};
+use Common::{Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str};
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
@@ -61,18 +57,13 @@ pub(crate) async fn CreatePatientlist(
     if filter.is_none() {
         patients = readPatientTable(transaction).await?;
     } else {
-        let uri = to_static_str(filter.as_ref().unwrap().to_string());
-        let ref tablename = getUrlQueryValueByKey(uri, &UriQueryKey::Table.to_string())
-            .ok_or_else(|| {
-                WeldsError::Other(anyhow::anyhow!("No specified table key found {:?}", uri))
-            })?;
+        let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
 
-        createFilterManager(&INSTANCE, uri);
+        createFilterManager(&INSTANCE, filterUri);
         patients = getTableFilterResults::<PatientCore, DBPatient>(
             &INSTANCE,
-            tablename,
-            uri,
-            true,
+            None,
+            filterUri,
             transaction,
         )
         .await?;

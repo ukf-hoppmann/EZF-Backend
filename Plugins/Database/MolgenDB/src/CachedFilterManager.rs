@@ -18,8 +18,11 @@
 use crate::Transformation::Query::UriFilterTableKey;
 use std::collections::HashMap;
 use Common::{
-    Database::MsSqlWorker::{
-        getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
+    Database::{
+        MsSqlWorker::{
+            getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
+        },
+        UriQueryKey,
     },
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
@@ -31,11 +34,13 @@ pub(crate) struct FilterManager<T>
 where
     T: IData + Default + 'static,
 {
-    sortColumn: Option<ColumnSort>, // column name with rule of sorting
-    startRow: Option<usize>,        // start row range for pagination
-    endRow: Option<usize>,          // end row range for pagination
+    filterUri: String,                                // URI string for the filter
+    tablename: String,                                // Name of the table being filtered
+    sortColumn: Option<ColumnSort>,                   // column name with rule of sorting
+    startRow: Option<usize>,                          // start row range for pagination
+    endRow: Option<usize>,                            // end row range for pagination
     filterRules: Option<Vec<(String, ColumnFilter)>>, // Map of column name to filter rules
-    _cachedData: HashMap<String, Vec<Box<T>>>, // Cache for data objects indexed by row
+    _cachedData: HashMap<String, Vec<Box<T>>>,        // Cache for data objects indexed by row
 }
 
 impl<T> FilterManager<T>
@@ -43,6 +48,8 @@ where
     T: IData + Default + 'static,
 {
     fn _reset(&mut self) {
+        self.filterUri = String::default();
+        self.tablename = String::default();
         self.sortColumn = None;
         self.startRow = None;
         self.endRow = None;
@@ -58,6 +65,13 @@ where
 
     fn rebuild(&mut self, filter: &str) -> bool {
         let statFilter = to_static_str(filter.to_string());
+
+        self.filterUri = statFilter.to_string();
+        let tablename = getUrlQueryValueByKey(statFilter, &UriQueryKey::Table.to_string());
+        self.tablename = match tablename {
+            Some(tablename) => tablename,
+            None => return false,
+        };
 
         let sortResult =
             getUrlQueryValueByKey(statFilter, &UriFilterTableKey::SORTCOLS.to_string());
@@ -89,7 +103,8 @@ where
     }
 
     fn mustFilterd(&self) -> bool {
-        self.sortColumn.is_some()
+        !self.tablename.is_empty()
+            || self.sortColumn.is_some()
             || self.filterRules.is_some()
             || self.startRow.is_some()
             || self.endRow.is_some()
@@ -128,11 +143,11 @@ pub(crate) mod CacheFactory {
         })
     }
 
-    pub fn createFilterManager<T>(instance: &'static OnceLock<SingletonReader<T>>, uri: &str)
+    pub fn createFilterManager<T>(instance: &'static OnceLock<SingletonReader<T>>, filterUri: &str)
     where
         T: IData + Default + 'static,
     {
-        let s = getInstance::<T>(instance, Some(uri));
+        let s = getInstance::<T>(instance, Some(filterUri));
         let _manager = s.inner.lock().unwrap();
     }
 
@@ -147,9 +162,8 @@ pub(crate) mod CacheFactory {
 
     pub async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
-        tablename: &str,
-        filter: &str,
-        rebuild: bool,
+        expressionEnvelope: Option<&String>,
+        filterUri: &str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -159,14 +173,14 @@ pub(crate) mod CacheFactory {
     {
         let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        if rebuild {
-            // Rebuild the filter manager if needed
-            manager.rebuild(filter);
+        if !filterUri.is_empty() && (manager.filterUri != filterUri) {
+            manager.rebuild(filterUri);
         }
 
         if manager.mustFilterd() {
             let results = executeTableFilterQuery(
-                tablename,
+                expressionEnvelope,
+                manager.tablename.as_ref(),
                 manager.filterRules.as_ref(),
                 manager.sortColumn.as_ref(),
                 manager.startRow,

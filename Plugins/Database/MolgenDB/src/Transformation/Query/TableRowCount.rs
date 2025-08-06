@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 /// Asynchronously retrieves the row count for a specified table using a query expression.
 ///
 /// # Arguments
@@ -22,11 +24,15 @@
 /// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TableRowCountResultData,
+    CachedFilterManager::CacheFactory::{
+        createFilterManager, getTableFilterResults, SingletonReader,
+    },
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::TableRowCountResultData,
 };
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
-use Common::Database::MsSqlWorker::fetchDataAsync;
+use Common::Helper::Functions::to_static_str;
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -36,21 +42,26 @@ pub(crate) async fn GetTableRowCount(
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
+    static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
+
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref expression = GetQueryExpression(&options.iter().nth(0).unwrap()).unwrap();
-    let table = options.into_iter().nth(1);
-    if let Some(tableName) = table {
-        let tableRowCount = fetchDataAsync::<TableRowCountResultData>(
-            expression,
-            &[&tableName.to_string()],
+    let expressionEnvelope = Some(GetQueryExpression(&options.iter().nth(0).unwrap()).unwrap());
+    let filter = options.into_iter().nth(1);
+
+    if filter.is_some() {
+        let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+        createFilterManager(&INSTANCE, filterUri);
+        let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
+            &INSTANCE,
+            expressionEnvelope.as_ref(),
+            filterUri,
             connector,
         )
         .await?;
 
         if tableRowCount.is_empty() {
             return Err(WeldsError::Other(anyhow::anyhow!(
-                "No rows found for the specified table {:?}",
-                tableName
+                "No rows found for the specified table"
             )));
         }
 
@@ -65,7 +76,7 @@ pub(crate) async fn GetTableRowCount(
     }
 
     Err(WeldsError::Other(anyhow::anyhow!(
-        "Invalid table name: {:?}",
-        table
+        "Invalid filter: {:?}",
+        filter
     )))
 }

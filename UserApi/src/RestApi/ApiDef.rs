@@ -22,7 +22,9 @@ pub struct QuerySearch {
 }
 
 #[named]
-#[openapi(tag = "Query: table={tablename}")]
+#[openapi(
+    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
+)]
 #[get("/_getTableRowCountTest?<query..>")]
 pub fn _getTableRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -72,36 +74,26 @@ pub fn _getTableRowCount(
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
-            "Table name parameter setting: {}",
+            "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
             &[&query.as_ref().unwrap()],
         );
     }
 
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter);
-
-        let ref tablename = getUrlQueryValueByKey(uri, &UriQueryKey::Table.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing table name parameter".to_string())
-            })?;
-
-        let result = processGetTableCount(tablename);
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
+    let result = processGetTableCount(query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+    // }
 
     Ok(returnData)
 }
 
 #[named]
 #[openapi(
-    tag = "Query: [sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]"
+    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
 #[get("/_getPatientListTest?<query..>")]
 pub fn _getPatientListTest(
