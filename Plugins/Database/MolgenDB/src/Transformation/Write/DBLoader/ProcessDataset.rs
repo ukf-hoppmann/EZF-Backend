@@ -449,17 +449,16 @@ pub(crate) async fn InsertValues(
                 .await?;
                 *affectedRows = transactionResult.rows_affected();
 
-                let ref newprocessValueId = uuid::Uuid::new_v4().to_string();
+                //let ref newprocessValueId = uuid::Uuid::new_v4().to_string();
                 let transactionResult = executeAsync(
                     &insertProcessValuesExpression,
                     &[
-                        newprocessValueId,
+                        processValueId,
                         patientId,
                         processId,
                         &currentStep,
                         userId,
                         &created_at.unwrap(),
-                        &0,
                     ],
                     transaction,
                 )
