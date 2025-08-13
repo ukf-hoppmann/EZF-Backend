@@ -128,7 +128,7 @@ pub(crate) async fn InsertOrUpdatePatient(
     expressions: &Vec<String>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
+    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
     let user =
         fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
 

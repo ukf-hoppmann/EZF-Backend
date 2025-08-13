@@ -33,7 +33,7 @@ pub(crate) mod MsSqlQueryFactory {
             SORT_DESC_PART, STARTROW_PART,
         },
         MsSqlWorker::{ColumnFilter, ColumnSort},
-        SortRule, SELECT_TABLE_PART, WHERE_PART,
+        SortRule, SELECT_TABLE_PART,
     };
     use dyn_fmt::AsStrFormatExt;
     use welds::{state::DbState, Client, Row, WeldsError};
@@ -68,20 +68,21 @@ pub(crate) mod MsSqlQueryFactory {
 
     pub(crate) fn buildSqlTableFilterQuery(
         tablename: &str,
+        column: &str,
+        elements: &str,
         filterRules: Option<&Vec<(String, ColumnFilter)>>,
         sortColumn: Option<&ColumnSort>,
         startRow: Option<usize>,
         endRow: Option<usize>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut builder = string_builder::Builder::default();
-        let sqlSelectionHeader = SELECT_TABLE_PART.format(&[tablename]);
+        let sqlSelectionHeader = SELECT_TABLE_PART.format(&[tablename, column, elements]);
         builder.append(sqlSelectionHeader);
 
         if let Some(filterRules) = filterRules {
             let mut filterRun = 0;
             let mut prevColumn: Option<String> = None;
-            builder.append(format!("\n{}\n", WHERE_PART));
-            builder.append("(");
+            builder.append("\nAND (");
             for (column, filter) in filterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
                     builder.append(")\nAND (");

@@ -11,7 +11,7 @@ use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunct
 #[repr(C)]
 #[derive(Default, Debug, Clone, Hash)]
 pub struct SaveFileRequest {
-    pub files: Vec<String>,
+    pub files: Vec<(String, String)>,
     pub repository: KindOfRepoType,
     pub userFunction: KindOfUserFunction,
 }
@@ -74,17 +74,19 @@ impl SaveFileRequest {
         match c {
             Some('[') => {}
             _ => {
-                let mut absolute_path = PathBuf::from(params.to_string());
+                let data = params.split_once(';').unwrap();
+                let mut absolute_path = PathBuf::from(data.0.to_string());
                 if let Some(root) = rootpath {
                     let base = PathBuf::from(String::from(root));
-                    absolute_path = base.join(params.to_string());
+                    absolute_path = base.join(data.0.to_string());
                 }
 
                 let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
                 for file in files {
                     if file.is_ok() {
                         let filename = file.unwrap();
-                        self.files.push(filename.to_string_lossy().to_string());
+                        self.files
+                            .push((filename.to_string_lossy().to_string(), data.1.to_string()));
                     }
                 }
             }

@@ -29,6 +29,7 @@ use crate::{
     },
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::TableRowCountResultData,
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
@@ -43,18 +44,25 @@ pub(crate) async fn GetTableRowCount(
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
-
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let expressionEnvelope = Some(GetQueryExpression(&options.iter().nth(0).unwrap()).unwrap());
-    let filter = options.into_iter().nth(1);
+    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let expressionEnvelope =
+        Some(GetQueryExpression(options.iter().nth(1).as_ref().unwrap()).unwrap());
+    let filter = options.into_iter().nth(2);
+
+    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
 
     if filter.is_some() {
+        let column = "created_by";
         let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
         createFilterManager(&INSTANCE, filterUri);
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
             filterUri,
+            column,
+            elements,
             connector,
         )
         .await?;

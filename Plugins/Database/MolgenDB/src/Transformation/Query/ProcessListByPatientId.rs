@@ -65,6 +65,7 @@ pub(crate) async fn CreateProcessListByPatientId(
                     process.current_step = Some(processValue.currentStep);
                     process.process_value_id = Some(processValue.id.clone());
                     process.created_at = Value::from(processValue.createdAt.to_string());
+                    process.active = Some(processValue.active);
                     repository.molgenDbData.push(process);
                 }
             }

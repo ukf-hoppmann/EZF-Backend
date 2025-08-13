@@ -4,6 +4,7 @@ SELECT DISTINCT
 	,processvalues.patient_id AS patientId
 	,processvalues.process_id AS processId
 	,processvalues.current_step AS currentStep
+	,processvalues.active AS active
 	,processvalues.created_at AS createdAt
 FROM process_values processvalues
 WHERE

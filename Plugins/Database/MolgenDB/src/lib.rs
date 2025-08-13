@@ -170,7 +170,6 @@ impl IPlugin for MolgenDb {
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        let result = true;
         if !self.loaded {
             let path = UseCases::GetPluginDatabaseConfigPath(self.name());
             let absolute_path =
@@ -192,7 +191,9 @@ impl IPlugin for MolgenDb {
             }
         }
 
-        result
+        // !!this is a temporary solution for a simple user management (GKO)
+        //Infrastructure::MainSetup::initUserGroups(false).is_ok()
+        true
     }
 
     /*

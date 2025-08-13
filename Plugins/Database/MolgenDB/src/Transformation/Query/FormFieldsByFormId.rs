@@ -116,6 +116,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 form.form_name = foundForm.1.form_name.clone();
                 form.form_label = Some(foundForm.1.form_label.clone());
                 form.form_position = foundForm.1.form_position;
+                form.active = Some(foundForm.1.active);
                 let mut fields = Vec::default();
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
                     &fieldlistExpression,
@@ -131,6 +132,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_label = Some(fieldResult.field_label.clone());
                     field.field_type = fieldResult.field_type.clone();
                     field.field_order = Some(fieldResult.field_order);
+                    field.active = Some(fieldResult.active);
                     field.field_mandatory = Some(fieldResult.field_manatory);
                     let fieldEnumTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();

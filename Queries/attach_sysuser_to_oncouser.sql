@@ -17,7 +17,7 @@ BEGIN
              id
          FROM users
          WHERE
-             username = 'AD\kohnke,T+R1ESh2dRrztG/ZECZTwaCX6RIzAEDuUz0+iukJQl8='
+             username LIKE 'AD\kohnke%'
  	)
 	SELECT @ONCOUSERID = (SELECT id FROM oncoUserResultData);
 END;
@@ -86,4 +86,12 @@ BEGIN
     UPDATE text_values SET created_by = @ONCOUSERID
 	    WHERE
           created_by = @SYSUSERID
+END;
+
+BEGIN
+    UPDATE users SET username = username + ',ROL-ACL-EZFINDINGS-EZF-MV_Onco'
+	    WHERE
+          username LIKE 'AD%'
+          AND (username NOT LIKE '%ROL-ACL-EZFINDINGS-EZF-MV_Onco')
+          AND (username NOT LIKE '%ROL-ACL-EZFINDINGS-EZF-MV-HumGen')
 END;

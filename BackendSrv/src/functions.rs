@@ -7,7 +7,7 @@ use Common::{
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
-use UserApi::ApiHelper::ApiCalls::{processLoader, processSystemtUser};
+use UserApi::ApiHelper::ApiCalls::{processInitUsergroupsConfiguration, processLoader, processSystemtUser};
 
 /// Creates a system user with a username composed of two parts separated by an underscore.
 /// The parts are retrieved from the main configuration's `systemuser` field, or default to "Darth" and "Vader" if not present.
@@ -39,6 +39,19 @@ pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let persistingResult = processSystemtUser(username, &userAsJson);
     if persistingResult.is_err() {
         return Err(persistingResult.err().unwrap());
+    }
+    Ok(())
+}
+
+/// Initializes user groups by processing the user groups configuration.
+/// This function reads the user groups configuration and persists it.
+/// If the configuration is successfully processed, it returns `Ok(())`; otherwise, it returns an `Err` with the error message.
+////// # Returns
+/// * `Result<(), String>` - Returns `Ok(())` if successful, or an `Err` with an error message if it fails.
+pub(crate) fn initUserGroupsConfiguration() -> Result<(), String> {
+    let initResult = processInitUsergroupsConfiguration();
+    if initResult.is_err() {
+        return Err(initResult.err().unwrap());
     }
     Ok(())
 }

@@ -1,3 +1,3 @@
 SELECT * FROM users
 WHERE
-    username = @p1
+    id = @p1

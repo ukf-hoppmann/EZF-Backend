@@ -29,16 +29,20 @@ custom_derive! {
     pub enum GeneralFuncton {
         #[default]
         GetMainConfig = 0x1,
+        ProcessInitUserGroups = 0x2,
+        GetConfigUserGroups = 0x3,
+        SetConfigUserGroups = 0x4,
+
         // reading data
-        GetPatientListFromFiles = 0x2,
-        GetPatientListFromDatabase = 0x3,
-        GetTableRowCountFromFiles = 0x4,
-        GetTableRowCountFromDatabase = 0x5,
+        GetPatientListFromFiles = 0x10,
+        GetPatientListFromDatabase = 0x11,
+        GetTableRowCountFromFiles = 0x12,
+        GetTableRowCountFromDatabase = 0x13,
         // writing data
-        SetPatientToFile = 0x10,
-        SetPatientToDatabase = 0x11,
-        SetUserToFile = 0x12,
-        SetUserToDatabase = 0x13,
+        SetPatientToFile = 0x20,
+        SetPatientToDatabase = 0x21,
+        SetUserToFile = 0x22,
+        SetUserToDatabase = 0x23,
     }
 }
 

@@ -4,11 +4,12 @@ use Entities::{
     Data::{
         ConfigCore::{ConfigCore, MainConfig},
         PatientCore::PatientCore,
+        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore},
     },
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
     Repositories::{
-        ConfigRepository::ConfigRepository, CoreDataRepository::CoreDataRepository,
-        TestRepository::TestRepository,
+        ConfigRepository::ConfigRepository, ConfigUserGroupRepository::ConfigUserGroupRepository,
+        CoreDataRepository::CoreDataRepository, TestRepository::TestRepository,
     },
 };
 use UseCases::{
@@ -73,10 +74,27 @@ impl LoadFileResponse {
                     for filename in request.files.iter() {
                         let fileresult = readfiletostring(filename);
                         if let Ok(result) = fileresult {
-                            let mainConfigResult = serde_json::from_str::<MainConfig>(&result);
-                            if let Ok(config) = mainConfigResult {
+                            let configResult = serde_json::from_str::<MainConfig>(&result);
+                            if let Ok(config) = configResult {
                                 let mut configCore = ConfigCore::default();
                                 configCore.mainConfig = config;
+                                repository
+                                    .settingsMap
+                                    .insert(configCore.getType(), Box::new(configCore));
+                            }
+                        }
+                    }
+                    this.repository = Some(repository);
+                }
+                KindOfRepoType::CONFIGUSERGROUPREPO => {
+                    let mut repository = Box::new(ConfigUserGroupRepository::default());
+                    for filename in request.files.iter() {
+                        let fileresult = readfiletostring(filename);
+                        if let Ok(result) = fileresult {
+                            let configResult = serde_json::from_str::<UserGroupsConfig>(&result);
+                            if let Ok(config) = configResult {
+                                let mut configCore = UserGroupsConfigCore::default();
+                                configCore.userGroupsConfig = config;
                                 repository
                                     .settingsMap
                                     .insert(configCore.getType(), Box::new(configCore));

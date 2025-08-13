@@ -38,6 +38,7 @@ async fn CreateForms(
         form.form_name = formResult.form_name.clone();
         form.form_label = Some(formResult.form_label.clone());
         form.form_position = formResult.form_position;
+        form.active = Some(formResult.active);
         let mut fields = Vec::default();
         for fieldResult in fieldListResult.iter() {
             let mut field = Field::default();
@@ -46,6 +47,7 @@ async fn CreateForms(
             field.field_label = Some(fieldResult.field_label.clone());
             field.field_type = fieldResult.field_type.clone();
             field.field_order = Some(fieldResult.field_order);
+            field.active = Some(fieldResult.active);
             field.field_mandatory = Some(fieldResult.field_manatory);
             fields.push(field);
         }
@@ -107,6 +109,7 @@ pub(crate) async fn CreateFormlistByProcessId(
                 let processValue = processValues.first().unwrap();
                 process.process_value_id = Some(processValue.id.clone());
                 process.current_step = Some(processValue.currentStep);
+                process.active = Some(processValue.active);
                 process.created_at = Value::from(processValue.createdAt.to_string());
                 processId = processValue.processId.clone();
             }
@@ -117,6 +120,7 @@ pub(crate) async fn CreateFormlistByProcessId(
         let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
             process.process_id = Some(processId.clone());
+            process.active = foundProcess.1.active;
             process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
         }
 

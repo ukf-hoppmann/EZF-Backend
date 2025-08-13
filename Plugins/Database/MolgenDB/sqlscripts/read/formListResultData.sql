@@ -5,6 +5,7 @@ SELECT DISTINCT
 	,frms.form_name AS form_name
 	,frms.form_label AS form_label
 	,prc_forms.form_position AS form_position
+	,frms.active AS active
 FROM process_forms prc_forms
 INNER JOIN processes procs ON
 	procs.id = prc_forms.process_id

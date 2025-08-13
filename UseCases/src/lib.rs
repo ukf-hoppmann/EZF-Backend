@@ -129,6 +129,30 @@ pub mod GeneralFunctionFactory {
         .build()
     }
 
+    // this is a temporary solution for human genetic department (GKO)
+    fn BuildInitUserGroupsConfig(params: &str) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::CONFIGURATION,
+            KindOfRepoType::CONFIGUSERGROUPREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            params,
+        )
+        .build()
+    }
+
+    // this is a temporary solution for human genetic department (GKO)
+    fn BuildConfigUserGroups(params: &str, operation: KindOfOperation) -> Protocol {
+        ProtocolBuilder::new(
+            KindOfUserFunction::CONFIGURATION,
+            KindOfRepoType::CONFIGUSERGROUPREPO,
+            KindOfDataAccessType::FILES,
+            operation,
+            params,
+        )
+        .build()
+    }
+
     fn BuildPatientToFile(params: &str) -> Protocol {
         ProtocolBuilder::new(
             KindOfUserFunction::SINGLEPATIENT,
@@ -179,6 +203,15 @@ pub mod GeneralFunctionFactory {
             match functionEnum {
                 GeneralFuncton::GetMainConfig => {
                     return BuildMainConfig(params);
+                }
+                GeneralFuncton::ProcessInitUserGroups => {
+                    return BuildInitUserGroupsConfig(params);
+                }
+                GeneralFuncton::GetConfigUserGroups => {
+                    return BuildConfigUserGroups(params, KindOfOperation::Load);
+                }
+                GeneralFuncton::SetConfigUserGroups => {
+                    return BuildConfigUserGroups(params, KindOfOperation::Save);
                 }
                 GeneralFuncton::GetTableRowCountFromDatabase => {
                     return BuildTableRowCountFromDatabase(params);

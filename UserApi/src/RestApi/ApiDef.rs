@@ -81,7 +81,8 @@ pub fn _getTableRowCount(
         );
     }
 
-    let result = processGetTableCount(query.as_ref());
+    let userIdent = token.0 .0.to_string();
+    let result = processGetTableCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
@@ -151,7 +152,8 @@ pub fn _getPatientList(
         );
     }
 
-    let result = processGetPatientList(query.as_ref());
+    let userIdent = token.0 .0.to_string();
+    let result = processGetPatientList(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),

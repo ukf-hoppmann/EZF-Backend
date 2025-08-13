@@ -29,8 +29,8 @@ use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
     Data::{
-        Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
-        Result::ResultData,
+        ConfigMapper::findValue, Error::ErrorData, FormCore::Form, PatientCore::PatientCore,
+        ProcessCore::Process, Result::ResultData,
     },
     Interfaces::IData::IData,
 };
@@ -46,7 +46,7 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
@@ -95,7 +95,7 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};{}:{}:{}:{}:{}:{}:{}",
@@ -147,6 +147,30 @@ pub fn processSystemtUser(
     processPersistUser(username, userAsJson, isSystemUser)
 }
 
+pub fn processInitUsergroupsConfiguration() -> anyhow::Result<Box<dyn IResponse>, String> {
+    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+        &UseCases::Protocol::GeneralFuncton::ProcessInitUserGroups.to_string(),
+        &format!(
+            "{}|{}",
+            KindOfDatabase::MolgenDB.to_string(),
+            QueryType::QueryUserByName.to_string()
+        ),
+    );
+
+    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let response = match responseResult {
+        Ok(response) => response,
+        Err(_) => {
+            return Err(format!(
+                "Database -> {}",
+                responseResult.err().unwrap().to_string()
+            ));
+        }
+    };
+
+    Ok(response)
+}
+
 pub(crate) fn processPersistUser(
     username: &str,
     userAsJson: &str,
@@ -192,7 +216,7 @@ pub(crate) fn processPersistUser(
     Ok(response)
 }
 
-pub(crate) fn processGetTableCount(query: Option<&String>) -> Result<u32> {
+pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> Result<u32> {
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -204,7 +228,8 @@ pub(crate) fn processGetTableCount(query: Option<&String>) -> Result<u32> {
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             format!(
-                "{}{}",
+                "{};{}{}",
+                userIdent,
                 QueryType::QueryTableRowCountResultData.to_string(),
                 filter
             )
@@ -227,7 +252,10 @@ pub(crate) fn processGetTableCount(query: Option<&String>) -> Result<u32> {
     This function is used to process the get patient list from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub(crate) fn processGetPatientList(query: Option<&String>) -> Result<Vec<PatientCore>> {
+pub(crate) fn processGetPatientList(
+    userIdent: &str,
+    query: Option<&String>,
+) -> Result<Vec<PatientCore>> {
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -239,7 +267,8 @@ pub(crate) fn processGetPatientList(query: Option<&String>) -> Result<Vec<Patien
             "{}|{}",
             KindOfDatabase::MolgenDB.to_string(),
             format!(
-                "{}{}",
+                "{};{}{}",
+                userIdent,
                 QueryType::QueryPatientIdentifierListResultData.to_string(),
                 filter,
             )
@@ -269,7 +298,7 @@ pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = "*".to_string();
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
@@ -296,7 +325,7 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "*;{}:{}",
@@ -330,7 +359,7 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "*;{};{}:{}:{}",
@@ -367,7 +396,7 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};*;{}:{}:{}",
@@ -404,7 +433,7 @@ pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};*:{}",
@@ -439,7 +468,7 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
-    let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = patientId;
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, params);
@@ -473,7 +502,7 @@ pub fn processPersistProcessForm(
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
-        let pluginnameOption = mainConfig.findValue(&function, &mainConfig.function_modules);
+        let pluginnameOption = findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {
             let params = format!(
                 "{};{};{};{};{};{}:{}:{}:{}:{}",

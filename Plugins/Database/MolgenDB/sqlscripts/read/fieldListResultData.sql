@@ -6,6 +6,7 @@ SELECT DISTINCT
 	,flds.field_type AS field_type
 	,form_flds.field_mandatory AS field_manatory
 	,form_flds.field_position AS field_order
+	,flds.active AS active
 FROM form_fields form_flds
 INNER JOIN forms frms ON
 	frms.id = form_flds.form_id

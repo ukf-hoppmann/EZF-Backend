@@ -164,6 +164,8 @@ pub(crate) mod CacheFactory {
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
         filterUri: &str,
+        column: &str,
+        elements: &str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -181,6 +183,8 @@ pub(crate) mod CacheFactory {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 manager.tablename.as_ref(),
+                column,
+                elements,
                 manager.filterRules.as_ref(),
                 manager.sortColumn.as_ref(),
                 manager.startRow,

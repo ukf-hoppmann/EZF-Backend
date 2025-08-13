@@ -139,8 +139,12 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                         );
                         match is_valid(&token, &mainConfig) {
                             Ok(jwt) => {
-                                let userident =
-                                    JwTokenFactory::GetUserIdentifier(&jwt, &mainConfig.oiuserkeys);
+                                let userident = JwTokenFactory::GetUserIdentifier(
+                                    &jwt,
+                                    &mainConfig.oiuserkeys,
+                                    &mainConfig.oiusergroupkeys,
+                                );
+
                                 let username = userident.split_once(',').unwrap().0;
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",

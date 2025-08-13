@@ -5,6 +5,7 @@ pub(crate) mod Patientlist;
 pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod TableRowCount;
+pub(crate) mod UserGroups;
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
