@@ -29,6 +29,10 @@ use Common::{
 };
 use Entities::Interfaces::IData::IData;
 
+pub(crate) const USER_TABLENAME: &'static str = "users";
+pub(crate) const USERNAME_COLUMN: &'static str = "username";
+pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
+
 #[derive(Default)]
 pub(crate) struct FilterManager<T>
 where

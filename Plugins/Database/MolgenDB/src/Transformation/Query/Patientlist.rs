@@ -28,8 +28,9 @@
 /// let patients = CreatePatientlist(&expressions, &mut repository, transaction).await?;
 /// ```
 use crate::{
-    CachedFilterManager::CacheFactory::{
-        createFilterManager, getTableFilterResults, SingletonReader,
+    CachedFilterManager::{
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CREATEDBY_COLUMN,
     },
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
@@ -55,19 +56,23 @@ pub(crate) async fn CreatePatientlist(
     let filter = options.into_iter().nth(2);
 
     let patients;
-    let column = "created_by";
 
     let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     let ref elements = CreateUserGroupIds(workingUser, connector).await?;
 
     if filter.is_none() {
-        patients = readPatientTable(column, elements, connector).await?;
+        patients = readPatientTable(CREATEDBY_COLUMN, elements, connector).await?;
     } else {
         let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
 
         createFilterManager(&INSTANCE, filterUri);
         patients = getTableFilterResults::<PatientCore, DBPatient>(
-            &INSTANCE, None, filterUri, column, elements, connector,
+            &INSTANCE,
+            None,
+            filterUri,
+            CREATEDBY_COLUMN,
+            elements,
+            connector,
         )
         .await?;
     }

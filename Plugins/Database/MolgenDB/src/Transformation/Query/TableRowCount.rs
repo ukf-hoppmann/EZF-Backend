@@ -24,8 +24,9 @@ use std::sync::OnceLock;
 /// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    CachedFilterManager::CacheFactory::{
-        createFilterManager, getTableFilterResults, SingletonReader,
+    CachedFilterManager::{
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CREATEDBY_COLUMN,
     },
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::TableRowCountResultData,
@@ -54,14 +55,13 @@ pub(crate) async fn GetTableRowCount(
     let ref elements = CreateUserGroupIds(workingUser, connector).await?;
 
     if filter.is_some() {
-        let column = "created_by";
         let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
         createFilterManager(&INSTANCE, filterUri);
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
             filterUri,
-            column,
+            CREATEDBY_COLUMN,
             elements,
             connector,
         )

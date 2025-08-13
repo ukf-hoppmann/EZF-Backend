@@ -191,8 +191,6 @@ impl IPlugin for MolgenDb {
             }
         }
 
-        // !!this is a temporary solution for a simple user management (GKO)
-        //Infrastructure::MainSetup::initUserGroups(false).is_ok()
         true
     }
 

@@ -22,7 +22,11 @@
 /// # Errors
 ///
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
-use crate::{DataAccess::SqlScripts::GetQueryExpression, InternalData::users::DBUser};
+use crate::{
+    CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::users::DBUser,
+};
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
     Database::MsSqlWorker::{fetchDataAsync, ReadAllTableDataForUserGroup},
@@ -42,12 +46,15 @@ pub(crate) async fn CreateUserGroupIds(
     workingUser: &str,
     connector: &dyn Client,
 ) -> anyhow::Result<String, WeldsError> {
-    let tablename = "users";
-    let column = "username";
     let ref elements = ConfigUsergroupFactory::CreateUsernameListFromUserGroups(workingUser);
 
-    let userIdList =
-        ReadAllTableDataForUserGroup::<DBUser>(tablename, column, elements, connector).await?;
+    let userIdList = ReadAllTableDataForUserGroup::<DBUser>(
+        USER_TABLENAME,
+        USERNAME_COLUMN,
+        elements,
+        connector,
+    )
+    .await?;
 
     let userIdList = userIdList
         .into_iter()

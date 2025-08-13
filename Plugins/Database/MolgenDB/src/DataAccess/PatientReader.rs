@@ -17,7 +17,7 @@
 /// # Example
 ///
 /// ```rust
-/// let patients = readPatientTable(&user_id, &connector).await?;
+/// let patients = readPatientTable(&column, elements, &connector).await?;
 /// ```
 pub(crate) mod PatientReader {
     use crate::InternalData::patient::DBPatient;
@@ -39,21 +39,5 @@ pub(crate) mod PatientReader {
             ReadAllTableDataForUserGroup::<DBPatient>(tablename, column, elements, connector)
                 .await?;
         Ok(patients)
-
-        // let query = DBPatient::all();
-        // let patientResults: Vec<_> = query.run(connector).await?.into_iter().collect();
-        // let processes = patientResults
-        //     .into_iter()
-        //     .enumerate()
-        //     .filter_map(|s| {
-        //         if !s.1.created_by.is_empty() {
-        //             Some(s.1)
-        //         } else {
-        //             None
-        //         }
-        //     })
-        //     .into_iter()
-        //     .collect::<Vec<_>>();
-        // Ok(processes)
     }
 }
