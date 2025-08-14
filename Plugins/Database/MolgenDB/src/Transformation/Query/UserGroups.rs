@@ -35,7 +35,7 @@ use Common::{
 use Entities::{
     Data::{
         ConfigMapper::MappingKey,
-        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore},
+        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore, ROLE_HUMGEN, ROLE_ONCO},
     },
     Interfaces::IData::IData,
     Repositories::ConfigUserGroupRepository::ConfigUserGroupRepository,
@@ -89,12 +89,12 @@ pub(crate) async fn InitUserGroupsConfiguration(
             let ident = format!("{},{}", parts[0], parts[1]);
             let group = to_static_str(parts.last().unwrap().to_string());
             match group {
-                "ROL-ACL-EZFINDINGS-EZF-MV_Onco" => {
+                ROLE_ONCO => {
                     usergroups
                         .onco_users
                         .insert(MappingKey { key: ident.clone() }, group.to_string());
                 }
-                "ROL-ACL-EZFINDINGS-EZF-MV-HumGen" => {
+                ROLE_HUMGEN => {
                     usergroups
                         .humgen_users
                         .insert(MappingKey { key: ident }, group.to_string());

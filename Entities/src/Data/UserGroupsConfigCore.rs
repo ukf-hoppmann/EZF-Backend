@@ -8,7 +8,7 @@
 /// Provides serialization and deserialization via Serde, and utility functions for
 /// JSON conversion and mapped value lookup.
 use crate::{
-    Data::ConfigMapper::{find_keys_for_value, MappingKey},
+    Data::ConfigMapper::MappingKey,
     Interfaces::{IData::IData, KindOfDataType},
 };
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,10 @@ use Common::{
     Helper::{vectorize, Functions::to_static_str},
     Interfaces::IDynamic::IDynamic,
 };
+
+pub const ROLE_EZF: &'static str = "ROL-ACL-EZFINDINGS-EZFUser";
+pub const ROLE_ONCO: &'static str = "ROL-ACL-EZFINDINGS-EZF-MV_Onco";
+pub const ROLE_HUMGEN: &'static str = "ROL-ACL-EZFINDINGS-EZF-MV-HumGen";
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -42,16 +46,20 @@ impl UserGroupsConfig {
 
     pub fn CreateUsernameListFromUserGroups(&self, workingUser: &str) -> String {
         let workingUserParts = workingUser.split(',').collect::<Vec<&str>>();
+        let workingUserIdent = format!("{},{}", workingUserParts[0], workingUserParts[1]);
         let workingUserGroup = to_static_str(workingUserParts.last().unwrap().to_string());
 
         let searchMap;
+        let mut alternateSearchMaps = Vec::default();
 
         match workingUserGroup {
-            "ROL-ACL-EZFINDINGS-EZF-MV_Onco" => {
+            ROLE_ONCO => {
                 searchMap = &self.onco_users;
+                alternateSearchMaps.push(&self.humgen_users);
             }
-            "ROL-ACL-EZFINDINGS-EZF-MV-HumGen" => {
+            ROLE_HUMGEN => {
                 searchMap = &self.humgen_users;
+                alternateSearchMaps.push(&self.onco_users);
             }
             _ => todo!(),
         }
@@ -59,6 +67,17 @@ impl UserGroupsConfig {
         let mut usernames = Vec::default();
         for item in searchMap.iter() {
             usernames.push(format!("{},{}", item.0.key.clone(), workingUserGroup));
+            for alternate in &alternateSearchMaps {
+                if alternate
+                    .iter()
+                    .find(|s| s.0.key.eq(&workingUserIdent))
+                    .is_some()
+                {
+                    for i in alternate.iter() {
+                        usernames.push(format!("{},{}", i.0.key.clone(), i.1.clone()));
+                    }
+                }
+            }
         }
 
         let elements = usernames
@@ -68,32 +87,6 @@ impl UserGroupsConfig {
             .join(",");
 
         elements
-    }
-
-    pub fn findMappedValue(
-        &self,
-        inputvalue: &str,
-        searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<&'static str> {
-        let mut foundkeys = Vec::default();
-        let mut oncouserkeys =
-            find_keys_for_value(&self.onco_users, inputvalue.to_lowercase().as_str());
-        foundkeys.append(oncouserkeys.as_mut());
-        let mut humgenuserkeys =
-            find_keys_for_value(&self.humgen_users, inputvalue.to_lowercase().as_str());
-        foundkeys.append(humgenuserkeys.as_mut());
-
-        let indexOption = foundkeys
-            .iter()
-            .enumerate()
-            .find(|&key| searchmap.contains_key(key.1));
-
-        if let Some(index) = indexOption {
-            let value: String = searchmap[index.1].to_owned().into();
-            return Some(to_static_str(value));
-        }
-
-        None
     }
 }
 

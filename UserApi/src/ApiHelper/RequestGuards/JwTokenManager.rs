@@ -35,6 +35,7 @@
 ///
 /// # Dependencies
 /// Relies on external modules for configuration, logging, HTTP requests, and user management.
+use crate::ApiHelper::RequestGuards::UserGroupAuthentication::UserGroupAuthentication::CreateUserGroupConfiguration;
 use chrono::{Duration, Utc};
 use jsonwebtoken::TokenData;
 use rocket::{
@@ -50,16 +51,21 @@ use Common::{
     Net::SecureHttp::SecureHttpFactory,
     User::UserAuthManager::UserAuthManager,
 };
-use Entities::Data::{ConfigMapper::MappingKey, UserCore::UserCore};
-use Infrastructure::MainSetup::{ConfigUsergroupFactory, MainConfigFactory};
-
-static __SIMULATEUSER__: bool = false;
+use Entities::Data::{
+    UserCore::UserCore,
+    UserGroupsConfigCore::{ROLE_EZF, ROLE_ONCO},
+};
+use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
     oiconfig: Value,
     oipublickey: String,
     tokens: HashMap<String, String>,
+
+    // !!for simulation only (GKO)!!
+    simulateduser: Option<String>,
+    simulatedusergroup: Option<String>,
 }
 
 impl IAuthorize for JwTokenManager {
@@ -111,10 +117,15 @@ impl IAuthorize for JwTokenManager {
 
                 let result = found.is_some();
                 if result {
-                    let foundGroup = to_static_str(found.unwrap().1.as_str().unwrap().to_string());
+                    let mut foundGroup =
+                        to_static_str(found.unwrap().1.as_str().unwrap().to_string());
+                    if self.isSimulatedUserGroup() {
+                        foundGroup =
+                            to_static_str(self.simulatedusergroup.as_ref().unwrap().clone());
+                    }
                     match foundGroup {
-                        "ROL-ACL-EZFINDINGS-EZFUser" => {
-                            group = format!(",{}", "ROL-ACL-EZFINDINGS-EZF-MV_Onco");
+                        ROLE_EZF => {
+                            group = format!(",{}", ROLE_ONCO);
                         }
                         _ => {
                             group = format!(",{}", foundGroup.to_string());
@@ -125,9 +136,9 @@ impl IAuthorize for JwTokenManager {
             }
         }
 
-        if __SIMULATEUSER__ {
+        if self.isSimulatedUserGroup() {
             // !!!here you can simulate to login with user belongs to another user group for test reasons!!!
-            "AD\\boerries,T+R1ESh2dRrztG/ZECZTwaCX6RIzAEDuUz0+iukJQl8=,ROL-ACL-EZFINDINGS-EZF-MV-HumGen".to_string()
+            format!("{}{}", self.simulateduser.as_ref().unwrap(), group)
         } else {
             format!("{},{}{}", username, userid, group)
         }
@@ -186,6 +197,10 @@ impl IAuthorize for JwTokenManager {
 }
 
 impl JwTokenManager {
+    fn isSimulatedUserGroup(&self) -> bool {
+        self.simulatedusergroup.is_some() && self.simulateduser.is_some()
+    }
+
     fn readoiconfig(&mut self, endpoint: &str) -> Value {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
@@ -226,63 +241,12 @@ impl JwTokenManager {
         !self.oiconfig.is_null()
     }
 
-    fn CreateUserGroupConfiguration(
-        &self,
-        jwt: &TokenData<HashMap<String, Value>>,
-        usergroupkeys: &str,
-        userIdent: &str,
-    ) -> bool {
-        let mut result = false;
-        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
-        let claim = *keys.first().unwrap();
-        if jwt.claims[claim].is_array() {
-            let parts = userIdent.split(',').collect::<Vec<&str>>();
-            let ref ident = format!("{},{}", parts[0], parts[1]);
-
-            let arr = jwt.claims[claim].as_array().unwrap();
-            let mut usergroups = ConfigUsergroupFactory::getConfigUserGroups();
-            for i in 1..keys.len() {
-                let found = arr.iter().enumerate().find(|s| {
-                    s.1.as_str()
-                        .unwrap()
-                        .to_lowercase()
-                        .eq(&keys[i].to_lowercase())
-                });
-
-                result = found.is_some();
-                if result {
-                    let group = to_static_str(found.unwrap().1.as_str().unwrap().to_string());
-                    match group {
-                        "ROL-ACL-EZFINDINGS-EZFUser" | "ROL-ACL-EZFINDINGS-EZF-MV_Onco" => {
-                            usergroups.onco_users.insert(
-                                MappingKey {
-                                    key: ident.to_string(),
-                                },
-                                "ROL-ACL-EZFINDINGS-EZF-MV_Onco".to_string(),
-                            );
-                        }
-                        "ROL-ACL-EZFINDINGS-EZF-MV-HumGen" => {
-                            usergroups.humgen_users.insert(
-                                MappingKey {
-                                    key: ident.to_string(),
-                                },
-                                group.to_string(),
-                            );
-                        }
-                        _ => todo!(),
-                    }
-                }
-            }
-
-            result = result && ConfigUsergroupFactory::rebuildUserGroups(&usergroups, true);
-        }
-
-        result
-    }
-
     fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
         let mut cookieValue = None;
         let mainConfig = MainConfigFactory::getConfig();
+
+        self.simulateduser = mainConfig.usersimulation.clone();
+        self.simulatedusergroup = mainConfig.usergroupsimulation.clone();
 
         if self.saveOiConfig(&mainConfig.oiconfiguration) {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
@@ -330,8 +294,12 @@ impl JwTokenManager {
             );
 
             // !!this is a temporary solution for a simple user management (GKO)
-            let mut result =
-                self.CreateUserGroupConfiguration(jwt, &mainConfig.oiusergroupkeys, &userident);
+            let mut result = CreateUserGroupConfiguration(
+                jwt,
+                &mainConfig.oiusergroupkeys,
+                &userident,
+                mainConfig.usergroupsimulation.as_ref(),
+            );
 
             let persistingResult =
                 crate::ApiHelper::ApiCalls::processPersistUser(&userident, &userAsJson, false);

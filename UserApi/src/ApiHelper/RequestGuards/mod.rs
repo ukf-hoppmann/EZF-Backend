@@ -3,6 +3,7 @@ pub(crate) mod JWToken;
 pub(crate) mod JwTokenManager;
 pub(crate) mod Redirector;
 pub(crate) mod UserAuthorization;
+pub(crate) mod UserGroupAuthentication;
 
 pub(crate) mod Urls {
     custom_derive! {

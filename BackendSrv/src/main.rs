@@ -37,6 +37,7 @@ async fn main() {
     let args = args::Args::parse();
 
     let result = prepareStartup();
+
     // Prepare the startup process, which may include loading configurations, initializing services, etc.
     if result.is_ok() {
         let mut username = String::default();
@@ -61,6 +62,12 @@ async fn main() {
             } else {
                 exitcode = 1;
                 println!("{}", usergroupsConfig.as_ref().err().unwrap());
+            }
+
+            if MainConfigFactory::getConfig().usergroupsimulation.is_some() {
+                println!("User group simulation is switched on!");
+            } else {
+                println!("User group simulation is switched off!");
             }
         }
 
