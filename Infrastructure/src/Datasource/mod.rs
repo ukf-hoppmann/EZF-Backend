@@ -5,6 +5,7 @@ pub mod Database;
 pub mod File;
 
 pub const PLUGIN_CONFIGFILE: &'static str = "config.json";
+pub const PLUGIN_CONFIGUSERGROUPFILE: &'static str = "config_groupusers.json";
 
 pub(crate) fn GetMainConfigPath() -> PathBuf {
     let mut path = PathBuf::from(getHomeDir());
@@ -17,8 +18,9 @@ custom_derive! {
     pub enum QueryType {
         #[default]
         Unknown = 0x0,
-        QueryUser = 0x1,
-        QueryTableRowCountResultData = 0x2,
+        QueryUserById = 0x1,
+        QueryUserByName = 0x2,
+        QueryTableRowCountResultData = 0x3,
         // -----------------------
         QueryPatientResultData = 0x10,
         QueryPatientIdentifierResultData = 0x11,

@@ -9,9 +9,10 @@ pub enum KindOfDataType {
     Unknown = 0x0,
     PatientCore = 0x1,
     ConfigCore = 0x2,
-    Process = 0x3,
-    Form = 0x4,
-    ResultData = 0x5,
+    UserGroupsConfigCore = 0x3,
+    Process = 0x10,
+    Form = 0x11,
+    ResultData = 0x20,
     Error = 0x100,
 }
 
@@ -22,9 +23,10 @@ custom_derive! {
         Unknown = 0x0,
         COREDATAREPO = 0x1,
         CONFIGREPO = 0x2,
-        PANELREPO = 0x3,
-        ERRORREPO = 0x4,
-        RESULTREPO = 0x5,
+        CONFIGUSERGROUPREPO = 0x3,
+        PANELREPO = 0x4,
+        ERRORREPO = 0x5,
+        RESULTREPO = 0x6,
         TESTREPO = 0x100,
     }
 }

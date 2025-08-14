@@ -45,11 +45,15 @@ use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf};
 use uuid::Uuid;
 use Common::{
-    Helper::Functions::getHomeDir, Interfaces::IAuthorize::IAuthorize,
-    Net::SecureHttp::SecureHttpFactory, User::UserAuthManager::UserAuthManager,
+    Helper::Functions::{getHomeDir, to_static_str},
+    Interfaces::IAuthorize::IAuthorize,
+    Net::SecureHttp::SecureHttpFactory,
+    User::UserAuthManager::UserAuthManager,
 };
-use Entities::Data::UserCore::UserCore;
-use Infrastructure::MainSetup::MainConfigFactory;
+use Entities::Data::{ConfigMapper::MappingKey, UserCore::UserCore};
+use Infrastructure::MainSetup::{ConfigUsergroupFactory, MainConfigFactory};
+
+static __SIMULATEUSER__: bool = false;
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
@@ -86,12 +90,47 @@ impl IAuthorize for JwTokenManager {
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         userkeys: &str,
+        usergroupkeys: &str,
     ) -> String {
+        let mut group = String::default();
         let params: Vec<&str> = userkeys.split(';').collect();
         let userid = jwt.claims[params[0]].as_str().unwrap();
         let username = jwt.claims[params[1]].as_str().unwrap();
 
-        format!("{},{}", username, userid)
+        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
+        let claim = *keys.first().unwrap();
+        if jwt.claims[claim].is_array() {
+            let arr = jwt.claims[claim].as_array().unwrap();
+            for i in 1..keys.len() {
+                let found = arr.iter().enumerate().find(|s| {
+                    s.1.as_str()
+                        .unwrap()
+                        .to_lowercase()
+                        .eq(&keys[i].to_lowercase())
+                });
+
+                let result = found.is_some();
+                if result {
+                    let foundGroup = to_static_str(found.unwrap().1.as_str().unwrap().to_string());
+                    match foundGroup {
+                        "ROL-ACL-EZFINDINGS-EZFUser" => {
+                            group = format!(",{}", "ROL-ACL-EZFINDINGS-EZF-MV_Onco");
+                        }
+                        _ => {
+                            group = format!(",{}", foundGroup.to_string());
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        if __SIMULATEUSER__ {
+            // !!!here you can simulate to login with user belongs to another user group for test reasons!!!
+            "AD\\boerries,T+R1ESh2dRrztG/ZECZTwaCX6RIzAEDuUz0+iukJQl8=,ROL-ACL-EZFINDINGS-EZF-MV-HumGen".to_string()
+        } else {
+            format!("{},{}{}", username, userid, group)
+        }
     }
 
     fn HasUserGroup(
@@ -100,16 +139,23 @@ impl IAuthorize for JwTokenManager {
         usergroupkeys: &str,
     ) -> bool {
         let mut result = false;
-        let keys = usergroupkeys.split_once(';').unwrap();
-        if jwt.claims[keys.0].is_array() {
-            let arr = jwt.claims[keys.0].as_array().unwrap();
-            let found = arr.iter().enumerate().find(|s| {
-                s.1.as_str()
-                    .unwrap()
-                    .to_lowercase()
-                    .eq(&keys.1.to_lowercase())
-            });
-            result = found.is_some();
+        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
+        let claim = *keys.first().unwrap();
+        if jwt.claims[claim].is_array() {
+            let arr = jwt.claims[claim].as_array().unwrap();
+            for i in 1..keys.len() {
+                let found = arr.iter().enumerate().find(|s| {
+                    s.1.as_str()
+                        .unwrap()
+                        .to_lowercase()
+                        .eq(&keys[i].to_lowercase())
+                });
+
+                result = found.is_some();
+                if result {
+                    break;
+                }
+            }
         }
 
         result
@@ -180,6 +226,60 @@ impl JwTokenManager {
         !self.oiconfig.is_null()
     }
 
+    fn CreateUserGroupConfiguration(
+        &self,
+        jwt: &TokenData<HashMap<String, Value>>,
+        usergroupkeys: &str,
+        userIdent: &str,
+    ) -> bool {
+        let mut result = false;
+        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
+        let claim = *keys.first().unwrap();
+        if jwt.claims[claim].is_array() {
+            let parts = userIdent.split(',').collect::<Vec<&str>>();
+            let ref ident = format!("{},{}", parts[0], parts[1]);
+
+            let arr = jwt.claims[claim].as_array().unwrap();
+            let mut usergroups = ConfigUsergroupFactory::getConfigUserGroups();
+            for i in 1..keys.len() {
+                let found = arr.iter().enumerate().find(|s| {
+                    s.1.as_str()
+                        .unwrap()
+                        .to_lowercase()
+                        .eq(&keys[i].to_lowercase())
+                });
+
+                result = found.is_some();
+                if result {
+                    let group = to_static_str(found.unwrap().1.as_str().unwrap().to_string());
+                    match group {
+                        "ROL-ACL-EZFINDINGS-EZFUser" | "ROL-ACL-EZFINDINGS-EZF-MV_Onco" => {
+                            usergroups.onco_users.insert(
+                                MappingKey {
+                                    key: ident.to_string(),
+                                },
+                                "ROL-ACL-EZFINDINGS-EZF-MV_Onco".to_string(),
+                            );
+                        }
+                        "ROL-ACL-EZFINDINGS-EZF-MV-HumGen" => {
+                            usergroups.humgen_users.insert(
+                                MappingKey {
+                                    key: ident.to_string(),
+                                },
+                                group.to_string(),
+                            );
+                        }
+                        _ => todo!(),
+                    }
+                }
+            }
+
+            result = result && ConfigUsergroupFactory::rebuildUserGroups(&usergroups, true);
+        }
+
+        result
+    }
+
     fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
         let mut cookieValue = None;
         let mainConfig = MainConfigFactory::getConfig();
@@ -200,7 +300,8 @@ impl JwTokenManager {
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt, &mainConfig.oisidkey);
             let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
-            let username = self.CreateIdentifier(jwt, &mainConfig.oiuserkeys);
+            let userident =
+                self.CreateIdentifier(jwt, &mainConfig.oiuserkeys, &mainConfig.oiusergroupkeys);
 
             // Create a cookie with the session ID
             let doamin = match mainConfig.domain {
@@ -228,9 +329,14 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
+            // !!this is a temporary solution for a simple user management (GKO)
+            let mut result =
+                self.CreateUserGroupConfiguration(jwt, &mainConfig.oiusergroupkeys, &userident);
+
             let persistingResult =
-                crate::ApiHelper::ApiCalls::processPersistUser(&username, &userAsJson, false);
-            let mut result = persistingResult.is_ok();
+                crate::ApiHelper::ApiCalls::processPersistUser(&userident, &userAsJson, false);
+
+            result = result && persistingResult.is_ok();
             if !result {
                 Common::Logging::Logger::Log::Dump(
                     "Authorization error: {}",
@@ -242,6 +348,7 @@ impl JwTokenManager {
             result = result && self.addToken(&sid, token);
             if result {
                 cookieValue = Some(cookie.value().to_string());
+
                 let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
                 Common::Logging::Logger::Log::Dump(
                     "User login: {}",
@@ -371,10 +478,11 @@ pub(crate) mod JwTokenFactory {
     pub(crate) fn GetUserIdentifier(
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         userkeys: &str,
+        usergroupkeys: &str,
     ) -> String {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.CreateIdentifier(jwt, userkeys)
+        jwtManager.CreateIdentifier(jwt, userkeys, usergroupkeys)
     }
 
     pub(crate) fn GetToken(sessionId: &str) -> Option<String> {

@@ -52,4 +52,11 @@ pub(crate) struct Args {
         help = "Test the connectivity of the database."
     )]
     pub dbtest: bool,
+
+    #[arg(
+        short = 'g',
+        long = "usrgroups",
+        help = "Create usergroups from users in database"
+    )]
+    pub usergroups: bool,
 }

@@ -1,5 +1,31 @@
-/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or type from the `Interfaces` module.
-/// These imports are used for handling data interfaces and specifying the kind of data type within the configuration core.
+/// Represents the main configuration settings for the application.
+///
+/// # Fields
+/// - `function_modules`: A mapping of function module keys to their string representations.
+/// - `loglevel`: The logging level for the application.
+/// - `apikey`: The API key used for authentication.
+/// - `domain`: Optional domain name for the application.
+/// - `secureCookie`: Indicates if cookies should be marked as secure.
+/// - `httpOnlyCookie`: Indicates if cookies should be marked as HTTP only.
+/// - `cookieExpireSeconds`: The expiration time for cookies in seconds.
+/// - `baseUrlExtension`: Optional base URL extension.
+/// - `oisecretkeys`: Secret keys for OpenID integration.
+/// - `oisidkey`: Session ID key for OpenID.
+/// - `oiuserkeys`: User keys for OpenID.
+/// - `oiusergroupkeys`: User group keys for OpenID.
+/// - `oiaudienceid`: Audience ID for OpenID.
+/// - `oiredirectendpoint`: Redirect endpoint for OpenID.
+/// - `authorize`: Authorization endpoint.
+/// - `redirectafterlogin`: URL to redirect to after login.
+/// - `oilogoutaddr`: Logout address for OpenID.
+/// - `oiloginaddr`: Login address for OpenID.
+/// - `oiconfiguration`: Configuration string for OpenID.
+/// - `systemuser`: System user identifier.
+///
+/// # Methods
+/// - `to_json`: Serializes the configuration to a JSON string.
+/// - `findMappedValue`: Finds a mapped value in the provided search map based on the input value.
+use crate::Data::ConfigMapper::{find_keys_for_value, MappingKey};
 use crate::Interfaces::{IData::IData, KindOfDataType};
 use serde::{Deserialize, Serialize};
 use serde_json::{error, Error};
@@ -8,11 +34,6 @@ use uuid::Uuid;
 use Common::Helper::vectorize;
 use Common::Helper::Functions::to_static_str;
 use Common::Interfaces::IDynamic::IDynamic;
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct MappingKey {
-    pub key: String,
-}
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -51,49 +72,13 @@ impl MainConfig {
         result
     }
 
-    pub fn findKeyfromMapping(
-        &self,
-        value: &str,
-        searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<&'static str> {
-        let indexOption = searchmap
-            .iter()
-            .enumerate()
-            .find(|&r| r.1 .1.eq(value.to_lowercase().as_str()));
-
-        if let Some(index) = indexOption {
-            let key = index.1 .0.key.clone();
-            return Some(to_static_str(key));
-        }
-
-        None
-    }
-
-    pub fn findValue(
-        &self,
-        functionname: &str,
-        searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<&'static str> {
-        let result = searchmap.iter().find_map(|(key, val)| {
-            if key.key.eq(functionname) {
-                Some(to_static_str(val.clone()))
-            } else {
-                None
-            }
-        });
-
-        result
-    }
-
     pub fn findMappedValue(
         &self,
         inputvalue: &str,
         searchmap: &HashMap<MappingKey, String>,
     ) -> Option<&'static str> {
-        let foundkeys = MainConfig::find_keys_for_value(
-            &self.function_modules,
-            inputvalue.to_lowercase().as_str(),
-        );
+        let foundkeys =
+            find_keys_for_value(&self.function_modules, inputvalue.to_lowercase().as_str());
 
         let indexOption = foundkeys
             .iter()
@@ -106,21 +91,6 @@ impl MainConfig {
         }
 
         None
-    }
-
-    fn find_keys_for_value<'a>(
-        map: &'a HashMap<MappingKey, String>,
-        value: &str,
-    ) -> Vec<&'a MappingKey> {
-        map.iter()
-            .filter_map(|(key, val)| {
-                if val.to_lowercase().eq(value.to_lowercase().as_str()) {
-                    Some(key)
-                } else {
-                    None
-                }
-            })
-            .collect()
     }
 }
 

@@ -9,7 +9,7 @@
 /// // Example usage:
 /// let response = LoadFileResponse { /* fields */ };
 /// ```
-use crate::Responses::LoadFileResponse::LoadFileResponse;
+use crate::Responses::{LoadFileResponse::LoadFileResponse, SaveFileResponse::SaveFileResponse};
 use ::function_name::named;
 use UseCases::{
     Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
@@ -61,6 +61,10 @@ impl IDataSource for File {
         match op {
             KindOfOperation::Load => {
                 let response = LoadFileResponse::build(request.to_box());
+                return Ok(Box::new(response));
+            }
+            KindOfOperation::Save => {
+                let response = SaveFileResponse::build(request.to_box());
                 return Ok(Box::new(response));
             }
             _ => unimplemented!(),

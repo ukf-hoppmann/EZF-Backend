@@ -80,32 +80,6 @@ impl OdbcSupportedType for PatientResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
-#[welds(table = "patientIdentifierResultData")]
-pub(crate) struct PatientIdentifierResultData {
-    #[welds(primary_key)]
-    pub patientId: String,
-}
-
-impl OdbcSupportedType for PatientIdentifierResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..(cols + 1) {
-            match i {
-                1 => {
-                    this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
     #[welds(primary_key)]
@@ -148,6 +122,7 @@ pub(crate) struct FormListResultData {
     pub form_name: String,
     pub form_label: String,
     pub form_position: i32,
+    pub active: bool,
 }
 
 impl OdbcSupportedType for FormListResultData {
@@ -173,6 +148,9 @@ impl OdbcSupportedType for FormListResultData {
                 5 => {
                     this.form_position = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
+                6 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
                 _ => unreachable!(),
             }
         }
@@ -191,6 +169,7 @@ pub(crate) struct FieldListResultData {
     pub field_type: String,
     pub field_manatory: bool,
     pub field_order: i32,
+    pub active: bool,
 }
 
 impl OdbcSupportedType for FieldListResultData {
@@ -218,6 +197,9 @@ impl OdbcSupportedType for FieldListResultData {
                 }
                 6 => {
                     this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                7 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -347,6 +329,7 @@ pub(crate) struct ProcessValueIdResultData {
     pub patientId: String,
     pub processId: String,
     pub currentStep: i32,
+    pub active: bool,
     pub createdAt: NaiveDateTime,
 }
 
@@ -371,6 +354,9 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                     this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 5 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();
@@ -404,6 +390,7 @@ pub(crate) struct ProcessValueIdByPatientIdResultData {
     pub patientId: String,
     pub processId: String,
     pub currentStep: i32,
+    pub active: bool,
     pub createdAt: NaiveDateTime,
 }
 
@@ -428,6 +415,9 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
                     this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 5 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();
@@ -461,6 +451,7 @@ pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     pub patientId: String,
     pub processId: String,
     pub currentStep: i32,
+    pub active: bool,
     pub createdAt: NaiveDateTime,
 }
 
@@ -485,6 +476,9 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
                     this.currentStep = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
                 5 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
                     let ts = cursor
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();

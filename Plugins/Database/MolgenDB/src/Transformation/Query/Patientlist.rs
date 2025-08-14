@@ -28,11 +28,13 @@
 /// let patients = CreatePatientlist(&expressions, &mut repository, transaction).await?;
 /// ```
 use crate::{
-    CachedFilterManager::CacheFactory::{
-        createFilterManager, getTableFilterResults, SingletonReader,
+    CachedFilterManager::{
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CREATEDBY_COLUMN,
     },
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use std::sync::OnceLock;
 use welds::{state::DbState, Client, WeldsError};
@@ -45,17 +47,21 @@ use Entities::{
 pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    transaction: &dyn Client,
+    connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref expression = GetQueryExpression(&options.iter().nth(0).unwrap()).unwrap();
-    let filter = options.into_iter().nth(1);
+    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let filter = options.into_iter().nth(2);
 
     let patients;
 
+    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
+
     if filter.is_none() {
-        patients = readPatientTable(transaction).await?;
+        patients = readPatientTable(CREATEDBY_COLUMN, elements, connector).await?;
     } else {
         let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
 
@@ -64,7 +70,9 @@ pub(crate) async fn CreatePatientlist(
             &INSTANCE,
             None,
             filterUri,
-            transaction,
+            CREATEDBY_COLUMN,
+            elements,
+            connector,
         )
         .await?;
     }
@@ -88,7 +96,7 @@ pub(crate) async fn CreatePatientlist(
         let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
             expression,
             &[&patient.id],
-            transaction,
+            connector,
         )
         .await?;
         for patientIdentifier in patientIdentifiers.iter() {

@@ -25,6 +25,7 @@ use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
     Repositories::{
+        ConfigUserGroupRepository::ConfigUserGroupRepository,
         CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
         ResultDataRepository::ResultDataRepository,
     },
@@ -80,6 +81,39 @@ impl LoadResponse {
             .downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
             match request.repository {
+                KindOfRepoType::CONFIGUSERGROUPREPO => {
+                    let transActionResult;
+                    let mut repository = Box::new(ConfigUserGroupRepository::default());
+                    match request.userFunction {
+                        KindOfUserFunction::CONFIGURATION => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let result = crate::Transformation::Query::UserGroups::InitUserGroupsConfiguration(
+                                        &request.queries,
+                                        &mut repository,
+                                        &transaction,
+                                    )
+                                    .await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while initialize user groups from database",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
+                        _ => unimplemented!(),
+                    }
+                }
                 KindOfRepoType::COREDATAREPO => {
                     let transActionResult;
                     let mut repository = Box::new(CoreDataRepository::default());

@@ -41,7 +41,7 @@ pub(crate) async fn InsertOrUpdateUser(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let api_key = Uuid::new_v4().to_string();
-    let userExpression = GetQueryExpression(&QueryType::QueryUser.to_string()).unwrap();
+    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
     let userParams = username.split('|').collect::<Vec<_>>();
     let isSystemUser = userParams
         .get(0)

@@ -29,6 +29,7 @@ pub(crate) async fn CreateTemplateProcessList(
         let mut process = Box::new(Process::default());
         process.process_id = Some(processItem.id.clone());
         process.current_step = Some(1);
+        process.active = processItem.active;
         process.process_name = processItem.process_name.as_ref().unwrap().clone();
         repository.molgenDbData.push(process);
     }

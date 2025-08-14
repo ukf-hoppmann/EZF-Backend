@@ -18,7 +18,7 @@
   "oisecretkeys": "jwks_uri;x5c",
   "oisidkey": "sid",
   "oiuserkeys": "sub;unique_name;given_name;family_name",
-  "oiusergroupkeys": "group;ROL-ACL-EZFINDINGS-EZFUser",
+  "oiusergroupkeys": "group;ROL-ACL-EZFINDINGS-EZFUser;ROL-ACL-EZFINDINGS-EZF-MV_Onco;ROL-ACL-EZFINDINGS-EZF-MV-HumGen",
   "oiaudienceid": "a2b23783-c0cb-48bc-98aa-ee5eb448d693",
   "oiredirectendpoint": "https://bwhc-etl.uniklinik-freiburg.de/redirect",
   "authorize": "https://bwhc-etl.uniklinik-freiburg.de/authorize",

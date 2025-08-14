@@ -29,6 +29,10 @@ use Common::{
 };
 use Entities::Interfaces::IData::IData;
 
+pub(crate) const USER_TABLENAME: &'static str = "users";
+pub(crate) const USERNAME_COLUMN: &'static str = "username";
+pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
+
 #[derive(Default)]
 pub(crate) struct FilterManager<T>
 where
@@ -164,6 +168,8 @@ pub(crate) mod CacheFactory {
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
         filterUri: &str,
+        column: &str,
+        elements: &str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -181,6 +187,8 @@ pub(crate) mod CacheFactory {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 manager.tablename.as_ref(),
+                column,
+                elements,
                 manager.filterRules.as_ref(),
                 manager.sortColumn.as_ref(),
                 manager.startRow,

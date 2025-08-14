@@ -26,7 +26,8 @@ pub(crate) mod SqlScripts {
     struct ActivationAssets;
 
     // Select ----------------------------
-    const QUERY_USER: &'static str = "user.sql";
+    const QUERY_USERBYID: &'static str = "userbyid.sql";
+    const QUERY_USERBYNAME: &'static str = "userbyname.sql";
     const QUERY_TAVLEROWCOUNTRESULTDATA: &'static str = "tablerowcountresultdata.sql";
 
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
@@ -94,8 +95,17 @@ pub(crate) mod SqlScripts {
         let test = query.parse::<QueryType>();
         if let Ok(query) = test {
             match query {
-                QueryType::QueryUser => {
-                    let ref resourceOption = QueryAssets::get(QUERY_USER);
+                QueryType::QueryUserById => {
+                    let ref resourceOption = QueryAssets::get(QUERY_USERBYID);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryUserByName => {
+                    let ref resourceOption = QueryAssets::get(QUERY_USERBYNAME);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

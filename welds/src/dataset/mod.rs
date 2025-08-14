@@ -55,7 +55,7 @@ impl<T> DataSet<T> {
         Self { primary, related }
     }
 
-    pub fn iter(&self) -> DataSetIter<T> {
+    pub fn iter<'a>(&'a self) -> DataSetIter<'a, T> {
         DataSetIter {
             index: 0,
             inner: self,
@@ -92,7 +92,7 @@ impl<T> DataSet<T> {
     }
 
     /// access a <T> at a given index.
-    pub fn get(&self, index: usize) -> Option<DataAccessGuard<T>> {
+    pub fn get<'a>(&'a self, index: usize) -> Option<DataAccessGuard<'a, T>> {
         let obj = self.primary.get(index)?;
         Some(DataAccessGuard {
             inner: obj,

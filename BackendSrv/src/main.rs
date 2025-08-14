@@ -53,6 +53,17 @@ async fn main() {
             username = MainConfigFactory::getConfig().systemuser.to_string();
         }
 
+        if args.usergroups {
+            // If the user groups flag is set, initialize user groups.
+            let usergroupsConfig = functions::initUserGroupsConfiguration();
+            if usergroupsConfig.is_ok() {
+                println!("Usergroups successfully created.");
+            } else {
+                exitcode = 1;
+                println!("{}", usergroupsConfig.as_ref().err().unwrap());
+            }
+        }
+
         if args.path.is_some() {
             // If a path is specified, load files from the given directory or file list.
             if functions::loadFiles(&args, &username) {
@@ -71,7 +82,13 @@ async fn main() {
             }
         }
 
-        if !args.dbtest && !args.sysuser && !args.dir && !args.template && args.path.is_none() {
+        if !args.dbtest
+            && !args.sysuser
+            && !args.dir
+            && !args.usergroups
+            && !args.template
+            && args.path.is_none()
+        {
             // If no specific action is requested, start the API server.
             let apiThread = ApiStartUp::startApi();
             let _ = apiThread.unwrap().join();
