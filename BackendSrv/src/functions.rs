@@ -5,9 +5,11 @@ use Common::{
     Database::testConnection,
     Helper::Functions::{readfiletostring, to_static_str},
 };
-use Entities::Data::UserCore::UserCore;
+use Entities::Data::{Error::ErrorData, UserCore::UserCore};
 use Infrastructure::MainSetup::MainConfigFactory;
-use UserApi::ApiHelper::ApiCalls::{processInitUsergroupsConfiguration, processLoader, processSystemtUser};
+use UserApi::ApiHelper::ApiCalls::{
+    processInitUsergroupsConfiguration, processLoader, processSystemtUser,
+};
 
 /// Creates a system user with a username composed of two parts separated by an underscore.
 /// The parts are retrieved from the main configuration's `systemuser` field, or default to "Darth" and "Vader" if not present.
@@ -66,7 +68,7 @@ pub(crate) fn initUserGroupsConfiguration() -> Result<(), String> {
 ///
 /// # Returns
 /// * `bool` - Returns `true` if all files were processed successfully, `false` otherwise.
-pub(crate) fn loadFiles(args: &Args, username: &str) -> bool {
+pub(crate) fn loadFiles(args: &Args, username: &str) -> Option<ErrorData> {
     let mut loaderfiles = Vec::new();
     let path = args.path.as_ref().unwrap().to_path_buf();
     if args.dir {
@@ -96,7 +98,7 @@ pub(crate) fn loadFiles(args: &Args, username: &str) -> bool {
         files: loaderfiles.clone(),
     };
 
-    let mut result = false;
+    let mut result = None;
     let locker = Mutex::new(innerLoaderFiles);
 
     for index in 0..loaderfiles.len() {
@@ -106,9 +108,18 @@ pub(crate) fn loadFiles(args: &Args, username: &str) -> bool {
             let valueResult = serde_json::from_str(readResult.as_ref().unwrap());
             result = match valueResult {
                 Ok(value) => processLoader(username, &value, args.template),
-                Err(_) => false,
+                Err(e) => Some(ErrorData::new(
+                    &format!(
+                        "{} on {}.",
+                        "Failed to load file into database",
+                        chrono::Utc::now()
+                            .format("%Y-%m-%dT%H:%M:%S UTC")
+                            .to_string()
+                    ),
+                    Some(&e.to_string()),
+                )),
             };
-            if !result {
+            if result.is_some() {
                 break;
             }
         }

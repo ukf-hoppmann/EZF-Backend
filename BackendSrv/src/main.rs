@@ -73,9 +73,17 @@ async fn main() {
 
         if args.path.is_some() {
             // If a path is specified, load files from the given directory or file list.
-            if functions::loadFiles(&args, &username) {
+            let loadResult = functions::loadFiles(&args, &username);
+            if loadResult.is_none() {
                 println!("Successfully loaded file(s) for user: {}", username);
             } else {
+                let error = loadResult.unwrap();
+                println!(
+                    "Loader error: {}\n{}",
+                    error.userMessage,
+                    error.detailedMessage.as_ref().unwrap_or(&"".to_string())
+                );
+
                 exitcode = 2;
             }
         }

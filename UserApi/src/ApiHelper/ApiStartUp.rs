@@ -51,6 +51,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::_getProcessByIdTest,
         ApiDef::_getFormByIdTest,
         // persiting API functon calls
+        UiApi::persistProcessTemplate,
         UiApi::persistProcessForm,
         UiApi::persistPatient,
     ];

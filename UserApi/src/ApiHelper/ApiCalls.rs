@@ -41,8 +41,8 @@ use Infrastructure::{
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
-fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
-    let mut result = false;
+fn processDatasetLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
+    let result = None;
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
 
@@ -71,16 +71,12 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
-                if !result {
+                let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                if result.is_err() {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!(
-                            "Dataset loader error: {}\n{}",
-                            error.userMessage,
-                            error.detailedMessage.as_ref().unwrap_or(&"".to_string())
-                        );
+                        return Some(error);
                     }
                 }
             }
@@ -90,8 +86,8 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> bool {
     result
 }
 
-fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
-    let mut result = false;
+fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
+    let result = None;
     let mainConfig = MainConfigFactory::getConfig();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
 
@@ -112,16 +108,12 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json).is_ok();
-                if !result {
+                let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                if result.is_err() {
                     if let Ok(error) =
                         serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                     {
-                        println!(
-                            "Template loader error: {}\n{}",
-                            error.userMessage,
-                            error.detailedMessage.as_ref().unwrap_or(&"".to_string())
-                        );
+                        return Some(error);
                     }
                 }
             }
@@ -131,7 +123,7 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> bool {
     result
 }
 
-pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> bool {
+pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
     if isTemplate {
         processProcessesTemplateLoader(username, dbData)
     } else {

@@ -1,52 +1,51 @@
-//! # UiApi
-//!
-//! This module provides REST API endpoints for the User API, handling authentication, authorization, logging, and CRUD operations for patients and processes.
-//!
-//! ## Endpoints
-//!
-//! - `all_options`: Handles HTTP OPTIONS requests for CORS preflight.
-//! - `getVersion`: Returns the current version of the application.
-//! - `getAuthorize`: Handles user authorization and redirects after login.
-//! - `getRedirect`: Handles redirection after login with an ID token.
-//! - `logMessageFromUi`: Receives and logs messages from the UI with a specified log level.
-//! - `getLoginUrl`: Returns the login URL for authentication.
-//! - `getLogoutUrl`: Returns the logout URL for authentication.
-//! - `getLogout`: Logs out the user and clears authentication cookies.
-//! - `getPatientList`: Retrieves the list of patients.
-//! - `getTemplateProcessList`: Retrieves the list of template processes.
-//! - `getTemplateProcess`: Retrieves a specific template process by its ID.
-//! - `getTemplateForm`: Retrieves a specific template form by process and form ID.
-//! - `getProcessListByPatientId`: Retrieves the list of processes for a given patient ID.
-//! - `getProcessByProcessValueId`: Retrieves a process by its process value ID.
-//! - `getFormByProcessValueId`: Retrieves a form by process value ID and form ID.
-//! - `getProcessById`: Retrieves a process by ID, either as a template or a patient-specific process.
-//! - `getFormById`: Retrieves a form by ID, either as a template or a patient-specific form.
-//! - `persistProcessForm`: Persists a process form (create or update).
-//! - `persistPatient`: Persists a patient (create or update).
-//!
-//! ## Authentication
-//!
-//! Most endpoints require a valid JWT token for authentication, provided via the `JwToken` request guard. Some endpoints use an API key.
-//!
-//! ## Logging
-//!
-//! Each endpoint logs the user identity and function name for auditing and debugging purposes.
-//!
-//! ## Error Handling
-//!
-//! Endpoints return a `NetworkResponse` error type on failure, or the expected data wrapped in a `Result` on success.
-//!
-//! ## Dependencies
-//!
-//! - Uses Rocket for HTTP routing and request handling.
-//! - Uses Rocket Okapi for OpenAPI documentation.
-//! - Uses Serde for JSON serialization/deserialization.
-//! - Relies on internal modules for business logic, authentication, and logging.
+/// # UiApi REST Endpoints
+///
+/// This module provides REST API endpoints for user interface interactions in the EZF-Backend.
+/// It includes endpoints for authentication, authorization, logging, patient and process management,
+/// and template handling. All endpoints use Rocket framework and are documented with OpenAPI.
+///
+/// ## Authentication & Authorization
+/// - `getVersion`: Returns the backend service version.
+/// - `getAuthorize`: Handles user authorization and redirects after login.
+/// - `getRedirect`: Handles login redirection and sets authentication cookies.
+/// - `getLoginUrl`: Returns the login URL for authentication.
+/// - `getLogoutUrl`: Returns the logout URL for authentication.
+/// - `getLogout`: Logs out the user and clears authentication cookies.
+///
+/// ## Logging
+/// - `logMessageFromUi`: Receives and logs messages from the UI with specified log level.
+///
+/// ## Patient Endpoints
+/// - `getPatientList`: Retrieves the list of patients for the authenticated user.
+///
+/// ## Process Endpoints
+/// - `getTemplateProcessList`: Retrieves the list of template processes.
+/// - `getTemplateProcess`: Retrieves a specific template process by ID.
+/// - `getTemplateForm`: Retrieves a specific template form by process and form ID.
+/// - `getProcessListByPatientId`: Retrieves the list of processes for a specific patient.
+/// - `getProcessByProcessValueId`: Retrieves a process by its value ID.
+/// - `getFormByProcessValueId`: Retrieves a form by process value ID and form ID.
+/// - `getProcessById`: Retrieves a process by ID, supporting both template and non-template processes.
+/// - `getFormById`: Retrieves a form by ID, supporting both template and non-template forms.
+///
+/// ## Persistence Endpoints
+/// - `persistProcessTemplate`: Persists a process template to the database.
+/// - `persistProcessForm`: Persists a process form to the database.
+/// - `persistPatient`: Persists patient data to the database.
+///
+/// ## Miscellaneous
+/// - `all_options`: Handles HTTP OPTIONS requests for CORS support.
+///
+/// ## Notes
+/// - All endpoints require appropriate authentication and authorization.
+/// - Logging is performed for each endpoint to track user interactions.
+/// - Error handling is provided for persistence and data retrieval operations.
+/// - The module leverages Rocket's request guards and OpenAPI documentation for robust API management.
 use crate::ApiHelper::{
     ApiCalls::{
         getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
         processGetProcessById, processGetProcessListByPatientId, processGetTemplateForm,
-        processGetTemplateProcess, processPersistPatient, processPersistProcessForm,
+        processGetTemplateProcess, processLoader, processPersistPatient, processPersistProcessForm,
     },
     EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
     RequestGuards::{
@@ -77,37 +76,6 @@ use Infrastructure::MainSetup::MainConfigFactory;
 
 #[options("/<_..>")]
 pub fn all_options() {}
-
-// #[named]
-// #[openapi]
-// #[get("/api/<caller>?<parameters..>")]
-// pub fn callFunction(
-//     key: Result<JwToken<'_>, NetworkResponse>,
-//     caller: &str,
-//     parameters: Option<&str>,
-// ) -> Result<Json<Option<String>>, NetworkResponse> {
-//     let token = key?;
-//     Common::Logging::Logger::Log::Dump(
-//         "User identity {} for rest api function: {}",
-//         Common::Logging::LogConstants::LOGGERDEF,
-//         log::LevelFilter::Debug,
-//         &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-//     );
-
-//     let apiFunctionCaller = caller
-//         .to_uppercase()
-//         .parse::<crate::ApiHelper::RequestGuards::Urls::ApiUrlFunctionCaller>()
-//         .unwrap();
-
-//     match apiFunctionCaller {
-//         crate::ApiHelper::RequestGuards::Urls::ApiUrlFunctionCaller::VERSION => {
-//             let version_result = getVersion(Ok(token)).unwrap();
-//             return Ok(Json(Some(version_result)));
-//         } //_ => unreachable!(),
-//     }
-
-//     //Ok(Json(None))
-// }
 
 #[named]
 #[get("/version")]
@@ -499,6 +467,44 @@ pub fn getFormById(
 //////////////////////
 //// persist endpoints
 ///
+#[named]
+#[openapi]
+#[post("/persistProcessTemplate", format = "json", data = "<template>")]
+pub fn persistProcessTemplate(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    template: Json<serde_json::Value>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let token = key?;
+    let username = token.0 .0.to_string();
+
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
+    );
+
+    let valueResult = serde_json::from_str(&template.to_string());
+    let result = match valueResult {
+        Ok(value) => {
+            let sysuser = MainConfigFactory::getConfig().systemuser.to_string();
+            processLoader(&sysuser, &value, true)
+        } // loads the template into database
+        Err(e) => Some(ErrorData::new(
+            &format!(
+                "{} on {}.",
+                "Failed to load file into database",
+                chrono::Utc::now()
+                    .format("%Y-%m-%dT%H:%M:%S UTC")
+                    .to_string()
+            ),
+            Some(&e.to_string()),
+        )),
+    };
+
+    Ok(Json(result))
+}
+
 #[named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
