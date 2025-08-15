@@ -27,6 +27,5 @@
   "oiloginaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id={}&response_type=id_token&redirect_uri={}&response_mode=form_post&scope=openid&nonce={}",
   "oiconfiguration": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "systemuser": "system_user",
-  "usergroupsimulation": null,
-  "usersimulation": null
+  "usergroupsimulation": null
 }

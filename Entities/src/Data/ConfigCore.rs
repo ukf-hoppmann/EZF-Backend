@@ -60,7 +60,6 @@ pub struct MainConfig {
     pub oiconfiguration: String,
     pub systemuser: String,
     pub usergroupsimulation: Option<String>,
-    pub usersimulation: Option<String>,
 }
 
 impl MainConfig {

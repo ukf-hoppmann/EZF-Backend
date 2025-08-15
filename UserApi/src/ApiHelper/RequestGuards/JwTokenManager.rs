@@ -245,8 +245,11 @@ impl JwTokenManager {
         let mut cookieValue = None;
         let mainConfig = MainConfigFactory::getConfig();
 
-        self.simulateduser = mainConfig.usersimulation.clone();
-        self.simulatedusergroup = mainConfig.usergroupsimulation.clone();
+        if let Some(usergroupsimulation) = mainConfig.usergroupsimulation.as_ref() {
+            let usergroupParts = usergroupsimulation.split(',').collect::<Vec<&str>>();
+            self.simulateduser = Some(format!("{},{}", usergroupParts[0], usergroupParts[1]));
+            self.simulatedusergroup = Some(usergroupParts.last().unwrap().to_string());
+        }
 
         if self.saveOiConfig(&mainConfig.oiconfiguration) {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
@@ -298,7 +301,7 @@ impl JwTokenManager {
                 jwt,
                 &mainConfig.oiusergroupkeys,
                 &userident,
-                mainConfig.usergroupsimulation.as_ref(),
+                self.simulatedusergroup.as_ref(),
             );
 
             let persistingResult =
