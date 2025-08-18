@@ -18,7 +18,12 @@ $BASE_DIR/make.sh build --release
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "++               Initializing usergroups...            ++"
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-cargo run --release -q -- -g
+cargo run --release -q -- -g    # create initial user groups from database
+
+#echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
+#echo "++               Creating system user...               ++"
+#echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
+#cargo run --release -q -- -u   # create system user
 
 #caddy start --watch
 #caddy stop
