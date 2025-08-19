@@ -51,7 +51,7 @@ impl<T> FilterManager<T>
 where
     T: IData + Default + 'static,
 {
-    fn _reset(&mut self) {
+    fn reset(&mut self) {
         self.filterUri = String::default();
         self.tablename = String::default();
         self.sortColumn = None;
@@ -68,6 +68,7 @@ where
     }
 
     fn rebuild(&mut self, filter: &str) -> bool {
+        self.reset();
         let statFilter = to_static_str(filter.to_string());
 
         self.filterUri = statFilter.to_string();
