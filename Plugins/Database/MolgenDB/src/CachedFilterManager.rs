@@ -18,11 +18,8 @@
 use crate::Transformation::Query::UriFilterTableKey;
 use std::collections::HashMap;
 use Common::{
-    Database::{
-        MsSqlWorker::{
-            getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
-        },
-        UriQueryKey,
+    Database::MsSqlWorker::{
+        getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
     },
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
@@ -30,6 +27,10 @@ use Common::{
 use Entities::Interfaces::IData::IData;
 
 pub(crate) const USER_TABLENAME: &'static str = "users";
+pub(crate) const PATIENTS_TABLENAME: &'static str = "patients";
+
+pub(crate) const ID_COLUMN: &'static str = "id";
+pub(crate) const PROCESSID_COLUMN: &'static str = "process_id";
 pub(crate) const USERNAME_COLUMN: &'static str = "username";
 pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
 
@@ -39,7 +40,6 @@ where
     T: IData + Default + 'static,
 {
     filterUri: String,                                // URI string for the filter
-    tablename: String,                                // Name of the table being filtered
     sortColumn: Option<ColumnSort>,                   // column name with rule of sorting
     startRow: Option<usize>,                          // start row range for pagination
     endRow: Option<usize>,                            // end row range for pagination
@@ -53,7 +53,6 @@ where
 {
     fn reset(&mut self) {
         self.filterUri = String::default();
-        self.tablename = String::default();
         self.sortColumn = None;
         self.startRow = None;
         self.endRow = None;
@@ -70,13 +69,7 @@ where
     fn rebuild(&mut self, filter: &str) -> bool {
         self.reset();
         let statFilter = to_static_str(filter.to_string());
-
         self.filterUri = statFilter.to_string();
-        let tablename = getUrlQueryValueByKey(statFilter, &UriQueryKey::Table.to_string());
-        self.tablename = match tablename {
-            Some(tablename) => tablename,
-            None => return false,
-        };
 
         let sortResult =
             getUrlQueryValueByKey(statFilter, &UriFilterTableKey::SORTCOLS.to_string());
@@ -108,8 +101,7 @@ where
     }
 
     fn mustFilterd(&self) -> bool {
-        !self.tablename.is_empty()
-            || self.sortColumn.is_some()
+        self.sortColumn.is_some()
             || self.filterRules.is_some()
             || self.startRow.is_some()
             || self.endRow.is_some()
@@ -165,12 +157,20 @@ pub(crate) mod CacheFactory {
         manager.rebuild(filter);
     }
 
+    pub fn hasFilters<T>(instance: &'static OnceLock<SingletonReader<T>>) -> bool
+    where
+        T: IData + Default + 'static,
+    {
+        let s = getInstance(instance, None);
+        let manager = s.inner.lock().unwrap();
+        manager.mustFilterd()
+    }
+
     pub async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
+        sqlSelectionHeader: &str,
         filterUri: &str,
-        column: &str,
-        elements: &str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -187,9 +187,7 @@ pub(crate) mod CacheFactory {
         if manager.mustFilterd() {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
-                manager.tablename.as_ref(),
-                column,
-                elements,
+                sqlSelectionHeader,
                 manager.filterRules.as_ref(),
                 manager.sortColumn.as_ref(),
                 manager.startRow,

@@ -6,6 +6,9 @@ pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod TableRowCount;
 pub(crate) mod UserGroups;
+pub(crate) mod ViewByProcessId;
+
+pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]

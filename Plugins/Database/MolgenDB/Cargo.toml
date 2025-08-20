@@ -1,6 +1,6 @@
 [package]
 name = "MolgenDB"
-version = "1.4.22"
+version = "1.4.25"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Molgen database access (MS SQL Server)"
@@ -15,6 +15,7 @@ UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
 welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
 anyhow = "1.0.80"
+dyn-fmt = "0.4.0"
 log = "0.4.20"
 valico = "4.0.0"
 base64 = "0.22.0"

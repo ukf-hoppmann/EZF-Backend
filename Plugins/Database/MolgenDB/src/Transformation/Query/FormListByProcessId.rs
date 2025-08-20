@@ -7,7 +7,7 @@
 //!
 //! These imports are used to facilitate transformation and querying operations related to forms and processes in the MolgenDB plugin.
 use crate::{
-    DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
         Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
@@ -59,12 +59,11 @@ async fn CreateForms(
 }
 
 pub(crate) async fn CreateFormlistByProcessId(
+    processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = readProcessTable(connector).await?;
-
+) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let sqlScripts: Vec<_> = first.1.split(':').collect();
@@ -132,7 +131,7 @@ pub(crate) async fn CreateFormlistByProcessId(
         process.forms = Some(forms);
         processInterface = process;
         repository.molgenDbData.push(processInterface);
-        return Ok(processes);
+        return Ok(());
     }
 
     Err(WeldsError::RowNowFound)

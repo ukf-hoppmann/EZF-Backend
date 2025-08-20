@@ -486,10 +486,7 @@ pub fn persistProcessTemplate(
 
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
-        Ok(value) => {
-            let sysuser = MainConfigFactory::getConfig().systemuser.to_string();
-            processLoader(&sysuser, &value, true)
-        } // loads the template into database
+        Ok(value) => processLoader(&username, &value, true), // loads the template into database
         Err(e) => Some(ErrorData::new(
             &format!(
                 "{} on {}.",

@@ -20,7 +20,11 @@
 /// let patients = readPatientTable(&column, elements, &connector).await?;
 /// ```
 pub(crate) mod PatientReader {
-    use crate::InternalData::patient::DBPatient;
+    use crate::{
+        CachedFilterManager::PATIENTS_TABLENAME, InternalData::patient::DBPatient,
+        Transformation::Query::SELECT_TABLE_PART,
+    };
+    use dyn_fmt::AsStrFormatExt;
     use welds::{state::DbState, Client, WeldsError};
     use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
 
@@ -34,10 +38,8 @@ pub(crate) mod PatientReader {
         elements: &str,
         connector: &dyn Client,
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
-        let tablename = "patients";
-        let patients =
-            ReadAllTableDataForUserGroup::<DBPatient>(tablename, column, elements, connector)
-                .await?;
+        let expression = SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, column, elements]);
+        let patients = ReadAllTableDataForUserGroup::<DBPatient>(&expression, connector).await?;
         Ok(patients)
     }
 }

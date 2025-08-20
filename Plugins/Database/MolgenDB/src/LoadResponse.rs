@@ -35,6 +35,8 @@ use UseCases::{
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
 
+use crate::DataAccess::ProcessReader::ProcessReader::readProcessTable;
+
 /*
  * This struct represents the database response
  */
@@ -199,22 +201,26 @@ impl LoadResponse {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
-                                    let result =
-                                    crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading form list by process id",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        this.repository = Some(errorRepo);
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result =
+                                        crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
+                                            processes,
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        ).await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading form list by process id",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            this.repository = Some(errorRepo);
+                                        }
                                     }
                                 }
                                 this.repository
@@ -225,22 +231,57 @@ impl LoadResponse {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
-                                    let result =
-                                    crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading form fields by form id",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        this.repository = Some(errorRepo);
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result =
+                                        crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                            processes,
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        ).await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading form fields by form id",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            this.repository = Some(errorRepo);
+                                        }
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
+                        KindOfUserFunction::VIEWBYPROCESSID => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result =
+                                            crate::Transformation::Query::ViewByProcessId::CreateViewByProcessId(
+                                                processes,
+                                                &request.queries,
+                                                &mut repository,
+                                                &transaction,
+                                            )
+                                            .await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading view by process id",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            this.repository = Some(errorRepo);
+                                        }
                                     }
                                 }
                                 this.repository

@@ -1,41 +1,13 @@
 {
-  "function_modules": [
-    [
-      {
-        "key": "GetTemplateProcessList"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetFormListByProcessId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetFormFieldsByFormId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetProcessListByPatientId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "PersistProcessForm"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "ProcessTemplateLoader"
-      },
-      "ProcessTracker"
-    ]
+    "function_modules": [
+    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
+    [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
+    [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
+    [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
+    [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
+    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
+    [{ "key": "DatasetLoader" }, "ProcessTracker"],
+    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"]
   ],
   "loglevel": "debug",
   "apikey": "1234",

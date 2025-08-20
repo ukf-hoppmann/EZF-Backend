@@ -28,6 +28,7 @@ pub mod ProcessCore;
 pub mod Result;
 pub mod UserCore;
 pub mod UserGroupsConfigCore;
+pub mod ViewByProcessCore;
 
 pub mod ConfigMapper {
     use serde::{Deserialize, Serialize};

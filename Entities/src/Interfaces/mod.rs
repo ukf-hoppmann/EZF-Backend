@@ -12,6 +12,7 @@ pub enum KindOfDataType {
     UserGroupsConfigCore = 0x3,
     Process = 0x10,
     Form = 0x11,
+    ViewByProcess = 0x12,
     ResultData = 0x20,
     Error = 0x100,
 }
@@ -45,8 +46,8 @@ custom_derive! {
         PROCESSLISTBYPATIENTID = 0x7,
         FORMLISTBYPROCESSID = 0x8,
         FORMFIELDSBYFORMID = 0x9,
-        // ----------------------
         FORMBYPATIENTID = 0x10,
+        VIEWBYPROCESSID = 0x11,
         // loader ---------------
         DATASETLOADER = 0x20,
         PROCSSTEMPLATELOADER = 0x21,

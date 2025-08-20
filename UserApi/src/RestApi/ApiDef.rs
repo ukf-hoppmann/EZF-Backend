@@ -1,8 +1,42 @@
+/// Defines REST API endpoints for querying and retrieving user-related data.
+///
+/// # Endpoints
+///
+/// - `_getTableRowCountTest` / `_getTableRowCount`: Returns the row count for a table based on query parameters.
+/// - `_getPatientListTest` / `_getPatientList`: Retrieves a list of patients based on query parameters.
+/// - `_getProcessListByIdTest` / `_getProcessListById`: Retrieves a list of processes for a given patient ID.
+/// - `_getProcessByIdTest` / `_getProcessById`: Retrieves a process or template process by ID and template flag.
+/// - `_getFormByIdTest` / `_getFormById`: Retrieves a form or template form by process/form ID and template flag.
+/// - `_getViewByProcessIdTest` / `_getViewByProcessId`: Retrieves a view by process ID.
+///
+/// # Authentication
+///
+/// All endpoints require a valid JWT token for authentication, passed as a request guard.
+///
+/// # Query Parameters
+///
+/// Endpoints accept query parameters for filtering, sorting, and pagination. The parameters are encoded and passed as strings.
+///
+/// # Internal Functions
+///
+/// Functions with `skip = true` in their OpenAPI annotation are used internally and are not documented in the OpenAPI spec.
+///
+/// # Logging
+///
+/// Each endpoint logs user identity and query parameters for debugging and auditing purposes.
+///
+/// # Error Handling
+///
+/// Endpoints return `NetworkResponse::BadRequest` for missing or invalid parameters.
+///
+/// # Dependencies
+///
+/// Relies on helper functions for processing queries and retrieving data from the database.
 use crate::ApiHelper::{
     ApiCalls::{
         processGetFormByFormId, processGetPatientList, processGetProcessById,
         processGetProcessListByPatientId, processGetTableCount, processGetTemplateForm,
-        processGetTemplateProcess,
+        processGetTemplateProcess, processGetViewByProcessId,
     },
     RequestGuards::JWToken::{JwToken, NetworkResponse},
 };
@@ -12,7 +46,10 @@ use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use urlencoding::encode;
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
-use Entities::Data::{FormCore::Form, PatientCore::PatientCore, ProcessCore::Process};
+use Entities::Data::{
+    FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
+    ViewByProcessCore::ViewByProcess,
+};
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Default, FromForm, JsonSchema)]
@@ -426,6 +463,76 @@ pub fn _getFormById(
             Err(_) => Json(None),
         };
     }
+
+    Ok(returnData)
+}
+
+#[named]
+#[openapi(
+    tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
+)]
+#[get("/_getViewByProcessIdTest?<query..>")]
+pub fn _getViewByProcessIdTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getViewByProcessId?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/_getViewByProcessId?<query..>")]
+pub fn _getViewByProcessId(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<String>,
+) -> Result<Json<Option<Vec<ViewByProcess>>>, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let userIdent = token.0 .0.to_string();
+    let result = processGetViewByProcessId(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
 
     Ok(returnData)
 }

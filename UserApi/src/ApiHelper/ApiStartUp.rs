@@ -44,12 +44,14 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::_getProcessListById,
         ApiDef::_getProcessById,
         ApiDef::_getFormById,
+        ApiDef::_getViewByProcessId,
         // new API function calls as test version for swagger ui
         ApiDef::_getTableRowCountTest,
         ApiDef::_getPatientListTest,
         ApiDef::_getProcessListByIdTest,
         ApiDef::_getProcessByIdTest,
         ApiDef::_getFormByIdTest,
+        ApiDef::_getViewByProcessIdTest,
         // persiting API functon calls
         UiApi::persistProcessTemplate,
         UiApi::persistProcessForm,
@@ -160,7 +162,7 @@ pub fn preapreRocketRestApi(
             };
 
             uiConfig.show_extensions = true;
-            uiConfig.max_displayed_tags = 5;
+            uiConfig.max_displayed_tags = 10;
             uiConfig.default_model_expand_depth = 3;
             uiConfig.doc_expansion = rocket_okapi::swagger_ui::DocExpansion::List;
             uiConfig.default_model_rendering =

@@ -51,6 +51,17 @@ pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
     .build()
 }
 
+pub(crate) fn BuildViewByProcessId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::VIEWBYPROCESSID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
 pub(crate) fn BuildSavingProcessForm(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::FORMBYPATIENTID,

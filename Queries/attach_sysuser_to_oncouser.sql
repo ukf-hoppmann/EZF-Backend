@@ -17,7 +17,7 @@ BEGIN
              id
          FROM users
          WHERE
-             username LIKE 'AD\kohnke%'
+             username LIKE 'AD\boerries%'
  	)
 	SELECT @ONCOUSERID = (SELECT id FROM oncoUserResultData);
 END;

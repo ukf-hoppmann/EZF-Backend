@@ -25,16 +25,17 @@ use std::sync::OnceLock;
 /// ```
 use crate::{
     CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CacheFactory::{createFilterManager, getTableFilterResults, hasFilters, SingletonReader},
         CREATEDBY_COLUMN,
     },
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::TableRowCountResultData,
-    Transformation::Query::UserGroups::CreateUserGroupIds,
+    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
 };
+use dyn_fmt::AsStrFormatExt;
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
-use Common::Helper::Functions::to_static_str;
+use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -45,6 +46,9 @@ pub(crate) async fn GetTableRowCount(
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
+    let mut runFilters = false;
+    let mut filterUri = "";
+
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
     let expressionEnvelope =
@@ -55,14 +59,22 @@ pub(crate) async fn GetTableRowCount(
     let ref elements = CreateUserGroupIds(workingUser, connector).await?;
 
     if filter.is_some() {
-        let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
         createFilterManager(&INSTANCE, filterUri);
+        runFilters = hasFilters(&INSTANCE);
+    }
+
+    if runFilters {
+        let tablename =
+            getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string()).unwrap_or_default();
+        let sqlSelectionHeader =
+            SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
+            &sqlSelectionHeader,
             filterUri,
-            CREATEDBY_COLUMN,
-            elements,
             connector,
         )
         .await?;

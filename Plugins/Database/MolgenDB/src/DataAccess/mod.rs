@@ -48,6 +48,8 @@ pub(crate) mod SqlScripts {
         "processValueIdByPatientIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
         "processValueIdByPatientAndProcessIdResultData.sql";
+    const QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA: &'static str =
+        "processValueIdsByProcessIdResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -246,6 +248,16 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessValueIdsByProcessIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

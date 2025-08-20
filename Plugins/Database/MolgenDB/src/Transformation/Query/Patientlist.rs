@@ -29,16 +29,21 @@
 /// ```
 use crate::{
     CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CacheFactory::{createFilterManager, getTableFilterResults, hasFilters, SingletonReader},
         CREATEDBY_COLUMN,
     },
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
-    Transformation::Query::UserGroups::CreateUserGroupIds,
+    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
 };
+use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
 use welds::{state::DbState, Client, WeldsError};
-use Common::{Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str};
+use Common::{
+    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
+    Helper::Functions::to_static_str,
+    Net::getUrlQueryValueByKey,
+};
 use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
@@ -50,28 +55,37 @@ pub(crate) async fn CreatePatientlist(
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
+    let patients;
+    let mut runFilters = false;
+    let mut filterUri = "";
+
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
     let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let filter = options.into_iter().nth(2);
 
-    let patients;
-
     let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     let ref elements = CreateUserGroupIds(workingUser, connector).await?;
 
-    if filter.is_none() {
+    if filter.is_some() {
+        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+        createFilterManager(&INSTANCE, filterUri);
+        runFilters = hasFilters(&INSTANCE);
+    }
+
+    if !runFilters {
         patients = readPatientTable(CREATEDBY_COLUMN, elements, connector).await?;
     } else {
-        let filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+        let tablename =
+            getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string()).unwrap_or_default();
+        let sqlSelectionHeader =
+            SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
 
-        createFilterManager(&INSTANCE, filterUri);
         patients = getTableFilterResults::<PatientCore, DBPatient>(
             &INSTANCE,
             None,
+            &sqlSelectionHeader,
             filterUri,
-            CREATEDBY_COLUMN,
-            elements,
             connector,
         )
         .await?;

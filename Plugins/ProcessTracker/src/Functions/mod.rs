@@ -40,6 +40,9 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::GetProcessListByPatientId => {
                     super::Builder::BuildProcessListByPatientId(params)
                 }
+                ProcessTrackerFuncton::GetViewByProcessId => {
+                    super::Builder::BuildViewByProcessId(params)
+                }
                 // writing to database
                 ProcessTrackerFuncton::PersistProcessForm => {
                     super::Builder::BuildSavingProcessForm(params)

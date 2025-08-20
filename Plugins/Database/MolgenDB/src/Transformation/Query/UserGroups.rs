@@ -26,7 +26,9 @@ use crate::{
     CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::users::DBUser,
+    Transformation::Query::SELECT_TABLE_PART,
 };
+use dyn_fmt::AsStrFormatExt;
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
     Database::MsSqlWorker::{fetchDataAsync, ReadAllTableDataForUserGroup},
@@ -48,13 +50,8 @@ pub(crate) async fn CreateUserGroupIds(
 ) -> anyhow::Result<String, WeldsError> {
     let ref elements = ConfigUsergroupFactory::CreateUsernameListFromUserGroups(workingUser);
 
-    let userIdList = ReadAllTableDataForUserGroup::<DBUser>(
-        USER_TABLENAME,
-        USERNAME_COLUMN,
-        elements,
-        connector,
-    )
-    .await?;
+    let sqlSelectionHeader = SELECT_TABLE_PART.format(&[USER_TABLENAME, USERNAME_COLUMN, elements]);
+    let userIdList = ReadAllTableDataForUserGroup::<DBUser>(&sqlSelectionHeader, connector).await?;
 
     let userIdList = userIdList
         .into_iter()

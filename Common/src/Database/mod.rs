@@ -44,7 +44,6 @@ pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
-pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -96,11 +95,9 @@ custom_derive! {
 pub mod MsSqlWorker {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery;
-    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule, SELECT_TABLE_PART};
+    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
     use crate::Helper::Functions::to_static_str;
     use crate::Net::getUrlQueryValueByKey;
-    use dyn_fmt::AsStrFormatExt;
-    //use strfmt::Format;
     use welds::state::DbState;
     use welds::{Client, Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
@@ -303,46 +300,20 @@ pub mod MsSqlWorker {
     }
 
     pub async fn ReadAllTableDataForUserGroup<T>(
-        tablename: &str,
-        column: &str,
-        elements: &str,
+        expression: &str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
         T: TryFrom<Row>,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let expression = SELECT_TABLE_PART.format(&[tablename, column, elements]);
         let userResult = fetchDataAsync::<T>(&expression, &[], connector).await?;
         Ok(userResult)
     }
 
-    // pub async fn ReadAllUsersWithUsernames<T>(
-    //     usernames: &Vec<String>,
-    //     connector: &dyn Client,
-    // ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    // where
-    //     T: TryFrom<Row>,
-    //     WeldsError: From<<T as TryFrom<Row>>::Error>,
-    // {
-    //     let usernameList = usernames
-    //         .iter()
-    //         .map(|x| format!("'{}'", x.to_string()))
-    //         .collect::<Vec<_>>()
-    //         .join(",");
-
-    //     let tablename = "users";
-    //     let column = "username";
-    //     let expression = SELECT_TABLE_PART.format(&[tablename, column, usernameList.as_str()]);
-    //     let userResult = fetchDataAsync::<T>(&expression, &[], connector).await?;
-    //     Ok(userResult)
-    // }
-
     pub async fn executeTableFilterQuery<T>(
         expressionEnvelope: Option<&String>,
-        tablename: &str,
-        column: &str,
-        elements: &str,
+        sqlSelectionHeader: &str,
         filterRules: Option<&Vec<(String, ColumnFilter)>>,
         sortColumn: Option<&ColumnSort>,
         startRow: Option<usize>,
@@ -354,9 +325,7 @@ pub mod MsSqlWorker {
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let ref filterExpression = buildSqlTableFilterQuery(
-            tablename,
-            column,
-            elements,
+            sqlSelectionHeader,
             filterRules,
             sortColumn,
             startRow,

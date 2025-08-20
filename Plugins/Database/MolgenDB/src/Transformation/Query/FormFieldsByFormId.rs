@@ -28,7 +28,7 @@
 /// let result = CreateFormFieldsByFormId(&expressions, &mut repository, connector).await?;
 /// ```
 use crate::{
-    DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
         KindOfFieldType,
@@ -44,12 +44,11 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn CreateFormFieldsByFormId(
+    processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = readProcessTable(connector).await?;
-
+) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let sqlScripts: Vec<_> = first.1.split(':').collect();
@@ -231,7 +230,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 form.form_fields = Some(fields);
                 repository.molgenDbData.push(form);
 
-                return Ok(processes);
+                return Ok(());
             }
         }
     }

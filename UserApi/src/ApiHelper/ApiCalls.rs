@@ -30,7 +30,7 @@ use std::io::ErrorKind;
 use Entities::{
     Data::{
         ConfigMapper::findValue, Error::ErrorData, FormCore::Form, PatientCore::PatientCore,
-        ProcessCore::Process, Result::ResultData,
+        ProcessCore::Process, Result::ResultData, ViewByProcessCore::ViewByProcess,
     },
     Interfaces::IData::IData,
 };
@@ -471,6 +471,44 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
                 if let Ok(processes) = patientResult.as_ref() {
                     returnValue = Ok(processes.clone());
                 }
+            }
+        }
+    }
+
+    returnValue
+}
+
+pub fn processGetViewByProcessId(
+    userIdent: &str,
+    query: Option<&String>,
+) -> Result<Vec<ViewByProcess>> {
+    let filter = match query {
+        Some(x) => format!(";{}", x),
+        None => String::default(),
+    };
+
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessId.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}{}",
+            userIdent,
+            QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
+            filter
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
+                returnValue = match resultValue {
+                    Ok(value) => Ok(value),
+                    Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
+                };
             }
         }
     }

@@ -505,6 +505,44 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processValueIdsByProcessIdResultData")]
+pub(crate) struct ProcessValueIdsByProcessIdResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub patient_id: String,
+    pub process_id: String,
+    pub created_by: String,
+}
+
+impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.patient_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.process_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "formValueIdResultData")]
 pub(crate) struct FormValueIdResultData {
     #[welds(primary_key)]
