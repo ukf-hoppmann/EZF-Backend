@@ -18,8 +18,11 @@
 use crate::Transformation::Query::UriFilterTableKey;
 use std::collections::HashMap;
 use Common::{
-    Database::MsSqlWorker::{
-        getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
+    Database::{
+        MsSqlWorker::{
+            getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
+        },
+        UriQueryKey,
     },
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
@@ -71,6 +74,8 @@ where
         let statFilter = to_static_str(filter.to_string());
         self.filterUri = statFilter.to_string();
 
+        let tablename = getUrlQueryValueByKey(statFilter, &UriQueryKey::Table.to_string());
+
         let sortResult =
             getUrlQueryValueByKey(statFilter, &UriFilterTableKey::SORTCOLS.to_string());
         self.sortColumn = match sortResult {
@@ -97,11 +102,12 @@ where
             }
         }
 
-        self.mustFilterd()
+        self.mustFilterd(tablename)
     }
 
-    fn mustFilterd(&self) -> bool {
-        self.sortColumn.is_some()
+    fn mustFilterd(&self, tablename: Option<String>) -> bool {
+        tablename.is_some()
+            || self.sortColumn.is_some()
             || self.filterRules.is_some()
             || self.startRow.is_some()
             || self.endRow.is_some()
@@ -112,7 +118,10 @@ pub(crate) mod CacheFactory {
     use crate::CachedFilterManager::FilterManager;
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
-    use Common::Database::MsSqlWorker::executeTableFilterQuery;
+    use Common::{
+        Database::{MsSqlWorker::executeTableFilterQuery, UriQueryKey},
+        Net::getUrlQueryValueByKey,
+    };
     use Entities::Interfaces::IData::IData;
 
     pub(crate) struct SingletonReader<T>
@@ -145,7 +154,8 @@ pub(crate) mod CacheFactory {
         T: IData + Default + 'static,
     {
         let s = getInstance::<T>(instance, Some(filterUri));
-        let _manager = s.inner.lock().unwrap();
+        let mut manager = s.inner.lock().unwrap();
+        manager.rebuild(filterUri);
     }
 
     pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
@@ -157,20 +167,24 @@ pub(crate) mod CacheFactory {
         manager.rebuild(filter);
     }
 
-    pub fn hasFilters<T>(instance: &'static OnceLock<SingletonReader<T>>) -> bool
+    pub fn hasFilters<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        filterUri: &'static str,
+    ) -> bool
     where
         T: IData + Default + 'static,
     {
         let s = getInstance(instance, None);
         let manager = s.inner.lock().unwrap();
-        manager.mustFilterd()
+        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
+        manager.mustFilterd(tablename)
     }
 
     pub async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
-        filterUri: &str,
+        filterUri: &'static str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -183,8 +197,8 @@ pub(crate) mod CacheFactory {
         if !filterUri.is_empty() && (manager.filterUri != filterUri) {
             manager.rebuild(filterUri);
         }
-
-        if manager.mustFilterd() {
+        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
+        if manager.mustFilterd(tablename) {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 sqlSelectionHeader,

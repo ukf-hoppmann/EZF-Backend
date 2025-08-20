@@ -54,14 +54,14 @@ pub(crate) async fn InsertOrUpdateUser(
         .map_or_else(|| systemUser.clone(), |&s| s.to_string());
 
     let mut systemUserId = String::default();
-    let mut foundUser =
+    let mut _foundUser =
         fetchDataAsync::<DBUser>(&userExpression, &[&systemUser], transaction).await?;
-    if !foundUser.is_empty() {
-        systemUserId = foundUser.first().unwrap().id.clone();
+    if !_foundUser.is_empty() {
+        systemUserId = _foundUser.first().unwrap().id.clone();
     }
 
     if !isSystemUser {
-        foundUser = fetchDataAsync::<DBUser>(&userExpression, &[&authUser], transaction).await?;
+        _foundUser = fetchDataAsync::<DBUser>(&userExpression, &[&authUser], transaction).await?;
     }
 
     let mut affectedRows = 0;

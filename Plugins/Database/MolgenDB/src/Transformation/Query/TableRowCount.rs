@@ -61,7 +61,7 @@ pub(crate) async fn GetTableRowCount(
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
         createFilterManager(&INSTANCE, filterUri);
-        runFilters = hasFilters(&INSTANCE);
+        runFilters = hasFilters(&INSTANCE, filterUri);
     }
 
     if runFilters {
