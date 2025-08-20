@@ -59,8 +59,7 @@ pub(crate) mod UserGroupAuthentication {
                         .eq(&keys[i].to_lowercase())
                 });
 
-                result = found.is_some();
-                if result {
+                if found.is_some() {
                     let mut foundGroup =
                         to_static_str(found.unwrap().1.as_str().unwrap().to_string());
                     if simulatedUsergroup.is_some() {
@@ -69,6 +68,7 @@ pub(crate) mod UserGroupAuthentication {
 
                     match foundGroup {
                         ROLE_EZF | ROLE_ONCO => {
+                            result = true;
                             usergroups.onco_users.insert(
                                 MappingKey {
                                     key: ident.to_string(),
@@ -77,6 +77,7 @@ pub(crate) mod UserGroupAuthentication {
                             );
                         }
                         ROLE_HUMGEN => {
+                            result = true;
                             if simulatedUsergroup.is_some() {
                                 usergroups.humgen_users.insert(
                                     MappingKey {

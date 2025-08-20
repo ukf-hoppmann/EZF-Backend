@@ -94,7 +94,9 @@ pub(crate) async fn InsertOrUpdateUser(
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
             let transactionResult;
-            if isSystemUser && foundUser.is_empty() {
+            if isSystemUser
+            /*&& foundUser.is_empty()*/
+            {
                 transactionResult = executeAsync(
                     &insertuserExpression,
                     &[
@@ -109,7 +111,9 @@ pub(crate) async fn InsertOrUpdateUser(
                 )
                 .await?;
                 affectedRows = transactionResult.rows_affected();
-            } else if !isSystemUser && foundUser.is_empty() {
+            } else if !isSystemUser
+            /*&& foundUser.is_empty()*/
+            {
                 if systemUserId.is_empty() {
                     systemUserId = userCore.id.clone();
                 }
