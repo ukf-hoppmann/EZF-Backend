@@ -4,6 +4,11 @@ SELECT DISTINCT
 	,processvalues.patient_id 
 	,processvalues.process_id
 	,processvalues.created_by
+	,pat.primary_hospital_id
+	,pat.first_name
+	,pat.last_name
+	,pat.date_of_birth
+	,pat.sex 
 FROM process_values processvalues
 INNER JOIN patients pat ON 
 	pat.id = processvalues.patient_id

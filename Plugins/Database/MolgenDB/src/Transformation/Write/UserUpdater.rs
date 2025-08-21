@@ -88,15 +88,13 @@ pub(crate) async fn InsertOrUpdateUser(
     }
 
     let encodedData = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&encodedData.to_string());
-    if let Ok(decodedJson) = encodedJson {
+    let decodedJsonResult = general_purpose::STANDARD.decode(&encodedData.to_string());
+    if let Ok(decodedJson) = decodedJsonResult {
         let json = String::from_utf8(decodedJson).unwrap();
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
             let transactionResult;
-            if isSystemUser
-            /*&& foundUser.is_empty()*/
-            {
+            if isSystemUser {
                 transactionResult = executeAsync(
                     &insertuserExpression,
                     &[
@@ -111,9 +109,7 @@ pub(crate) async fn InsertOrUpdateUser(
                 )
                 .await?;
                 affectedRows = transactionResult.rows_affected();
-            } else if !isSystemUser
-            /*&& foundUser.is_empty()*/
-            {
+            } else {
                 if systemUserId.is_empty() {
                     systemUserId = userCore.id.clone();
                 }

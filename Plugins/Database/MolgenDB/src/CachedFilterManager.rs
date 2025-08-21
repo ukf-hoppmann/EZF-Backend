@@ -149,13 +149,19 @@ pub(crate) mod CacheFactory {
         })
     }
 
-    pub fn createFilterManager<T>(instance: &'static OnceLock<SingletonReader<T>>, filterUri: &str)
+    pub fn createFilterManager<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        filterUri: &'static str,
+    ) -> bool
     where
         T: IData + Default + 'static,
     {
         let s = getInstance::<T>(instance, Some(filterUri));
         let mut manager = s.inner.lock().unwrap();
         manager.rebuild(filterUri);
+
+        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
+        manager.mustFilterd(tablename)
     }
 
     pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
@@ -165,19 +171,6 @@ pub(crate) mod CacheFactory {
         let s = getInstance::<T>(instance, None);
         let mut manager = s.inner.lock().unwrap();
         manager.rebuild(filter);
-    }
-
-    pub fn hasFilters<T>(
-        instance: &'static OnceLock<SingletonReader<T>>,
-        filterUri: &'static str,
-    ) -> bool
-    where
-        T: IData + Default + 'static,
-    {
-        let s = getInstance(instance, None);
-        let manager = s.inner.lock().unwrap();
-        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
-        manager.mustFilterd(tablename)
     }
 
     pub async fn getTableFilterResults<T1, T2>(

@@ -1,23 +1,9 @@
-/// Represents a view of a process, including its associated patient and forms.
+/// Represents a view of data grouped by process, containing the associated process and a list of patients with their respective form fields.
 ///
 /// # Fields
 /// - `process`: The process associated with this view.
-/// - `patient`: The patient core data associated with the process.
-/// - `forms`: A list of forms related to the process and patient.
-///
-/// # Traits
-/// - Implements `Send` and `Sync` for thread safety.
-/// - Implements `IDynamic` for dynamic type casting.
-/// - Implements `IData` for data type identification, boxing, and JSON serialization.
-///
-/// # Serialization
-/// - Uses camelCase for field names in serialization.
-/// - Supports serialization and deserialization via Serde.
-/// - Supports JSON schema generation via Schemars.
-///
-/// # Usage
-/// Used as part of a collection (`ViewRoot`) to represent multiple process views.
-use crate::Data::FormCore::Form;
+/// - `patientsByProcess`: A vector of `ViewByPatient` structs, each representing a patient and their fields grouped by form.
+use crate::Data::FieldCore::Field;
 use crate::Data::PatientCore::PatientCore;
 use crate::Data::ProcessCore::Process;
 use crate::Interfaces::IData::IData;
@@ -35,10 +21,18 @@ use Common::Interfaces::IDynamic::IDynamic;
 pub struct ViewByProcess {
     #[serde(rename = "process")]
     pub process: Process,
+    #[serde(rename = "patientsByProcess")]
+    pub patientsByProcess: Vec<ViewByPatient>,
+}
+
+#[repr(C)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewByPatient {
     #[serde(rename = "patient")]
     pub patient: PatientCore,
-    #[serde(rename = "forms")]
-    pub forms: Vec<Form>,
+    #[serde(rename = "fieldsByForm")]
+    pub fieldsByForms: Vec<Vec<Field>>,
 }
 
 /*

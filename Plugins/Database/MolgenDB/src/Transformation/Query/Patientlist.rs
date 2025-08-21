@@ -29,7 +29,7 @@
 /// ```
 use crate::{
     CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, hasFilters, SingletonReader},
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN,
     },
     DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
@@ -69,8 +69,7 @@ pub(crate) async fn CreatePatientlist(
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
-        createFilterManager(&INSTANCE, filterUri);
-        runFilters = hasFilters(&INSTANCE, filterUri);
+        runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
     if !runFilters {

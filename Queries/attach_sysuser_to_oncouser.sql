@@ -17,7 +17,12 @@ BEGIN
              id
          FROM users
          WHERE
-             username LIKE 'AD\boerries%'
+             username LIKE 'AD\\boerries%'
+             OR username LIKE 'AD\falkenju%'
+             OR username LIKE 'AD\kohnke%'
+             OR username LIKE 'AD\hoppmann%'
+             OR username LIKE 'AD\gassensj%'
+             OR username LIKE 'AD\voigtfr%'
  	)
 	SELECT @ONCOUSERID = (SELECT id FROM oncoUserResultData);
 END;

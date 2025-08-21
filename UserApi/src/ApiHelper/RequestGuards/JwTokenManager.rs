@@ -115,8 +115,7 @@ impl IAuthorize for JwTokenManager {
                         .eq(&keys[i].to_lowercase())
                 });
 
-                let result = found.is_some();
-                if result {
+                if found.is_some() {
                     let mut foundGroup =
                         to_static_str(found.unwrap().1.as_str().unwrap().to_string());
                     if self.isSimulatedUserGroup() {
