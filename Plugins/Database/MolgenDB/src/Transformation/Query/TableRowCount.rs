@@ -74,6 +74,7 @@ pub(crate) async fn GetTableRowCount(
             expressionEnvelope.as_ref(),
             &sqlSelectionHeader,
             filterUri,
+            None,
             connector,
         )
         .await?;

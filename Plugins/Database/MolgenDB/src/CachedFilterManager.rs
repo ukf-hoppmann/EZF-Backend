@@ -65,11 +65,11 @@ where
 
     fn build(filter: &str) -> Self {
         let mut this = FilterManager::<T>::default();
-        this.rebuild(filter);
+        this.rebuild(filter, None);
         this
     }
 
-    fn rebuild(&mut self, filter: &str) -> bool {
+    fn rebuild(&mut self, filter: &str, exclude: Option<Vec<UriFilterTableKey>>) -> bool {
         self.reset();
         let statFilter = to_static_str(filter.to_string());
         self.filterUri = statFilter.to_string();
@@ -102,6 +102,16 @@ where
             }
         }
 
+        if let Some(exVec) = exclude {
+            for key in exVec.into_iter() {
+                match key {
+                    UriFilterTableKey::STARTROW => self.startRow = None,
+                    UriFilterTableKey::ENDROW => self.endRow = None,
+                    _ => todo!(),
+                }
+            }
+        }
+
         self.mustFilterd(tablename)
     }
 
@@ -115,7 +125,7 @@ where
 }
 
 pub(crate) mod CacheFactory {
-    use crate::CachedFilterManager::FilterManager;
+    use crate::{CachedFilterManager::FilterManager, Transformation::Query::UriFilterTableKey};
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
@@ -158,19 +168,22 @@ pub(crate) mod CacheFactory {
     {
         let s = getInstance::<T>(instance, Some(filterUri));
         let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filterUri);
+        manager.rebuild(filterUri, None);
 
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
         manager.mustFilterd(tablename)
     }
 
-    pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
-    where
+    pub fn _rebuild<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        filter: &str,
+        excludes: Option<Vec<UriFilterTableKey>>,
+    ) where
         T: IData + Default + 'static,
     {
         let s = getInstance::<T>(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filter);
+        manager.rebuild(filter, excludes);
     }
 
     pub async fn getTableFilterResults<T1, T2>(
@@ -178,6 +191,7 @@ pub(crate) mod CacheFactory {
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
         filterUri: &'static str,
+        excludes: Option<Vec<UriFilterTableKey>>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -185,13 +199,14 @@ pub(crate) mod CacheFactory {
         T2: TryFrom<Row>,
         WeldsError: From<<T2 as TryFrom<Row>>::Error>,
     {
+        let hasExcludes = excludes.is_some();
         let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        if !filterUri.is_empty() && (manager.filterUri != filterUri) {
-            manager.rebuild(filterUri);
+        if !filterUri.is_empty() && (excludes.is_some() || (manager.filterUri != filterUri)) {
+            manager.rebuild(filterUri, excludes);
         }
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
-        if manager.mustFilterd(tablename) {
+        if hasExcludes || manager.mustFilterd(tablename) {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 sqlSelectionHeader,

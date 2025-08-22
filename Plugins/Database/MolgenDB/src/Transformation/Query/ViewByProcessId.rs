@@ -35,8 +35,8 @@ use crate::{
     },
     Transformation::Query::{
         FormFieldsByFormId::CreateFormFieldsByFormId,
-        FormListByProcessId::CreateFormlistByProcessId, UserGroups::CreateUserGroupIds,
-        SELECT_TABLE_PART,
+        FormListByProcessId::CreateFormlistByProcessId, UriFilterTableKey,
+        UserGroups::CreateUserGroupIds, SELECT_TABLE_PART,
     },
 };
 use dyn_fmt::AsStrFormatExt;
@@ -108,6 +108,7 @@ pub(crate) async fn CreateViewByProcessId(
             None,
             &sqlSelectionHeader,
             filterUri,
+            None,
             connector,
         )
         .await?;
@@ -134,11 +135,13 @@ pub(crate) async fn CreateViewByProcessId(
         if !runFilters {
             patients = fetchDataAsync::<DBPatient>(&sqlSelectionHeader, &[], connector).await?;
         } else {
+            let excludes = Some(vec![UriFilterTableKey::STARTROW, UriFilterTableKey::ENDROW]);
             patients = getTableFilterResults::<Process, DBPatient>(
                 &INSTANCE,
                 None,
                 &sqlSelectionHeader,
                 filterUri,
+                excludes,
                 connector,
             )
             .await?;
