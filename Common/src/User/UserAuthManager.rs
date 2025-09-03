@@ -128,11 +128,6 @@ impl UserAuthManager {
             }
         };
 
-        // let jwks: JwkSet = serde_json::from_value(json!({
-        //     "keys": [{ "kty": "RSA", "alg": "RS256", "kid": kid, "e" : "AQAB", "n" : x5t}]
-        // }))
-        // .unwrap();
-
         let Some(jwk) = jwks.find(&kid) else {
             return Err(ErrorKind::ExpiredSignature);
         };
@@ -146,7 +141,6 @@ impl UserAuthManager {
             publickey
         );
 
-        //let decodingkey = DecodingKey::from_rsa_pem(pem.as_bytes()).expect("Invalid public key");
         let decodingkey = DecodingKey::from_rsa_pem(pem.as_bytes()).map_err(|e| e.into_kind())?;
         if decode::<HashMap<String, serde_json::Value>>(token, &decodingkey, &validation).is_ok() {
             let decoding_key_result = match &jwk.algorithm {
