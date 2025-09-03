@@ -303,32 +303,43 @@ impl JwTokenManager {
                 self.simulatedusergroup.as_ref(),
             );
 
-            let persistingResult =
-                crate::ApiHelper::ApiCalls::processPersistUser(&userident, &userAsJson, false);
+            if result {
+                let persistingResult =
+                    crate::ApiHelper::ApiCalls::processPersistUser(&userident, &userAsJson, false);
 
-            result = result && persistingResult.is_ok();
-            if !result {
+                result = persistingResult.is_ok();
+                if !result {
+                    Common::Logging::Logger::Log::Dump(
+                        "Authorization error: {}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Error,
+                        &[&persistingResult.err().unwrap().to_string()],
+                    );
+                }
+                result = result && self.addToken(&sid, token);
+                if result {
+                    cookieValue = Some(cookie.value().to_string());
+
+                    let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
+                    Common::Logging::Logger::Log::Dump(
+                        "User login: {}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[&format!(
+                            "\x1b[31m{}\x1b[0m",
+                            jwt.claims[params[1]].as_str().unwrap(),
+                        )],
+                    );
+                }
+            } else {
                 Common::Logging::Logger::Log::Dump(
                     "Authorization error: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&persistingResult.err().unwrap().to_string()],
+                    &[&"No valid user group found".to_string()],
                 );
-            }
-            result = result && self.addToken(&sid, token);
-            if result {
-                cookieValue = Some(cookie.value().to_string());
 
-                let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-                Common::Logging::Logger::Log::Dump(
-                    "User login: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Info,
-                    &[&format!(
-                        "\x1b[31m{}\x1b[0m",
-                        jwt.claims[params[1]].as_str().unwrap(),
-                    )],
-                );
+                self.logout(token, cookies, audienceId);
             }
         } else {
             Common::Logging::Logger::Log::Dump(
