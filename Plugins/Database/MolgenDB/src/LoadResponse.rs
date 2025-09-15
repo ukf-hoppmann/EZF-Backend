@@ -322,6 +322,36 @@ impl LoadResponse {
                             });
                             this.repository = transActionResult;
                         }
+                        KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result = crate::Transformation::Query::ViewbyProcessIdRowCount::GetViewByProcessIdRowCount(
+                                            processes,
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        )
+                                        .await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading patient list",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            this.repository = Some(errorRepo);
+                                        }
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
                         _ => unimplemented!(),
                     }
                 }

@@ -40,6 +40,9 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::GetProcessListByPatientId => {
                     super::Builder::BuildProcessListByPatientId(params)
                 }
+                ProcessTrackerFuncton::GetViewByProcessIdRowCount => {
+                    super::Builder::BuildViewByProcessIdRowCount(params)
+                }
                 ProcessTrackerFuncton::GetViewByProcessId => {
                     super::Builder::BuildViewByProcessId(params)
                 }

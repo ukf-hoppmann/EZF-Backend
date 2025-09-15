@@ -1,42 +1,46 @@
-/// Defines REST API endpoints for querying and retrieving user-related data.
+/// This module defines REST API endpoints for querying various entities in the EZF-Backend system.
 ///
 /// # Endpoints
 ///
-/// - `_getTableRowCountTest` / `_getTableRowCount`: Returns the row count for a table based on query parameters.
+/// - `_getTableRowCountTest` / `_getTableRowCount`: Returns the row count for a specified table with optional filters and sorting.
 /// - `_getPatientListTest` / `_getPatientList`: Retrieves a list of patients based on query parameters.
-/// - `_getProcessListByIdTest` / `_getProcessListById`: Retrieves a list of processes for a given patient ID.
-/// - `_getProcessByIdTest` / `_getProcessById`: Retrieves a process or template process by ID and template flag.
-/// - `_getFormByIdTest` / `_getFormById`: Retrieves a form or template form by process/form ID and template flag.
-/// - `_getViewByProcessIdTest` / `_getViewByProcessId`: Retrieves a view by process ID.
+/// - `_getProcessListByIdTest` / `_getProcessListById`: Retrieves a list of processes associated with a patient ID.
+/// - `_getProcessByIdTest` / `_getProcessById`: Retrieves a process or template process by its ID and template flag.
+/// - `_getFormByIdTest` / `_getFormById`: Retrieves a form or template form by process/form IDs and template flag.
+/// - `_getViewByProcessIdRowCountTest` / `_getViewByProcessIdRowCount`: Returns the row count for a view by process ID with optional filters and sorting.
+/// - `_getViewByProcessIdTest` / `_getViewByProcessId`: Retrieves a view by process ID with optional filters and sorting.
 ///
-/// # Authentication
+/// # Common Features
 ///
-/// All endpoints require a valid JWT token for authentication, passed as a request guard.
+/// - All endpoints require JWT authentication via the `JwToken` request guard.
+/// - Logging is performed for user identity and query parameters for debugging purposes.
+/// - Query parameters are accepted either as a structured form (`QuerySearch`) or as a raw string, depending on the endpoint.
+/// - Internal endpoints (without `Test` suffix) are not included in the OpenAPI documentation.
+/// - Test endpoints redirect to their corresponding internal endpoints with encoded query parameters.
+/// - Error handling is performed for missing or invalid query parameters, returning appropriate `NetworkResponse` errors.
 ///
 /// # Query Parameters
 ///
-/// Endpoints accept query parameters for filtering, sorting, and pagination. The parameters are encoded and passed as strings.
-///
-/// # Internal Functions
-///
-/// Functions with `skip = true` in their OpenAPI annotation are used internally and are not documented in the OpenAPI spec.
-///
-/// # Logging
-///
-/// Each endpoint logs user identity and query parameters for debugging and auditing purposes.
-///
-/// # Error Handling
-///
-/// Endpoints return `NetworkResponse::BadRequest` for missing or invalid parameters.
+/// - Filtering, sorting, and pagination are supported via query parameters for list and view endpoints.
+/// - Template flag and entity IDs are required for process and form retrieval endpoints.
 ///
 /// # Dependencies
 ///
-/// Relies on helper functions for processing queries and retrieving data from the database.
+/// - Uses Rocket for HTTP routing.
+/// - Uses Rocket Okapi for OpenAPI documentation.
+/// - Uses Schemars for JSON schema derivation.
+/// - Relies on helper functions for query parsing, logging, and entity retrieval.
+///
+/// # Types
+///
+/// - `QuerySearch`: Struct for test endpoints to capture query parameters.
+/// - `JwToken`, `NetworkResponse`: Types for authentication and error handling.
+/// - Entity types: `Form`, `PatientCore`, `Process`, `ViewByProcess`.
 use crate::ApiHelper::{
     ApiCalls::{
         processGetFormByFormId, processGetPatientList, processGetProcessById,
         processGetProcessListByPatientId, processGetTableCount, processGetTemplateForm,
-        processGetTemplateProcess, processGetViewByProcessId,
+        processGetTemplateProcess, processGetViewByProcessId, processGetViewByProcessIdRowCount,
     },
     RequestGuards::JWToken::{JwToken, NetworkResponse},
 };
@@ -463,6 +467,77 @@ pub fn _getFormById(
             Err(_) => Json(None),
         };
     }
+
+    Ok(returnData)
+}
+
+#[named]
+#[openapi(
+    tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
+)]
+#[get("/_getViewByProcessIdRowCountTest?<query..>")]
+pub fn _getViewByProcessIdRowCountTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    let testQuery = match query {
+        Some(x) => Some(x.testparams),
+        None => None,
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let baseUrlExtension = match mainConfig.baseUrlExtension {
+        Some(baseUrlExtension) => baseUrlExtension,
+        None => "/".to_string(),
+    };
+
+    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    Ok(rocket::response::Redirect::to(format!(
+        "{}/_getViewByProcessIdRowCount?query={}",
+        baseUrlExtension,
+        encoded.to_string()
+    )))
+}
+
+#[named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/_getViewByProcessIdRowCount?<query..>")]
+pub fn _getViewByProcessIdRowCount(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<String>,
+) -> Result<Json<Option<u32>>, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+    );
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Table row count parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let userIdent = token.0 .0.to_string();
+    let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+    // }
 
     Ok(returnData)
 }

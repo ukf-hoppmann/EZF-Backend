@@ -47,7 +47,8 @@ custom_derive! {
         FORMLISTBYPROCESSID = 0x8,
         FORMFIELDSBYFORMID = 0x9,
         FORMBYPATIENTID = 0x10,
-        VIEWBYPROCESSID = 0x11,
+        VIEWBYPROCESSIDROWCOUNT = 0x11,
+        VIEWBYPROCESSID = 0x12,
         // loader ---------------
         DATASETLOADER = 0x20,
         PROCSSTEMPLATELOADER = 0x21,

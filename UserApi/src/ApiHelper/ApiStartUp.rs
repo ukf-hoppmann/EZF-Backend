@@ -44,6 +44,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::_getProcessListById,
         ApiDef::_getProcessById,
         ApiDef::_getFormById,
+        ApiDef::_getViewByProcessIdRowCount,
         ApiDef::_getViewByProcessId,
         // new API function calls as test version for swagger ui
         ApiDef::_getTableRowCountTest,
@@ -51,6 +52,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::_getProcessListByIdTest,
         ApiDef::_getProcessByIdTest,
         ApiDef::_getFormByIdTest,
+        ApiDef::_getViewByProcessIdRowCountTest,
         ApiDef::_getViewByProcessIdTest,
         // persiting API functon calls
         UiApi::persistProcessTemplate,

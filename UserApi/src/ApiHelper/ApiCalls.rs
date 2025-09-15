@@ -478,7 +478,43 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     returnValue
 }
 
-pub fn processGetViewByProcessId(
+pub(crate) fn processGetViewByProcessIdRowCount(
+    userIdent: &str,
+    query: Option<&String>,
+) -> Result<u32> {
+    let filter = match query {
+        Some(x) => format!(";{}", x),
+        None => String::default(),
+    };
+
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function =
+        UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessIdRowCount.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}{}",
+            userIdent,
+            QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
+            filter
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let resultData = serde_json::from_str::<ResultData>(&json)?;
+                returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+            }
+        }
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetViewByProcessId(
     userIdent: &str,
     query: Option<&String>,
 ) -> Result<Vec<ViewByProcess>> {
@@ -520,7 +556,7 @@ pub fn processGetViewByProcessId(
     This function is used to process the persist process form from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub fn processPersistProcessForm(
+pub(crate) fn processPersistProcessForm(
     username: &str,
     isNew: bool,
     processValueId: &str,

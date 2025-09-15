@@ -1,0 +1,130 @@
+use crate::{
+    CachedFilterManager::{
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
+    },
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::{
+        patient::DBPatient, process::DBProcess, Scheme::ProcessValueIdsByProcessIdResultData,
+    },
+    Transformation::Query::{UriFilterTableKey, UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+};
+use dyn_fmt::AsStrFormatExt;
+use std::sync::OnceLock;
+use uuid::Uuid;
+use welds::{state::DbState, Client, WeldsError};
+use Common::{
+    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
+    Helper::Functions::to_static_str,
+    Net::getUrlQueryValueByKey,
+};
+use Entities::{
+    Data::{ProcessCore::Process, Result::ResultData},
+    Repositories::ResultDataRepository::ResultDataRepository,
+};
+
+pub(crate) async fn GetViewByProcessIdRowCount(
+    processes: &Vec<DbState<DBProcess>>,
+    expressions: &Vec<String>,
+    repository: &mut Box<ResultDataRepository>,
+    connector: &dyn Client,
+) -> anyhow::Result<(), WeldsError> {
+    static INSTANCE: OnceLock<SingletonReader<Process>> = OnceLock::new();
+    let mut runFilters = false;
+    let mut filterUri = "";
+
+    let options = expressions[0].split(';').collect::<Vec<&str>>();
+    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let filter = options.into_iter().nth(2);
+
+    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
+
+    if filter.is_some() {
+        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+        runFilters = createFilterManager(&INSTANCE, filterUri);
+    }
+
+    let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
+        .ok_or_else(|| {
+            WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
+        })?;
+
+    let sqlSelectionHeader = expression.format(&[
+        elements,
+        PROCESSID_COLUMN,
+        &format!("'{}'", processId),
+        CREATEDBY_COLUMN,
+        elements,
+    ]);
+
+    let processValues;
+    if !runFilters {
+        processValues = fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(
+            &sqlSelectionHeader,
+            &[],
+            connector,
+        )
+        .await?;
+    } else {
+        processValues = getTableFilterResults::<Process, ProcessValueIdsByProcessIdResultData>(
+            &INSTANCE,
+            None,
+            &sqlSelectionHeader,
+            filterUri,
+            None,
+            connector,
+        )
+        .await?;
+    }
+
+    let foundProcessOption = processes
+        .iter()
+        .enumerate()
+        .find(|s| s.1.id.eq(&processId.to_lowercase()));
+
+    if foundProcessOption.is_some() && !processValues.is_empty() {
+        let patientIds = processValues
+            .iter()
+            .map(|x| format!("'{}'", x.patient_id))
+            .collect::<Vec<_>>()
+            .join(",");
+
+        let patients;
+        let sqlSelectionHeader =
+            SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, ID_COLUMN, &patientIds]);
+
+        if !runFilters {
+            patients = fetchDataAsync::<DBPatient>(&sqlSelectionHeader, &[], connector).await?;
+        } else {
+            let excludes = Some(vec![UriFilterTableKey::STARTROW, UriFilterTableKey::ENDROW]);
+            patients = getTableFilterResults::<Process, DBPatient>(
+                &INSTANCE,
+                None,
+                &sqlSelectionHeader,
+                filterUri,
+                excludes,
+                connector,
+            )
+            .await?;
+        }
+
+        if patients.is_empty() {
+            return Err(WeldsError::Other(anyhow::anyhow!(
+                "No rows found for the specified table"
+            )));
+        }
+
+        let result = patients.len().to_string();
+        let resultData = Box::new(ResultData {
+            id: Uuid::default(),
+            result,
+        });
+
+        repository.result = Some(resultData);
+        return Ok(());
+    }
+
+    Err(WeldsError::RowNowFound)
+}
