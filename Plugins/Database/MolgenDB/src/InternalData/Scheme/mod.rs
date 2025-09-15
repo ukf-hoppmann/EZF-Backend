@@ -1,42 +1,46 @@
-//! This module defines a set of data structures representing various result data types
-//! used internally in the MolgenDB plugin. Each struct corresponds to a specific table
-//! or result set in the database and is annotated for use with the `welds` ORM.
+//! This module defines a set of data structures representing various result sets returned from database queries,
+//! along with implementations for extracting these structures from ODBC rows.
 //!
-//! The structs implement the `OdbcSupportedType` trait, allowing them to be constructed
-//! from ODBC cursor rows. The extraction logic maps each column in the result set to
-//! the appropriate struct field, handling types such as `String`, `i32`, `f64`, `bool`,
-//! and `chrono::NaiveDateTime`.
+//! # Data Structures
 //!
-//! # Structs
-//! - `PatientResultData`: Represents patient result data with an ID and hospital ID.
-//! - `PatientIdentifierResultData`: Contains a patient identifier.
-//! - `PatientIdentifierListResultData`: Contains a list of patient identifiers with type and value.
-//! - `FormListResultData`: Represents a list of forms with ID, name, and position.
-//! - `FieldListResultData`: Represents a list of fields with name, type, mandatory flag, and order.
-//! - `EnumOptionsResultData`: Represents enumeration options with position.
-//! - `ProcessIdByProcessNameResultData`: Maps process names to process IDs.
-//! - `FormIdByFormNameResultData`: Maps form names to form IDs.
-//! - `FieldIdByFieldNameResultData`: Maps field names to field IDs.
-//! - `ProcessValueIdResultData`: Contains process value information including timestamps and step.
-//! - `ProcessValueIdByPatientIdResultData`: Process value data filtered by patient ID.
-//! - `ProcessValueIdByPatientIdAndProcessIdResultData`: Process value data filtered by patient and process ID.
-//! - `FormValueIdResultData`: Contains form value IDs.
-//! - `EnumValueResultData`: Contains enumeration value data.
-//! - `EnumOptionResultData`: Contains enumeration option data.
-//! - `TextValueResultData`: Contains text value data.
-//! - `NumberValueResultData`: Contains numeric value data.
-//! - `DatetimeValueResultData`: Contains datetime value data.
-//! - `BooleanValueResultData`: Contains boolean value data.
+//! Each struct corresponds to a specific result set, typically representing a table or a query result in the database.
+//! The structs are annotated with `#[derive(Default, Debug, WeldsModel)]` and `#[welds(table = "...")]` to facilitate
+//! integration with the Welds ORM and database mapping.
 //!
-//! # Implementation Details
-//! - Each struct derives `Default`, `Debug`, and `WeldsModel` for ORM and debugging support.
-//! - The `extract_from_row` method is implemented for each struct to map ODBC cursor data
-//!   into the struct fields, handling optional and required values as appropriate.
-//! - Timestamp fields are converted from `odbc::ffi::SQL_TIMESTAMP_STRUCT` to `chrono::NaiveDateTime`.
+//! ## Result Data Types
+//!
+//! - `TableRowCountResultData`: Holds a single integer counter.
+//! - `PatientResultData`: Contains patient ID and hospital ID.
+//! - `PatientIdentifierListResultData`: Contains patient ID and optional identifier type/value.
+//! - `FormListResultData`: Contains form metadata such as ID, name, label, position, and active status.
+//! - `FieldListResultData`: Contains field metadata including name, label, type, mandatory flag, order, and active status.
+//! - `EnumOptionsResultData`: Contains enum option ID, value, and position.
+//! - `ProcessIdByProcessNameResultData`: Contains process ID.
+//! - `ProcessNameByProcessIdResultData`: Contains process name.
+//! - `FormIdByFormNameResultData`: Contains form ID.
+//! - `FieldIdByFieldNameResultData`: Contains field ID.
+//! - `ProcessValueIdResultData`, `ProcessValueIdByPatientIdResultData`, `ProcessValueIdByPatientIdAndProcessIdResultData`:
+//!   Contain process value IDs, patient/process IDs, current step, active status, and creation timestamp.
+//! - `ProcessValueIdsByProcessIdResultData`: Contains process value IDs, patient/process IDs, and creator.
+//! - `FormValueIdResultData`: Contains form value ID.
+//! - `EnumValueResultData`: Contains enum value ID, enum ID, and option.
+//! - `EnumOptionResultData`: Contains enum option ID and value.
+//! - `TextValueResultData`: Contains text value ID and optional value.
+//! - `NumberValueResultData`: Contains number value ID and optional value.
+//! - `DatetimeValueResultData`: Contains datetime value ID and optional timestamp.
+//! - `BooleanValueResultData`: Contains boolean value ID and optional value.
+//!
+//! # ODBC Row Extraction
+//!
+//! Each struct implements the `OdbcSupportedType` trait, providing an `extract_from_row` method that
+//! extracts the struct from an ODBC cursor row. The extraction is performed by matching column indices
+//! and retrieving the corresponding data using the cursor's `get_data` method. For timestamp fields,
+//! conversion from `SQL_TIMESTAMP_STRUCT` to `chrono::NaiveDateTime` is handled.
 //!
 //! # Usage
-//! These structs are intended for use with database queries via ODBC, enabling type-safe
-//! mapping of query results to Rust data structures for further processing within the application.
+//!
+//! These types are intended to be used as models for database queries, enabling type-safe extraction
+//! of query results into Rust structs for further processing within the application.
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;
 use std::error::Error;
@@ -260,6 +264,30 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processNameByProcessIdResultData")]
+pub(crate) struct ProcessNameByProcessIdResultData {
+    pub process_name: String,
+}
+
+impl OdbcSupportedType for ProcessNameByProcessIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.process_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

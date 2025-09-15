@@ -36,11 +36,9 @@ use crate::{
     InternalData::{
         users::DBUser,
         KindOfFieldType,
-        Scheme::{
-            FieldIdByFieldNameResultData, FormIdByFormNameResultData,
-            ProcessIdByProcessNameResultData,
-        },
+        Scheme::{FieldIdByFieldNameResultData, FormIdByFormNameResultData},
     },
+    Transformation::Write::DBLoader::ProcessDataset::InsertOrUpdateProcess,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
@@ -63,52 +61,29 @@ async fn InsertTemplates(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     for process in processes.iter_mut() {
-        let processName = &process.process_name;
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string())
-                .unwrap();
-        let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-            &expression,
-            &[processName],
+        InsertOrUpdateProcess(
+            process,
+            userId,
+            affectedRows,
+            insertProcessExpression,
             transaction,
         )
         .await?;
 
-        if processes.is_empty() {
-            let transactionResult =
-                executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-                &expression,
-                &[processName],
-                transaction,
-            )
-            .await?;
-        }
-
-        if !processes.is_empty() {
-            process.process_id = Some(processes.first().unwrap().id.clone());
-            InsertForms(
-                process,
-                userId,
-                affectedRows,
-                insertFormExpression,
-                insertProcessFormsExpression,
-                insertFieldExpression,
-                insertEnumOptionExpression,
-                insertFormFieldExpression,
-                transaction,
-            )
-            .await?;
-        } else {
-            return Err(WeldsError::InsertFailed(format!(
-                "- Process '{}' not found",
-                processName
-            )));
-        }
+        InsertForms(
+            process,
+            userId,
+            affectedRows,
+            insertFormExpression,
+            insertProcessFormsExpression,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
     }
+
     Ok(*affectedRows)
 }
 

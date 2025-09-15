@@ -44,6 +44,8 @@ pub(crate) mod SqlScripts {
     const QUERY_FIELDBYFIELDNAMERESULTDATA: &'static str = "fieldIdByFieldNameResultData.sql";
     const QUERY_PROCESSIDBYPROCESSNAMERESULTDATA: &'static str =
         "processIdByProcessNameResultData.sql";
+    const QUERY_PROCESSNAMEBYPROCESSIDRESULTDATA: &'static str =
+        "processNameByProcessIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA: &'static str =
         "processValueIdByPatientIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
@@ -200,6 +202,16 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessIdByProcessNameResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSIDBYPROCESSNAMERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessNameByProcessIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PROCESSNAMEBYPROCESSIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

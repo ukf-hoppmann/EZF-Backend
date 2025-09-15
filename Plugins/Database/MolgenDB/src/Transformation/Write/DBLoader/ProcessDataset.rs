@@ -65,6 +65,65 @@ struct Dataset {
     pub process: Process,
 }
 
+pub(crate) async fn InsertOrUpdateProcess(
+    process: &mut Process,
+    userId: &String,
+    affectedRows: &mut u64,
+    insertProcessExpression: &str,
+    transaction: &dyn Client,
+) -> anyhow::Result<(), WeldsError> {
+    let processId = process.process_id.clone();
+    let processName = &process.process_name;
+
+    let expression =
+        GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string()).unwrap();
+    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+        &expression,
+        &[processName],
+        transaction,
+    )
+    .await?;
+
+    if !processes.is_empty()
+        && processId.is_some()
+        && processes.first().unwrap().id != processId.as_ref().unwrap().to_lowercase()
+    {
+        return Err(WeldsError::InsertFailed(format!(
+            "- Process name '{}' already exists with a different ID",
+            processName
+        )));
+    } else {
+        if processId.is_none() {
+            process.process_id = Some(uuid::Uuid::new_v4().to_string());
+        }
+
+        let transactionResult = executeAsync(
+            insertProcessExpression,
+            &[process.process_id.as_ref().unwrap(), processName, userId],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+
+        processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+            &expression,
+            &[processName],
+            transaction,
+        )
+        .await?;
+
+        if !processes.is_empty() {
+            process.process_id = Some(processes.first().unwrap().id.clone());
+            return Ok(());
+        }
+    }
+
+    Err(WeldsError::InsertFailed(format!(
+        "- Process '{}' not found after insertion",
+        processName
+    )))
+}
+
 async fn InsertDataset(
     process: &mut Process,
     userId: &String,
@@ -82,31 +141,15 @@ async fn InsertDataset(
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let processName = &process.process_name;
-
-    let expression =
-        GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string()).unwrap();
-    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-        &expression,
-        &[processName],
+    InsertOrUpdateProcess(
+        process,
+        userId,
+        affectedRows,
+        insertProcessExpression,
         transaction,
     )
     .await?;
 
-    if processes.is_empty() {
-        let transactionResult =
-            executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-            &expression,
-            &[processName],
-            transaction,
-        )
-        .await?;
-    }
-
-    process.process_id = Some(processes.first().unwrap().id.clone());
     InsertForms(
         process,
         userId,
