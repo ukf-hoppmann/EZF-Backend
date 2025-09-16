@@ -52,7 +52,7 @@ use urlencoding::encode;
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::Data::{
     FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
-    ViewByProcessCore::ViewByProcess,
+    ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 
@@ -584,7 +584,7 @@ pub fn _getViewByProcessIdTest(
 pub fn _getViewByProcessId(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
-) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> {
+) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",

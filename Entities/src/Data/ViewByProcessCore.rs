@@ -22,8 +22,6 @@ use Common::Interfaces::IDynamic::IDynamic;
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewByProcess {
-    //    #[serde(rename = "process")]
-    //    pub process: Process,
     #[serde(rename = "patientsByProcess")]
     pub patientsByProcess: Vec<ViewByPatient>,
 }

@@ -29,8 +29,13 @@ use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
     Data::{
-        ConfigMapper::findValue, Error::ErrorData, FormCore::Form, PatientCore::PatientCore,
-        ProcessCore::Process, Result::ResultData, ViewByProcessCore::ViewByProcess,
+        ConfigMapper::findValue,
+        Error::ErrorData,
+        FormCore::Form,
+        PatientCore::PatientCore,
+        ProcessCore::Process,
+        Result::ResultData,
+        ViewByProcessCore::{ViewByPatient, ViewByProcess},
     },
     Interfaces::IData::IData,
 };
@@ -517,7 +522,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
 pub(crate) fn processGetViewByProcessId(
     userIdent: &str,
     query: Option<&String>,
-) -> Result<ViewByProcess> {
+) -> Result<Vec<ViewByPatient>> {
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -542,7 +547,7 @@ pub(crate) fn processGetViewByProcessId(
             if let Ok(json) = response.getRepository().to_json(true) {
                 let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
                 returnValue = match resultValue {
-                    Ok(value) => Ok(value.first().unwrap().clone()),
+                    Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
                     Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
                 };
             }
