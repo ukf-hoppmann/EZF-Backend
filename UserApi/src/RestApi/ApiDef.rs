@@ -584,7 +584,7 @@ pub fn _getViewByProcessIdTest(
 pub fn _getViewByProcessId(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
-) -> Result<Json<Option<Vec<ViewByProcess>>>, NetworkResponse> {
+) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",

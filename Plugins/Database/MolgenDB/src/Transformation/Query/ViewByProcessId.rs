@@ -52,7 +52,7 @@ use Entities::{
         FormCore::Form,
         PatientCore::{Identifier, PatientCore, Sex},
         ProcessCore::Process,
-        ViewByProcessCore::{ViewByPatient, ViewByProcess},
+        ViewByProcessCore::{ViewByForm, ViewByPatient, ViewByProcess},
     },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
@@ -210,9 +210,9 @@ pub(crate) async fn CreateViewByProcessId(
                         processCore
                     })
                     .collect::<Vec<_>>();
-                viewByProcess.process = (*processlist).first().unwrap().clone();
+                let process = (*processlist).first().unwrap().clone();
 
-                for form in viewByProcess.process.forms.as_ref().unwrap().iter() {
+                for form in process.forms.as_ref().unwrap().iter() {
                     let params = format!(
                         "{};*;{}:{}:{}",
                         processValueId,
@@ -233,10 +233,15 @@ pub(crate) async fn CreateViewByProcessId(
                             let form = x.downcast_ref::<Form>().unwrap();
                             form.form_fields.clone().unwrap()
                         })
-                        .collect::<Vec<_>>();
-                    viewByPatient
-                        .fieldsByForms
-                        .push(fieldslist.first().unwrap().clone());
+                        .collect::<Vec<_>>()
+                        .first()
+                        .unwrap()
+                        .clone();
+                    let viewByForm = ViewByForm {
+                        form_id: form.form_id.as_ref().unwrap().clone(),
+                        fields: fieldslist.clone(),
+                    };
+                    viewByPatient.fieldsByForms.push(viewByForm);
                 }
 
                 viewByProcess.patientsByProcess.push(viewByPatient);

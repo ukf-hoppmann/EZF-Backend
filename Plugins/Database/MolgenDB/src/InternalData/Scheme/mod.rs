@@ -274,11 +274,11 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
 }
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "processNameByProcessIdResultData")]
-pub(crate) struct ProcessNameByProcessIdResultData {
+pub(crate) struct _ProcessNameByProcessIdResultData {
     pub process_name: String,
 }
 
-impl OdbcSupportedType for ProcessNameByProcessIdResultData {
+impl OdbcSupportedType for _ProcessNameByProcessIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
