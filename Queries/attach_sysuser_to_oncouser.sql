@@ -7,7 +7,7 @@ BEGIN
              id
          FROM users
          WHERE
-             username = 'system_user'
+             username = 'test_generator'
      )
      SELECT @SYSUSERID = (SELECT id FROM sysUserResultData);
 END;
