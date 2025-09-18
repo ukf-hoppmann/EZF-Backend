@@ -22,7 +22,7 @@
 ///
 /// # Example
 /// ```ignore
-/// let affected_rows = InsertOrUpdateUser("true|system_user|auth_user", &expressions, &transaction).await?;
+/// let affected_rows = InsertOrUpdateUser("true|SYSSUSER|auth_user", &expressions, &transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
@@ -48,7 +48,7 @@ pub(crate) async fn InsertOrUpdateUser(
         .map_or(false, |&s| s.parse::<bool>().unwrap_or(false));
     let systemUser = userParams
         .get(1)
-        .map_or_else(|| "system_user".to_string(), |&s| s.to_string());
+        .map_or_else(|| Common::User::SYSSUSER.to_string(), |&s| s.to_string());
     let authUser = userParams
         .get(2)
         .map_or_else(|| systemUser.clone(), |&s| s.to_string());
