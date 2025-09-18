@@ -196,6 +196,18 @@ impl IAuthorize for JwTokenManager {
 }
 
 impl JwTokenManager {
+    fn CreateUserFirstLastName(
+        &self,
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        userkeys: &str,
+    ) -> (&'static str, &'static str) {
+        let params: Vec<&str> = userkeys.split(';').collect();
+        (
+            to_static_str(jwt.claims[params[2]].as_str().unwrap().to_string()),
+            to_static_str(jwt.claims[params[3]].as_str().unwrap().to_string()),
+        )
+    }
+
     fn isSimulatedUserGroup(&self) -> bool {
         self.simulatedusergroup.is_some() && self.simulateduser.is_some()
     }
@@ -275,10 +287,18 @@ impl JwTokenManager {
                 None => "localhost".to_string(),
             };
 
+            let firstlastName = self.CreateUserFirstLastName(&jwt, &mainConfig.oiuserkeys);
+            let cookieSessionValue = format!(
+                "{};{};{}",
+                sid.to_string(),
+                firstlastName.0,
+                firstlastName.1
+            );
+
             let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
             // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
             let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
-            let ref cookie = Cookie::build(("session_id", sid.to_string()))
+            let ref cookie = Cookie::build(("session_id", cookieSessionValue))
                 .same_site(SameSite::Lax)
                 .domain(doamin)
                 .secure(mainConfig.secureCookie)
@@ -454,6 +474,15 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
         jwtManager.HasUserGroup(jwt, usergroupkeys)
+    }
+
+    pub(crate) fn CreateUserFirstLastName(
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        userkeys: &str,
+    ) -> (&'static str, &'static str) {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.CreateUserFirstLastName(jwt, userkeys)
     }
 
     pub(crate) fn GetUserIdentifier(

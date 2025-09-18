@@ -85,7 +85,10 @@ pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, N
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
     );
 
     let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
@@ -109,12 +112,30 @@ pub fn getAuthorize(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
-    Ok(Redirector::to(mainConfig.redirectafterlogin))
+    let url = format!(
+        "{}?firstName={}&lastName={}",
+        mainConfig.redirectafterlogin, token.0 .1 .0, token.0 .1 .1
+    );
+
+    Ok(Redirector::to(url))
 }
 
 #[post("/redirect", format = "form", data = "<id_token>")]
@@ -122,7 +143,12 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
     let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
     if cookie.is_none() {
-        return Redirector::to(mainConfig.redirectafterlogin);
+        let url = format!(
+            "{}?firstName=Un&lastName=defined",
+            mainConfig.redirectafterlogin
+        );
+
+        return Redirector::to(url);
     }
 
     let mut url = format!("/{}", cookie.unwrap());
@@ -146,7 +172,20 @@ pub fn logMessageFromUi(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let mut levelFilter = match Log::GetLevel(&level.to_lowercase()) {
@@ -156,7 +195,7 @@ pub fn logMessageFromUi(
 
     let mut logMessage = format!(
         "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{}\x1b[0m - {}",
-        token.0 .0.split_once(',').unwrap().0,
+        token.0 .0 .0.split_once(',').unwrap().0,
         message.0
     );
 
@@ -192,7 +231,20 @@ pub fn getLogoutUrl(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     Ok(Json(UserAuthorization::logouturl().to_string()))
@@ -210,11 +262,24 @@ pub fn getLogout(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let mainConfig = MainConfigFactory::getConfig();
-    JwTokenFactory::Logout(token.0 .1, cookies, &mainConfig.oiaudienceid);
+    JwTokenFactory::Logout(token.0 .0 .1, cookies, &mainConfig.oiaudienceid);
     Ok(())
 }
 
@@ -232,10 +297,23 @@ pub fn getPatientList(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
     );
 
-    let userIdent = token.0 .0.to_string();
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
+    );
+
+    let userIdent = token.0 .0 .0.to_string();
     let result = processGetPatientList(&userIdent, None);
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -262,7 +340,20 @@ pub fn getTemplateProcessList(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = getProcessListByTemplate();
@@ -286,7 +377,20 @@ pub fn getTemplateProcess(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = processGetTemplateProcess(processId);
@@ -311,7 +415,20 @@ pub fn getTemplateForm(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = processGetTemplateForm(processId, formId);
@@ -337,7 +454,20 @@ pub fn getProcessListByPatientId(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = processGetProcessListByPatientId(patientId);
@@ -361,7 +491,20 @@ pub fn getProcessByProcessValueId(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = processGetProcessById(processValueId);
@@ -386,7 +529,20 @@ pub fn getFormByProcessValueId(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result = processGetFormByFormId(processValueId, formId);
@@ -413,7 +569,20 @@ pub fn getProcessById(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result;
@@ -445,7 +614,20 @@ pub fn getFormById(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let result;
@@ -475,13 +657,23 @@ pub fn persistProcessTemplate(
     template: Json<serde_json::Value>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    let username = token.0 .0.to_string();
+    let username = token.0 .0 .0.to_string();
 
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
         &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let valueResult = serde_json::from_str(&template.to_string());
@@ -510,13 +702,23 @@ pub fn persistProcessForm(
     process: Json<WrapupProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    let username = token.0 .0.to_string();
+    let username = token.0 .0 .0.to_string();
 
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
         &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let data: WrapupProcess = process.into_inner();
@@ -544,13 +746,23 @@ pub fn persistPatient(
     patient: Json<WrapupPatient>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    let username = token.0 .0.to_string();
+    let username = token.0 .0 .0.to_string();
 
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
         &[&format!("\x1b[31m{}\x1b[0m", username), function_name!()],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     let data: WrapupPatient = patient.into_inner();

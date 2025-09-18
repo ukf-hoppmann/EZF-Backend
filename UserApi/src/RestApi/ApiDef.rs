@@ -63,7 +63,6 @@ pub struct QuerySearch {
     pub(crate) testparams: String,
 }
 
-#[named]
 #[openapi(
     tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
@@ -72,13 +71,7 @@ pub fn _getTableRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -111,7 +104,20 @@ pub fn _getTableRowCount(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -123,7 +129,7 @@ pub fn _getTableRowCount(
         );
     }
 
-    let userIdent = token.0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let result = processGetTableCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -134,7 +140,6 @@ pub fn _getTableRowCount(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(
     tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
@@ -143,13 +148,7 @@ pub fn _getPatientListTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -182,7 +181,20 @@ pub fn _getPatientList(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -194,7 +206,7 @@ pub fn _getPatientList(
         );
     }
 
-    let userIdent = token.0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let result = processGetPatientList(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -204,20 +216,13 @@ pub fn _getPatientList(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/_getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
 pub fn _getProcessListByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -250,7 +255,20 @@ pub fn _getProcessListById(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -299,20 +317,13 @@ pub fn _getProcessListById(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
 #[get("/_getProcessByIdTest?<query..>")]
 pub fn _getProcessByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -345,7 +356,20 @@ pub fn _getProcessById(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -392,20 +416,13 @@ pub fn _getProcessById(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
 #[get("/_getFormByIdTest?<query..>")]
 pub fn _getFormByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -438,7 +455,20 @@ pub fn _getFormById(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -489,7 +519,6 @@ pub fn _getFormById(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(
     tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
@@ -498,13 +527,7 @@ pub fn _getViewByProcessIdRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -537,7 +560,20 @@ pub fn _getViewByProcessIdRowCount(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -549,7 +585,7 @@ pub fn _getViewByProcessIdRowCount(
         );
     }
 
-    let userIdent = token.0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -560,7 +596,6 @@ pub fn _getViewByProcessIdRowCount(
     Ok(returnData)
 }
 
-#[named]
 #[openapi(
     tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
@@ -569,13 +604,7 @@ pub fn _getViewByProcessIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
-    );
+    let _ = key?;
 
     let testQuery = match query {
         Some(x) => Some(x.testparams),
@@ -608,7 +637,20 @@ pub fn _getViewByProcessId(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0,), function_name!()],
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    Common::Logging::Logger::Log::Dump(
+        "Authorized for user: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[&format!(
+            "\x1b[31m{} {}\x1b[0m",
+            token.0 .1 .0, token.0 .1 .1
+        )],
     );
 
     if query.is_some() {
@@ -620,7 +662,7 @@ pub fn _getViewByProcessId(
         );
     }
 
-    let userIdent = token.0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let result = processGetViewByProcessId(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),

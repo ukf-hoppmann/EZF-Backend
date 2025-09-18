@@ -66,7 +66,7 @@ pub struct Response {
 }
 
 #[derive(Debug)]
-pub struct JwToken<'r>(pub (&'r str, &'r str));
+pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, &'r str)));
 
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     fn from_request_input(
@@ -128,7 +128,8 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             result = request.cookies().get("session_id").map_or(
                 Outcome::Forward(Status::Unauthorized),
                 |cookie| {
-                    let sessionId = cookie.value();
+                    let cookieValue = cookie.value().to_string();
+                    let sessionId = cookieValue.split_once(';').unwrap_or_default().0;
                     let tokenOption = JwTokenFactory::GetToken(sessionId);
                     if let Some(token) = tokenOption {
                         Common::Logging::Logger::Log::Dump(
@@ -145,6 +146,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                     &mainConfig.oiusergroupkeys,
                                 );
 
+                                let firstlastName = JwTokenFactory::CreateUserFirstLastName(
+                                    &jwt,
+                                    &mainConfig.oiuserkeys,
+                                );
+
                                 let username = userident.split_once(',').unwrap().0;
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",
@@ -153,8 +159,8 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                     &[&format!("\x1b[31m{}\x1b[0m", username)],
                                 );
                                 return Outcome::Success(JwToken((
-                                    to_static_str(userident),
-                                    to_static_str(token),
+                                    (to_static_str(userident), to_static_str(token)),
+                                    firstlastName,
                                 )));
                             }
                             Err(err) => match &err.kind() {
