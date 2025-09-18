@@ -38,9 +38,10 @@
 /// - Entity types: `Form`, `PatientCore`, `Process`, `ViewByProcess`.
 use crate::ApiHelper::{
     ApiCalls::{
-        processGetFormByFormId, processGetPatientList, processGetProcessById,
-        processGetProcessListByPatientId, processGetTableCount, processGetTemplateForm,
-        processGetTemplateProcess, processGetViewByProcessId, processGetViewByProcessIdRowCount,
+        getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
+        processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
+        processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
+        processGetViewByProcessIdRowCount,
     },
     RequestGuards::JWToken::{JwToken, NetworkResponse},
 };
@@ -204,7 +205,7 @@ pub fn _getPatientList(
 }
 
 #[named]
-#[openapi(tag = "Query: pid={patientId}")]
+#[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/_getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
 pub fn _getProcessListByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -266,12 +267,29 @@ pub fn _getProcessListById(
     if let Some(filter) = query {
         let uri = to_static_str(filter);
 
-        let ref id =
-            getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
             })?;
 
-        let result = processGetProcessListByPatientId(id);
+        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
+            Err(NetworkResponse::BadRequest(
+                "Wrong template flag value ".to_string(),
+            ))
+        })?;
+
+        let result;
+        if isTemplate {
+            result = getProcessListByTemplate();
+        } else {
+            let ref id =
+                getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
+                    NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
+                })?;
+
+            result = processGetProcessListByPatientId(id);
+        }
+
         returnData = match result {
             Ok(data) => Json(Some(data)),
             Err(_) => Json(None),
