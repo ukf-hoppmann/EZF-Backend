@@ -66,7 +66,7 @@ pub struct Response {
 }
 
 #[derive(Debug)]
-pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, &'r str)));
+pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, (&'r str, &'r str))));
 
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     fn from_request_input(
@@ -146,21 +146,22 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                     &mainConfig.oiusergroupkeys,
                                 );
 
+                                let username = userident.split_once(',').unwrap().0.to_string();
                                 let firstlastName = JwTokenFactory::CreateUserFirstLastName(
                                     &jwt,
                                     &mainConfig.oiuserkeys,
                                 );
 
-                                let username = userident.split_once(',').unwrap().0;
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",
                                     Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Info,
-                                    &[&format!("\x1b[31m{}\x1b[0m", username)],
+                                    log::LevelFilter::Debug,
+                                    &[&format!("\x1b[31m{}\x1b[0m", &username)],
                                 );
+
                                 return Outcome::Success(JwToken((
                                     (to_static_str(userident), to_static_str(token)),
-                                    firstlastName,
+                                    (to_static_str(username), firstlastName),
                                 )));
                             }
                             Err(err) => match &err.kind() {

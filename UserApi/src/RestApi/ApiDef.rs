@@ -36,14 +36,17 @@
 /// - `QuerySearch`: Struct for test endpoints to capture query parameters.
 /// - `JwToken`, `NetworkResponse`: Types for authentication and error handling.
 /// - Entity types: `Form`, `PatientCore`, `Process`, `ViewByProcess`.
-use crate::ApiHelper::{
-    ApiCalls::{
-        getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
-        processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
-        processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
-        processGetViewByProcessIdRowCount,
+use crate::{
+    ApiHelper::{
+        ApiCalls::{
+            getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
+            processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
+            processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
+            processGetViewByProcessIdRowCount,
+        },
+        RequestGuards::JWToken::{JwToken, NetworkResponse},
     },
-    RequestGuards::JWToken::{JwToken, NetworkResponse},
+    RestApi::LogAuthorizedUser,
 };
 use function_name::named;
 use rocket::{form::FromForm, get, serde::json::Json};
@@ -100,25 +103,7 @@ pub fn _getTableRowCount(
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -177,25 +162,7 @@ pub fn _getPatientList(
     query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -251,25 +218,7 @@ pub fn _getProcessListById(
     query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -352,25 +301,7 @@ pub fn _getProcessById(
     query: Option<String>,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -451,25 +382,7 @@ pub fn _getFormById(
     query: Option<String>,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -556,25 +469,7 @@ pub fn _getViewByProcessIdRowCount(
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -633,25 +528,7 @@ pub fn _getViewByProcessId(
     query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} {}\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1
-        )],
-    );
+    LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
