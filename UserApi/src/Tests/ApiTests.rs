@@ -1,51 +1,41 @@
 //! # ApiTests Module
 //!
-//! This module contains integration and unit tests for the UserApi REST API, utilizing the Rocket framework.
+//! This module contains integration and unit tests for the UserApi REST API.
 //!
-//! ## Overview
+//! ## Functions
 //!
-//! The tests cover various API endpoints and internal logic, including:
-//! - Preparing and configuring the Rocket client for testing
-//! - Adding standard headers (such as API keys) to requests
-//! - Testing protocol building and data retrieval via the domain layer
-//! - Verifying API endpoints for process and patient management
-//! - Ensuring correct API responses and status codes
+//! - `getClient`: Initializes and returns a Rocket test client configured with the API routes and configuration.
 //!
-//! ## Key Functions
+//! - `prepareHeader`: Adds standard headers (e.g., API key) to a Rocket request for authentication and authorization.
 //!
-//! - `getClient`: Initializes and returns a Rocket test client with the appropriate configuration and routes.
-//! - `prepareHeader`: Adds standard headers (e.g., `x-api-key`) to outgoing requests.
+//! ## Tests
 //!
-//! ## Test Cases
+//! - `misc`: Tests protocol building and patient manager application logic, verifying deserialization of process data.
 //!
-//! - `misc`: Tests protocol building and data retrieval for a specific process ID.
-//! - `test_ApiCalls`: Tests various API helper functions for retrieving process and form data.
-//! - `test_getProcessListByPiz`: Sends a GET request to retrieve a process list by patient ID and checks the response.
-//! - `test_getTest`: Verifies that the API is running and responds with `Status::Ok`.
-//! - `test_loadPatientList`: Loads a patient list from test data and checks the API response.
-//! - `test_persistProcessForm`: (Commented) Example for testing form persistence with complex form data.
+//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API call and prints the returned data in JSON format.
 //!
-//! ## Usage
+//! - `test_getProcessListByPiz`: Sends a GET request to retrieve a process list by patient ID, printing the response status and body.
 //!
-//! These tests are intended to be run with `cargo test` and require the appropriate test data and configuration.
+//! - `test_getTest`: Verifies that the `/test` endpoint is running and returns an OK status.
+//!
+//! - `test_loadPatientList`: Loads patient list data from test files and verifies the API response status and body.
 //!
 //! ## Dependencies
 //!
-//! - `rocket` for HTTP server and testing utilities
-//! - `serde_json` for JSON serialization/deserialization
-//! - Domain-specific modules for protocol and data handling
+//! Uses various modules from the application, including API helpers, entities, infrastructure, and use cases.
+//! Relies on Rocket's local test client for HTTP request simulation.
+//!
+//! ## Usage
+//!
+//! Run with `cargo test` to execute all tests and verify API functionality.
 #[cfg(test)]
 mod tests {
-    use crate::{
-        ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp},
-        RestApi::UiApi::{self},
-    };
+    use crate::ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp};
+    use rocket::serde::json::Json;
     use rocket::{
         http::Header,
         local::blocking::{Client, LocalRequest},
     };
-    use rocket::{serde::json::Json, uri};
-    use Common::Helper::Functions::getHomeDir;
     use Entities::{
         Data::ProcessCore::Process,
         Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
@@ -128,8 +118,12 @@ mod tests {
     #[test]
     fn test_getProcessListByPiz() {
         let client = getClient();
-        let piz = "123";
-        let mut request = client.get(uri!(UiApi::getProcessListByPatientId(piz)));
+        let dataResource = "template=false&pid=123";
+
+        println!("DataResource: {:?}", dataResource);
+        let uri = format!("/getProcessListByIdTest?{}", dataResource);
+
+        let mut request = client.get(uri);
         request = prepareHeader(request);
         let response = request.dispatch();
 
@@ -153,14 +147,12 @@ mod tests {
     #[test]
     fn test_loadPatientList() {
         let client = getClient();
-        let dataResource = format!(
-            "files={}/TestData/PatientCoreJSON/PatientCore*.json",
-            getHomeDir()
-        );
+        let dataResource = "table=patients";
 
         println!("DataResource: {:?}", dataResource);
+        let uri = format!("/getPatientListTest?{}", dataResource);
 
-        let mut request = client.get(uri!(UiApi::getPatientList()));
+        let mut request = client.get(uri);
         request = prepareHeader(request);
         let response = request.dispatch();
 

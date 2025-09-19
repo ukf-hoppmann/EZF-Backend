@@ -1,81 +1,116 @@
-/// This module defines REST API endpoints for querying various entities in the EZF-Backend system.
+/// This module defines the REST API endpoints for the EZF-Backend User API.
+/// It provides endpoints for authentication, authorization, logging, and CRUD operations
+/// on patients, processes, forms, and views. The endpoints are implemented using Rocket
+/// and are annotated for OpenAPI documentation where appropriate.
 ///
 /// # Endpoints
 ///
-/// - `_getTableRowCountTest` / `_getTableRowCount`: Returns the row count for a specified table with optional filters and sorting.
-/// - `_getPatientListTest` / `_getPatientList`: Retrieves a list of patients based on query parameters.
-/// - `_getProcessListByIdTest` / `_getProcessListById`: Retrieves a list of processes associated with a patient ID.
-/// - `_getProcessByIdTest` / `_getProcessById`: Retrieves a process or template process by its ID and template flag.
-/// - `_getFormByIdTest` / `_getFormById`: Retrieves a form or template form by process/form IDs and template flag.
-/// - `_getViewByProcessIdRowCountTest` / `_getViewByProcessIdRowCount`: Returns the row count for a view by process ID with optional filters and sorting.
-/// - `_getViewByProcessIdTest` / `_getViewByProcessId`: Retrieves a view by process ID with optional filters and sorting.
+/// - **Authentication & Authorization**
+///   - `getVersion`: Returns the backend service version.
+///   - `getAuthorize`: Handles user authorization and redirects after login.
+///   - `getRedirect`: Handles login redirects.
+///   - `getLoginUrl`: Returns the login URL.
+///   - `getLogoutUrl`: Returns the logout URL.
+///   - `getLogout`: Logs out the user and clears cookies.
 ///
-/// # Common Features
+/// - **Logging**
+///   - `logMessageFromUi`: Logs messages from the UI with a specified log level.
 ///
-/// - All endpoints require JWT authentication via the `JwToken` request guard.
-/// - Logging is performed for user identity and query parameters for debugging purposes.
-/// - Query parameters are accepted either as a structured form (`QuerySearch`) or as a raw string, depending on the endpoint.
-/// - Internal endpoints (without `Test` suffix) are not included in the OpenAPI documentation.
-/// - Test endpoints redirect to their corresponding internal endpoints with encoded query parameters.
-/// - Error handling is performed for missing or invalid query parameters, returning appropriate `NetworkResponse` errors.
+/// - **Test Suite Endpoints**
+///   - `getProcessListByPatientIdTestSuite`: Returns process list for a patient (test).
+///   - `getPatientListTestSuite`: Returns patient list (test).
 ///
-/// # Query Parameters
+/// - **Query Endpoints**
+///   - `getTableRowCountTest`: Redirects to table row count endpoint (test).
+///   - `getTableRowCount`: Returns the row count for a table.
+///   - `getPatientListTest`: Redirects to patient list endpoint (test).
+///   - `getPatientList`: Returns a list of patients.
+///   - `getProcessListByIdTest`: Redirects to process list by ID endpoint (test).
+///   - `getProcessListById`: Returns a list of processes by ID or template.
+///   - `getProcessByIdTest`: Redirects to process by ID endpoint (test).
+///   - `getProcessById`: Returns a process by ID or template.
+///   - `getFormByIdTest`: Redirects to form by ID endpoint (test).
+///   - `getFormById`: Returns a form by ID or template.
+///   - `getViewByProcessIdRowCountTest`: Redirects to view row count endpoint (test).
+///   - `getViewByProcessIdRowCount`: Returns the row count for a view by process ID.
+///   - `getViewByProcessIdTest`: Redirects to view by process ID endpoint (test).
+///   - `getViewByProcessId`: Returns a view by process ID.
 ///
-/// - Filtering, sorting, and pagination are supported via query parameters for list and view endpoints.
-/// - Template flag and entity IDs are required for process and form retrieval endpoints.
-///
-/// # Dependencies
-///
-/// - Uses Rocket for HTTP routing.
-/// - Uses Rocket Okapi for OpenAPI documentation.
-/// - Uses Schemars for JSON schema derivation.
-/// - Relies on helper functions for query parsing, logging, and entity retrieval.
+/// - **Persistence Endpoints**
+///   - `persistProcessTemplate`: Persists a process template.
+///   - `persistProcessForm`: Persists a process form.
+///   - `persistPatient`: Persists a patient.
 ///
 /// # Types
+/// - `QuerySearch`: Struct for query parameters used in test endpoints.
 ///
-/// - `QuerySearch`: Struct for test endpoints to capture query parameters.
-/// - `JwToken`, `NetworkResponse`: Types for authentication and error handling.
-/// - Entity types: `Form`, `PatientCore`, `Process`, `ViewByProcess`.
+/// # Notes
+/// - Some endpoints are marked with `openapi(skip = true)` and are not included in the OpenAPI spec.
+/// - Logging is performed for authorized user actions and parameter settings.
+/// - Error handling is performed using `NetworkResponse`.
 use crate::{
     ApiHelper::{
         ApiCalls::{
             getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
             processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
             processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
-            processGetViewByProcessIdRowCount,
+            processGetViewByProcessIdRowCount, processLoader, processPersistPatient,
+            processPersistProcessForm,
         },
-        RequestGuards::JWToken::{JwToken, NetworkResponse},
+        EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
+        RequestGuards::{
+            ApiKey::ApiKey,
+            JWToken::{JwToken, NetworkResponse},
+            JwTokenManager::JwTokenFactory,
+            Redirector::Redirector,
+            UserAuthorization::UserAuthorization,
+        },
     },
     RestApi::LogAuthorizedUser,
 };
 use function_name::named;
-use rocket::{form::FromForm, get, serde::json::Json};
+use rocket::{
+    form::FromForm,
+    get,
+    http::{
+        uri::{Origin, Uri},
+        CookieJar,
+    },
+    options, post,
+    serde::json::Json,
+};
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
+use std::process::Command;
 use urlencoding::encode;
-use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
+use Common::{
+    Database::UriQueryKey,
+    Helper::Functions::{getHomeDir, to_static_str},
+    Logging::Logger::Log,
+    Net::getUrlQueryValueByKey,
+};
 use Entities::Data::{
-    FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
+    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Default, FromForm, JsonSchema)]
-
 pub struct QuerySearch {
     pub(crate) testparams: String,
 }
 
-#[openapi(
-    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
-)]
-#[get("/_getTableRowCountTest?<query..>")]
-pub fn _getTableRowCountTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+fn extractFunctionNameFromTest(functionName: &str) -> &str {
+    const TEST: &'static str = "Test";
+    if functionName.ends_with(TEST) {
+        let endIndex = functionName.len() - TEST.len();
+        &functionName[0..endIndex]
+    } else {
+        functionName
+    }
+}
 
+fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::response::Redirect {
     let testQuery = match query {
         Some(x) => Some(x.testparams),
         None => None,
@@ -88,17 +123,132 @@ pub fn _getTableRowCountTest(
     };
 
     let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getTableRowCount?query={}",
+    rocket::response::Redirect::to(format!(
+        "{}/{}?query={}",
         baseUrlExtension,
+        extractFunctionNameFromTest(functionName),
         encoded.to_string()
-    )))
+    ))
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+
+#[options("/<_..>")]
+pub fn all_options() {}
+
+#[named]
+#[get("/version")]
+pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+    let token = key?;
+    Common::Logging::Logger::Log::Dump(
+        "User identity {} for rest api function: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[
+            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
+            function_name!(),
+        ],
+    );
+
+    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let output = Command::new(backendService)
+        .arg("-V")
+        .output()
+        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
+
+    let version = String::from_utf8(output.stdout).unwrap();
+    Ok(version)
+}
+
+#[named]
+#[get("/authorize/<cookie>")]
+pub fn getAuthorize(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    cookie: &str,
+) -> Result<Redirector, NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let _ = cookie;
+    let mainConfig = MainConfigFactory::getConfig();
+    let url = format!(
+        "{}?firstName={}&lastName={}",
+        mainConfig.redirectafterlogin, token.0 .1 .1 .0, token.0 .1 .1 .1
+    );
+
+    Ok(Redirector::to(url))
+}
+
+#[post("/redirect", format = "form", data = "<id_token>")]
+pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
+    let mainConfig = MainConfigFactory::getConfig();
+    let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
+    if cookie.is_none() {
+        let url = format!(
+            "{}?firstName=Un&lastName=defined",
+            mainConfig.redirectafterlogin
+        );
+
+        return Redirector::to(url);
+    }
+
+    let mut url = format!("/{}", cookie.unwrap());
+
+    let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
+    url = mainConfig.authorize + &uri.unwrap().to_string();
+    Redirector::to(url)
+}
+
+#[openapi]
+#[get("/getLoginUrl")]
+pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
+    Json(UserAuthorization::loginurl().to_string())
+}
+
+#[named]
+#[openapi]
+#[get("/getLogoutUrl")]
+pub fn getLogoutUrl(
+    key: Result<JwToken<'_>, NetworkResponse>,
+) -> Result<Json<String>, NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    Ok(Json(UserAuthorization::logouturl().to_string()))
+}
+
+#[named]
+#[openapi]
+#[get("/getlogout")]
+pub fn getLogout(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    cookies: &CookieJar<'_>,
+) -> Result<(), NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let mainConfig = MainConfigFactory::getConfig();
+    JwTokenFactory::Logout(token.0 .0 .1, cookies, &mainConfig.oiaudienceid);
+    Ok(())
+}
+
+#[named]
+#[openapi(
+    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
+)]
+#[get("/getTableRowCountTest?<query..>")]
+pub fn getTableRowCountTest(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let _ = key?;
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getTableRowCount?<query..>")]
-pub fn _getTableRowCount(
+#[get("/getTableRowCount?<query..>")]
+pub fn getTableRowCount(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
@@ -120,44 +270,27 @@ pub fn _getTableRowCount(
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
-    // }
 
     Ok(returnData)
 }
 
+#[named]
 #[openapi(
     tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
-#[get("/_getPatientListTest?<query..>")]
-pub fn _getPatientListTest(
+#[get("/getPatientListTest?<query..>")]
+pub fn getPatientListTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getPatientList?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
-#[get("/_getPatientList?<query>")]
-pub fn _getPatientList(
+#[get("/getPatientList?<query>")]
+pub fn getPatientList(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
@@ -183,37 +316,21 @@ pub fn _getPatientList(
     Ok(returnData)
 }
 
+#[named]
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
-#[get("/_getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
-pub fn _getProcessListByIdTest(
+#[get("/getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
+pub fn getProcessListByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getProcessListById?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getProcessListById?<query..>")] // get former getProcessListByPatientId
-pub fn _getProcessListById(
+#[get("/getProcessListById?<query..>")] // get former getProcessListByPatientId
+pub fn getProcessListById(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
@@ -266,37 +383,21 @@ pub fn _getProcessListById(
     Ok(returnData)
 }
 
+#[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
-#[get("/_getProcessByIdTest?<query..>")]
-pub fn _getProcessByIdTest(
+#[get("/getProcessByIdTest?<query..>")]
+pub fn getProcessByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getProcessById?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getProcessById?<query..>")]
-pub fn _getProcessById(
+#[get("/getProcessById?<query..>")]
+pub fn getProcessById(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
@@ -347,37 +448,21 @@ pub fn _getProcessById(
     Ok(returnData)
 }
 
+#[named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
-#[get("/_getFormByIdTest?<query..>")]
-pub fn _getFormByIdTest(
+#[get("/getFormByIdTest?<query..>")]
+pub fn getFormByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getFormById?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getFormById?<query..>")]
-pub fn _getFormById(
+#[get("/getFormById?<query..>")]
+pub fn getFormById(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
@@ -432,39 +517,23 @@ pub fn _getFormById(
     Ok(returnData)
 }
 
+#[named]
 #[openapi(
     tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
-#[get("/_getViewByProcessIdRowCountTest?<query..>")]
-pub fn _getViewByProcessIdRowCountTest(
+#[get("/getViewByProcessIdRowCountTest?<query..>")]
+pub fn getViewByProcessIdRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getViewByProcessIdRowCount?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getViewByProcessIdRowCount?<query..>")]
-pub fn _getViewByProcessIdRowCount(
+#[get("/getViewByProcessIdRowCount?<query..>")]
+pub fn getViewByProcessIdRowCount(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
@@ -486,44 +555,27 @@ pub fn _getViewByProcessIdRowCount(
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
     };
-    // }
 
     Ok(returnData)
 }
 
+#[named]
 #[openapi(
     tag = "Query: pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
 )]
-#[get("/_getViewByProcessIdTest?<query..>")]
-pub fn _getViewByProcessIdTest(
+#[get("/getViewByProcessIdTest?<query..>")]
+pub fn getViewByProcessIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
-
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
-    Ok(rocket::response::Redirect::to(format!(
-        "{}/_getViewByProcessId?query={}",
-        baseUrlExtension,
-        encoded.to_string()
-    )))
+    Ok(redirectToApiCall(function_name!(), query))
 }
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/_getViewByProcessId?<query..>")]
-pub fn _getViewByProcessId(
+#[get("/getViewByProcessId?<query..>")]
+pub fn getViewByProcessId(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
@@ -547,4 +599,122 @@ pub fn _getViewByProcessId(
     };
 
     Ok(returnData)
+}
+
+//////////////////////
+//// persist endpoints
+///
+
+#[named]
+#[openapi]
+#[post("/persistLogFromUi/<level>", format = "json", data = "<message>")]
+pub fn persistLogFromUi(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    level: &str,
+    message: Json<String>,
+) -> Result<(), NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let mut levelFilter = match Log::GetLevel(&level.to_lowercase()) {
+        Some(levelFilter) => levelFilter,
+        None => log::LevelFilter::Off,
+    };
+
+    let mut logMessage = format!(
+        "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - {}",
+        token.0 .1 .0, token.0 .1 .1 .0, token.0 .1 .1 .1, message.0
+    );
+
+    if levelFilter == log::LevelFilter::Off {
+        levelFilter = log::LevelFilter::Error;
+        logMessage = format!("Wrong log level: {}", level);
+    }
+
+    Common::Logging::Logger::Log::Dump(
+        "{}",
+        Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+        levelFilter,
+        &[&logMessage],
+    );
+
+    Ok(())
+}
+
+#[named]
+#[openapi]
+#[post("/persistProcessTemplate", format = "json", data = "<template>")]
+pub fn persistProcessTemplate(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    template: Json<serde_json::Value>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let username = token.0 .0 .0.to_string();
+    let valueResult = serde_json::from_str(&template.to_string());
+    let result = match valueResult {
+        Ok(value) => processLoader(&username, &value, true), // loads the template into database
+        Err(e) => Some(ErrorData::new(
+            &format!(
+                "{} on {}.",
+                "Failed to load file into database",
+                chrono::Utc::now()
+                    .format("%Y-%m-%dT%H:%M:%S UTC")
+                    .to_string()
+            ),
+            Some(&e.to_string()),
+        )),
+    };
+
+    Ok(Json(result))
+}
+
+#[named]
+#[openapi]
+#[post("/persistProcessForm", format = "json", data = "<process>")]
+pub fn persistProcessForm(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    process: Json<WrapupProcess>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let username = token.0 .0 .0.to_string();
+    let data: WrapupProcess = process.into_inner();
+    let result = processPersistProcessForm(
+        &username,
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        data.processForm,
+    );
+
+    if result.is_err() {
+        return Ok(Json(Some(result.err().unwrap())));
+    }
+
+    Ok(Json(None))
+}
+
+#[named]
+#[openapi]
+#[post("/persistPatient", format = "json", data = "<patient>")]
+pub fn persistPatient(
+    key: Result<JwToken<'_>, NetworkResponse>,
+    patient: Json<WrapupPatient>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let token = key?;
+    LogAuthorizedUser(function_name!(), &token);
+
+    let username = token.0 .0 .0.to_string();
+    let data: WrapupPatient = patient.into_inner();
+    let result = processPersistPatient(&username, data.isNew, data.patient);
+
+    if result.is_err() {
+        return Ok(Json(Some(result.err().unwrap())));
+    }
+
+    Ok(Json(None))
 }

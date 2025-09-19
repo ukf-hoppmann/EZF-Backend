@@ -227,7 +227,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                         Status::ProxyAuthenticationRequired,
                         NetworkResponse::ProxyRequired(
                             serde_json::to_string(&format!(
-                                "Host error: Is the database for {} possibly not running?",
+                                "Host error: Is the database for {} possibly not running or you're not signed in?",
                                 request.host().unwrap().domain().to_string()
                             ))
                             .unwrap(),

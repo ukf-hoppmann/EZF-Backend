@@ -14,7 +14,6 @@
 /// LogAuthorizedUser("<rest api function name>", &token);
 /// ```
 pub mod ApiDef;
-pub mod UiApi;
 
 pub(crate) fn LogAuthorizedUser<'r>(
     function: &'r str,
