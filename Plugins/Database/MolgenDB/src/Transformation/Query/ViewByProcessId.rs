@@ -73,8 +73,11 @@ pub(crate) async fn CreateViewByProcessId(
     let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let filter = options.into_iter().nth(2);
 
+    let usergroupSupport =
+        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+
     let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
+    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());

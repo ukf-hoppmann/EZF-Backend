@@ -93,7 +93,9 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                 &JwTokenFactory::GetOiPublicKey(),
             );
             if let Ok(jwt) = jwtResult.as_ref() {
-                if JwTokenFactory::HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys) {
+                if !mainConfig.usergroupsupport
+                    || JwTokenFactory::HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys)
+                {
                     return Ok(jwt.clone());
                 } else {
                     let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
@@ -142,6 +144,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                             Ok(jwt) => {
                                 let userident = JwTokenFactory::GetUserIdentifier(
                                     &jwt,
+                                    mainConfig.usergroupsupport,
                                     &mainConfig.oiuserkeys,
                                     &mainConfig.oiusergroupkeys,
                                 );

@@ -37,6 +37,7 @@ async fn main() {
     let args = args::Args::parse();
 
     let result = prepareStartup();
+    let ref config = MainConfigFactory::getConfig();
 
     // Prepare the startup process, which may include loading configurations, initializing services, etc.
     if result.is_ok() {
@@ -51,10 +52,10 @@ async fn main() {
                 println!("{}", sysUserResult.as_ref().err().unwrap());
             }
         } else {
-            username = MainConfigFactory::getConfig().systemuser.to_string();
+            username = config.systemuser.to_string();
         }
 
-        if args.usergroups {
+        if config.usergroupsupport && args.usergroups {
             // If the user groups flag is set, initialize user groups.
             let usergroupsConfig = functions::initUserGroupsConfiguration();
             if usergroupsConfig.is_ok() {
@@ -64,7 +65,7 @@ async fn main() {
                 println!("{}", usergroupsConfig.as_ref().err().unwrap());
             }
 
-            if MainConfigFactory::getConfig().usergroupsimulation.is_some() {
+            if config.usergroupsimulation.is_some() {
                 println!("User group simulation is switched on!");
             } else {
                 println!("User group simulation is switched off!");

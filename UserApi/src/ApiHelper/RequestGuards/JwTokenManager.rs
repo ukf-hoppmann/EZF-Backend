@@ -95,6 +95,7 @@ impl IAuthorize for JwTokenManager {
     fn CreateIdentifier(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupSupport: bool,
         userkeys: &str,
         usergroupkeys: &str,
     ) -> String {
@@ -103,39 +104,41 @@ impl IAuthorize for JwTokenManager {
         let userid = jwt.claims[params[0]].as_str().unwrap();
         let username = jwt.claims[params[1]].as_str().unwrap();
 
-        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
-        let claim = *keys.first().unwrap();
-        if jwt.claims[claim].is_array() {
-            let arr = jwt.claims[claim].as_array().unwrap();
-            for i in 1..keys.len() {
-                let found = arr.iter().enumerate().find(|s| {
-                    s.1.as_str()
-                        .unwrap()
-                        .to_lowercase()
-                        .eq(&keys[i].to_lowercase())
-                });
+        if usergroupSupport {
+            let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
+            let claim = *keys.first().unwrap();
+            if jwt.claims[claim].is_array() {
+                let arr = jwt.claims[claim].as_array().unwrap();
+                for i in 1..keys.len() {
+                    let found = arr.iter().enumerate().find(|s| {
+                        s.1.as_str()
+                            .unwrap()
+                            .to_lowercase()
+                            .eq(&keys[i].to_lowercase())
+                    });
 
-                if found.is_some() {
-                    let mut foundGroup =
-                        to_static_str(found.unwrap().1.as_str().unwrap().to_string());
-                    if self.isSimulatedUserGroup() {
-                        foundGroup =
-                            to_static_str(self.simulatedusergroup.as_ref().unwrap().clone());
-                    }
-                    match foundGroup {
-                        ROLE_EZF => {
-                            group = format!(",{}", ROLE_ONCO);
+                    if found.is_some() {
+                        let mut foundGroup =
+                            to_static_str(found.unwrap().1.as_str().unwrap().to_string());
+                        if self.isSimulatedUserGroup() {
+                            foundGroup =
+                                to_static_str(self.simulatedusergroup.as_ref().unwrap().clone());
                         }
-                        _ => {
-                            group = format!(",{}", foundGroup.to_string());
+                        match foundGroup {
+                            ROLE_EZF => {
+                                group = format!(",{}", ROLE_ONCO);
+                            }
+                            _ => {
+                                group = format!(",{}", foundGroup.to_string());
+                            }
                         }
+                        break;
                     }
-                    break;
                 }
             }
         }
 
-        if self.isSimulatedUserGroup() {
+        if usergroupSupport && self.isSimulatedUserGroup() {
             // !!!here you can simulate to login with user belongs to another user group for test reasons!!!
             format!("{}{}", self.simulateduser.as_ref().unwrap(), group)
         } else {
@@ -143,7 +146,7 @@ impl IAuthorize for JwTokenManager {
         }
     }
 
-    fn HasUserGroup(
+    fn HasValidUserGroup(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         usergroupkeys: &str,
@@ -278,8 +281,12 @@ impl JwTokenManager {
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt, &mainConfig.oisidkey);
             let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
-            let userident =
-                self.CreateIdentifier(jwt, &mainConfig.oiuserkeys, &mainConfig.oiusergroupkeys);
+            let userident = self.CreateIdentifier(
+                jwt,
+                mainConfig.usergroupsupport,
+                &mainConfig.oiuserkeys,
+                &mainConfig.oiusergroupkeys,
+            );
 
             // Create a cookie with the session ID
             let doamin = match mainConfig.domain {
@@ -315,13 +322,20 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
+            let mut result = true;
+
             // !!this is a temporary solution for a simple user management (GKO)
-            let mut result = CreateUserGroupConfiguration(
-                jwt,
-                &mainConfig.oiusergroupkeys,
-                &userident,
-                self.simulatedusergroup.as_ref(),
-            );
+            if mainConfig.usergroupsupport {
+                // Check if the user has a valid user group
+                result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
+                result = result
+                    && CreateUserGroupConfiguration(
+                        jwt,
+                        &mainConfig.oiusergroupkeys,
+                        &userident,
+                        self.simulatedusergroup.as_ref(),
+                    );
+            }
 
             if result {
                 let persistingResult =
@@ -473,7 +487,7 @@ pub(crate) mod JwTokenFactory {
     ) -> bool {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.HasUserGroup(jwt, usergroupkeys)
+        jwtManager.HasValidUserGroup(jwt, usergroupkeys)
     }
 
     pub(crate) fn CreateUserFirstLastName(
@@ -487,12 +501,13 @@ pub(crate) mod JwTokenFactory {
 
     pub(crate) fn GetUserIdentifier(
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupSupport: bool,
         userkeys: &str,
         usergroupkeys: &str,
     ) -> String {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.CreateIdentifier(jwt, userkeys, usergroupkeys)
+        jwtManager.CreateIdentifier(jwt, usergroupSupport, userkeys, usergroupkeys)
     }
 
     pub(crate) fn GetToken(sessionId: &str) -> Option<String> {

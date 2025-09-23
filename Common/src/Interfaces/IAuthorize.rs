@@ -34,11 +34,12 @@ pub trait IAuthorize {
     fn CreateIdentifier(
         &self,
         jwt: &TokenData<HashMap<String, Value>>,
+        usergroupSupport: bool,
         userkeys: &str,
         usergroupkeys: &str,
     ) -> String;
     fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool;
-    fn HasUserGroup(
+    fn HasValidUserGroup(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         usergroupkeys: &str,
