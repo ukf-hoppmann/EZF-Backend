@@ -192,7 +192,7 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
         return Redirector::to(url);
     }
 
-    let mut url = format!("/{}", cookie.unwrap());
+    let mut url = format!("/{}", encode(&cookie.unwrap()));
 
     let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
     url = mainConfig.authorize + &uri.unwrap().to_string();
@@ -318,7 +318,7 @@ pub fn getPatientList(
 
 #[named]
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
-#[get("/getProcessListByIdTest?<query..>")] // get former getProcessListByPatientId
+#[get("/getProcessListByIdTest?<query..>")]
 pub fn getProcessListByIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
@@ -329,7 +329,7 @@ pub fn getProcessListByIdTest(
 
 #[named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
-#[get("/getProcessListById?<query..>")] // get former getProcessListByPatientId
+#[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,

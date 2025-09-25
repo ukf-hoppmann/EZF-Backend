@@ -1,0 +1,49 @@
+{
+    "Filterquery": {
+        "type": "object",
+        "properties": {
+            "columns": ["column1", "column2", "column3", "..."],
+            "sorting": {
+                "type": "string",
+                "description": "Sort columns in ascending or descending order. Example: column: first_name, order: desc",
+                "column": "column1 or column2 or column3 ...",
+                "order": ["asc", "desc"]
+            },
+            "filtering": {
+                "type": "string",
+                "description": "Specified how the colums conjuncted. Example: conjunction: first_name AND last_name",
+                "conjunction": [
+                    "column1", "column2", "OR column3", "..."       
+                ],
+                "column1": {
+                    "type": "string",
+                    "description": "Filter condition for column. Example: expr1+AND+expr2",
+                    "expression": [
+                        "expr1", "expr2", "expr1 OR expr3", "..."
+                    ]
+                },
+                "column2": {
+                    "type": "string",
+                    "description": "Filter condition for last_name column. Example: blank+OR+contains+{xxx}",
+                    "expression": [
+                        "expr1", "expr2", "..."
+                    ],
+                    "conjunction": [
+                        "AND", "OR"
+                    ]
+                }
+            },
+            "startrow": {
+                "type": "integer",
+                "description": "Starting row number for pagination. Example: {x}",
+                "minimum": 0
+            },
+            "endrow": {
+                "type": "integer",
+                "description": "Ending row number for pagination. Example: {y}",
+                "maximum": 100
+            }
+        },
+        "required": []
+    }
+}
