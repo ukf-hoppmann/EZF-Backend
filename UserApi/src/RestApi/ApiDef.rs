@@ -82,7 +82,6 @@ use rocket::{
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use std::process::Command;
-use urlencoding::encode;
 use Common::{
     Database::UriQueryKey,
     Helper::Functions::{getHomeDir, to_static_str},
@@ -122,7 +121,7 @@ fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::
         None => "/".to_string(),
     };
 
-    let encoded = encode(to_static_str(testQuery.unwrap_or_default()));
+    let encoded = urlencoding::encode(to_static_str(testQuery.unwrap_or_default()));
     rocket::response::Redirect::to(format!(
         "{}/{}?query={}",
         baseUrlExtension,
@@ -182,21 +181,64 @@ pub fn getAuthorize(
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
-    let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
-    if cookie.is_none() {
-        let url = format!(
-            "{}?firstName=Un&lastName=defined",
-            mainConfig.redirectafterlogin
-        );
+    let mut redirectUri = mainConfig.redirectafterlogin;
+    redirectUri = format!("{}?firstName=undefined&lastName=undefined", redirectUri);
 
-        return Redirector::to(url);
+    let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
+
+    if cookie.is_some() {
+        let regex = r"(S-\d(?:-\d+)+)(?:(?:;|%3B)([^;]*?))?(?:;|$)";
+
+        let mut encodedSessionId = String::new();
+        let re = regex::Regex::new(
+            &(format!(r"\b{}={}", Common::User::SESSIONID.to_lowercase(), regex)),
+        )
+        .unwrap();
+
+        let c = urlencoding::decode(cookie.as_ref().unwrap())
+            .unwrap()
+            .to_string();
+
+        if let Some(caps) = re.captures(&c) {
+            let id = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+            if !id.is_empty() {
+                encodedSessionId = urlencoding::encode(id).to_string();
+            }
+            Log::Dump(
+                "Some other ID is found in cookie",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Warn,
+                &[],
+            );
+        }
+
+        if encodedSessionId.is_empty() {
+            let tmpCookie = format!(r"{}={}", Common::User::SESSIONID.to_lowercase(), &c);
+            if let Some(caps) = re.captures(&tmpCookie) {
+                let id = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                if !id.is_empty() {
+                    encodedSessionId = urlencoding::encode(id).to_string();
+                }
+            }
+        }
+
+        if encodedSessionId.is_empty() {
+            encodedSessionId = urlencoding::encode(&c).to_string();
+        }
+
+        if !encodedSessionId.is_empty() {
+            let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(format!(
+                "/{}",
+                encodedSessionId
+            )));
+
+            if uri.is_ok() {
+                redirectUri = format!("{}{}", mainConfig.authorize, uri.as_ref().unwrap());
+            }
+        }
     }
 
-    let mut url = format!("/{}", encode(&cookie.unwrap()));
-
-    let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(url));
-    url = mainConfig.authorize + &uri.unwrap().to_string();
-    Redirector::to(url)
+    Redirector::to(redirectUri)
 }
 
 #[openapi]

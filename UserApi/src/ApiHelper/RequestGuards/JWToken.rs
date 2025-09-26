@@ -113,21 +113,24 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
         }
 
         let mainConfig = MainConfigFactory::getConfig();
-        let isExpired = request.cookies().get("session_id").map(|cookie| {
-            let exp = cookie.expires();
-            if exp.is_none() {
-                return Outcome::Success(Status::Ok);
-            } else {
-                return Outcome::Error((
-                    Status::Unauthorized,
-                    NetworkResponse::Unauthorized(String::default()),
-                ));
-            }
-        });
+        let isExpired = request
+            .cookies()
+            .get(&Common::User::SESSIONID.to_lowercase())
+            .map(|cookie| {
+                let exp = cookie.expires();
+                if exp.is_none() {
+                    return Outcome::Success(Status::Ok);
+                } else {
+                    return Outcome::Error((
+                        Status::Unauthorized,
+                        NetworkResponse::Unauthorized(String::default()),
+                    ));
+                }
+            });
 
         let result;
         if isExpired.is_some() && isExpired.unwrap().is_success() {
-            result = request.cookies().get("session_id").map_or(
+            result = request.cookies().get(&Common::User::SESSIONID.to_lowercase()).map_or(
                 Outcome::Forward(Status::Unauthorized),
                 |cookie| {
                     let cookieValue = cookie.value().to_string();

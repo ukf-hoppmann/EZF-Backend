@@ -305,13 +305,14 @@ impl JwTokenManager {
             let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
             // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
             let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
-            let ref cookie = Cookie::build(("session_id", cookieSessionValue))
-                .same_site(SameSite::Lax)
-                .domain(doamin)
-                .secure(mainConfig.secureCookie)
-                .http_only(mainConfig.httpOnlyCookie)
-                .expires(d_offset)
-                .build();
+            let ref cookie =
+                Cookie::build((Common::User::SESSIONID.to_lowercase(), cookieSessionValue))
+                    .same_site(SameSite::Lax)
+                    .domain(doamin)
+                    .secure(mainConfig.secureCookie)
+                    .http_only(mainConfig.httpOnlyCookie)
+                    .expires(d_offset)
+                    .build();
 
             cookies.add(cookie.clone());
 
@@ -391,7 +392,7 @@ impl JwTokenManager {
         let mut result = false;
         let mainConfig = MainConfigFactory::getConfig();
 
-        cookies.remove("session_id");
+        cookies.remove(Common::User::SESSIONID.to_lowercase());
         let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
         if let Ok(jwt) = jwtResult.as_ref() {
             let sid = self.GetSid(jwt, &mainConfig.oisidkey);
