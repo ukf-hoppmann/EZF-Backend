@@ -67,7 +67,9 @@ pub(crate) async fn CreatePatientlist(
     let usergroupSupport =
         Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
 
-    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    if usergroupSupport {
+        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    }
     let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
 
     if filter.is_some() {
