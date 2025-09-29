@@ -1,46 +1,58 @@
 {
-    "Filterquery": {
+    "tablefilterquery": {   
         "type": "object",
         "properties": {
-            "columns": ["column1", "column2", "column3", "..."],
+            "columns": [
+                {
+                    "description": "Sort columns in ascending or descending order. Example: form.fields.id for id type",
+                    "table": "<path to referenced table>",
+                    "type": "id | name",
+                    "value": "<column1>"
+                },
+                {
+                    "description": "Sort columns in ascending or descending order. Example: patients.first_name for name type",
+                    "table": "<path to referenced table>",
+                    "type": "id | name",
+                    "value": "<column2>"
+                },
+                {
+                    "description": "Sort columns in ascending or descending order. Example: patients.last_name for name type",
+                    "table": "<path to referenced table>",
+                    "type": "id | name",
+                    "value": "<column3>"
+                }
+            ],
             "sorting": {
-                "type": "string",
-                "description": "Sort columns in ascending or descending order. Example: column: first_name, order: desc",
-                "column": "column1 or column2 or column3 ...",
-                "order": ["asc", "desc"]
+                "type": "object",
+                "description": "Sort columns in ascending or descending order. Example: sorting=first_name+desc",
+                "column": "<column1> or <column2> or <column3> ...",
+                "order": "none or asc or desc"
             },
             "filtering": {
-                "type": "string",
-                "description": "Specified how the colums conjuncted. Example: conjunction: first_name AND last_name",
-                "conjunction": [
-                    "column1", "column2", "OR column3", "..."       
-                ],
-                "column1": {
-                    "type": "string",
-                    "description": "Filter condition for column. Example: expr1+AND+expr2",
-                    "expression": [
-                        "expr1", "expr2", "expr1 OR expr3", "..."
-                    ]
+                "type": "object",
+                "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
+                "conjunction": ["OR <column2>", "OR <column3"],
+                "<column1>": {
+                    "type": "object",
+                    "description": "Filter condition for column. Example: first_name=<expr1>+OR+<expr2>+{value}",
+                    "expressions": ["<expr1>", "<expr2>", "..."],
+                    "conjunction": "AND or OR"
                 },
-                "column2": {
-                    "type": "string",
-                    "description": "Filter condition for last_name column. Example: blank+OR+contains+{xxx}",
-                    "expression": [
-                        "expr1", "expr2", "..."
-                    ],
-                    "conjunction": [
-                        "AND", "OR"
-                    ]
+                "<column2>": {
+                    "type": "object",
+                    "description": "Filter condition for last_name column. Example: last_name=<expr1>+{value}+AND+<expr2>+{value}",
+                    "expressions": ["<expr1>", "<expr2>", "..."],
+                    "conjunction": "AND or OR"
                 }
             },
             "startrow": {
                 "type": "integer",
-                "description": "Starting row number for pagination. Example: {x}",
+                "description": "Starting row number for pagination. Example: startrow={min}",
                 "minimum": 0
             },
             "endrow": {
                 "type": "integer",
-                "description": "Ending row number for pagination. Example: {y}",
+                "description": "Ending row number for pagination. Example: endrow={max}",
                 "maximum": 100
             }
         },
