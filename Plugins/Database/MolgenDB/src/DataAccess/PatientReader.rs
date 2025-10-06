@@ -21,7 +21,7 @@
 /// ```
 pub(crate) mod PatientReader {
     use crate::{
-        CachedFilterManager::PATIENTS_TABLENAME, InternalData::patient::DBPatient,
+        Filtering::CachedFilterManager::PATIENTS_TABLENAME, InternalData::patient::DBPatient,
         Transformation::Query::SELECT_TABLE_PART,
     };
     use dyn_fmt::AsStrFormatExt;

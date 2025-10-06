@@ -125,7 +125,9 @@ where
 }
 
 pub(crate) mod CacheFactory {
-    use crate::{CachedFilterManager::FilterManager, Transformation::Query::UriFilterTableKey};
+    use crate::{
+        Filtering::CachedFilterManager::FilterManager, Transformation::Query::UriFilterTableKey,
+    };
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{

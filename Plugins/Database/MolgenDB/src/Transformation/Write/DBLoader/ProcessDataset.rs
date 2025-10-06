@@ -41,6 +41,7 @@ use crate::{
         Scheme::{
             FieldIdByFieldNameResultData, FormIdByFormNameResultData, FormValueIdResultData,
             ProcessIdByProcessNameResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
+            ProcessformByIdResultData,
         },
     },
     Transformation::Write::Entities::{
@@ -239,9 +240,24 @@ async fn InsertForms(
 
         let formId = form.form_id.as_ref().unwrap();
         let formPosition = form.form_position;
+
+        let processformexpression =
+            GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
+        let processform = fetchDataAsync::<ProcessformByIdResultData>(
+            &processformexpression,
+            &[processId, formId, &formPosition],
+            transaction,
+        )
+        .await?;
+
+        let mut processformId = uuid::Uuid::new_v4().to_string();
+        if !processform.is_empty() {
+            processformId = processform.first().unwrap().id.clone();
+        }
+
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
-            &[processId, formId, &formPosition, userId],
+            &[&processformId, processId, formId, &formPosition, userId],
             transaction,
         )
         .await?;

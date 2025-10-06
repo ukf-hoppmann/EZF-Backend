@@ -23,8 +23,8 @@
 ///
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
 use crate::{
-    CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
     DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
     InternalData::users::DBUser,
     Transformation::Query::{IN_SELECT_PART, SELECT_TABLE_PART},
 };

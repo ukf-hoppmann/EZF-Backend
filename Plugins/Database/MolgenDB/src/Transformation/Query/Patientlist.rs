@@ -28,11 +28,11 @@
 /// let patients = CreatePatientlist(&expressions, &mut repository, transaction).await?;
 /// ```
 use crate::{
-    CachedFilterManager::{
+    DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
+    Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN,
     },
-    DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
     Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
 };

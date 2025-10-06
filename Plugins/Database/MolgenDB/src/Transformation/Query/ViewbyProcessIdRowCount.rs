@@ -1,9 +1,35 @@
+/// Asynchronously retrieves the row count of patients associated with a specific process ID,
+/// applying optional filters and user group support.
+///
+/// # Arguments
+/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing available processes.
+/// * `expressions` - A reference to a vector of strings containing query expressions and filter information.
+/// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
+///
+/// # Returns
+/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
+/// * `Err(WeldsError)` if no rows are found, the process ID is missing, or any other error occurs.
+///
+/// # Errors
+/// Returns `WeldsError::Other` if no correct process ID is found in the query or if no rows are found for the specified table.
+/// Returns `WeldsError::RowNowFound` if the process is not found or no matching data exists.
+///
+/// # Behavior
+/// - Parses query expressions to extract user, filter, and process information.
+/// - Supports user group reorganization if enabled in configuration.
+/// - Applies filters if provided, using a singleton filter manager.
+/// - Fetches process values and patient data, applying filters as needed.
+/// - Stores the resulting row count as a string in the repository's result field.
+///
+/// # Dependencies
+/// Relies on various modules for data access, filtering, and entity management.
 use crate::{
-    CachedFilterManager::{
+    DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
     },
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         patient::DBPatient, process::DBProcess, Scheme::ProcessValueIdsByProcessIdResultData,
     },

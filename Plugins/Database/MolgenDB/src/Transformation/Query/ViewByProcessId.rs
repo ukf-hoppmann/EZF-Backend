@@ -23,11 +23,11 @@
 /// # Errors
 /// Returns `WeldsError::RowNowFound` if the process with the specified ID does not exist.
 use crate::{
-    CachedFilterManager::{
+    DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
     },
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         patient::DBPatient,
         process::DBProcess,

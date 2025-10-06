@@ -24,11 +24,11 @@ use std::sync::OnceLock;
 /// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    CachedFilterManager::{
+    DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN,
     },
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::TableRowCountResultData,
     Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
 };
