@@ -72,6 +72,7 @@ pub(crate) mod MsSqlQueryFactory {
     fn buildSqlTableFilterQueryById(
         sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
+        _filterConditions: Option<&Vec<String>>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -230,6 +231,7 @@ pub(crate) mod MsSqlQueryFactory {
     fn buildSqlTableFilterQueryByName(
         sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
+        filterConditions: Option<&Vec<String>>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -243,10 +245,28 @@ pub(crate) mod MsSqlQueryFactory {
             let mut filterRun = 0;
             let mut prevColumn: Option<String> = None;
 
+            if filterConditions.is_some()
+                && ((foundFilterRules.len() - 1) != filterConditions.as_ref().unwrap().len())
+            {
+                return Err(WeldsError::Other(anyhow::anyhow!(
+                    "The number of filter conditions does not match the number of filter rules"
+                )));
+            }
+
+            let mut index = 0;
             sqlBuilder.append("\nAND (");
             for (column, filter) in foundFilterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
-                    sqlBuilder.append(")\nAND (");
+                    let mut filterCondition = "AND";
+                    if filterConditions.is_some() {
+                        filterCondition = filterConditions
+                            .as_ref()
+                            .unwrap()
+                            .iter()
+                            .nth(index - 1)
+                            .unwrap();
+                    }
+                    sqlBuilder.append(format!(")\n{} (", filterCondition));
                 }
                 for (key, logical) in filter.rule.iter() {
                     let filterPart = match key.1 {
@@ -289,6 +309,7 @@ pub(crate) mod MsSqlQueryFactory {
                 }
 
                 prevColumn = Some(column.to_string());
+                index += 1;
             }
             sqlBuilder.append(")");
         }
@@ -335,14 +356,23 @@ pub(crate) mod MsSqlQueryFactory {
         }
 
         if let Some(filterRoot) = filterQuery {
-            let filterRules = getFilterruleQueryValueByColumn(filterRoot);
+            let mut filterConditions = None;
+            let filterRules = getFilterruleQueryValueByColumn(filterRoot, &mut filterConditions);
             if let Some(filterRules) = filterRules {
-                let hasFilterById = buildSqlTableFilterQueryById(&mut builder, &filterRules)?;
+                let hasFilterById = buildSqlTableFilterQueryById(
+                    &mut builder,
+                    &filterRules,
+                    filterConditions.as_ref(),
+                )?;
                 if expressionEnvelope.is_some() {
                     // is for row counting
                     let mut tmpBuilder = string_builder::Builder::default();
                     tmpBuilder.append(sqlSelectionHeader);
-                    buildSqlTableFilterQueryByName(&mut tmpBuilder, &filterRules)?;
+                    buildSqlTableFilterQueryByName(
+                        &mut tmpBuilder,
+                        &filterRules,
+                        filterConditions.as_ref(),
+                    )?;
 
                     if hasFilterById {
                         let embeddedPart =
@@ -357,7 +387,11 @@ pub(crate) mod MsSqlQueryFactory {
                     );
                 } else {
                     builder.append(sqlSelectionHeader);
-                    buildSqlTableFilterQueryByName(&mut builder, &filterRules)?;
+                    buildSqlTableFilterQueryByName(
+                        &mut builder,
+                        &filterRules,
+                        filterConditions.as_ref(),
+                    )?;
 
                     if hasFilterById {
                         let embeddedPart =

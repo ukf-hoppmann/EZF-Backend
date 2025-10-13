@@ -53,7 +53,7 @@ pub struct Filtering {
     #[serde(rename = "type")]
     pub type_field: String,
     pub description: String,
-    pub conjunctions: Vec<Value>,
+    pub conjunctions: Option<Vec<String>>,
     pub columns: Vec<Column>,
 }
 

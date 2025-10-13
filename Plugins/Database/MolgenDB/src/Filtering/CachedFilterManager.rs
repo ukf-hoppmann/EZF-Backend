@@ -80,7 +80,7 @@ where
         let filterQuery = match filter {
             Some(filterQuery) => Some(
                 String::from_utf8(
-                    general_purpose::STANDARD_NO_PAD
+                    general_purpose::URL_SAFE_NO_PAD
                         .decode(&filterQuery)
                         .unwrap_or_default(),
                 )

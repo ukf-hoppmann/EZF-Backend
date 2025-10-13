@@ -326,6 +326,7 @@ pub mod MsSqlWorker {
 
     pub fn getFilterruleQueryValueByColumn(
         filterRoot: &FilterRoot,
+        filterConditions: &mut Option<Vec<String>>,
     ) -> Option<Vec<(String, ColumnFilter)>> {
         if !filterRoot
             .tablefilterquery
@@ -354,6 +355,19 @@ pub mod MsSqlWorker {
                     }
                 }
             }
+
+            *filterConditions = filterRoot
+                .tablefilterquery
+                .properties
+                .filtering
+                .as_ref()
+                .and_then(|f| {
+                    if f.conjunctions.is_some() && !f.conjunctions.as_ref().unwrap().is_empty() {
+                        Some(f.conjunctions.as_ref().unwrap().clone())
+                    } else {
+                        None
+                    }
+                });
 
             return Some(rules);
         }
