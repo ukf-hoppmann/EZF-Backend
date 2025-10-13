@@ -31,9 +31,10 @@ use crate::{
         CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
     },
     InternalData::{
-        patient::DBPatient, process::DBProcess, Scheme::ProcessValueIdsByProcessIdResultData,
+        process::DBProcess,
+        Scheme::{ProcessValueIdsByProcessIdResultData, TableRowCountResultData},
     },
-    Transformation::Query::{UriFilterTableKey, UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
 };
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
@@ -45,8 +46,7 @@ use Common::{
     Net::getUrlQueryValueByKey,
 };
 use Entities::{
-    Data::{ProcessCore::Process, Result::ResultData},
-    Repositories::ResultDataRepository::ResultDataRepository,
+    Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
 
 pub(crate) async fn GetViewByProcessIdRowCount(
@@ -54,15 +54,18 @@ pub(crate) async fn GetViewByProcessIdRowCount(
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<Process>> = OnceLock::new();
+) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
+    static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
     let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let filter = options.into_iter().nth(2);
+    let expressionEnvelope =
+        Some(GetQueryExpression(options.iter().nth(2).as_ref().unwrap()).unwrap());
+
+    let filter = options.into_iter().nth(3);
 
     let usergroupSupport =
         Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
@@ -99,12 +102,11 @@ pub(crate) async fn GetViewByProcessIdRowCount(
         )
         .await?;
     } else {
-        processValues = getTableFilterResults::<Process, ProcessValueIdsByProcessIdResultData>(
+        processValues = getTableFilterResults::<ResultData, ProcessValueIdsByProcessIdResultData>(
             &INSTANCE,
             None,
             &sqlSelectionHeader,
             filterUri,
-            None,
             connector,
         )
         .await?;
@@ -122,39 +124,32 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             .collect::<Vec<_>>()
             .join(",");
 
-        let patients;
         let sqlSelectionHeader =
             SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, ID_COLUMN, &patientIds]);
 
-        if !runFilters {
-            patients = fetchDataAsync::<DBPatient>(&sqlSelectionHeader, &[], connector).await?;
-        } else {
-            let excludes = Some(vec![UriFilterTableKey::STARTROW, UriFilterTableKey::ENDROW]);
-            patients = getTableFilterResults::<Process, DBPatient>(
-                &INSTANCE,
-                None,
-                &sqlSelectionHeader,
-                filterUri,
-                excludes,
-                connector,
-            )
-            .await?;
-        }
+        let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
+            &INSTANCE,
+            expressionEnvelope.as_ref(),
+            &sqlSelectionHeader,
+            filterUri,
+            connector,
+        )
+        .await?;
 
-        if patients.is_empty() {
+        if tableRowCount.is_empty() {
             return Err(WeldsError::Other(anyhow::anyhow!(
                 "No rows found for the specified table"
             )));
         }
 
-        let result = patients.len().to_string();
+        let result = tableRowCount.first().as_ref().unwrap().counter.to_string();
         let resultData = Box::new(ResultData {
             id: Uuid::default(),
             result,
         });
 
         repository.result = Some(resultData);
-        return Ok(());
+        return Ok(tableRowCount);
     }
 
     Err(WeldsError::RowNowFound)

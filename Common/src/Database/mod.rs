@@ -1,41 +1,62 @@
-//! This module provides database abstraction and connection management for different database backends,
-//! including Microsoft SQL Server (MsSql), MySQL, and ODBC-compatible databases. It exposes configuration
-//! constants and worker modules for each supported backend, which are conditionally compiled based on
-//! enabled features.
+//! Database module providing abstractions and utilities for working with different database backends.
 //!
 //! # Modules
-//! - `MsSql`: Contains MsSql-specific configuration and connection logic.
-//! - `MySql`: Contains MySql-specific configuration and connection logic.
-//! - `Odbc`: Contains ODBC-specific configuration and connection logic.
+//! - `Filter`: Filtering utilities and types.
+//! - `MsSql`: Microsoft SQL Server specific implementations.
+//! - `MySql`: MySQL specific implementations.
+//! - `Odbc`: ODBC generic database support.
 //!
 //! # Constants
-//! - `USERNAME`: Environment variable key for the database username.
-//! - `PASSWORD`: Environment variable key for the database password.
-//! - `DBSERVER`: Environment variable key for the database server address.
-//! - `DATABASENAME`: Environment variable key for the database name.
+//! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common connection string keys.
 //!
-//! # Worker Modules
-//! - `MsSqlWorker`: Provides functions for configuration, connection management, data fetching, and execution for MsSql databases.
-//! - `MySqlWorker`: Provides functions for configuration, connection management, data fetching, and SQL expression building for MySql databases.
-//! - `ODBClWorker`: Provides functions for configuration, connection management, and data fetching for ODBC-compatible databases.
+//! # Enums
+//! - `UriQueryKey`: Keys for URI query parameters.
+//! - `SortRule`: Sorting order (ASC, DESC, Unknown).
+//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, Unknown).
+//! - `FilterFunctionKey`: Filtering functions (CONTAINS, EQUALS, etc.).
 //!
-//! # Functions
-//! - `testConnection`: Attempts to establish a connection to the configured database using the provided configuration path and JSON string. Returns `true` if the connection is successful, otherwise `false`.
+//! # Workers
 //!
-//! # Feature Flags
-//! - `db_mssql`: Enables MsSql support and the `MsSqlWorker` module.
-//! - `db_mysql`: Enables MySql support and the `MySqlWorker` module.
-//! - `db_odbc`: Enables ODBC support and the `ODBClWorker` module.
+//! ## MsSqlWorker (enabled with `db_mssql` feature)
+//! Provides methods for configuration, connection management, data fetching, and query building for Microsoft SQL Server.
+//! - `ColumnSort`: Represents a column and its sort rule.
+//! - `ColumnFilter`: Represents filter rules for a column.
+//! - `getConfig`, `establishConnector`, `removeConnector`: Manage configuration and connections.
+//! - `fetchData`, `fetchDataAsync`: Fetch data synchronously or asynchronously.
+//! - `execute`, `executeAsync`: Execute SQL statements.
+//! - `isConnected`: Check connection status.
+//! - `getSortQueryValueByKey`, `getFilterruleQueryValueByColumn`: Parse sort and filter queries.
+//! - `ReadAllTableDataForUserGroup`, `executeTableFilterQuery`: High-level data access functions.
+//!
+//! ## MySqlWorker (enabled with `db_mysql` feature)
+//! Provides methods for configuration, connection management, and data fetching for MySQL.
+//! - `BuildSqlExpression`: Build SQL expressions.
+//! - `getConfig`, `establishConnector`, `removeConnector`: Manage configuration and connections.
+//! - `fetchData`: Fetch data.
+//! - `isConnected`: Check connection status.
+//!
+//! ## ODBClWorker (enabled with `db_odbc` feature)
+//! Provides methods for configuration, connection management, and data fetching for ODBC-compatible databases.
+//! - `getConfig`, `establishConnectorAutocommitOn`, `establishConnectorAutocommitOff`: Manage configuration and connections.
+//! - `fetchData`, `Execute`: Fetch data and execute statements.
+//! - `isConnected`: Check connection status.
+//!
+//! # Utility Functions
+//! - `testConnection`: Test database connectivity for the enabled backend.
+//!
+//! # Features
+//! - `db_mssql`: Enable Microsoft SQL Server support.
+//! - `db_mysql`: Enable MySQL support.
+//! - `db_odbc`: Enable ODBC support.
+//!
+//! # Dependencies
+//! - `welds`, `welds_connections`: Database abstraction and connection management.
+//! - `sqlx`: Used for MySQL row mapping.
+//! - `odbc`: Used for ODBC connections.
 //!
 //! # Usage
-//! Enable the desired database backend feature in your `Cargo.toml` to use the corresponding worker module.
-//!
-//! ```toml
-//! [features]
-//! db_mssql = []
-//! db_mysql = []
-//! db_odbc = []
-//! ```
+//! Enable the desired database backend feature and use the corresponding worker module for database operations.
+pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
@@ -47,11 +68,32 @@ pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum FilterTableKey {
+        STR = 0x1,
+        DATE = 0x2,
+        NUMBER = 0x3,
+        BOOLEAN = 0x4,
+        ENUMERATION = 0x5
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum UriQueryKey {
         PId = 0x1,
         FId = 0x2,
         Table = 0x3,
-        Template = 0x4
+        Filter = 0x4,
+        Template = 0x5
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum PivotColumnType {
+        Unknown = 0x0,
+        Name = 0x1,
+        Id = 0x2,
     }
 }
 
@@ -62,6 +104,15 @@ custom_derive! {
         Unknown = 0x0,
         ASC = 0x1,
         DESC = 0x2,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum SortAction {
+        #[default]
+        Inline = 0x1,
+        Post = 0x2,
     }
 }
 
@@ -86,18 +137,20 @@ custom_derive! {
         NOTEQUAL = 0x4,
         STARTSWITH = 0x5,
         ENDSWITH = 0x6,
-        BLANK = 0x7,
-        NOTBLANK = 0x8,
+        BEFORE = 0x7,
+        AFTER = 0x8,
+        BLANK = 0x9,
+        NOTBLANK = 0x10,
     }
 }
 
 #[cfg(feature = "db_mssql")]
 pub mod MsSqlWorker {
+    use crate::Database::Filter::FilterQuery::FilterRoot;
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery;
-    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
+    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortAction, SortRule};
     use crate::Helper::Functions::to_static_str;
-    use crate::Net::getUrlQueryValueByKey;
     use welds::state::DbState;
     use welds::{Client, Row, WeldsError};
     use welds_connections::mssql::MssqlClient;
@@ -105,12 +158,13 @@ pub mod MsSqlWorker {
 
     #[derive(Default)]
     pub struct ColumnSort {
+        pub action: SortAction,
         pub columnName: String, // Column name with rule of sorting
         pub rule: SortRule,     // rule: ascent, descent
     }
 
     impl ColumnSort {
-        pub fn build(rules: &str) -> Option<Self> {
+        pub fn build(action: SortAction, rules: &str) -> Option<Self> {
             let columnName = rules
                 .split('+')
                 .nth(0)
@@ -118,6 +172,7 @@ pub mod MsSqlWorker {
                 .unwrap_or_default();
             if !columnName.is_empty() {
                 let mut this = ColumnSort::default();
+                this.action = action;
                 this.columnName = columnName;
                 let rule = rules
                     .split('+')
@@ -140,6 +195,8 @@ pub mod MsSqlWorker {
 
     #[derive(Default)]
     pub struct ColumnFilter {
+        pub table: String,
+        pub type_field: String,
         pub rule: Vec<(
             (String, Option<FilterFunctionKey>),
             Option<LogicalConjunctionKey>,
@@ -147,10 +204,12 @@ pub mod MsSqlWorker {
     }
 
     impl ColumnFilter {
-        pub fn build(rules: &'static str) -> Option<Self> {
+        pub fn build(table: &str, type_field: &str, rules: &'static str) -> Option<Self> {
             let mut this = ColumnFilter::default();
             let mut rule = Vec::new();
 
+            this.table = table.to_lowercase();
+            this.type_field = type_field.to_lowercase();
             let mut logicalKey = LogicalConjunctionKey::Unknown;
             if rules.contains(&LogicalConjunctionKey::AND.to_string().to_uppercase()) {
                 logicalKey = LogicalConjunctionKey::AND;
@@ -261,39 +320,42 @@ pub mod MsSqlWorker {
         super::MsSql::MsSqlConnectionFactory::isConnected()
     }
 
-    pub fn getSortQueryValueByKey(sortQuery: &str) -> Option<ColumnSort> {
-        ColumnSort::build(sortQuery)
+    pub fn getSortQueryValueByKey(action: SortAction, sortQuery: &str) -> Option<ColumnSort> {
+        ColumnSort::build(action, sortQuery)
     }
 
     pub fn getFilterruleQueryValueByColumn(
-        filterQuery: &'static str,
-        filterKey: &str,
+        filterRoot: &FilterRoot,
     ) -> Option<Vec<(String, ColumnFilter)>> {
-        let filterResult = getUrlQueryValueByKey(filterQuery, filterKey).unwrap_or_default();
-        if !filterResult.is_empty() {
-            let trimmed = filterResult.trim_matches(&['[', ']'][..]);
-            let columns = trimmed
-                .split(",")
-                .map(|s| s.trim().to_lowercase())
-                .collect::<Vec<_>>();
-            if !columns.is_empty() {
-                let mut filterMap = Vec::new();
-
-                for column in columns.iter() {
-                    let colFilterRule =
-                        getUrlQueryValueByKey(filterQuery, column).unwrap_or_default();
-                    if !colFilterRule.is_empty() {
-                        let columFilter = ColumnFilter::build(to_static_str(colFilterRule));
-                        if let Some(filter) = columFilter {
-                            filterMap.push((column.to_string(), filter));
-                        }
+        if !filterRoot
+            .tablefilterquery
+            .properties
+            .pivotcolumns
+            .is_empty()
+        {
+            let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
+            for column in filterRoot.tablefilterquery.properties.pivotcolumns.iter() {
+                let found = filterRoot
+                    .tablefilterquery
+                    .properties
+                    .filtering
+                    .as_ref()
+                    .unwrap()
+                    .columns
+                    .iter()
+                    .find(|r| r.pivot.eq(&column.value));
+                if let Some(filtercolumn) = found {
+                    if let Some(columnFilter) = ColumnFilter::build(
+                        &column.table,
+                        &column.type_field,
+                        to_static_str(filtercolumn.expression.clone()),
+                    ) {
+                        rules.push((column.value.clone(), columnFilter));
                     }
                 }
-
-                if !filterMap.is_empty() {
-                    return Some(filterMap);
-                }
             }
+
+            return Some(rules);
         }
 
         None
@@ -314,23 +376,15 @@ pub mod MsSqlWorker {
     pub async fn executeTableFilterQuery<T>(
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
-        filterRules: Option<&Vec<(String, ColumnFilter)>>,
-        sortColumn: Option<&ColumnSort>,
-        startRow: Option<usize>,
-        endRow: Option<usize>,
+        filterQuery: Option<&FilterRoot>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
         T: TryFrom<Row>,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let ref filterExpression = buildSqlTableFilterQuery(
-            sqlSelectionHeader,
-            filterRules,
-            sortColumn,
-            startRow,
-            endRow,
-        )?;
+        let ref filterExpression =
+            buildSqlTableFilterQuery(expressionEnvelope, sqlSelectionHeader, filterQuery)?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated sql script: {}",
@@ -339,16 +393,7 @@ pub mod MsSqlWorker {
             &[&filterExpression],
         );
 
-        let filterResult;
-
-        if let Some(expression) = expressionEnvelope {
-            // is for row counting
-            filterResult = fetchDataAsync::<T>(expression, &[filterExpression], connector).await;
-        } else {
-            filterResult = fetchDataAsync::<T>(filterExpression, &[], connector).await;
-        }
-
-        filterResult
+        fetchDataAsync::<T>(filterExpression, &[], connector).await
     }
 }
 

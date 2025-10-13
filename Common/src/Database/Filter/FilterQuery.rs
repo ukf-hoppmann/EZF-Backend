@@ -1,7 +1,3 @@
-/// Root structure representing the filter query for a table.
-///
-/// # Fields
-/// - `tablefilterquery`: The main filter query parameters for the table.
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use serde_json::Value;
@@ -24,17 +20,16 @@ pub struct Tablefilterquery {
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Properties {
-    pub columns: Vec<Column>,
-    pub sorting: Sorting,
-    pub filtering: Filtering,
-    pub startrow: Startrow,
-    pub endrow: Endrow,
+    pub pivotcolumns: Vec<Pivotcolumn>,
+    pub sorting: Option<Sorting>,
+    pub filtering: Option<Filtering>,
+    pub startrow: Option<Startrow>,
+    pub endrow: Option<Endrow>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Column {
-    pub description: String,
+pub struct Pivotcolumn {
     pub table: String,
     #[serde(rename = "type")]
     pub type_field: String,
@@ -47,6 +42,7 @@ pub struct Sorting {
     #[serde(rename = "type")]
     pub type_field: String,
     pub description: String,
+    pub sortaction: String,
     pub column: String,
     pub order: String,
 }
@@ -57,31 +53,17 @@ pub struct Filtering {
     #[serde(rename = "type")]
     pub type_field: String,
     pub description: String,
-    pub conjunction: Vec<String>,
-    #[serde(rename = "<column1>")]
-    pub column1: Column1,
-    #[serde(rename = "<column2>")]
-    pub column2: Column2,
+    pub conjunctions: Vec<Value>,
+    pub columns: Vec<Column>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Column1 {
+pub struct Column {
     #[serde(rename = "type")]
     pub type_field: String,
-    pub description: String,
-    pub expressions: Vec<String>,
-    pub conjunction: String,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Column2 {
-    #[serde(rename = "type")]
-    pub type_field: String,
-    pub description: String,
-    pub expressions: Vec<String>,
-    pub conjunction: String,
+    pub pivot: String,
+    pub expression: String,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]

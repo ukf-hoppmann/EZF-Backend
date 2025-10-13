@@ -564,7 +564,7 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
 #[welds(table = "processValueIdsByProcessIdResultData")]
 pub(crate) struct ProcessValueIdsByProcessIdResultData {
     #[welds(primary_key)]
-    pub id: String,
+    pub procvalueId: String,
     pub patient_id: String,
     pub process_id: String,
     pub created_by: String,
@@ -579,7 +579,7 @@ impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.procvalueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
                     this.patient_id = cursor.get_data::<String>(i as u16)?.unwrap();

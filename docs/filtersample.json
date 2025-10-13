@@ -1,0 +1,84 @@
+{
+    "tablefilterquery": {   
+        "type": "object",
+        "properties": {
+            "pivotcolumns": [
+                {
+                    "table": "patients",
+                    "type": "name",
+                    "value": "primary_hospital_id"
+                },
+                {
+                    "table": "patients",
+                    "type": "name",
+                    "value": "last_name"
+                },
+                {
+                    "table": "patients",
+                    "type": "name",
+                    "value": "date_of_birth"
+                },
+                {
+                    "table": "str",
+                    "type": "id",
+                    "value": "Diagnose"
+                },
+                {
+                    "table": "date",
+                    "type": "id",
+                    "value": "Probeneingang Tumor"
+                }
+            ],
+            "sorting": {
+                "type": "object",
+                "description": "Sort columns in ascending or descending order. Example: sorting=first_name+desc",
+                "sortaction": "inline",
+                "column": "primary_hospital_id",
+                "order": "asc"
+            },
+            "filtering": {
+                "type": "object",
+                "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
+                "conjunctions": [],
+                "columns": [
+                    {
+                        "type": "object",
+                        "pivot": "primary_hospital_id",
+                        "expression": "contains+15+AND+contains+2"
+                    },
+                    {
+                        "type": "object",
+                        "pivot": "last_name",
+                        "expression": "blank+OR+contains+sch"
+                    },                   
+                    {
+                        "type": "object",
+                        "pivot": "date_of_birth",
+                        "expression": "contains+19+OR+contains+69"
+                    },                    
+                    {
+                        "type": "object",
+                        "pivot": "Diagnose",
+                        "expression": "contains+Lizenz"
+                    },                    
+                    {
+                        "type": "object",
+                        "pivot": "Probeneingang Tumor",
+                        "expression": "after+2025-03-12 00:00:00+AND+before+2025-04-17 00:00:00"
+                    }                    
+                ]
+            },
+            "startrow": {
+                "type": "integer",
+                "description": "Starting row number for pagination. Example: startrow={min}",
+                "minimum": 0
+            },
+            "endrow": {
+                "type": "integer",
+                "description": "Ending row number for pagination. Example: endrow={max}",
+                "maximum": 100
+            }
+        },
+        "required": []
+    }
+}

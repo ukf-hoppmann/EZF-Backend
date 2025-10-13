@@ -48,12 +48,20 @@ pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
 
+pub(crate) const VIEW_FIELD_NAME_PART: &'static str = "f.field_name = '{}'";
+pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
+    "'{}' IN (SELECT field_name FROM fieldId) AND {}";
+pub(crate) const VIEW_FORM_WHERECLAUSE_PART: &'static str =
+    "fv.id IN (SELECT form_value_id FROM {})";
+
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
 pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
 pub(crate) const FILTER_EQUALS_PART: &'static str = "= '{}'";
 pub(crate) const FILTER_NOTEQUAL_PART: &'static str = "!= '{}'";
 pub(crate) const FILTER_STARTSWITH_PART: &'static str = "LIKE '{}%'";
 pub(crate) const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
+pub(crate) const FILTER_BEFORE_PART: &'static str = "< '{}'";
+pub(crate) const FILTER_AFTER_PART: &'static str = "> '{}'";
 pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL OR {} = ''";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL OR {} != ''";
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";

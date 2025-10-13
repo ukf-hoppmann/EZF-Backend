@@ -90,7 +90,6 @@ pub(crate) async fn CreatePatientlist(
             None,
             &sqlSelectionHeader,
             filterUri,
-            None,
             connector,
         )
         .await?;

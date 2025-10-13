@@ -1,9 +1,10 @@
 WITH processValueIdsByProcessIdResultData AS (
 SELECT DISTINCT
-	processvalues.id AS id
+	processvalues.id AS procvalueId
 	,processvalues.patient_id 
 	,processvalues.process_id
 	,processvalues.created_by
+	,pat.id
 	,pat.primary_hospital_id
 	,pat.first_name
 	,pat.last_name

@@ -1,29 +1,36 @@
-/// Manages filtering and caching of data for queries, including sorting and filtering rules.
+/// Manages cached filtering logic for database queries.
 ///
-/// # Fields
-/// - `sortColumn`: Optional column name to sort by.
-/// - `startRow`: Optional starting row index for pagination.
-/// - `endRow`: Optional ending row index for pagination.
-/// - `firstNameFilterRule`: Optional filter rule for the first name.
-/// - `lastNameFilterRule`: Optional filter rule for the last name.
-/// - `cachedData`: Cache mapping row indices to vectors of data objects.
+/// # Constants
+/// - `USER_TABLENAME`: Table name for users.
+/// - `PATIENTS_TABLENAME`: Table name for patients.
+/// - `ID_COLUMN`, `PROCESSID_COLUMN`, `USERNAME_COLUMN`, `CREATEDBY_COLUMN`: Common column names.
+///
+/// # Structs
+/// - `FilterManager<T>`: Handles filter URI, deserialized filter query, and cached data objects.
+///   - `filterUri`: The URI string representing the filter.
+///   - `filterQuery`: The deserialized filter query.
+///   - `_cachedData`: Cache for data objects indexed by row.
 ///
 /// # Methods
-/// - `reset`: Resets all filter and cache fields to their default values.
-/// - `build`: Constructs a new `FilterManager` from a URI, extracting filter and sort parameters.
-/// - `rebuild`: Updates the filter and sort parameters from a given URI.
-/// - `mustFilterd`: Checks if any filtering or sorting is applied.
-/// # Example
-/// sortcols=first_name+asc&filtercols=[first_name,last_name]&first_name=contains+ka+AND+contains+n&last_name=notblank+OR+contains+Wei&startrow=2&endrow=4
-use crate::Transformation::Query::UriFilterTableKey;
+/// - `reset`: Resets the filter manager to its default state.
+/// - `build`: Constructs a new filter manager from a filter string.
+/// - `rebuild`: Rebuilds the filter manager with a new filter string, deserializing the filter query.
+/// - `mustFilterd`: Determines if filtering is required based on table name or filter query.
+///
+/// # Modules
+/// - `CacheFactory`: Provides singleton management and query execution for filter managers.
+///   - `SingletonReader<T>`: Thread-safe wrapper for `FilterManager<T>`.
+///   - `getInstance`: Returns the singleton instance of `SingletonReader<T>`.
+///   - `createFilterManager`: Initializes or rebuilds the filter manager and checks if filtering is needed.
+///   - `_rebuild`: Rebuilds the filter manager with a new filter string.
+///   - `getTableFilterResults`: Executes the filtered query and returns results, handling exclusions and filter rules.
+///
+/// # Usage
+/// Use `FilterManager` and `CacheFactory` to manage and cache database filter queries efficiently, supporting thread-safe access and asynchronous query execution.
+use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use Common::{
-    Database::{
-        MsSqlWorker::{
-            getFilterruleQueryValueByColumn, getSortQueryValueByKey, ColumnFilter, ColumnSort,
-        },
-        UriQueryKey,
-    },
+    Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
 };
@@ -42,12 +49,9 @@ pub(crate) struct FilterManager<T>
 where
     T: IData + Default + 'static,
 {
-    filterUri: String,                                // URI string for the filter
-    sortColumn: Option<ColumnSort>,                   // column name with rule of sorting
-    startRow: Option<usize>,                          // start row range for pagination
-    endRow: Option<usize>,                            // end row range for pagination
-    filterRules: Option<Vec<(String, ColumnFilter)>>, // Map of column name to filter rules
-    _cachedData: HashMap<String, Vec<Box<T>>>,        // Cache for data objects indexed by row
+    filterUri: String,                         // URI string for the filter
+    filterQuery: Option<FilterRoot>,           // Deserialized filter query
+    _cachedData: HashMap<String, Vec<Box<T>>>, // Cache for data objects indexed by row
 }
 
 impl<T> FilterManager<T>
@@ -56,59 +60,40 @@ where
 {
     fn reset(&mut self) {
         self.filterUri = String::default();
-        self.sortColumn = None;
-        self.startRow = None;
-        self.endRow = None;
-        self.filterRules = None;
+        self.filterQuery = None;
         self._cachedData = HashMap::default();
     }
 
     fn build(filter: &str) -> Self {
         let mut this = FilterManager::<T>::default();
-        this.rebuild(filter, None);
+        this.rebuild(filter);
         this
     }
 
-    fn rebuild(&mut self, filter: &str, exclude: Option<Vec<UriFilterTableKey>>) -> bool {
+    fn rebuild(&mut self, filter: &str) -> bool {
         self.reset();
         let statFilter = to_static_str(filter.to_string());
         self.filterUri = statFilter.to_string();
 
         let tablename = getUrlQueryValueByKey(statFilter, &UriQueryKey::Table.to_string());
-
-        let sortResult =
-            getUrlQueryValueByKey(statFilter, &UriFilterTableKey::SORTCOLS.to_string());
-        self.sortColumn = match sortResult {
-            Some(sortQuery) => getSortQueryValueByKey(&sortQuery),
+        let filter = getUrlQueryValueByKey(statFilter, &UriQueryKey::Filter.to_string());
+        let filterQuery = match filter {
+            Some(filterQuery) => Some(
+                String::from_utf8(
+                    general_purpose::STANDARD_NO_PAD
+                        .decode(&filterQuery)
+                        .unwrap_or_default(),
+                )
+                .unwrap_or_default(),
+            ),
             None => None,
         };
 
-        self.filterRules =
-            getFilterruleQueryValueByColumn(statFilter, &UriFilterTableKey::FILTERCOLS.to_string());
-
-        let startRow = getUrlQueryValueByKey(statFilter, &UriFilterTableKey::STARTROW.to_string());
-        if let Some(row) = startRow {
-            self.startRow = match row.parse::<usize>() {
-                Ok(v) => Some(v),
-                Err(_) => None,
-            }
-        }
-
-        let endRow = getUrlQueryValueByKey(statFilter, &UriFilterTableKey::ENDROW.to_string());
-        if let Some(row) = endRow {
-            self.endRow = match row.parse::<usize>() {
-                Ok(v) => Some(v),
-                Err(_) => None,
-            }
-        }
-
-        if let Some(exVec) = exclude {
-            for key in exVec.into_iter() {
-                match key {
-                    UriFilterTableKey::STARTROW => self.startRow = None,
-                    UriFilterTableKey::ENDROW => self.endRow = None,
-                    _ => todo!(),
-                }
+        if let Some(fq) = filterQuery {
+            if let Ok(deserialized) =
+                serde_json::from_slice::<FilterRoot>(&fq.to_string().as_bytes())
+            {
+                self.filterQuery = Some(deserialized);
             }
         }
 
@@ -116,18 +101,12 @@ where
     }
 
     fn mustFilterd(&self, tablename: Option<String>) -> bool {
-        tablename.is_some()
-            || self.sortColumn.is_some()
-            || self.filterRules.is_some()
-            || self.startRow.is_some()
-            || self.endRow.is_some()
+        tablename.is_some() || self.filterQuery.is_some()
     }
 }
 
 pub(crate) mod CacheFactory {
-    use crate::{
-        Filtering::CachedFilterManager::FilterManager, Transformation::Query::UriFilterTableKey,
-    };
+    use crate::Filtering::CachedFilterManager::FilterManager;
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
@@ -170,22 +149,19 @@ pub(crate) mod CacheFactory {
     {
         let s = getInstance::<T>(instance, Some(filterUri));
         let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filterUri, None);
+        manager.rebuild(filterUri);
 
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
         manager.mustFilterd(tablename)
     }
 
-    pub fn _rebuild<T>(
-        instance: &'static OnceLock<SingletonReader<T>>,
-        filter: &str,
-        excludes: Option<Vec<UriFilterTableKey>>,
-    ) where
+    pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
+    where
         T: IData + Default + 'static,
     {
         let s = getInstance::<T>(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filter, excludes);
+        manager.rebuild(filter);
     }
 
     pub async fn getTableFilterResults<T1, T2>(
@@ -193,7 +169,6 @@ pub(crate) mod CacheFactory {
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
         filterUri: &'static str,
-        excludes: Option<Vec<UriFilterTableKey>>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -201,21 +176,18 @@ pub(crate) mod CacheFactory {
         T2: TryFrom<Row>,
         WeldsError: From<<T2 as TryFrom<Row>>::Error>,
     {
-        let hasExcludes = excludes.is_some();
         let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        if !filterUri.is_empty() && (excludes.is_some() || (manager.filterUri != filterUri)) {
-            manager.rebuild(filterUri, excludes);
+        if !filterUri.is_empty() && (manager.filterUri != filterUri) {
+            manager.rebuild(filterUri);
         }
+        let pId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string());
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
-        if hasExcludes || manager.mustFilterd(tablename) {
+        if pId.is_some() || manager.mustFilterd(tablename) {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 sqlSelectionHeader,
-                manager.filterRules.as_ref(),
-                manager.sortColumn.as_ref(),
-                manager.startRow,
-                manager.endRow,
+                manager.filterQuery.as_ref(),
                 connector,
             )
             .await?;

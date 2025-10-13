@@ -200,7 +200,6 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-
                 QueryType::QueryProcessFormByIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSFORMBYIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
