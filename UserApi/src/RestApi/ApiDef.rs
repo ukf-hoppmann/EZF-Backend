@@ -275,9 +275,7 @@ pub fn getLogout(
 }
 
 #[named]
-#[openapi(
-    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
-)]
+#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
 pub fn getTableRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -317,9 +315,7 @@ pub fn getTableRowCount(
 }
 
 #[named]
-#[openapi(
-    tag = "Query: table={tablename}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
-)]
+#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getPatientListTest?<query..>")]
 pub fn getPatientListTest(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -560,9 +556,7 @@ pub fn getFormById(
 }
 
 #[named]
-#[openapi(
-    tag = "Query: table={tablename}&pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
-)]
+#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
 pub fn getViewByProcessIdRowCountTest(
     key: Result<JwToken<'_>, NetworkResponse>,
@@ -602,9 +596,7 @@ pub fn getViewByProcessIdRowCount(
 }
 
 #[named]
-#[openapi(
-    tag = "Query: table={tablename}&pid={processId}[&sortcols=first_name+desc[&filtercols=[first_name,last_name]][&first_name=contains+{xxx}+AND+contains+{xxx}][&last_name=blank+OR+contains+{xxx}][&startrow={x}][&endrow={y}]]]]"
-)]
+#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdTest?<query..>")]
 pub fn getViewByProcessIdTest(
     key: Result<JwToken<'_>, NetworkResponse>,
