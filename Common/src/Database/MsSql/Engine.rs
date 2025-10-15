@@ -34,10 +34,11 @@ pub(crate) mod MsSqlQueryFactory {
                 QUERY_VIEWFILTERPART_NUMBERVALUES, QUERY_VIEWFILTERPART_TEXTVALUES,
                 TMP_TABLE_FOR_VALUEIDLIST_BOOL, TMP_TABLE_FOR_VALUEIDLIST_DATE,
                 TMP_TABLE_FOR_VALUEIDLIST_ENUM, TMP_TABLE_FOR_VALUEIDLIST_NUMBER,
-                TMP_TABLE_FOR_VALUEIDLIST_TEXT, VALUEIDLIST_DATE_VALUE, VALUEIDLIST_VALUE,
+                TMP_TABLE_FOR_VALUEIDLIST_TEXT, VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE,
+                VALUEIDLIST_VALUE,
             },
         },
-        FilterFunctionKey, FilterTableKey,
+        FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
         MsSql::{
             ENDROW_PART, FILTER_AFTER_PART, FILTER_BEFORE_PART, FILTER_BLANK_PART,
             FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART, FILTER_NOTBLANK_PART,
@@ -69,10 +70,61 @@ pub(crate) mod MsSqlQueryFactory {
         }
     }
 
+    fn buildFilterFunctionConditions(
+        filterRun: &mut i32,
+        column: &str,
+        formlistValue: &str,
+        filterrules: &Vec<(
+            (String, Option<FilterFunctionKey>),
+            Option<LogicalConjunctionKey>,
+        )>,
+        conditionBuilder: &mut string_builder::Builder,
+    ) -> anyhow::Result<(), WeldsError> {
+        for (key, logical) in filterrules.iter() {
+            let filterPart = match key.1 {
+                Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
+                Some(FilterFunctionKey::NOTCONTAINS) => FILTER_NOTCONTAINS_PART,
+                Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
+                Some(FilterFunctionKey::NOTEQUAL) => FILTER_NOTEQUAL_PART,
+                Some(FilterFunctionKey::STARTSWITH) => FILTER_STARTSWITH_PART,
+                Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
+                Some(FilterFunctionKey::BEFORE) => FILTER_BEFORE_PART,
+                Some(FilterFunctionKey::AFTER) => FILTER_AFTER_PART,
+                Some(FilterFunctionKey::BLANK) => &FILTER_BLANK_PART.format(&[column]),
+                Some(FilterFunctionKey::NOTBLANK) => &FILTER_NOTBLANK_PART.format(&[column]),
+                _ => {
+                    return Err(WeldsError::Other(anyhow::anyhow!(
+                        "Filter function key is invalid: {:?}",
+                        key.1
+                    )))
+                } // fire an error if the key is not recognized
+            };
+
+            let filterComplete = filterPart.format(&[&key.0]);
+            if 0 == *filterRun {
+                *filterRun += 1;
+                conditionBuilder.append(format!("({} {})", formlistValue, filterComplete));
+            } else {
+                if logical.is_none() {
+                    conditionBuilder.append(format!("({} {})", formlistValue, filterComplete));
+                } else {
+                    conditionBuilder.append(format!(
+                        " {} ({} {})",
+                        logical.unwrap().to_string().to_uppercase(),
+                        formlistValue,
+                        filterComplete
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     fn buildSqlTableFilterQueryById(
         sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
-        _filterConditions: Option<&Vec<String>>,
+        filterConjunctions: Option<&Vec<String>>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -85,6 +137,14 @@ pub(crate) mod MsSqlQueryFactory {
         if !foundFilterRules.is_empty() {
             let mut index = 0;
 
+            if filterConjunctions.is_some()
+                && ((rootRules.len() - 1) != filterConjunctions.as_ref().unwrap().len())
+            {
+                return Err(WeldsError::Other(anyhow::anyhow!(
+                    "The number of filter conditions does not match the number of filter rules"
+                )));
+            }
+
             let mut sqlFieldNames = string_builder::Builder::default();
             let mut sqlFormValueSubQueries = string_builder::Builder::default();
             let mut sqlFormValueWhereClauseQuery = string_builder::Builder::default();
@@ -94,6 +154,28 @@ pub(crate) mod MsSqlQueryFactory {
             for (column, filter) in foundFilterRules.iter() {
                 let formlistValue;
                 let formlistValueIdListType;
+
+                let mut filterConjunction = "OR";
+                if filterConjunctions.is_some() {
+                    filterConjunction = match filterConjunctions
+                        .as_ref()
+                        .unwrap()
+                        .iter()
+                        .nth(filter.index - 1)
+                        .unwrap()
+                        .to_uppercase()
+                        .as_str()
+                    {
+                        "AND" => "OR",
+                        "OR" => "AND",
+                        _ => {
+                            return Err(WeldsError::Other(anyhow::anyhow!(
+                                "Logical conjunction is invalid: is {}",
+                                filterConjunction
+                            )))
+                        }
+                    };
+                }
 
                 let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
                 let mut subquery = match tableCode {
@@ -107,18 +189,18 @@ pub(crate) mod MsSqlQueryFactory {
                         formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_DATE.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_DATEVALUES).unwrap()
                     }
-                    Ok(FilterTableKey::BOOLEAN) => {
+                    Ok(FilterTableKey::BOOL) => {
                         formlistValue = VALUEIDLIST_VALUE.to_string();
                         formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_BOOL.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_BOOLEANVALUES).unwrap()
                     }
-                    Ok(FilterTableKey::NUMBER) => {
+                    Ok(FilterTableKey::FLOAT) => {
                         formlistValue = VALUEIDLIST_VALUE.to_string();
                         formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_NUMBER.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_NUMBERVALUES).unwrap()
                     }
-                    Ok(FilterTableKey::ENUMERATION) => {
-                        formlistValue = VALUEIDLIST_VALUE.to_string();
+                    Ok(FilterTableKey::ENUM) => {
+                        formlistValue = VALUEENUMERATION_VALUE.to_string();
                         formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_ENUM.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_ENUMVALUES).unwrap()
                     }
@@ -140,53 +222,21 @@ pub(crate) mod MsSqlQueryFactory {
                         VIEW_FIELD_NAME_PART.format(&[&column])
                     ));
                     sqlFormValueWhereClauseQuery.append(format!(
-                        "\n\t\tOR {}",
+                        "\n\t\tAND {}",
                         VIEW_FORM_WHERECLAUSE_PART.format(&[&formlistValueIdListType])
                     ));
                 }
 
                 let mut conditionBuilder = string_builder::Builder::default();
                 let mut filterRun = 0;
-                for (key, logical) in filter.rule.iter() {
-                    let filterPart = match key.1 {
-                        Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
-                        Some(FilterFunctionKey::NOTCONTAINS) => FILTER_NOTCONTAINS_PART,
-                        Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
-                        Some(FilterFunctionKey::NOTEQUAL) => FILTER_NOTEQUAL_PART,
-                        Some(FilterFunctionKey::STARTSWITH) => FILTER_STARTSWITH_PART,
-                        Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
-                        Some(FilterFunctionKey::BEFORE) => FILTER_BEFORE_PART,
-                        Some(FilterFunctionKey::AFTER) => FILTER_AFTER_PART,
-                        Some(FilterFunctionKey::BLANK) => &FILTER_BLANK_PART.format(&[column]),
-                        Some(FilterFunctionKey::NOTBLANK) => {
-                            &FILTER_NOTBLANK_PART.format(&[column])
-                        }
-                        _ => {
-                            return Err(WeldsError::Other(anyhow::anyhow!(
-                                "Filter function key is invalid: {:?}",
-                                key.1
-                            )))
-                        } // fire an error if the key is not recognized
-                    };
 
-                    let filterComplete = filterPart.format(&[&key.0]);
-                    if 0 == filterRun {
-                        filterRun += 1;
-                        conditionBuilder.append(format!("({} {})", formlistValue, filterComplete));
-                    } else {
-                        if logical.is_none() {
-                            conditionBuilder
-                                .append(format!("({} {})", formlistValue, filterComplete));
-                        } else {
-                            conditionBuilder.append(format!(
-                                " {} ({} {})",
-                                logical.unwrap().to_string().to_uppercase(),
-                                formlistValue,
-                                filterComplete
-                            ));
-                        }
-                    }
-                }
+                buildFilterFunctionConditions(
+                    &mut filterRun,
+                    column,
+                    &formlistValue,
+                    &filter.rule,
+                    &mut conditionBuilder,
+                )?;
 
                 let addExpression =
                     VIEW_FORM_VALUE_PART.format(&[column, &conditionBuilder.string().unwrap()]);
@@ -200,6 +250,7 @@ pub(crate) mod MsSqlQueryFactory {
                     "datatype".to_string(),
                     format!("'{}'", filter.table.to_lowercase()),
                 );
+                vars.insert("conjunction".to_string(), filterConjunction.to_string());
                 vars.insert("datafilter".to_string(), addExpression);
                 subquery = strfmt(&subquery, &vars).unwrap();
                 sqlFormValueSubQueries.append(format!(",\n{}", subquery));
@@ -231,7 +282,7 @@ pub(crate) mod MsSqlQueryFactory {
     fn buildSqlTableFilterQueryByName(
         sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
-        filterConditions: Option<&Vec<String>>,
+        filterConjunctions: Option<&Vec<String>>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -245,71 +296,39 @@ pub(crate) mod MsSqlQueryFactory {
             let mut filterRun = 0;
             let mut prevColumn: Option<String> = None;
 
-            if filterConditions.is_some()
-                && ((foundFilterRules.len() - 1) != filterConditions.as_ref().unwrap().len())
+            if filterConjunctions.is_some()
+                && ((rootRules.len() - 1) != filterConjunctions.as_ref().unwrap().len())
             {
                 return Err(WeldsError::Other(anyhow::anyhow!(
                     "The number of filter conditions does not match the number of filter rules"
                 )));
             }
 
-            let mut index = 0;
             sqlBuilder.append("\nAND (");
             for (column, filter) in foundFilterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
-                    let mut filterCondition = "AND";
-                    if filterConditions.is_some() {
-                        filterCondition = filterConditions
+                    let mut filterConjunction = "AND";
+                    if filterConjunctions.is_some() {
+                        filterConjunction = filterConjunctions
                             .as_ref()
                             .unwrap()
                             .iter()
-                            .nth(index - 1)
+                            .nth(filter.index - 1)
                             .unwrap();
                     }
-                    sqlBuilder.append(format!(")\n{} (", filterCondition));
+                    sqlBuilder.append(format!(")\n{} (", filterConjunction));
                 }
-                for (key, logical) in filter.rule.iter() {
-                    let filterPart = match key.1 {
-                        Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
-                        Some(FilterFunctionKey::NOTCONTAINS) => FILTER_NOTCONTAINS_PART,
-                        Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
-                        Some(FilterFunctionKey::NOTEQUAL) => FILTER_NOTEQUAL_PART,
-                        Some(FilterFunctionKey::STARTSWITH) => FILTER_STARTSWITH_PART,
-                        Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
-                        Some(FilterFunctionKey::BEFORE) => FILTER_BEFORE_PART,
-                        Some(FilterFunctionKey::AFTER) => FILTER_AFTER_PART,
-                        Some(FilterFunctionKey::BLANK) => &FILTER_BLANK_PART.format(&[column]),
-                        Some(FilterFunctionKey::NOTBLANK) => {
-                            &FILTER_NOTBLANK_PART.format(&[column])
-                        }
-                        _ => {
-                            return Err(WeldsError::Other(anyhow::anyhow!(
-                                "Filter function key is invalid: {:?}",
-                                key.1
-                            )))
-                        } // fire an error if the key is not recognized
-                    };
 
-                    let filterComplete = filterPart.format(&[&key.0]);
-                    if 0 == filterRun {
-                        filterRun += 1;
-                        sqlBuilder.append(format!("({} {})", column, filterComplete));
-                    } else {
-                        if logical.is_none() {
-                            sqlBuilder.append(format!("({} {})", column, filterComplete));
-                        } else {
-                            sqlBuilder.append(format!(
-                                " {} ({} {})",
-                                logical.unwrap().to_string().to_uppercase(),
-                                column,
-                                filterComplete
-                            ));
-                        }
-                    }
-                }
+                let formListValue = column.to_string();
+                buildFilterFunctionConditions(
+                    &mut filterRun,
+                    column,
+                    &formListValue,
+                    &filter.rule,
+                    sqlBuilder,
+                )?;
 
                 prevColumn = Some(column.to_string());
-                index += 1;
             }
             sqlBuilder.append(")");
         }
@@ -356,13 +375,13 @@ pub(crate) mod MsSqlQueryFactory {
         }
 
         if let Some(filterRoot) = filterQuery {
-            let mut filterConditions = None;
-            let filterRules = getFilterruleQueryValueByColumn(filterRoot, &mut filterConditions);
+            let mut filterConjunctions = None;
+            let filterRules = getFilterruleQueryValueByColumn(filterRoot, &mut filterConjunctions);
             if let Some(filterRules) = filterRules {
                 let hasFilterById = buildSqlTableFilterQueryById(
                     &mut builder,
                     &filterRules,
-                    filterConditions.as_ref(),
+                    filterConjunctions.as_ref(),
                 )?;
                 if expressionEnvelope.is_some() {
                     // is for row counting
@@ -371,13 +390,13 @@ pub(crate) mod MsSqlQueryFactory {
                     buildSqlTableFilterQueryByName(
                         &mut tmpBuilder,
                         &filterRules,
-                        filterConditions.as_ref(),
+                        filterConjunctions.as_ref(),
                     )?;
 
                     if hasFilterById {
                         let embeddedPart =
                             getViewFilterPartQuery(QUERY_VIEWFILTERPART_EMBEDDED).unwrap();
-                        tmpBuilder.append(format!("\nOR ({})", embeddedPart));
+                        tmpBuilder.append(format!("\nAND ({})", embeddedPart));
                     }
 
                     buildQuerySequence(
@@ -390,13 +409,13 @@ pub(crate) mod MsSqlQueryFactory {
                     buildSqlTableFilterQueryByName(
                         &mut builder,
                         &filterRules,
-                        filterConditions.as_ref(),
+                        filterConjunctions.as_ref(),
                     )?;
 
                     if hasFilterById {
                         let embeddedPart =
                             getViewFilterPartQuery(QUERY_VIEWFILTERPART_EMBEDDED).unwrap();
-                        builder.append(format!("\nOR ({})", embeddedPart));
+                        builder.append(format!("\nAND ({})", embeddedPart));
                     }
                 }
             }

@@ -71,9 +71,9 @@ custom_derive! {
     pub enum FilterTableKey {
         STR = 0x1,
         DATE = 0x2,
-        NUMBER = 0x3,
-        BOOLEAN = 0x4,
-        ENUMERATION = 0x5
+        FLOAT = 0x3,
+        BOOL = 0x4,
+        ENUM = 0x5
     }
 }
 
@@ -195,6 +195,7 @@ pub mod MsSqlWorker {
 
     #[derive(Default)]
     pub struct ColumnFilter {
+        pub index: usize,
         pub table: String,
         pub type_field: String,
         pub rule: Vec<(
@@ -204,10 +205,16 @@ pub mod MsSqlWorker {
     }
 
     impl ColumnFilter {
-        pub fn build(table: &str, type_field: &str, rules: &'static str) -> Option<Self> {
+        pub fn build(
+            index: usize,
+            table: &str,
+            type_field: &str,
+            rules: &'static str,
+        ) -> Option<Self> {
             let mut this = ColumnFilter::default();
             let mut rule = Vec::new();
 
+            this.index = index;
             this.table = table.to_lowercase();
             this.type_field = type_field.to_lowercase();
             let mut logicalKey = LogicalConjunctionKey::Unknown;
@@ -326,7 +333,7 @@ pub mod MsSqlWorker {
 
     pub fn getFilterruleQueryValueByColumn(
         filterRoot: &FilterRoot,
-        filterConditions: &mut Option<Vec<String>>,
+        filterConjunctions: &mut Option<Vec<String>>,
     ) -> Option<Vec<(String, ColumnFilter)>> {
         if !filterRoot
             .tablefilterquery
@@ -344,19 +351,21 @@ pub mod MsSqlWorker {
                     .unwrap()
                     .columns
                     .iter()
-                    .find(|r| r.pivot.eq(&column.value));
+                    .enumerate()
+                    .find(|r| r.1.pivot.eq(&column.value));
                 if let Some(filtercolumn) = found {
                     if let Some(columnFilter) = ColumnFilter::build(
+                        filtercolumn.0,
                         &column.table,
                         &column.type_field,
-                        to_static_str(filtercolumn.expression.clone()),
+                        to_static_str(filtercolumn.1.expression.clone()),
                     ) {
                         rules.push((column.value.clone(), columnFilter));
                     }
                 }
             }
 
-            *filterConditions = filterRoot
+            *filterConjunctions = filterRoot
                 .tablefilterquery
                 .properties
                 .filtering

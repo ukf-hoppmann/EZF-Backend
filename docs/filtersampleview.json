@@ -27,6 +27,11 @@
                     "table": "date",
                     "type": "id",
                     "value": "Probeneingang Tumor"
+                },
+                {
+                    "table": "enum",
+                    "type": "id",
+                    "value": "Sequenzierungsempfehlung"
                 }
             ],
             "sorting": {
@@ -39,7 +44,7 @@
             "filtering": {
                 "type": "object",
                 "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
-                "conjunctions": [],
+                "conjunctions": ["AND", "AND", "AND", "AND", "AND"],
                 "columns": [
                     {
                         "type": "object",
@@ -59,13 +64,18 @@
                     {
                         "type": "object",
                         "pivot": "Diagnose",
-                        "expression": "contains+Lizenz"
+                        "expression": "contains+Alles"
                     },                    
                     {
                         "type": "object",
                         "pivot": "Probeneingang Tumor",
                         "expression": "after+2025-03-12 00:00:00+AND+before+2025-04-17 00:00:00"
-                    }                    
+                    },
+                    {
+                        "type": "object",
+                        "pivot": "Sequenzierungsempfehlung",
+                        "expression": "contains+TSO500"
+                    }                      
                 ]
             },
             "startrow": {

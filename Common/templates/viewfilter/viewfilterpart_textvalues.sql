@@ -3,5 +3,5 @@
         FROM text_values fv 
         WHERE fv.field_id IN (SELECT id FROM fieldId) 
             AND {datatype} IN (SELECT field_type FROM fieldId)
-            AND ({datafilter})
+            {conjunction} ({datafilter})
     )

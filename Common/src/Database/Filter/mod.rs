@@ -9,6 +9,7 @@ pub(crate) mod SqlScripts {
 
     pub(crate) const VALUEIDLIST_VALUE: &'static str = "fv.value";
     pub(crate) const VALUEIDLIST_DATE_VALUE: &'static str = "fv.[start]";
+    pub(crate) const VALUEENUMERATION_VALUE: &'static str = "eo.enum_option";
 
     pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_TEXT: &'static str = "formValueIdList_text";
     pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_DATE: &'static str = "formValueIdList_date";
