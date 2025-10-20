@@ -1,7 +1,7 @@
 {
   "id": "817d2222-b6bc-464d-955c-03a546776539",
-  "first_name": "Thomas",
-  "last_name": "Anderson",
+  "first_name": "Cori",
+  "last_name": "Ander",
   "primary_hospital_id": "10010110",
   "sex": "f",
   "birth_date": "1999-08-15",
@@ -20,7 +20,7 @@
             "field_id": "4eb34bbc-750c-4f55-b7ad-860d2d6b205f",
             "field_name": "Diagnose",
             "field_type": "str",
-            "field_value": "Digitalisiert",
+            "field_value": "Grünsucht",
             "field_mandatory": false,
             "field_order": 0
           },

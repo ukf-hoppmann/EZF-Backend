@@ -1,7 +1,7 @@
 {
   "id": "817d2222-b6bc-464d-955c-03a546776539",
-  "first_name": "Bruce",
-  "last_name": "Willis",
+  "first_name": "Paul",
+  "last_name": "Lahner",
   "primary_hospital_id": "11661831",
   "sex": "f",
   "birth_date": "1955-03-19",
@@ -20,7 +20,7 @@
             "field_id": "4eb34bbc-750c-4f55-b7ad-860d2d6b205f",
             "field_name": "Diagnose",
             "field_type": "str",
-            "field_value": "Traumatische Weihnachten",
+            "field_value": "Hypo Koffeinämie",
             "field_mandatory": false,
             "field_order": 0
           },
