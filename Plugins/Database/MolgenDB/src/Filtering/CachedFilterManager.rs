@@ -46,18 +46,20 @@ pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
 
 pub(crate) const IN_SELECT_PART: &'static str = "SELECT {} FROM {}";
 pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
+
 pub(crate) const SELECT_WITH_TABLE_PART: &'static str = "WITH foundItems AS (
 	{}
     {{filtered_table_conditions}}
 )";
-pub(crate) const SELECT_EXTENSION_TABLE_PART: &'static str =
-    "SELECT DISTINCT * FROM foundItems {where_command}
-    {filteredwhereclause}";
 pub(crate) const SELECT_EXTENSION_VIEWTABLE_PART: &'static str =
     "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})";
 pub(crate) const SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART: &'static str =
     "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})
 AND {{filteredwhereclause}}";
+pub(crate) const SELECT_EXTENSION_TABLE_PART: &'static str =
+    "SELECT DISTINCT * FROM foundItems {where_command}
+{filteredwhereclause}";
+
 #[derive(Default)]
 pub(crate) struct FilterManager<T>
 where

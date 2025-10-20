@@ -54,6 +54,7 @@ use crate::{
 };
 use chrono::Timelike;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::{FormCore::Form, ProcessCore::Process};
@@ -191,7 +192,12 @@ async fn InsertForms(
     let new = false;
     let loading = true;
     let processId = process.process_id.as_mut().unwrap();
-    let processValueId = process.process_value_id.as_mut().unwrap();
+    let mut tmpProcessValueId = Uuid::new_v4().to_string();
+
+    let processValueId = process
+        .process_value_id
+        .as_mut()
+        .unwrap_or(&mut tmpProcessValueId);
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref formName = form.form_name;
         if form.form_label.is_none() {
