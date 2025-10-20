@@ -1,40 +1,37 @@
-//! MsSqlQueryFactory module provides functions for building and executing SQL queries for Microsoft SQL Server
-//! with advanced filtering, sorting, and pagination capabilities. It is enabled with the "db_mssql" feature.
+//! MsSqlQueryFactory module provides functions to build and execute SQL queries for Microsoft SQL Server
+//! based on dynamic filter and sort rules. It supports generating queries for filtering by ID and Name,
+//! applying logical conjunctions, handling various data types, and managing pagination and sorting.
 //!
 //! # Functions
 //!
-//! - `buildQuerySequence`: Appends a SQL expression to a builder, optionally wrapping it in an envelope.
-//! - `buildSqlTableFilterQueryById`: Builds SQL filter queries for columns of type "Id" using filter rules.
-//! - `buildSqlTableFilterQueryByName`: Builds SQL filter queries for columns of type "Name" using filter rules.
-//! - `LoadData`: Asynchronously loads data from the database and maps rows to domain objects.
-//! - `Execute`: Asynchronously executes a SQL statement and returns the result.
-//! - `buildSqlTableFilterQuery`: Constructs a complete SQL query string with filtering, sorting, and pagination.
-//!
-//! # Usage
-//!
-//! This module is intended for internal use in the database engine, supporting dynamic query generation
-//! for complex filtering scenarios, including embedded filters and logical operations.
+//! - `buildQuerySequence`: Appends an SQL expression to a builder, optionally wrapping it in an envelope.
+//! - `buildFilterFunctionConditions`: Constructs SQL filter conditions based on filter rules and logical conjunctions.
+//! - `buildSqlTableFilterQueryById`: Builds SQL filter queries for columns of type ID, handling different data types and conjunctions.
+//! - `buildSqlTableFilterQueryByName`: Builds SQL filter queries for columns of type Name, supporting logical conjunctions.
+//! - `LoadData`: Asynchronously loads data from the database using a SQL query and parameters, returning a vector of loaded objects.
+//! - `Execute`: Asynchronously executes a SQL command with parameters, returning the execution result.
+//! - `buildSqlTableFilterQuery`: Main entry point to build a complete SQL query string with filtering, sorting, and pagination based on a filter query.
 //!
 //! # Errors
 //!
-//! Functions return `WeldsError` for invalid filter keys, table keys, or query parameters.
+//! Functions return `WeldsError` for invalid filter keys, mismatched conjunctions, and invalid sort or pagination parameters.
 //!
-//! # Dependencies
+//! # Usage
 //!
-//! Relies on external crates: `dyn_fmt`, `strfmt`, `welds`, `welds_connections`, and `string_builder`.
+//! Enable the `db_mssql` feature to use this module. Integrate with the rest of the database abstraction layer to dynamically build and execute queries for Microsoft SQL Server.
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{
         Filter::{
             FilterQuery::FilterRoot,
             SqlScripts::{
-                getViewFilterPartQuery, QUERY_VIEWFILTERPART_BOOLEANVALUES,
-                QUERY_VIEWFILTERPART_DATEVALUES, QUERY_VIEWFILTERPART_EMBEDDED,
-                QUERY_VIEWFILTERPART_ENUMVALUES, QUERY_VIEWFILTERPART_MAIN,
-                QUERY_VIEWFILTERPART_NUMBERVALUES, QUERY_VIEWFILTERPART_TEXTVALUES,
-                TMP_TABLE_FOR_VALUEIDLIST_BOOL, TMP_TABLE_FOR_VALUEIDLIST_DATE,
-                TMP_TABLE_FOR_VALUEIDLIST_ENUM, TMP_TABLE_FOR_VALUEIDLIST_NUMBER,
-                TMP_TABLE_FOR_VALUEIDLIST_TEXT, VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE,
+                getViewFilterPartQuery, DECLARE_FILTERED_PATIENT_IDLIST,
+                FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE, FILTERED_PATIENT_ID_LIST_DATE_TABLE,
+                FILTERED_PATIENT_ID_LIST_ENUM_TABLE, FILTERED_PATIENT_ID_LIST_NUMBER_TABLE,
+                FILTERED_PATIENT_ID_LIST_TEXT_TABLE, QUERY_VIEWFILTERPART_BOOLEANVALUES,
+                QUERY_VIEWFILTERPART_DATEVALUES, QUERY_VIEWFILTERPART_ENUMVALUES,
+                QUERY_VIEWFILTERPART_MAIN, QUERY_VIEWFILTERPART_NUMBERVALUES,
+                QUERY_VIEWFILTERPART_TEXTVALUES, VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE,
                 VALUEIDLIST_VALUE,
             },
         },
@@ -59,14 +56,22 @@ pub(crate) mod MsSqlQueryFactory {
         sqlBuilder: &mut string_builder::Builder,
         expressionEnvelope: Option<&String>,
         sqlExpression: &str,
+        sqlExtension: &str,
     ) {
         if expressionEnvelope.is_some() {
             let mut vars: HashMap<String, String> = HashMap::new();
-            vars.insert("sqlExpression".to_string(), sqlExpression.to_string());
-            let envelope = strfmt(&expressionEnvelope.unwrap().clone(), &vars).unwrap();
+            vars.insert(
+                "select_with_table_part".to_string(),
+                sqlExpression.to_string(),
+            );
+            vars.insert(
+                "select_extension_table_part".to_string(),
+                sqlExtension.to_string(),
+            );
+            let envelope = strfmt(expressionEnvelope.as_ref().unwrap(), &vars).unwrap();
             sqlBuilder.append(envelope);
         } else {
-            sqlBuilder.append(sqlExpression);
+            sqlBuilder.append(format!("{}\n{}", sqlExpression, sqlExtension));
         }
     }
 
@@ -125,6 +130,7 @@ pub(crate) mod MsSqlQueryFactory {
         sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
         filterConjunctions: Option<&Vec<String>>,
+        sqlFormValueWhereClause: &mut string_builder::Builder,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -145,63 +151,75 @@ pub(crate) mod MsSqlQueryFactory {
                 )));
             }
 
+            let mut sqlDeclerations = string_builder::Builder::default();
             let mut sqlFieldNames = string_builder::Builder::default();
             let mut sqlFormValueSubQueries = string_builder::Builder::default();
-            let mut sqlFormValueWhereClauseQuery = string_builder::Builder::default();
 
+            let mut filteredTableDecleration;
             let mut viewFilterMainPart = getViewFilterPartQuery(QUERY_VIEWFILTERPART_MAIN).unwrap();
 
             for (column, filter) in foundFilterRules.iter() {
                 let formlistValue;
-                let formlistValueIdListType;
-
-                let mut filterConjunction = "OR";
+                let mut filterConjunction = "AND";
                 if filterConjunctions.is_some() {
-                    filterConjunction = match filterConjunctions
+                    filterConjunction = filterConjunctions
                         .as_ref()
                         .unwrap()
                         .iter()
                         .nth(filter.index - 1)
-                        .unwrap()
-                        .to_uppercase()
-                        .as_str()
-                    {
-                        "AND" => "OR",
-                        "OR" => "AND",
-                        _ => {
-                            return Err(WeldsError::Other(anyhow::anyhow!(
-                                "Logical conjunction is invalid: is {}",
-                                filterConjunction
-                            )))
-                        }
-                    };
+                        .unwrap();
                 }
 
                 let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
-                let mut subquery = match tableCode {
+                let subquery = match tableCode {
                     Ok(FilterTableKey::STR) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_TEXT_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
                         formlistValue = VALUEIDLIST_VALUE.to_string();
-                        formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_TEXT.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_TEXTVALUES).unwrap()
                     }
                     Ok(FilterTableKey::DATE) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_DATE_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
                         formlistValue = VALUEIDLIST_DATE_VALUE.to_string();
-                        formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_DATE.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_DATEVALUES).unwrap()
                     }
                     Ok(FilterTableKey::BOOL) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
                         formlistValue = VALUEIDLIST_VALUE.to_string();
-                        formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_BOOL.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_BOOLEANVALUES).unwrap()
                     }
                     Ok(FilterTableKey::FLOAT) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_NUMBER_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
                         formlistValue = VALUEIDLIST_VALUE.to_string();
-                        formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_NUMBER.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_NUMBERVALUES).unwrap()
                     }
                     Ok(FilterTableKey::ENUM) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_ENUM_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
                         formlistValue = VALUEENUMERATION_VALUE.to_string();
-                        formlistValueIdListType = TMP_TABLE_FOR_VALUEIDLIST_ENUM.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_ENUMVALUES).unwrap()
                     }
                     _ => {
@@ -214,16 +232,16 @@ pub(crate) mod MsSqlQueryFactory {
 
                 if 0 == index {
                     sqlFieldNames.append(format!("({})", VIEW_FIELD_NAME_PART.format(&[column])));
-                    sqlFormValueWhereClauseQuery
-                        .append(VIEW_FORM_WHERECLAUSE_PART.format(&[&formlistValueIdListType]));
+                    sqlFormValueWhereClause
+                        .append(VIEW_FORM_WHERECLAUSE_PART.format(&[&filteredTableDecleration]));
                 } else {
                     sqlFieldNames.append(format!(
                         "\n\t\t\tOR ({})",
                         VIEW_FIELD_NAME_PART.format(&[&column])
                     ));
-                    sqlFormValueWhereClauseQuery.append(format!(
-                        "\n\t\tAND {}",
-                        VIEW_FORM_WHERECLAUSE_PART.format(&[&formlistValueIdListType])
+                    sqlFormValueWhereClause.append(format!(
+                        "\nAND {}",
+                        VIEW_FORM_WHERECLAUSE_PART.format(&[&filteredTableDecleration])
                     ));
                 }
 
@@ -243,37 +261,33 @@ pub(crate) mod MsSqlQueryFactory {
 
                 let mut vars: HashMap<String, String> = HashMap::new();
                 vars.insert(
-                    "formvalueidlisttype".to_string(),
-                    formlistValueIdListType.clone(),
-                );
-                vars.insert(
-                    "datatype".to_string(),
-                    format!("'{}'", filter.table.to_lowercase()),
+                    "filteredPatientIdList".to_string(),
+                    filteredTableDecleration,
                 );
                 vars.insert("conjunction".to_string(), filterConjunction.to_string());
                 vars.insert("datafilter".to_string(), addExpression);
-                subquery = strfmt(&subquery, &vars).unwrap();
-                sqlFormValueSubQueries.append(format!(",\n{}", subquery));
+                let formValueQuery = strfmt(&subquery, &vars).unwrap();
+                sqlFormValueSubQueries.append(format!("\n{}", formValueQuery));
 
                 index += 1;
             }
 
             let mut vars: HashMap<String, String> = HashMap::new();
             vars.insert(
+                "declarations".to_string(),
+                sqlDeclerations.string().unwrap(),
+            );
+            vars.insert(
                 "field_names".to_string(),
                 format!("({})", sqlFieldNames.string().unwrap()),
             );
             vars.insert(
-                "formvalue_subqueries".to_string(),
+                "filteredPatientIdLists".to_string(),
                 sqlFormValueSubQueries.string().unwrap(),
-            );
-            vars.insert(
-                "formvalues_whereclause".to_string(),
-                format!("({})", sqlFormValueWhereClauseQuery.string().unwrap()),
             );
 
             viewFilterMainPart = strfmt(&viewFilterMainPart, &vars).unwrap();
-            sqlBuilder.append(format!("{}\n", viewFilterMainPart));
+            sqlBuilder.append(viewFilterMainPart);
         }
 
         Ok(!foundFilterRules.is_empty())
@@ -304,7 +318,7 @@ pub(crate) mod MsSqlQueryFactory {
                 )));
             }
 
-            sqlBuilder.append("\nAND (");
+            sqlBuilder.append("AND (");
             for (column, filter) in foundFilterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
                     let mut filterConjunction = "AND";
@@ -316,7 +330,7 @@ pub(crate) mod MsSqlQueryFactory {
                             .nth(filter.index - 1)
                             .unwrap();
                     }
-                    sqlBuilder.append(format!(")\n{} (", filterConjunction));
+                    sqlBuilder.append(format!(")\n\t{} (", filterConjunction));
                 }
 
                 let formListValue = column.to_string();
@@ -366,57 +380,128 @@ pub(crate) mod MsSqlQueryFactory {
     pub(crate) fn buildSqlTableFilterQuery(
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
+        sqlExtension: &str,
         filterQuery: Option<&FilterRoot>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut builder = string_builder::Builder::default();
 
         if filterQuery.is_none() {
-            buildQuerySequence(&mut builder, expressionEnvelope, sqlSelectionHeader);
+            let sqlExpression = sqlSelectionHeader.to_string();
+            let mut vars: HashMap<String, String> = HashMap::new();
+            vars.insert("where_command".to_string(), String::default());
+            vars.insert("filteredwhereclause".to_string(), String::default());
+            let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
+
+            let mut tmpBuilder = string_builder::Builder::default();
+            buildQuerySequence(
+                &mut tmpBuilder,
+                expressionEnvelope,
+                &sqlExpression,
+                &substSqlExtension,
+            );
+
+            let mut vars: HashMap<String, String> = HashMap::new();
+            vars.insert("filtered_table_conditions".to_string(), String::default());
+            builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
         }
 
         if let Some(filterRoot) = filterQuery {
             let mut filterConjunctions = None;
             let filterRules = getFilterruleQueryValueByColumn(filterRoot, &mut filterConjunctions);
             if let Some(filterRules) = filterRules {
+                let mut sqlFormValueWhereClause = string_builder::Builder::default();
                 let hasFilterById = buildSqlTableFilterQueryById(
                     &mut builder,
                     &filterRules,
                     filterConjunctions.as_ref(),
+                    &mut sqlFormValueWhereClause,
                 )?;
                 if expressionEnvelope.is_some() {
                     // is for row counting
                     let mut tmpBuilder = string_builder::Builder::default();
-                    tmpBuilder.append(sqlSelectionHeader);
+                    //tmpBuilder.append(sqlSelectionHeader);
                     buildSqlTableFilterQueryByName(
                         &mut tmpBuilder,
                         &filterRules,
                         filterConjunctions.as_ref(),
                     )?;
 
+                    let mut vars: HashMap<String, String> = HashMap::new();
+                    vars.insert(
+                        "filtered_table_conditions".to_string(),
+                        tmpBuilder.string().unwrap_or_default(),
+                    );
+                    let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+                    let mut substSqlExtension = sqlExtension.to_string();
+
+                    let mut filteredvars: HashMap<String, String> = HashMap::new();
+
                     if hasFilterById {
-                        let embeddedPart =
-                            getViewFilterPartQuery(QUERY_VIEWFILTERPART_EMBEDDED).unwrap();
-                        tmpBuilder.append(format!("\nAND ({})", embeddedPart));
+                        filteredvars.insert(
+                            "filteredwhereclause".to_string(),
+                            sqlFormValueWhereClause.string().unwrap_or_default(),
+                        );
+                    } else {
+                        filteredvars.insert("filteredwhereclause".to_string(), String::default());
                     }
 
+                    if substSqlExtension.find("where_command").is_some() {
+                        if hasFilterById {
+                            filteredvars.insert("where_command".to_string(), "WHERE".to_string());
+                        } else {
+                            filteredvars.insert("where_command".to_string(), String::default());
+                        }
+                    }
+
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
                     buildQuerySequence(
                         &mut builder,
                         expressionEnvelope,
-                        &tmpBuilder.string().unwrap(),
+                        &sqlExpression,
+                        &substSqlExtension,
                     );
                 } else {
-                    builder.append(sqlSelectionHeader);
+                    let mut tmpBuilder = string_builder::Builder::default();
                     buildSqlTableFilterQueryByName(
-                        &mut builder,
+                        &mut tmpBuilder,
                         &filterRules,
                         filterConjunctions.as_ref(),
                     )?;
 
+                    let mut vars: HashMap<String, String> = HashMap::new();
+                    vars.insert(
+                        "filtered_table_conditions".to_string(),
+                        tmpBuilder.string().unwrap_or_default(),
+                    );
+                    let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+                    let mut substSqlExtension = sqlExtension.to_string();
+
+                    let mut filteredvars: HashMap<String, String> = HashMap::new();
+
                     if hasFilterById {
-                        let embeddedPart =
-                            getViewFilterPartQuery(QUERY_VIEWFILTERPART_EMBEDDED).unwrap();
-                        builder.append(format!("\nAND ({})", embeddedPart));
+                        filteredvars.insert(
+                            "filteredwhereclause".to_string(),
+                            sqlFormValueWhereClause.string().unwrap_or_default(),
+                        );
+                    } else {
+                        filteredvars.insert("filteredwhereclause".to_string(), String::default());
                     }
+
+                    if substSqlExtension.find("where_command").is_some() {
+                        if hasFilterById {
+                            filteredvars.insert("where_command".to_string(), "WHERE".to_string());
+                        } else {
+                            filteredvars.insert("where_command".to_string(), String::default());
+                        }
+                    }
+
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
+                    buildQuerySequence(
+                        &mut builder,
+                        expressionEnvelope,
+                        &sqlExpression,
+                        &substSqlExtension,
+                    );
                 }
             }
 
@@ -459,7 +544,7 @@ pub(crate) mod MsSqlQueryFactory {
                             builder.append(format!("\n{}", offset));
                         } else {
                             let orderBy = ORDER_BY_PART.format(&["id"]);
-                            builder.append(format!("\n{}\n{}", orderBy, offset));
+                            builder.append(format!("{}\n{}", orderBy, offset));
                         }
                     } else {
                         return Err(WeldsError::Other(anyhow::anyhow!(

@@ -11,13 +11,19 @@ pub(crate) mod SqlScripts {
     pub(crate) const VALUEIDLIST_DATE_VALUE: &'static str = "fv.[start]";
     pub(crate) const VALUEENUMERATION_VALUE: &'static str = "eo.enum_option";
 
-    pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_TEXT: &'static str = "formValueIdList_text";
-    pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_DATE: &'static str = "formValueIdList_date";
-    pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_BOOL: &'static str = "formValueIdList_bool";
-    pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_ENUM: &'static str = "formValueIdList_enum";
-    pub(crate) const TMP_TABLE_FOR_VALUEIDLIST_NUMBER: &'static str = "formValueIdList_number";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_TEXT_TABLE: &'static str =
+        "@filteredPatientIdListText{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_DATE_TABLE: &'static str =
+        "@filteredPatientIdListDate{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_ENUM_TABLE: &'static str =
+        "@filteredPatientIdListEnum{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_NUMBER_TABLE: &'static str =
+        "@filteredPatientIdListNumber{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE: &'static str =
+        "@filteredPatientIdListBoolean{}";
+    pub(crate) const DECLARE_FILTERED_PATIENT_IDLIST: &'static str =
+        "DECLARE {} TABLE (patId uniqueidentifier);";
 
-    pub(crate) const QUERY_VIEWFILTERPART_EMBEDDED: &'static str = "viewfilterpart_embedded.sql";
     pub(crate) const QUERY_VIEWFILTERPART_MAIN: &'static str = "viewfilterpart_main.sql";
     pub(crate) const QUERY_VIEWFILTERPART_BOOLEANVALUES: &'static str =
         "viewfilterpart_booleanvalues.sql";

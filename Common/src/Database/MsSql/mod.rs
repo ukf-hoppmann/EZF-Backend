@@ -50,9 +50,8 @@ pub(crate) mod Engine;
 
 pub(crate) const VIEW_FIELD_NAME_PART: &'static str = "f.field_name = '{}'";
 pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
-    "'{}' IN (SELECT field_name FROM fieldId) AND {}";
-pub(crate) const VIEW_FORM_WHERECLAUSE_PART: &'static str =
-    "fv.id IN (SELECT form_value_id FROM {})";
+    "'{}' IN (SELECT fname FROM @filteredFields) AND {}";
+pub(crate) const VIEW_FORM_WHERECLAUSE_PART: &'static str = "id IN (SELECT * FROM {})";
 
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
 pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";

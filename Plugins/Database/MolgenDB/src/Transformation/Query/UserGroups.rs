@@ -24,9 +24,10 @@
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
+    Filtering::CachedFilterManager::{
+        IN_SELECT_PART, SELECT_TABLE_PART, USERNAME_COLUMN, USER_TABLENAME,
+    },
     InternalData::users::DBUser,
-    Transformation::Query::{IN_SELECT_PART, SELECT_TABLE_PART},
 };
 use dyn_fmt::AsStrFormatExt;
 use welds::{state::DbState, Client, WeldsError};

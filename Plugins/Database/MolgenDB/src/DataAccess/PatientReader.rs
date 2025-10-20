@@ -21,10 +21,15 @@
 /// ```
 pub(crate) mod PatientReader {
     use crate::{
-        Filtering::CachedFilterManager::PATIENTS_TABLENAME, InternalData::patient::DBPatient,
-        Transformation::Query::SELECT_TABLE_PART,
+        Filtering::CachedFilterManager::{
+            PATIENTS_TABLENAME, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART,
+            SELECT_WITH_TABLE_PART,
+        },
+        InternalData::patient::DBPatient,
     };
     use dyn_fmt::AsStrFormatExt;
+    use std::collections::HashMap;
+    use strfmt::strfmt;
     use welds::{state::DbState, Client, WeldsError};
     use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
 
@@ -38,8 +43,24 @@ pub(crate) mod PatientReader {
         elements: &str,
         connector: &dyn Client,
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
-        let expression = SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, column, elements]);
-        let patients = ReadAllTableDataForUserGroup::<DBPatient>(&expression, connector).await?;
+        let sqlTablePart = SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, column, elements]);
+        let mut sqlExpression = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
+        let mut sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
+
+        let mut vars: HashMap<String, String> = HashMap::new();
+        vars.insert("filtered_table_conditions".to_string(), String::default());
+        sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
+
+        let mut vars: HashMap<String, String> = HashMap::new();
+        vars.insert("where_command".to_string(), String::default());
+        vars.insert("filteredwhereclause".to_string(), String::default());
+        sqlExtension = strfmt(&sqlExtension, &vars).unwrap();
+
+        let patients = ReadAllTableDataForUserGroup::<DBPatient>(
+            &format!("{}\n{}", sqlExpression, sqlExtension),
+            connector,
+        )
+        .await?;
         Ok(patients)
     }
 }
