@@ -28,13 +28,14 @@
 /// let patients = CreatePatientlist(&expressions, &mut repository, transaction).await?;
 /// ```
 use crate::{
-    DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN,
+        CREATEDBY_COLUMN, PATIENTS_TABLENAME, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART,
+        SELECT_WITH_TABLE_PART,
     },
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
-    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
@@ -55,8 +56,6 @@ pub(crate) async fn CreatePatientlist(
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
-    let patients;
-    let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
@@ -74,26 +73,24 @@ pub(crate) async fn CreatePatientlist(
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
-        runFilters = createFilterManager(&INSTANCE, filterUri);
+        let _ = createFilterManager(&INSTANCE, filterUri);
     }
 
-    if !runFilters {
-        patients = readPatientTable(CREATEDBY_COLUMN, elements, connector).await?;
-    } else {
-        let tablename =
-            getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string()).unwrap_or_default();
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+    let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
+        .unwrap_or(PATIENTS_TABLENAME.to_string());
+    let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+    let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
+    let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
 
-        patients = getTableFilterResults::<PatientCore, DBPatient>(
-            &INSTANCE,
-            None,
-            &sqlSelectionHeader,
-            filterUri,
-            connector,
-        )
-        .await?;
-    }
+    let patients = getTableFilterResults::<PatientCore, DBPatient>(
+        &INSTANCE,
+        None,
+        &sqlSelectionHeader,
+        &sqlExtension,
+        filterUri,
+        connector,
+    )
+    .await?;
 
     for patient in patients.iter() {
         let mut patientCore = PatientCore::default();

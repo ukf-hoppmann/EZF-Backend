@@ -14,7 +14,7 @@ FROM process_values processvalues
 INNER JOIN patients pat ON 
 	pat.id = processvalues.patient_id
 	AND pat.created_by IN ({})
+	{{filtered_table_conditions}}
 WHERE
 	processvalues.active = 1
 )
-SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})

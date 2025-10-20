@@ -44,6 +44,20 @@ pub(crate) const PROCESSID_COLUMN: &'static str = "process_id";
 pub(crate) const USERNAME_COLUMN: &'static str = "username";
 pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
 
+pub(crate) const IN_SELECT_PART: &'static str = "SELECT {} FROM {}";
+pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
+pub(crate) const SELECT_WITH_TABLE_PART: &'static str = "WITH foundItems AS (
+	{}
+    {{filtered_table_conditions}}
+)";
+pub(crate) const SELECT_EXTENSION_TABLE_PART: &'static str =
+    "SELECT DISTINCT * FROM foundItems {where_command}
+    {filteredwhereclause}";
+pub(crate) const SELECT_EXTENSION_VIEWTABLE_PART: &'static str =
+    "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})";
+pub(crate) const SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART: &'static str =
+    "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})
+AND {{filteredwhereclause}}";
 #[derive(Default)]
 pub(crate) struct FilterManager<T>
 where
@@ -168,6 +182,7 @@ pub(crate) mod CacheFactory {
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
+        sqlExtension: &str,
         filterUri: &'static str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
@@ -187,6 +202,7 @@ pub(crate) mod CacheFactory {
             let results = executeTableFilterQuery(
                 expressionEnvelope,
                 sqlSelectionHeader,
+                sqlExtension,
                 manager.filterQuery.as_ref(),
                 connector,
             )

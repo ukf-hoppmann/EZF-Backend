@@ -399,6 +399,7 @@ pub mod MsSqlWorker {
     pub async fn executeTableFilterQuery<T>(
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
+        sqlExtension: &str,
         filterQuery: Option<&FilterRoot>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
@@ -406,8 +407,12 @@ pub mod MsSqlWorker {
         T: TryFrom<Row>,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let ref filterExpression =
-            buildSqlTableFilterQuery(expressionEnvelope, sqlSelectionHeader, filterQuery)?;
+        let ref filterExpression = buildSqlTableFilterQuery(
+            expressionEnvelope,
+            sqlSelectionHeader,
+            sqlExtension,
+            filterQuery,
+        )?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated sql script: {}",

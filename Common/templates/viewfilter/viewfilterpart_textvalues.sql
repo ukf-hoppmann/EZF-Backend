@@ -1,7 +1,16 @@
-    {formvalueidlisttype} AS (
+BEGIN
+    WITH formValueIdList_text AS (
         SELECT fv.form_value_id 
         FROM text_values fv 
-        WHERE fv.field_id IN (SELECT id FROM fieldId) 
-            AND {datatype} IN (SELECT field_type FROM fieldId)
+        WHERE fv.field_id IN (SELECT id FROM @filteredFields) 
+            AND 'str' IN (SELECT ftype FROM @filteredFields)
             {conjunction} ({datafilter})
+            AND fv.active = 1
     )
+    INSERT INTO {filteredPatientIdList} (patId) 
+        SELECT fv.patient_id
+        FROM form_values fv
+        WHERE 
+        	fv.id IN (SELECT DISTINCT * FROM formValueIdList_text)
+            AND fv.active = 1 
+END;

@@ -23,24 +23,24 @@
 /// # Errors
 /// Returns `WeldsError::RowNowFound` if the process with the specified ID does not exist.
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
+        CREATEDBY_COLUMN, ID_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
+        SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
     },
     InternalData::{
-        patient::DBPatient,
         process::DBProcess,
         Scheme::{PatientIdentifierListResultData, ProcessValueIdsByProcessIdResultData},
     },
     Transformation::Query::{
         FormFieldsByFormId::CreateFormFieldsByFormId,
         FormListByProcessId::CreateFormlistByProcessId, UserGroups::CreateUserGroupIds,
-        SELECT_TABLE_PART,
     },
 };
 use dyn_fmt::AsStrFormatExt;
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
+use strfmt::strfmt;
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
     Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
@@ -86,32 +86,41 @@ pub(crate) async fn CreateViewByProcessId(
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
+    let ref filter = getUrlQueryValueByKey(filterUri, &UriQueryKey::Filter.to_string());
     let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
         .ok_or_else(|| {
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let sqlSelectionHeader = expression.format(&[
-        elements,
-        PROCESSID_COLUMN,
-        &format!("'{}'", processId),
-        CREATEDBY_COLUMN,
-        elements,
-    ]);
+    let sqlSelectionHeader = expression.format(&[elements]);
 
     let processValues;
-    if !runFilters {
-        processValues = fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(
-            &sqlSelectionHeader,
-            &[],
-            connector,
-        )
-        .await?;
+    if filter.is_none() || !runFilters {
+        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
+        let mut vars: HashMap<String, String> = HashMap::new();
+        vars.insert("filtered_table_conditions".to_string(), String::default());
+        let mut sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+        sqlExpression = format!("{}\n{}", sqlExpression, sqlExtension);
+        processValues =
+            fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(&sqlExpression, &[], connector)
+                .await?;
     } else {
+        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
         processValues = getTableFilterResults::<Process, ProcessValueIdsByProcessIdResultData>(
             &INSTANCE,
             None,
             &sqlSelectionHeader,
+            &sqlExtension,
             filterUri,
             connector,
         )
@@ -132,22 +141,7 @@ pub(crate) async fn CreateViewByProcessId(
             .collect::<Vec<_>>()
             .join(",");
 
-        let patients;
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, ID_COLUMN, &patientIds]);
-
-        if !runFilters {
-            patients = fetchDataAsync::<DBPatient>(&sqlSelectionHeader, &[], connector).await?;
-        } else {
-            patients = getTableFilterResults::<Process, DBPatient>(
-                &INSTANCE,
-                None,
-                &sqlSelectionHeader,
-                filterUri,
-                connector,
-            )
-            .await?;
-        }
+        let patients = readPatientTable(ID_COLUMN, &patientIds, connector).await?;
 
         for processValue in processValues.iter() {
             let foundPatient = patients.iter().find(|s| s.id.eq(&processValue.patient_id));

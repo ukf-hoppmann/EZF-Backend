@@ -29,15 +29,18 @@ use crate::{
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
+        SELECT_EXTENSION_TABLE_PART, SELECT_EXTENSION_VIEWTABLE_PART,
+        SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
     },
     InternalData::{
         process::DBProcess,
         Scheme::{ProcessValueIdsByProcessIdResultData, TableRowCountResultData},
     },
-    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
+use strfmt::strfmt;
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
@@ -80,32 +83,41 @@ pub(crate) async fn GetViewByProcessIdRowCount(
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
+    let ref filter = getUrlQueryValueByKey(filterUri, &UriQueryKey::Filter.to_string());
     let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
         .ok_or_else(|| {
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let sqlSelectionHeader = expression.format(&[
-        elements,
-        PROCESSID_COLUMN,
-        &format!("'{}'", processId),
-        CREATEDBY_COLUMN,
-        elements,
-    ]);
+    let sqlSelectionHeader = expression.format(&[elements]);
 
     let processValues;
-    if !runFilters {
-        processValues = fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(
-            &sqlSelectionHeader,
-            &[],
-            connector,
-        )
-        .await?;
+    if filter.is_none() || !runFilters {
+        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
+        let mut vars: HashMap<String, String> = HashMap::new();
+        vars.insert("filtered_table_conditions".to_string(), String::default());
+        let mut sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+        sqlExpression = format!("{}\n{}", sqlExpression, sqlExtension);
+        processValues =
+            fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(&sqlExpression, &[], connector)
+                .await?;
     } else {
+        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
         processValues = getTableFilterResults::<ResultData, ProcessValueIdsByProcessIdResultData>(
             &INSTANCE,
             None,
             &sqlSelectionHeader,
+            &sqlExtension,
             filterUri,
             connector,
         )
@@ -124,13 +136,18 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             .collect::<Vec<_>>()
             .join(",");
 
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, ID_COLUMN, &patientIds]);
+        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
+            .unwrap_or(PATIENTS_TABLENAME.to_string());
+
+        let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, ID_COLUMN, &patientIds]);
+        let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
+        let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
 
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
             &sqlSelectionHeader,
+            &sqlExtension,
             filterUri,
             connector,
         )

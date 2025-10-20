@@ -27,10 +27,10 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN,
+        CREATEDBY_COLUMN, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
     },
     InternalData::Scheme::TableRowCountResultData,
-    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
 use uuid::Uuid;
@@ -71,13 +71,15 @@ pub(crate) async fn GetTableRowCount(
     if runFilters {
         let tablename =
             getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string()).unwrap_or_default();
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+        let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+        let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
+        let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
 
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
             &sqlSelectionHeader,
+            &sqlExtension,
             filterUri,
             connector,
         )
