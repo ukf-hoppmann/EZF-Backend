@@ -121,7 +121,9 @@ pub(crate) async fn CreatePatientlist(
             });
         }
 
-        patientCore.identifiers = identifiers.clone();
+        if !identifiers.is_empty() {
+            patientCore.identifiers = Some(identifiers.clone());
+        }
         repository.molgenDbData.push(Box::new(patientCore));
     }
 

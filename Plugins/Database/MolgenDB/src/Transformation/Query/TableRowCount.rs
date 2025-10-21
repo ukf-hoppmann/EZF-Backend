@@ -34,7 +34,7 @@ use crate::{
 };
 use dyn_fmt::AsStrFormatExt;
 use uuid::Uuid;
-use welds::{state::DbState, Client, WeldsError};
+use welds::{Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
@@ -44,7 +44,7 @@ pub(crate) async fn GetTableRowCount(
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
+) -> anyhow::Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
@@ -98,7 +98,7 @@ pub(crate) async fn GetTableRowCount(
         });
 
         repository.result = Some(resultData);
-        return Ok(tableRowCount);
+        return Ok(());
     }
 
     Err(WeldsError::Other(anyhow::anyhow!(

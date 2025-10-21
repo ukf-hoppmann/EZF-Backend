@@ -492,10 +492,9 @@ pub(crate) fn processGetViewByProcessIdRowCount(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};{}{}",
+            "{};{}{}",
             userIdent,
             QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
-            QueryType::QueryTableRowCountResultData.to_string(),
             filter
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);

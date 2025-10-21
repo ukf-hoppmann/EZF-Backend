@@ -23,10 +23,10 @@
 /// # Errors
 /// Returns `WeldsError::RowNowFound` if the process with the specified ID does not exist.
 use crate::{
-    DataAccess::{PatientReader::PatientReader::readPatientTable, SqlScripts::GetQueryExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, ID_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
+        CREATEDBY_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
         SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
     },
     InternalData::{
@@ -135,113 +135,101 @@ pub(crate) async fn CreateViewByProcessId(
     if foundProcessOption.is_some() && !processValues.is_empty() {
         let mut viewByProcess = ViewByProcess::default();
 
-        let patientIds = processValues
-            .iter()
-            .map(|x| format!("'{}'", x.patient_id))
-            .collect::<Vec<_>>()
-            .join(",");
-
-        let patients = readPatientTable(ID_COLUMN, &patientIds, connector).await?;
-
         for processValue in processValues.iter() {
-            let foundPatient = patients.iter().find(|s| s.id.eq(&processValue.patient_id));
-            if let Some(patient) = foundPatient.as_ref() {
-                let mut viewByPatient = ViewByPatient::default();
+            let mut viewByPatient = ViewByPatient::default();
+            let mut patientCore = PatientCore::default();
+            patientCore.id = Some(processValue.patient_id.clone());
+            patientCore.first_name = processValue.first_name.as_ref().unwrap().clone();
+            patientCore.last_name = processValue.last_name.as_ref().unwrap().clone();
+            patientCore.primary_hospital_id =
+                processValue.primary_hospital_id.as_ref().unwrap().clone();
+            if processValue.date_of_birth.is_some() {
+                patientCore.birth_date = serde_json::Value::from(
+                    processValue.date_of_birth.as_ref().unwrap().to_string(),
+                );
+            }
+            match processValue.sex.as_ref().unwrap().as_str() {
+                "f" => patientCore.sex = Sex::Female,
+                "m" => patientCore.sex = Sex::Male,
+                _ => patientCore.sex = Sex::Unknown,
+            }
+            let mut identifiers = Vec::new();
+            let ref expression =
+                GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string())
+                    .unwrap();
+            let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+                expression,
+                &[&processValue.id], // is patient id
+                connector,
+            )
+            .await?;
+            for patientIdentifier in patientIdentifiers.iter() {
+                identifiers.push(Identifier {
+                    identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
+                    value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
+                });
+            }
 
-                let mut patientCore = PatientCore::default();
-                patientCore.id = Some(patient.id.clone());
-                patientCore.first_name = patient.first_name.as_ref().unwrap().clone();
-                patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
-                patientCore.primary_hospital_id =
-                    patient.primary_hospital_id.as_ref().unwrap().clone();
-                if patient.date_of_birth.is_some() {
-                    patientCore.birth_date = serde_json::Value::from(
-                        patient.date_of_birth.as_ref().unwrap().to_string(),
-                    );
-                }
-                match patient.sex.as_ref().unwrap().as_str() {
-                    "f" => patientCore.sex = Sex::Female,
-                    "m" => patientCore.sex = Sex::Male,
-                    _ => patientCore.sex = Sex::Unknown,
-                }
-                let mut identifiers = Vec::new();
-                let ref expression = GetQueryExpression(
-                    &QueryType::QueryPatientIdentifierListResultData.to_string(),
-                )
-                .unwrap();
-                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                    expression,
-                    &[&patient.id],
-                    connector,
-                )
-                .await?;
-                for patientIdentifier in patientIdentifiers.iter() {
-                    identifiers.push(Identifier {
-                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-                    });
-                }
+            if !identifiers.is_empty() {
+                patientCore.identifiers = Some(identifiers.clone());
+            }
+            viewByPatient.patient = patientCore.clone();
 
-                patientCore.identifiers = identifiers.clone();
-                viewByPatient.patient = patientCore.clone();
+            let processValueId = processValue.procvalueId.clone();
+            let params = format!(
+                "{};*:{}",
+                processValueId,
+                QueryType::QueryFormListResultData.to_string(),
+            );
+            let ref expressions = vec![params];
 
-                let processValueId = processValue.procvalueId.clone();
+            // get forms
+            let ref mut formsrepository = Box::new(CoreDataRepository::default());
+            CreateFormlistByProcessId(processes, expressions, formsrepository, connector).await?;
+
+            let processlist = formsrepository
+                .molgenDbData
+                .iter()
+                .map(|x| {
+                    let processCore = x.downcast_ref::<Process>().unwrap().clone();
+                    processCore
+                })
+                .collect::<Vec<_>>();
+            let process = (*processlist).first().unwrap().clone();
+
+            for form in process.forms.as_ref().unwrap().iter() {
                 let params = format!(
-                    "{};*:{}",
+                    "{};*;{}:{}:{}",
                     processValueId,
+                    form.form_id.as_ref().unwrap(),
                     QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFieldListResultData.to_string(),
                 );
                 let ref expressions = vec![params];
 
-                // get forms
-                let ref mut formsrepository = Box::new(CoreDataRepository::default());
-                CreateFormlistByProcessId(processes, expressions, formsrepository, connector)
+                // get fields
+                let ref mut fieldsrepository = Box::new(CoreDataRepository::default());
+                CreateFormFieldsByFormId(processes, expressions, fieldsrepository, connector)
                     .await?;
-
-                let processlist = formsrepository
+                let fieldslist = fieldsrepository
                     .molgenDbData
                     .iter()
                     .map(|x| {
-                        let processCore = x.downcast_ref::<Process>().unwrap().clone();
-                        processCore
+                        let form = x.downcast_ref::<Form>().unwrap();
+                        form.form_fields.clone().unwrap()
                     })
-                    .collect::<Vec<_>>();
-                let process = (*processlist).first().unwrap().clone();
-
-                for form in process.forms.as_ref().unwrap().iter() {
-                    let params = format!(
-                        "{};*;{}:{}:{}",
-                        processValueId,
-                        form.form_id.as_ref().unwrap(),
-                        QueryType::QueryFormListResultData.to_string(),
-                        QueryType::QueryFieldListResultData.to_string(),
-                    );
-                    let ref expressions = vec![params];
-
-                    // get fields
-                    let ref mut fieldsrepository = Box::new(CoreDataRepository::default());
-                    CreateFormFieldsByFormId(processes, expressions, fieldsrepository, connector)
-                        .await?;
-                    let fieldslist = fieldsrepository
-                        .molgenDbData
-                        .iter()
-                        .map(|x| {
-                            let form = x.downcast_ref::<Form>().unwrap();
-                            form.form_fields.clone().unwrap()
-                        })
-                        .collect::<Vec<_>>()
-                        .first()
-                        .unwrap()
-                        .clone();
-                    let viewByForm = ViewByForm {
-                        form_id: form.form_id.as_ref().unwrap().clone(),
-                        fields: fieldslist.clone(),
-                    };
-                    viewByPatient.fieldsByForms.push(viewByForm);
-                }
-
-                viewByProcess.patientsByProcess.push(viewByPatient);
+                    .collect::<Vec<_>>()
+                    .first()
+                    .unwrap()
+                    .clone();
+                let viewByForm = ViewByForm {
+                    form_id: form.form_id.as_ref().unwrap().clone(),
+                    fields: fieldslist.clone(),
+                };
+                viewByPatient.fieldsByForms.push(viewByForm);
             }
+
+            viewByProcess.patientsByProcess.push(viewByPatient);
         }
 
         repository

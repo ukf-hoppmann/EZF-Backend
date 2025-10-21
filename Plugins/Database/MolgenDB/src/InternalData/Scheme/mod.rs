@@ -41,7 +41,7 @@
 //!
 //! These types are intended to be used as models for database queries, enabling type-safe extraction
 //! of query results into Rust structs for further processing within the application.
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use odbc::safe::AutocommitMode;
 use std::error::Error;
 use welds::WeldsModel;
@@ -568,6 +568,12 @@ pub(crate) struct ProcessValueIdsByProcessIdResultData {
     pub patient_id: String,
     pub process_id: String,
     pub created_by: String,
+    pub id: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub primary_hospital_id: Option<String>,
+    pub date_of_birth: Option<NaiveDate>,
+    pub sex: Option<String>,
 }
 
 impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {

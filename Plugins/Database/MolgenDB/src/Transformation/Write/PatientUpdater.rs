@@ -81,8 +81,8 @@ pub(crate) async fn SavePatient(
     )
     .await?;
 
-    if !patient.identifiers.is_empty() {
-        let ref patIdentifiers = patient.identifiers;
+    if patient.identifiers.is_some() && !patient.identifiers.as_ref().unwrap().is_empty() {
+        let patIdentifiers = patient.identifiers.as_ref().unwrap();
         for identifier in patIdentifiers.iter() {
             let transactionResult;
             let foundPatientIdentifier = patientIdentifiers.iter().enumerate().find(|item| {

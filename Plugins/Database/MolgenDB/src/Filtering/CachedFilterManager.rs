@@ -39,7 +39,6 @@ use Entities::Interfaces::IData::IData;
 pub(crate) const USER_TABLENAME: &'static str = "users";
 pub(crate) const PATIENTS_TABLENAME: &'static str = "patients";
 
-pub(crate) const ID_COLUMN: &'static str = "id";
 pub(crate) const PROCESSID_COLUMN: &'static str = "process_id";
 pub(crate) const USERNAME_COLUMN: &'static str = "username";
 pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";

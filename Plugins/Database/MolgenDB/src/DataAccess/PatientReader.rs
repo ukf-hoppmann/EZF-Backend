@@ -38,7 +38,7 @@ pub(crate) mod PatientReader {
     /// # Return
     ///
     /// * `Self`- as type Patientidentifier
-    pub(crate) async fn readPatientTable(
+    pub(crate) async fn _readPatientTable(
         column: &str,
         elements: &str,
         connector: &dyn Client,

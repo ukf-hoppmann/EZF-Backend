@@ -28,14 +28,10 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
-        SELECT_EXTENSION_TABLE_PART, SELECT_EXTENSION_VIEWTABLE_PART,
-        SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
+        CREATEDBY_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
+        SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
     },
-    InternalData::{
-        process::DBProcess,
-        Scheme::{ProcessValueIdsByProcessIdResultData, TableRowCountResultData},
-    },
+    InternalData::{process::DBProcess, Scheme::ProcessValueIdsByProcessIdResultData},
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
@@ -57,7 +53,7 @@ pub(crate) async fn GetViewByProcessIdRowCount(
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
+) -> anyhow::Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
@@ -65,10 +61,7 @@ pub(crate) async fn GetViewByProcessIdRowCount(
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
     let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let expressionEnvelope =
-        Some(GetQueryExpression(options.iter().nth(2).as_ref().unwrap()).unwrap());
-
-    let filter = options.into_iter().nth(3);
+    let filter = options.into_iter().nth(2);
 
     let usergroupSupport =
         Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
@@ -124,49 +117,26 @@ pub(crate) async fn GetViewByProcessIdRowCount(
         .await?;
     }
 
+    if processValues.is_empty() {
+        return Err(WeldsError::Other(anyhow::anyhow!(
+            "No rows found for the specified table"
+        )));
+    }
+
     let foundProcessOption = processes
         .iter()
         .enumerate()
         .find(|s| s.1.id.eq(&processId.to_lowercase()));
 
-    if foundProcessOption.is_some() && !processValues.is_empty() {
-        let patientIds = processValues
-            .iter()
-            .map(|x| format!("'{}'", x.patient_id))
-            .collect::<Vec<_>>()
-            .join(",");
-
-        let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
-            .unwrap_or(PATIENTS_TABLENAME.to_string());
-
-        let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, ID_COLUMN, &patientIds]);
-        let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
-        let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
-
-        let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
-            &INSTANCE,
-            expressionEnvelope.as_ref(),
-            &sqlSelectionHeader,
-            &sqlExtension,
-            filterUri,
-            connector,
-        )
-        .await?;
-
-        if tableRowCount.is_empty() {
-            return Err(WeldsError::Other(anyhow::anyhow!(
-                "No rows found for the specified table"
-            )));
-        }
-
-        let result = tableRowCount.first().as_ref().unwrap().counter.to_string();
+    if foundProcessOption.is_some() {
+        let result = processValues.len().to_string();
         let resultData = Box::new(ResultData {
             id: Uuid::default(),
             result,
         });
 
         repository.result = Some(resultData);
-        return Ok(tableRowCount);
+        return Ok(());
     }
 
     Err(WeldsError::RowNowFound)
