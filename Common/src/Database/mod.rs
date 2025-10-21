@@ -335,33 +335,23 @@ pub mod MsSqlWorker {
         filterRoot: &FilterRoot,
         filterConjunctions: &mut Option<Vec<String>>,
     ) -> Option<Vec<(String, ColumnFilter)>> {
-        if !filterRoot
+        let ref filteringColumns = filterRoot
             .tablefilterquery
             .properties
-            .pivotcolumns
-            .is_empty()
-        {
+            .filtering
+            .as_ref()
+            .unwrap()
+            .columns;
+        if !filteringColumns.is_empty() {
             let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
-            for column in filterRoot.tablefilterquery.properties.pivotcolumns.iter() {
-                let found = filterRoot
-                    .tablefilterquery
-                    .properties
-                    .filtering
-                    .as_ref()
-                    .unwrap()
-                    .columns
-                    .iter()
-                    .enumerate()
-                    .find(|r| r.1.pivot.eq(&column.value));
-                if let Some(filtercolumn) = found {
-                    if let Some(columnFilter) = ColumnFilter::build(
-                        filtercolumn.0,
-                        &column.table,
-                        &column.type_field,
-                        to_static_str(filtercolumn.1.expression.clone()),
-                    ) {
-                        rules.push((column.value.clone(), columnFilter));
-                    }
+            for column in filteringColumns.iter().enumerate() {
+                if let Some(columnFilter) = ColumnFilter::build(
+                    column.0,
+                    &column.1.table,
+                    &column.1.type_field,
+                    to_static_str(column.1.expression.clone()),
+                ) {
+                    rules.push((column.1.pivot.clone(), columnFilter));
                 }
             }
 

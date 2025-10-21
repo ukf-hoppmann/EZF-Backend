@@ -48,9 +48,9 @@ pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
 
-pub(crate) const VIEW_FIELD_NAME_PART: &'static str = "f.field_name = '{}'";
+pub(crate) const VIEW_FIELD_ID_PART: &'static str = "f.id = '{}'";
 pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
-    "'{}' IN (SELECT fname FROM @filteredFields) AND {}";
+    "'{}' IN (SELECT id FROM @filteredFields) AND {}";
 pub(crate) const VIEW_FORM_WHERECLAUSE_PART: &'static str = "id IN (SELECT * FROM {})";
 
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";

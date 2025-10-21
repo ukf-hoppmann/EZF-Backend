@@ -40,8 +40,8 @@ pub(crate) mod MsSqlQueryFactory {
             ENDROW_PART, FILTER_AFTER_PART, FILTER_BEFORE_PART, FILTER_BLANK_PART,
             FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART, FILTER_NOTBLANK_PART,
             FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART, ORDER_BY_PART,
-            SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART, VIEW_FIELD_NAME_PART,
-            VIEW_FORM_VALUE_PART, VIEW_FORM_WHERECLAUSE_PART,
+            SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART, VIEW_FIELD_ID_PART, VIEW_FORM_VALUE_PART,
+            VIEW_FORM_WHERECLAUSE_PART,
         },
         MsSqlWorker::{getFilterruleQueryValueByColumn, ColumnFilter, ColumnSort},
         PivotColumnType, SortAction, SortRule,
@@ -152,7 +152,7 @@ pub(crate) mod MsSqlQueryFactory {
             }
 
             let mut sqlDeclerations = string_builder::Builder::default();
-            let mut sqlFieldNames = string_builder::Builder::default();
+            let mut sqlFieldIds = string_builder::Builder::default();
             let mut sqlFormValueSubQueries = string_builder::Builder::default();
 
             let mut filteredTableDecleration;
@@ -231,13 +231,13 @@ pub(crate) mod MsSqlQueryFactory {
                 };
 
                 if 0 == index {
-                    sqlFieldNames.append(format!("({})", VIEW_FIELD_NAME_PART.format(&[column])));
+                    sqlFieldIds.append(format!("({})", VIEW_FIELD_ID_PART.format(&[column])));
                     sqlFormValueWhereClause
                         .append(VIEW_FORM_WHERECLAUSE_PART.format(&[&filteredTableDecleration]));
                 } else {
-                    sqlFieldNames.append(format!(
+                    sqlFieldIds.append(format!(
                         "\n\t\t\tOR ({})",
-                        VIEW_FIELD_NAME_PART.format(&[&column])
+                        VIEW_FIELD_ID_PART.format(&[&column])
                     ));
                     sqlFormValueWhereClause.append(format!(
                         "\nAND {}",
@@ -278,8 +278,8 @@ pub(crate) mod MsSqlQueryFactory {
                 sqlDeclerations.string().unwrap(),
             );
             vars.insert(
-                "field_names".to_string(),
-                format!("({})", sqlFieldNames.string().unwrap()),
+                "field_ids".to_string(),
+                format!("({})", sqlFieldIds.string().unwrap()),
             );
             vars.insert(
                 "filteredPatientIdLists".to_string(),

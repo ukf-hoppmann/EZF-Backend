@@ -2,38 +2,6 @@
     "tablefilterquery": {   
         "type": "object",
         "properties": {
-            "pivotcolumns": [
-                {
-                    "table": "patients",
-                    "type": "name",
-                    "value": "primary_hospital_id"
-                },
-                {
-                    "table": "patients",
-                    "type": "name",
-                    "value": "last_name"
-                },
-                {
-                    "table": "patients",
-                    "type": "name",
-                    "value": "date_of_birth"
-                },
-                {
-                    "table": "str",
-                    "type": "id",
-                    "value": "Diagnose"
-                },
-                {
-                    "table": "date",
-                    "type": "id",
-                    "value": "Probeneingang Tumor"
-                },
-                {
-                    "table": "enum",
-                    "type": "id",
-                    "value": "Sequenzierungsempfehlung"
-                }
-            ],
             "sorting": {
                 "type": "object",
                 "description": "Sort columns in ascending or descending order. Example: sorting=first_name+desc",
@@ -47,33 +15,39 @@
                 "conjunctions": ["AND", "AND", "AND", "AND", "AND"],
                 "columns": [
                     {
-                        "type": "object",
+                        "type": "name",
+                        "table": "patients",
                         "pivot": "primary_hospital_id",
                         "expression": "contains+15+AND+contains+2"
                     },
                     {
-                        "type": "object",
+                        "type": "name",
+                        "table": "patients",
                         "pivot": "last_name",
                         "expression": "blank+OR+contains+sch"
                     },                   
                     {
-                        "type": "object",
+                        "type": "name",
+                        "table": "patients",
                         "pivot": "date_of_birth",
                         "expression": "contains+19+OR+contains+69"
                     },                    
                     {
-                        "type": "object",
-                        "pivot": "Diagnose",
+                        "type": "id",
+                        "table": "str",
+                        "pivot": "4736D507-6B6E-49EA-9F8B-11F700DC9E06",
                         "expression": "contains+Alles"
                     },                    
                     {
-                        "type": "object",
-                        "pivot": "Probeneingang Tumor",
+                        "type": "id",
+                        "table": "date",
+                        "pivot": "9AD93169-7EFC-4F64-81EB-EB6EFD8C7831",
                         "expression": "after+2025-03-12+AND+before+2025-04-18"
                     },
                     {
-                        "type": "object",
-                        "pivot": "Sequenzierungsempfehlung",
+                        "type": "id",
+                        "table": "enum",
+                        "pivot": "48800870-649E-4C0B-A578-77505E073F83",
                         "expression": "contains+TSO500"
                     }                      
                 ]

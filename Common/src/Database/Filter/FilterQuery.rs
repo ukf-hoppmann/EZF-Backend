@@ -20,20 +20,10 @@ pub struct Tablefilterquery {
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Properties {
-    pub pivotcolumns: Vec<Pivotcolumn>,
     pub sorting: Option<Sorting>,
     pub filtering: Option<Filtering>,
     pub startrow: Option<Startrow>,
     pub endrow: Option<Endrow>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Pivotcolumn {
-    pub table: String,
-    #[serde(rename = "type")]
-    pub type_field: String,
-    pub value: String,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,6 +52,7 @@ pub struct Filtering {
 pub struct Column {
     #[serde(rename = "type")]
     pub type_field: String,
+    pub table: String,
     pub pivot: String,
     pub expression: String,
 }

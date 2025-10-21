@@ -2,30 +2,20 @@
     "tablefilterquery": {   
         "type": "object",
         "properties": {
-            "pivotcolumns": [
-                {
-                    "table": "patients",
-                    "type": "name",
-                    "value": "first_name"
-                },
-                {
-                    "table": "patients",
-                    "type": "name",
-                    "value": "last_name"
-                }
-            ],
             "filtering": {
                 "type": "object",
                 "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
                 "conjunctions": ["OR"],
                 "columns": [
                     {
-                        "type": "object",
+                        "type": "name",
+                        "table": "patients",
                         "pivot": "first_name",
                         "expression": "contains+hei"
                     },
                     {
-                        "type": "object",
+                        "type": "name",
+                        "table": "patients",
                         "pivot": "last_name",
                         "expression": "contains+bo"
                     }                   
