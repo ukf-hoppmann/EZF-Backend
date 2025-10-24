@@ -630,7 +630,7 @@ impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
 
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "processViewTableResultData")]
-pub(crate) struct _ProcessViewTableResultData {
+pub(crate) struct ProcessViewTableResultData {
     #[welds(primary_key)]
     pub patientId: String,
     pub formposition: i32,
@@ -653,7 +653,7 @@ pub(crate) struct _ProcessViewTableResultData {
     pub enum_value: Option<String>,
 }
 
-impl OdbcSupportedType for _ProcessViewTableResultData {
+impl OdbcSupportedType for ProcessViewTableResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -683,7 +683,7 @@ impl OdbcSupportedType for _ProcessViewTableResultData {
 
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "processFieldsByFormsResultData")]
-pub(crate) struct _ProcessFieldsByFormsResultData {
+pub(crate) struct ProcessFieldsByFormsResultData {
     #[welds(primary_key)]
     pub form_id: String,
     pub form_name: String,
@@ -700,7 +700,7 @@ pub(crate) struct _ProcessFieldsByFormsResultData {
     pub fieldactive: bool,
 }
 
-impl OdbcSupportedType for _ProcessFieldsByFormsResultData {
+impl OdbcSupportedType for ProcessFieldsByFormsResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,

@@ -151,7 +151,7 @@ BEGIN
 	WITH eumvalueIds AS (
 	SELECT DISTINCT
 		enumvalues.id AS enumvalueId
-		,enumvalues.enum_id AS field_id
+		,enumoptions.field_id AS field_id
 		,enumoptions.enum_option AS value
 		,datafields.field_label AS field_label
 		,formvalueids.id AS formvalueId
