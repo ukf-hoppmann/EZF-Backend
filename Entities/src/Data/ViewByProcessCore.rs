@@ -17,7 +17,6 @@ use serde_derive::Serialize;
 use serde_json::error;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
-
 #[repr(C)]
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +44,25 @@ pub struct ViewByForm {
     #[serde(rename = "fields")]
     pub fields: Vec<Field>,
 }
+
+// #[repr(C)]
+// #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+// #[serde(rename_all = "camelCase")]
+// pub struct ViewByProcess {
+//     #[serde(rename = "patientsByProcess")]
+//     pub patientsByProcess: Vec<PatientCore>,
+//     #[serde(rename = "fieldsByProcess")]
+//     pub fieldsByProcess: Vec<FieldsByProcess>,
+// }
+// #[repr(C)]
+// #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+// #[serde(rename_all = "camelCase")]
+// pub struct FieldsByProcess {
+//     #[serde(rename = "form_id")]
+//     pub form_id: String,
+//     #[serde(rename = "fields")]
+//     pub fields: Vec<(String, Vec<Field>)>,
+// }
 
 /*
  * This implementation is used to implement the Send and Sync traits

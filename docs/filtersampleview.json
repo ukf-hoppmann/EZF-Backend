@@ -18,37 +18,37 @@
                         "type": "name",
                         "table": "patients",
                         "pivot": "primary_hospital_id",
-                        "expression": "contains+15+AND+contains+2"
+                        "expression": "contains+1+OR+contains+4"
                     },
                     {
                         "type": "name",
                         "table": "patients",
                         "pivot": "last_name",
-                        "expression": "blank+OR+contains+sch"
+                        "expression": "blank+OR+contains+a"
                     },                   
                     {
                         "type": "name",
                         "table": "patients",
                         "pivot": "date_of_birth",
-                        "expression": "contains+19+OR+contains+69"
+                        "expression": "contains+1111-11-11"
                     },                    
                     {
                         "type": "id",
                         "table": "str",
-                        "pivot": "4736D507-6B6E-49EA-9F8B-11F700DC9E06",
-                        "expression": "contains+Alles"
+                        "pivot": "FEAFCDD9-52C2-43F8-A265-1F6E0764A9EF",
+                        "expression": "contains+Opt"
                     },                    
                     {
                         "type": "id",
                         "table": "date",
-                        "pivot": "9AD93169-7EFC-4F64-81EB-EB6EFD8C7831",
-                        "expression": "after+2025-03-12+AND+before+2025-04-18"
+                        "pivot": "BF588637-E613-4B4C-8FA4-F27AC78BD19F",
+                        "expression": "after+2021-09-10+AND+before+2026-09-20"
                     },
                     {
                         "type": "id",
                         "table": "enum",
-                        "pivot": "48800870-649E-4C0B-A578-77505E073F83",
-                        "expression": "contains+TSO500"
+                        "pivot": "C4D58F48-3F4C-422A-BCDD-8A36293443A6",
+                        "expression": "contains+HG+OR+contains+Psychiatrie"
                     }                      
                 ]
             },

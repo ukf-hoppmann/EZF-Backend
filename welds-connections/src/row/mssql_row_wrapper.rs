@@ -123,7 +123,7 @@ impl TiberiusDecode for String {
         match value {
             ColumnData::Guid(s) => Ok(s
                 .map(|s| Uuid::from_bytes(s.clone().as_bytes().clone()).to_string())
-                .unwrap()
+                .unwrap_or_default()
                 .to_owned()),
             _ => {
                 let v = FromSqlOwned::from_sql_owned(value)?;

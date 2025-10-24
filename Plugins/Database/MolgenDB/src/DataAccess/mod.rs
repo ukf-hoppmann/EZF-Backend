@@ -51,8 +51,11 @@ pub(crate) mod SqlScripts {
         "processValueIdByPatientIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
         "processValueIdByPatientAndProcessIdResultData.sql";
+
     const QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA: &'static str =
         "processValueIdsByProcessIdResultData.sql";
+    const QUERY_PROCESSVIEWTABLERESULTDATA: &'static str = "processViewTableResultData.sql";
+    const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -280,6 +283,24 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessValueIdsByProcessIdResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewTableResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEWTABLERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessFieldsByFormResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSFIELDSBYFORMRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

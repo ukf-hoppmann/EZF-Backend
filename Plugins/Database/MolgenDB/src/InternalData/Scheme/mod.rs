@@ -596,6 +596,157 @@ impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
                 4 => {
                     this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
+                5 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                6 => {
+                    this.first_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                7 => {
+                    this.last_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                8 => {
+                    this.primary_hospital_id = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                9 => {
+                    this.date_of_birth = Some(
+                        NaiveDate::parse_from_str(
+                            &cursor.get_data::<String>(i as u16)?.unwrap(),
+                            "%Y-%m-%d",
+                        )
+                        .unwrap_or_default(),
+                    );
+                }
+                10 => {
+                    this.sex = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processViewTableResultData")]
+pub(crate) struct _ProcessViewTableResultData {
+    #[welds(primary_key)]
+    pub patientId: String,
+    pub formposition: i32,
+    pub formId: String,
+    pub form_label: String,
+    pub text_field_id: String,
+    pub text_label: Option<String>,
+    pub text_value: Option<String>,
+    pub bool_field_id: String,
+    pub bool_label: Option<String>,
+    pub bool_value: Option<bool>,
+    pub date_field_id: String,
+    pub date_label: Option<String>,
+    pub date_value: Option<NaiveDateTime>,
+    pub number_field_id: String,
+    pub number_label: Option<String>,
+    pub number_value: Option<f64>,
+    pub enum_field_id: String,
+    pub enum_label: Option<String>,
+    pub enum_value: Option<String>,
+}
+
+impl OdbcSupportedType for _ProcessViewTableResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.formposition = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processFieldsByFormsResultData")]
+pub(crate) struct _ProcessFieldsByFormsResultData {
+    #[welds(primary_key)]
+    pub form_id: String,
+    pub form_name: String,
+    pub form_label: String,
+    pub form_position: i32,
+    pub active: bool,
+    pub field_id: String,
+    pub field_name: String,
+    pub field_abbreviation: String,
+    pub field_label: String,
+    pub field_type: String,
+    pub field_mandatory: bool,
+    pub field_order: i32,
+    pub fieldactive: bool,
+}
+
+impl OdbcSupportedType for _ProcessFieldsByFormsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.form_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.form_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.form_position = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                5 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
+                    this.field_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                7 => {
+                    this.field_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                8 => {
+                    this.field_abbreviation = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                9 => {
+                    this.field_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                10 => {
+                    this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                11 => {
+                    this.field_mandatory = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                12 => {
+                    this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                13 => {
+                    this.fieldactive = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
                 _ => unreachable!(),
             }
         }

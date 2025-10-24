@@ -613,6 +613,7 @@ pub fn getViewByProcessId(
     key: Result<JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
+    //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
     let token = key?;
     LogAuthorizedUser(function_name!(), &token);
 
@@ -629,6 +630,7 @@ pub fn getViewByProcessId(
     let result = processGetViewByProcessId(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
+        //Ok(data) => Json(Some(data.first().unwrap().clone())), GKO
         Err(_) => Json(None),
     };
 

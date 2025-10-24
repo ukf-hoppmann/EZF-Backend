@@ -278,7 +278,8 @@ impl LoadResponse {
                                             let _ = transaction.rollback().await;
                                             let errorRepo = Box::new(ErrorRepository::new(
                                                 "Error while loading view by process id",
-                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                                Some(result.as_ref().err().unwrap().to_string())
+                                                    .as_ref(),
                                             ));
                                             this.repository = Some(errorRepo);
                                         }

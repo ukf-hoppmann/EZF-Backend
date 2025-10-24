@@ -405,7 +405,7 @@ pub mod MsSqlWorker {
         )?;
 
         crate::Logging::Logger::Log::Dump(
-            "Generated sql script: {}",
+            "Generated filter sql script: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
             &[&filterExpression],

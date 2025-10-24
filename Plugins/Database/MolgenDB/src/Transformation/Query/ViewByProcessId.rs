@@ -135,6 +135,146 @@ pub(crate) async fn CreateViewByProcessId(
     if foundProcessOption.is_some() && !processValues.is_empty() {
         let mut viewByProcess = ViewByProcess::default();
 
+        // let ref patientIds = processValues
+        //     .iter()
+        //     .map(|x| format!("''{}''", x.patient_id))
+        //     .collect::<Vec<_>>()
+        //     .join(",");
+
+        // let mut sqlExpression =
+        //     GetQueryExpression(&QueryType::QueryProcessViewTableResultData.to_string()).unwrap();
+        // let mut vars: HashMap<String, String> = HashMap::new();
+        // vars.insert("PROCID".to_string(), format!("''{}''", processId));
+        // vars.insert("PATIENTIDS".to_string(), format!("({})", patientIds));
+        // sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
+
+        // let processViewTableResultData =
+        //     fetchDataAsync::<ProcessViewTableResultData>(&sqlExpression, &[], connector).await?;
+
+        // sqlExpression =
+        //     GetQueryExpression(&QueryType::QueryProcessFieldsByFormResultData.to_string()).unwrap();
+        // let processFieldsByFormsResultData = fetchDataAsync::<ProcessFieldsByFormsResultData>(
+        //     &sqlExpression,
+        //     &[processId],
+        //     connector,
+        // )
+        // .await?;
+
+        // let mut formHash: HashMap<String, HashMap<String, ViewByForm>> = HashMap::new();
+        // let forms = processFieldsByFormsResultData
+        //     .iter()
+        //     .map(|x| Form {
+        //         form_id: Some(x.form_id.clone()),
+        //         form_name: x.form_name.clone(),
+        //         form_label: Some(x.form_label.clone()),
+        //         form_position: x.form_position,
+        //         active: Some(x.active),
+        //         form_fields: None,
+        //     })
+        //     .collect::<HashSet<Form>>();
+
+        // let fields = processFieldsByFormsResultData
+        //     .iter()
+        //     .map(|x| {
+        //         (
+        //             String::from(x.form_id.as_str()),
+        //             Field {
+        //                 field_id: Some(x.field_id.clone()),
+        //                 field_name: x.field_name.clone(),
+        //                 field_abbreviation: Some(x.field_abbreviation.clone()),
+        //                 field_label: Some(x.field_label.clone()),
+        //                 field_type: x.field_type.clone(),
+        //                 field_mandatory: Some(x.field_mandatory),
+        //                 field_value: serde_json::Value::Null,
+        //                 field_order: Some(x.field_order),
+        //                 active: Some(x.active),
+        //                 enum_values: None,
+        //             },
+        //         )
+        //     })
+        //     .collect::<HashSet<(String, Field)>>();
+
+        // for field in fields {
+        //     let fromOption = forms
+        //         .iter()
+        //         .find(|s| s.form_id.as_ref().unwrap().eq(&field.0));
+        //     if let Some(form) = fromOption {}
+        // }
+
+        // for tableView in processViewTableResultData.iter() {
+        //     if !formHash.contains_key(&tableView.patientId) {
+        //         formHash.insert(tableView.patientId, HashMap::default());
+        //     }
+
+        //     let map = formHash.get_mut(&tableView.patientId).unwrap();
+        //     if !map.contains_key(&tableView.formId) {
+        //         map.insert(
+        //             tableView.formId.clone(),
+        //             ViewByForm {
+        //                 form_id: tableView.formId.clone(),
+        //                 fields: Vec::new(),
+        //             },
+        //         );
+        //     }
+
+        //     let mut mappedFields = map.get_mut(&tableView.formId).unwrap().fields;
+
+        //     let formOption = formHash
+        //         .iter_mut()
+        //         .find(|s| s.0.form_id.as_ref().unwrap().eq(&tableView.formId));
+        //     if let Some(tuple) = formOption {
+        //         if !tableView.text_field_id.is_empty() {
+        //             let fields = tuple
+        //                 .1
+        //                 .iter_mut()
+        //                 .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.text_field_id));
+        //             if let Some(field) = fields {
+        //                 field.field_value =
+        //                     serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
+        //             }
+        //         }
+        //         if !tableView.date_field_id.is_empty() {
+        //             let fields = tuple
+        //                 .1
+        //                 .iter_mut()
+        //                 .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.date_field_id));
+        //             if let Some(field) = fields {
+        //                 field.field_value = serde_json::Value::from(
+        //                     tableView.date_value.as_ref().unwrap().to_string(),
+        //                 );
+        //             }
+        //         }
+        //         if !tableView.bool_field_id.is_empty() {
+        //             let fields = tuple
+        //                 .1
+        //                 .iter_mut()
+        //                 .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.bool_field_id));
+        //             if let Some(field) = fields {
+        //                 field.field_value = serde_json::Value::from(tableView.bool_value);
+        //             }
+        //         }
+        //         if !tableView.number_field_id.is_empty() {
+        //             let fields = tuple
+        //                 .1
+        //                 .iter_mut()
+        //                 .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.number_field_id));
+        //             if let Some(field) = fields {
+        //                 field.field_value = serde_json::Value::from(tableView.number_value);
+        //             }
+        //         }
+        //         if !tableView.enum_field_id.is_empty() {
+        //             let fields = tuple
+        //                 .1
+        //                 .iter_mut()
+        //                 .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.enum_field_id));
+        //             if let Some(field) = fields {
+        //                 field.field_value =
+        //                     serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
+        //             }
+        //         }
+        //     }
+        // }
+
         for processValue in processValues.iter() {
             let mut viewByPatient = ViewByPatient::default();
             let mut patientCore = PatientCore::default();
@@ -175,6 +315,11 @@ pub(crate) async fn CreateViewByProcessId(
             }
             viewByPatient.patient = patientCore.clone();
 
+            // if !identifiers.is_empty() {
+            //     patientCore.identifiers = Some(identifiers.clone());
+            // }
+            // viewByProcess.patientsByProcess.push(patientCore.clone());
+
             let processValueId = processValue.procvalueId.clone();
             let params = format!(
                 "{};*:{}",
@@ -211,22 +356,36 @@ pub(crate) async fn CreateViewByProcessId(
                 let ref mut fieldsrepository = Box::new(CoreDataRepository::default());
                 CreateFormFieldsByFormId(processes, expressions, fieldsrepository, connector)
                     .await?;
+
                 let fieldslist = fieldsrepository
                     .molgenDbData
                     .iter()
-                    .map(|x| {
+                    .flat_map(|x| {
                         let form = x.downcast_ref::<Form>().unwrap();
-                        form.form_fields.clone().unwrap()
+                        form.form_fields.clone().unwrap_or_default()
                     })
-                    .collect::<Vec<_>>()
-                    .first()
-                    .unwrap()
-                    .clone();
+                    .collect::<Vec<_>>();
+
                 let viewByForm = ViewByForm {
                     form_id: form.form_id.as_ref().unwrap().clone(),
                     fields: fieldslist.clone(),
                 };
                 viewByPatient.fieldsByForms.push(viewByForm);
+                // let found = viewByProcess
+                //     .fieldsByProcess
+                //     .iter_mut()
+                //     .find(|s| s.form_id.eq(form.form_id.as_ref().unwrap()));
+                // if found.is_none() {
+                //     viewByProcess.fieldsByProcess.push(FieldsByProcess {
+                //         form_id: form.form_id.as_ref().unwrap().clone(),
+                //         fields: vec![(processValue.patient_id.clone(), fieldslist)],
+                //     });
+                // } else {
+                //     let fieldsByProcess = found.unwrap();
+                //     fieldsByProcess
+                //         .fields
+                //         .push((processValue.patient_id.clone(), fieldslist));
+                // }
             }
 
             viewByProcess.patientsByProcess.push(viewByPatient);

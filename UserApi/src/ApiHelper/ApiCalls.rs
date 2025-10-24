@@ -514,6 +514,7 @@ pub(crate) fn processGetViewByProcessId(
     userIdent: &str,
     query: Option<&String>,
 ) -> Result<Vec<ViewByPatient>> {
+    //) -> Result<Vec<ViewByProcess>> { GKO
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -539,6 +540,7 @@ pub(crate) fn processGetViewByProcessId(
                 let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
                 returnValue = match resultValue {
                     Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
+                    //Ok(value) => Ok(value),  GKO
                     Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
                 };
             }

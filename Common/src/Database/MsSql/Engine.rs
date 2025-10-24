@@ -436,14 +436,14 @@ pub(crate) mod MsSqlQueryFactory {
 
                     let mut filteredvars: HashMap<String, String> = HashMap::new();
 
+                    let mut whereClause = String::default();
                     if hasFilterById {
-                        filteredvars.insert(
-                            "filteredwhereclause".to_string(),
-                            sqlFormValueWhereClause.string().unwrap_or_default(),
-                        );
-                    } else {
-                        filteredvars.insert("filteredwhereclause".to_string(), String::default());
+                        whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
+                        if !whereClause.is_empty() {
+                            whereClause = format!("AND {}", whereClause);
+                        }
                     }
+                    filteredvars.insert("filteredwhereclause".to_string(), whereClause);
 
                     if substSqlExtension.find("where_command").is_some() {
                         if hasFilterById {
@@ -478,14 +478,14 @@ pub(crate) mod MsSqlQueryFactory {
 
                     let mut filteredvars: HashMap<String, String> = HashMap::new();
 
+                    let mut whereClause = String::default();
                     if hasFilterById {
-                        filteredvars.insert(
-                            "filteredwhereclause".to_string(),
-                            sqlFormValueWhereClause.string().unwrap_or_default(),
-                        );
-                    } else {
-                        filteredvars.insert("filteredwhereclause".to_string(), String::default());
+                        whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
+                        if !whereClause.is_empty() {
+                            whereClause = format!("AND {}", whereClause);
+                        }
                     }
+                    filteredvars.insert("filteredwhereclause".to_string(), whereClause);
 
                     if substSqlExtension.find("where_command").is_some() {
                         if hasFilterById {
