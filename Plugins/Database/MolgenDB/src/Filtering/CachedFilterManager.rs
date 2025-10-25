@@ -192,9 +192,9 @@ pub(crate) mod CacheFactory {
     {
         let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        //if !filterUri.is_empty() && (manager.filterUri != filterUri) {
-        manager.rebuild(filterUri);
-        //}
+        if !filterUri.is_empty() && (manager.filterUri != filterUri) {
+            manager.rebuild(filterUri);
+        }
         let pId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string());
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
         if pId.is_some() || manager.mustFilterd(tablename) {

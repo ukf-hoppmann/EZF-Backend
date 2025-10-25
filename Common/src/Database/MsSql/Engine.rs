@@ -503,6 +503,24 @@ pub(crate) mod MsSqlQueryFactory {
                         &substSqlExtension,
                     );
                 }
+            } else {
+                let sqlExpression = sqlSelectionHeader.to_string();
+                let mut vars: HashMap<String, String> = HashMap::new();
+                vars.insert("where_command".to_string(), String::default());
+                vars.insert("filteredwhereclause".to_string(), String::default());
+                let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
+
+                let mut tmpBuilder = string_builder::Builder::default();
+                buildQuerySequence(
+                    &mut tmpBuilder,
+                    expressionEnvelope,
+                    &sqlExpression,
+                    &substSqlExtension,
+                );
+
+                let mut vars: HashMap<String, String> = HashMap::new();
+                vars.insert("filtered_table_conditions".to_string(), String::default());
+                builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
             }
 
             if expressionEnvelope.is_none() {

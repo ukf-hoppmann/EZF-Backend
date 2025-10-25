@@ -35,15 +35,10 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::{collections::HashMap, sync::OnceLock};
-use strfmt::strfmt;
+use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
-use Common::{
-    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
-    Helper::Functions::to_static_str,
-    Net::getUrlQueryValueByKey,
-};
+use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -82,40 +77,41 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let sqlSelectionHeader = expression.format(&[elements]);
-
+    let sqlExtension;
     let processValues;
+    let sqlSelectionHeader = expression.format(&[elements]);
     if filter.is_none() || !runFilters {
-        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
+        sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
             PROCESSID_COLUMN,
             &format!("'{}'", processId),
             CREATEDBY_COLUMN,
             elements,
         ]);
-        let mut vars: HashMap<String, String> = HashMap::new();
-        vars.insert("filtered_table_conditions".to_string(), String::default());
-        let mut sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
-        sqlExpression = format!("{}\n{}", sqlExpression, sqlExtension);
-        processValues =
-            fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(&sqlExpression, &[], connector)
-                .await?;
+        // let mut vars: HashMap<String, String> = HashMap::new();
+        // vars.insert("filtered_table_conditions".to_string(), String::default());
+        // let mut sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+        // sqlExpression = format!("{}\n{}", sqlExpression, sqlExtension);
+        // processValues =
+        //     fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(&sqlExpression, &[], connector)
+        //         .await?;
     } else {
-        let sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
+        sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
             PROCESSID_COLUMN,
             &format!("'{}'", processId),
             CREATEDBY_COLUMN,
             elements,
         ]);
-        processValues = getTableFilterResults::<ResultData, ProcessValueIdsByProcessIdResultData>(
-            &INSTANCE,
-            None,
-            &sqlSelectionHeader,
-            &sqlExtension,
-            filterUri,
-            connector,
-        )
-        .await?;
     }
+
+    processValues = getTableFilterResults::<ResultData, ProcessValueIdsByProcessIdResultData>(
+        &INSTANCE,
+        None,
+        &sqlSelectionHeader,
+        &sqlExtension,
+        filterUri,
+        connector,
+    )
+    .await?;
 
     if processValues.is_empty() {
         return Err(WeldsError::Other(anyhow::anyhow!(

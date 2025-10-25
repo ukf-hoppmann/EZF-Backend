@@ -95,10 +95,9 @@ pub(crate) async fn CreateViewByProcessId(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let sqlSelectionHeader = expression.format(&[elements]);
-
     let sqlExtension;
     let processValues;
+    let sqlSelectionHeader = expression.format(&[elements]);
     if filter.is_none() || !runFilters {
         sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
             PROCESSID_COLUMN,
