@@ -36,7 +36,9 @@ use crate::{
     InternalData::{
         users::DBUser,
         KindOfFieldType,
-        Scheme::{FieldIdByFieldNameResultData, FormIdByFormNameResultData},
+        Scheme::{
+            FieldIdByFieldNameResultData, FormIdByFormNameResultData, ProcessformByIdResultData,
+        },
     },
     Transformation::Write::DBLoader::ProcessDataset::InsertOrUpdateProcess,
 };
@@ -144,11 +146,31 @@ async fn InsertForms(
             *affectedRows += transactionResult.rows_affected();
         }
 
+        let processformexpression =
+            GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
+        let processform = fetchDataAsync::<ProcessformByIdResultData>(
+            &processformexpression,
+            &[&process.process_id, &form.form_id, &form.form_position],
+            transaction,
+        )
+        .await?;
+
+        let mut processformId = uuid::Uuid::new_v4().to_string();
+        if !processform.is_empty() {
+            processformId = processform.first().unwrap().id.clone();
+        }
+
         let formId = form.form_id.as_ref().unwrap();
         let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
-            &[&process.process_id, formId, &formPosition, userId],
+            &[
+                &processformId,
+                &process.process_id,
+                formId,
+                &formPosition,
+                userId,
+            ],
             transaction,
         )
         .await?;
