@@ -208,7 +208,8 @@ LEFT JOIN @enumValueIds enumvalues ON
 SELECT DISTINCT * FROM processViewTableResultData
 WHERE
 	processViewTableResultData.patientId IN {PATIENTIDS}
-	AND ((text_label IS NOT NULL
+	AND form_label IS NOT NULL
+	OR ((text_label IS NOT NULL
 		AND text_value IS NOT NULL)
 	OR (bool_label IS NOT NULL
 		AND bool_value IS NOT NULL)

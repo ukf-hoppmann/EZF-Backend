@@ -335,40 +335,37 @@ pub mod MsSqlWorker {
         filterRoot: &FilterRoot,
         filterConjunctions: &mut Option<Vec<String>>,
     ) -> Option<Vec<(String, ColumnFilter)>> {
-        let ref filteringColumns = filterRoot
-            .tablefilterquery
-            .properties
-            .filtering
-            .as_ref()
-            .unwrap()
-            .columns;
-        if !filteringColumns.is_empty() {
-            let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
-            for column in filteringColumns.iter().enumerate() {
-                if let Some(columnFilter) = ColumnFilter::build(
-                    column.0,
-                    &column.1.table,
-                    &column.1.type_field,
-                    to_static_str(column.1.expression.clone()),
-                ) {
-                    rules.push((column.1.pivot.clone(), columnFilter));
-                }
-            }
-
-            *filterConjunctions = filterRoot
-                .tablefilterquery
-                .properties
-                .filtering
-                .as_ref()
-                .and_then(|f| {
-                    if f.conjunctions.is_some() && !f.conjunctions.as_ref().unwrap().is_empty() {
-                        Some(f.conjunctions.as_ref().unwrap().clone())
-                    } else {
-                        None
+        if let Some(filtering) = filterRoot.tablefilterquery.properties.filtering.as_ref() {
+            let ref filteringColumns = filtering.columns;
+            if !filteringColumns.is_empty() {
+                let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
+                for column in filteringColumns.iter().enumerate() {
+                    if let Some(columnFilter) = ColumnFilter::build(
+                        column.0,
+                        &column.1.table,
+                        &column.1.type_field,
+                        to_static_str(column.1.expression.clone()),
+                    ) {
+                        rules.push((column.1.pivot.clone(), columnFilter));
                     }
-                });
+                }
 
-            return Some(rules);
+                *filterConjunctions = filterRoot
+                    .tablefilterquery
+                    .properties
+                    .filtering
+                    .as_ref()
+                    .and_then(|f| {
+                        if f.conjunctions.is_some() && !f.conjunctions.as_ref().unwrap().is_empty()
+                        {
+                            Some(f.conjunctions.as_ref().unwrap().clone())
+                        } else {
+                            None
+                        }
+                    });
+
+                return Some(rules);
+            }
         }
 
         None

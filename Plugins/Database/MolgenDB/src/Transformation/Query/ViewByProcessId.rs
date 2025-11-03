@@ -166,6 +166,7 @@ pub(crate) async fn CreateViewByProcessId(
 
         sqlExpression =
             GetQueryExpression(&QueryType::QueryProcessFieldsByFormResultData.to_string()).unwrap();
+
         let processFieldsByFormsResultData = fetchDataAsync::<ProcessFieldsByFormsResultData>(
             &sqlExpression,
             &[processId],
@@ -173,7 +174,7 @@ pub(crate) async fn CreateViewByProcessId(
         )
         .await?;
 
-        let mut formHash: HashMap<String, HashMap<String, ViewByForm>> = HashMap::new();
+        let mut formHash: HashMap<String, HashMap<String, ViewByForm>> = HashMap::default();
         let fields = processFieldsByFormsResultData
             .iter()
             .map(|x| {
@@ -212,17 +213,9 @@ pub(crate) async fn CreateViewByProcessId(
             let map = formHash.get_mut(&tableView.patientId).unwrap();
             if !map.contains_key(&tableView.formId) {
                 let form_id = tableView.formId.clone();
-                map.insert(
-                    form_id.clone(),
-                    ViewByForm {
-                        form_id,
-                        fields: Vec::new(),
-                    },
-                );
+                let fields = hashedFields.get(&form_id).unwrap().clone();
+                map.insert(form_id.clone(), ViewByForm { form_id, fields });
             }
-
-            let viewByForm = map.get_mut(&tableView.formId).unwrap();
-            let mut mappedFields = viewByForm.fields.clone();
 
             let fieldOption = hashedFields.iter_mut().find(|s| s.0.eq(&tableView.formId));
             if let Some(fieldTuple) = fieldOption {
@@ -234,7 +227,6 @@ pub(crate) async fn CreateViewByProcessId(
                     let field = fieldOption.unwrap();
                     field.field_value =
                         serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
-                    mappedFields.push(field.clone());
                 }
                 if !tableView.date_field_id.is_empty() {
                     let fieldOption = fieldTuple
@@ -244,7 +236,6 @@ pub(crate) async fn CreateViewByProcessId(
                     let field = fieldOption.unwrap();
                     field.field_value =
                         serde_json::Value::from(tableView.date_value.as_ref().unwrap().to_string());
-                    mappedFields.push(field.clone());
                 }
                 if !tableView.bool_field_id.is_empty() {
                     let fieldOption = fieldTuple
@@ -253,7 +244,6 @@ pub(crate) async fn CreateViewByProcessId(
                         .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.bool_field_id));
                     let field = fieldOption.unwrap();
                     field.field_value = serde_json::Value::from(tableView.bool_value);
-                    mappedFields.push(field.clone());
                 }
                 if !tableView.number_field_id.is_empty() {
                     let fieldOption = fieldTuple
@@ -262,7 +252,6 @@ pub(crate) async fn CreateViewByProcessId(
                         .find(|s| s.field_id.as_ref().unwrap().eq(&tableView.number_field_id));
                     let field = fieldOption.unwrap();
                     field.field_value = serde_json::Value::from(tableView.number_value);
-                    mappedFields.push(field.clone());
                 }
                 if !tableView.enum_field_id.is_empty() {
                     let fieldOption = fieldTuple
@@ -272,10 +261,8 @@ pub(crate) async fn CreateViewByProcessId(
                     let field = fieldOption.unwrap();
                     field.field_value =
                         serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
-                    mappedFields.push(field.clone());
                 }
             }
-            viewByForm.fields = mappedFields;
         }
 
         for processValue in processValues.iter() {
@@ -283,10 +270,9 @@ pub(crate) async fn CreateViewByProcessId(
             let mut patientCore = PatientCore::default();
 
             viewByPatient.fieldsByForms = formHash
-                .clone()
-                .into_iter()
-                .find(|(k, _v)| k.eq(&processValue.patient_id))
-                .unwrap_or_default()
+                .iter()
+                .find(|(k, _v)| (*k).eq(&processValue.patient_id))
+                .unwrap()
                 .1
                 .iter()
                 .map(|(_k, v)| v.clone())
