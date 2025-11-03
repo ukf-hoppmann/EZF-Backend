@@ -87,13 +87,6 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             CREATEDBY_COLUMN,
             elements,
         ]);
-        // let mut vars: HashMap<String, String> = HashMap::new();
-        // vars.insert("filtered_table_conditions".to_string(), String::default());
-        // let mut sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
-        // sqlExpression = format!("{}\n{}", sqlExpression, sqlExtension);
-        // processValues =
-        //     fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(&sqlExpression, &[], connector)
-        //         .await?;
     } else {
         sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
             PROCESSID_COLUMN,
