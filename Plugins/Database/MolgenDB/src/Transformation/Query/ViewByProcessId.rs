@@ -145,13 +145,6 @@ pub(crate) async fn CreateViewByProcessId(
         vars.insert("PATIENTIDS".to_string(), format!("({})", patientIds));
         sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
 
-        Common::Logging::Logger::Log::Dump(
-            "Generated process view table sql script: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&sqlExpression],
-        );
-
         let processViewTableResultData =
             fetchDataAsync::<ProcessViewTableResultData>(&sqlExpression, &[], connector).await?;
 
