@@ -137,10 +137,12 @@ custom_derive! {
         NOTEQUAL = 0x4,
         STARTSWITH = 0x5,
         ENDSWITH = 0x6,
-        BEFORE = 0x7,
-        AFTER = 0x8,
-        BLANK = 0x9,
-        NOTBLANK = 0x10,
+        LESSTHAN = 0x7,
+        LESSTHANOREQUAL = 0x8,
+        GREATERTHAN = 0x9,
+        GREATERTHANOREQUAL = 0x10,
+        BLANK = 0x11,
+        NOTBLANK = 0x12,
     }
 }
 
