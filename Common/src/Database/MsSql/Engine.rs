@@ -45,7 +45,7 @@ pub(crate) mod MsSqlQueryFactory {
             VIEW_FORM_WHERECLAUSE_PART,
         },
         MsSqlWorker::{getFilterruleQueryValueByColumn, ColumnFilter, ColumnSort},
-        PivotColumnType, SortAction, SortRule,
+        PivotColumnType, SortRule,
     };
     use dyn_fmt::AsStrFormatExt;
     use std::collections::HashMap;
@@ -422,7 +422,6 @@ pub(crate) mod MsSqlQueryFactory {
                 if expressionEnvelope.is_some() {
                     // is for row counting
                     let mut tmpBuilder = string_builder::Builder::default();
-                    //tmpBuilder.append(sqlSelectionHeader);
                     buildSqlTableFilterQueryByName(
                         &mut tmpBuilder,
                         &filterRules,
@@ -532,7 +531,7 @@ pub(crate) mod MsSqlQueryFactory {
                 let mut sortColumn: Option<ColumnSort> = None;
                 if let Some(sorting) = filterRoot.tablefilterquery.properties.sorting.as_ref() {
                     sortColumn = ColumnSort::build(
-                        sorting.sortaction.parse::<SortAction>().unwrap_or_default(),
+                        &sorting.type_field,
                         &format!("{}+{}", sorting.column, sorting.order),
                     );
                 }
@@ -548,7 +547,15 @@ pub(crate) mod MsSqlQueryFactory {
                             )));
                         }
                     };
-                    let sortComplete = sortRule.format(&[&sort.columnName]);
+
+                    let mut sortComplete = sortRule.format(&[sort.columnName.clone()]);
+                    if sort
+                        .type_field
+                        .eq(&PivotColumnType::Id.to_string().to_lowercase())
+                    {
+                        sortComplete = ORDER_BY_PART.format(&["id"]);
+                    }
+
                     builder.append(format!("\n{}", sortComplete));
                 }
 
@@ -565,7 +572,7 @@ pub(crate) mod MsSqlQueryFactory {
                             builder.append(format!("\n{}", offset));
                         } else {
                             let orderBy = ORDER_BY_PART.format(&["id"]);
-                            builder.append(format!("{}\n{}", orderBy, offset));
+                            builder.append(format!("\n{}\n{}", orderBy, offset));
                         }
                     } else {
                         return Err(WeldsError::Other(anyhow::anyhow!(

@@ -109,15 +109,6 @@ custom_derive! {
 
 custom_derive! {
     #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum SortAction {
-        #[default]
-        Inline = 0x1,
-        Post = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum LogicalConjunctionKey {
         #[default]
         Unknown = 0x0,
@@ -151,7 +142,7 @@ pub mod MsSqlWorker {
     use crate::Database::Filter::FilterQuery::FilterRoot;
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery;
-    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortAction, SortRule};
+    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
     use crate::Helper::Functions::to_static_str;
     use welds::state::DbState;
     use welds::{Client, Row, WeldsError};
@@ -160,13 +151,13 @@ pub mod MsSqlWorker {
 
     #[derive(Default)]
     pub struct ColumnSort {
-        pub action: SortAction,
+        pub type_field: String,
         pub columnName: String, // Column name with rule of sorting
         pub rule: SortRule,     // rule: ascent, descent
     }
 
     impl ColumnSort {
-        pub fn build(action: SortAction, rules: &str) -> Option<Self> {
+        pub fn build(type_field: &str, rules: &str) -> Option<Self> {
             let columnName = rules
                 .split('+')
                 .nth(0)
@@ -174,7 +165,7 @@ pub mod MsSqlWorker {
                 .unwrap_or_default();
             if !columnName.is_empty() {
                 let mut this = ColumnSort::default();
-                this.action = action;
+                this.type_field = type_field.to_lowercase();
                 this.columnName = columnName;
                 let rule = rules
                     .split('+')
@@ -329,8 +320,8 @@ pub mod MsSqlWorker {
         super::MsSql::MsSqlConnectionFactory::isConnected()
     }
 
-    pub fn getSortQueryValueByKey(action: SortAction, sortQuery: &str) -> Option<ColumnSort> {
-        ColumnSort::build(action, sortQuery)
+    pub fn getSortQueryValueByKey(type_field: &str, sortQuery: &str) -> Option<ColumnSort> {
+        ColumnSort::build(type_field, sortQuery)
     }
 
     pub fn getFilterruleQueryValueByColumn(

@@ -233,7 +233,7 @@ pub(crate) async fn CreateViewByProcessId(
                     });
                     if let Some(field) = fieldOption {
                         field.field_value = serde_json::Value::from(
-                            tableView.date_value.as_ref().unwrap().to_string(),
+                            tableView.date_value.as_ref().unwrap().date().to_string(),
                         );
                     }
                 }

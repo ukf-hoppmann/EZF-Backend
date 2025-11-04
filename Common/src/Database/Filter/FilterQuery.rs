@@ -31,8 +31,6 @@ pub struct Properties {
 pub struct Sorting {
     #[serde(rename = "type")]
     pub type_field: String,
-    pub description: String,
-    pub sortaction: String,
     pub column: String,
     pub order: String,
 }
