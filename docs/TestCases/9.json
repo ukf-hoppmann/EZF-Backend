@@ -4,7 +4,7 @@
   "last_name": "Lahner",
   "primary_hospital_id": "11661831",
   "sex": "f",
-  "birth_date": "1955-03-19",
+  "date_of_birth": "1955-03-19",
   "process": {
     "process_id": "cb18ec4a-f364-4f79-9b78-256bd3d71d77",
     "process_name": "Modellvorhaben",

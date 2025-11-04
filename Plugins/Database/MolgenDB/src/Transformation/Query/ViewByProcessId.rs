@@ -298,7 +298,7 @@ pub(crate) async fn CreateViewByProcessId(
             patientCore.primary_hospital_id =
                 processValue.primary_hospital_id.as_ref().unwrap().clone();
             if processValue.date_of_birth.is_some() {
-                patientCore.birth_date = serde_json::Value::from(
+                patientCore.date_of_birth = serde_json::Value::from(
                     processValue.date_of_birth.as_ref().unwrap().to_string(),
                 );
             }

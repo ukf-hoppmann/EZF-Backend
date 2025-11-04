@@ -3,9 +3,7 @@
         "type": "object",
         "properties": {
             "sorting": {
-                "type": "object",
-                "description": "Sort columns in ascending or descending order. Example: sorting=first_name+desc",
-                "sortaction": "inline",
+                "type": "name",
                 "column": "primary_hospital_id",
                 "order": "asc"
             },

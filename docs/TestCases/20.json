@@ -3,7 +3,7 @@
   "first_name": "Birgit",
   "last_name": "Rothaus",
   "sex": "f",
-  "birth_date": "1111-11-11",
+  "date_of_birth": "1111-11-11",
   "process": {
     "process_id": "7d920f0b-d95a-4ffc-bb22-de31fce0ad12",
     "process_name": "Modellvorhaben HumGen",

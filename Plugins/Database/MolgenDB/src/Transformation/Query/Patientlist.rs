@@ -99,7 +99,7 @@ pub(crate) async fn CreatePatientlist(
         patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
         patientCore.primary_hospital_id = patient.primary_hospital_id.as_ref().unwrap().clone();
         if patient.date_of_birth.is_some() {
-            patientCore.birth_date =
+            patientCore.date_of_birth =
                 serde_json::Value::from(patient.date_of_birth.as_ref().unwrap().to_string());
         }
         match patient.sex.as_ref().unwrap().as_str() {

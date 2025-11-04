@@ -4,7 +4,7 @@
   "last_name": "Phoo",
   "primary_hospital_id": "05687261",
   "sex": "f",
-  "birth_date": "1964-09-10",
+  "date_of_birth": "1964-09-10",
   "process": {
     "process_id": "cb18ec4a-f364-4f79-9b78-256bd3d71d77",
     "process_name": "Modellvorhaben",
