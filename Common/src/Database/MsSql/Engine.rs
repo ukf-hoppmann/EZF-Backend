@@ -406,6 +406,11 @@ pub(crate) mod MsSqlQueryFactory {
 
             let mut vars: HashMap<String, String> = HashMap::new();
             vars.insert("filtered_table_conditions".to_string(), String::default());
+            vars.insert(
+                "sorted_joined_value".to_string(),
+                "{sorted_joined_value}".to_string(),
+            );
+            vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
             builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
         }
 
