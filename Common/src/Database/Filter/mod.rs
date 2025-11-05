@@ -35,6 +35,7 @@ pub(crate) mod SqlScripts {
         "viewfilterpart_textvalues.sql";
     pub(crate) const QUERY_VIEWFILTERPART_ENUMVALUES: &'static str =
         "viewfilterpart_enumvalues.sql";
+    pub(crate) const QUERY_VIEWFILTERPART_SORTING: &'static str = "viewfilterpart_sorting.sql";
 
     pub(crate) fn getViewFilterPartQuery(part: &'static str) -> Option<String> {
         let ref resourceOption = ViewFilterAssets::get(part);

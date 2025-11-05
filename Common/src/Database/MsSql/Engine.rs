@@ -31,8 +31,8 @@ pub(crate) mod MsSqlQueryFactory {
                 FILTERED_PATIENT_ID_LIST_TEXT_TABLE, QUERY_VIEWFILTERPART_BOOLEANVALUES,
                 QUERY_VIEWFILTERPART_DATEVALUES, QUERY_VIEWFILTERPART_ENUMVALUES,
                 QUERY_VIEWFILTERPART_MAIN, QUERY_VIEWFILTERPART_NUMBERVALUES,
-                QUERY_VIEWFILTERPART_TEXTVALUES, VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE,
-                VALUEIDLIST_VALUE,
+                QUERY_VIEWFILTERPART_SORTING, QUERY_VIEWFILTERPART_TEXTVALUES,
+                VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE, VALUEIDLIST_VALUE,
             },
         },
         FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
@@ -384,10 +384,11 @@ pub(crate) mod MsSqlQueryFactory {
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
         sqlExtension: &str,
+        sortJoinigQuery: &str,
         filterQuery: Option<&FilterRoot>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut builder = string_builder::Builder::default();
-
+        let mut sortColumnId = None;
         if filterQuery.is_none() {
             let sqlExpression = sqlSelectionHeader.to_string();
             let mut vars: HashMap<String, String> = HashMap::new();
@@ -433,6 +434,11 @@ pub(crate) mod MsSqlQueryFactory {
                         "filtered_table_conditions".to_string(),
                         tmpBuilder.string().unwrap_or_default(),
                     );
+                    vars.insert(
+                        "sorted_joined_value".to_string(),
+                        "{sorted_joined_value}".to_string(),
+                    );
+                    vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
                     let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
                     let mut substSqlExtension = sqlExtension.to_string();
 
@@ -475,6 +481,11 @@ pub(crate) mod MsSqlQueryFactory {
                         "filtered_table_conditions".to_string(),
                         tmpBuilder.string().unwrap_or_default(),
                     );
+                    vars.insert(
+                        "sorted_joined_value".to_string(),
+                        "{sorted_joined_value}".to_string(),
+                    );
+                    vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
                     let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
                     let mut substSqlExtension = sqlExtension.to_string();
 
@@ -522,6 +533,11 @@ pub(crate) mod MsSqlQueryFactory {
 
                 let mut vars: HashMap<String, String> = HashMap::new();
                 vars.insert("filtered_table_conditions".to_string(), String::default());
+                vars.insert(
+                    "sorted_joined_value".to_string(),
+                    "{sorted_joined_value}".to_string(),
+                );
+                vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
                 builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
             }
 
@@ -553,7 +569,8 @@ pub(crate) mod MsSqlQueryFactory {
                         .type_field
                         .eq(&PivotColumnType::Id.to_string().to_lowercase())
                     {
-                        sortComplete = ORDER_BY_PART.format(&["id"]);
+                        sortColumnId = Some(sort.columnName.clone());
+                        sortComplete = sortRule.format(&["value"]);
                     }
 
                     builder.append(format!("\n{}", sortComplete));
@@ -597,6 +614,30 @@ pub(crate) mod MsSqlQueryFactory {
             }
         }
 
-        Ok(builder.string().unwrap())
+        let mut builderString = builder.string().unwrap();
+
+        if let Some(sortfieldId) = sortColumnId {
+            let mut viewFilterSortingPart =
+                getViewFilterPartQuery(QUERY_VIEWFILTERPART_SORTING).unwrap();
+            let mut vars: HashMap<String, String> = HashMap::new();
+            vars.insert("FIELDID".to_string(), format!("'{}'", sortfieldId));
+            viewFilterSortingPart = strfmt(&viewFilterSortingPart, &vars).unwrap();
+            builderString = viewFilterSortingPart + "\n" + &builderString;
+
+            vars = HashMap::new();
+            vars.insert(
+                "sorted_joined_value".to_string(),
+                ",sortedvalues.value AS value".to_string(),
+            );
+            vars.insert("sort_joining".to_string(), sortJoinigQuery.to_string());
+            builderString = strfmt(&builderString, &vars).unwrap();
+        } else {
+            let mut vars: HashMap<String, String> = HashMap::new();
+            vars.insert("sorted_joined_value".to_string(), String::default());
+            vars.insert("sort_joining".to_string(), String::default());
+            builderString = strfmt(&builderString, &vars).unwrap();
+        }
+
+        Ok(builderString)
     }
 }

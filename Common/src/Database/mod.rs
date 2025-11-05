@@ -380,6 +380,7 @@ pub mod MsSqlWorker {
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
         sqlExtension: &str,
+        sortJoinigQuery: &str,
         filterQuery: Option<&FilterRoot>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
@@ -391,6 +392,7 @@ pub mod MsSqlWorker {
             expressionEnvelope,
             sqlSelectionHeader,
             sqlExtension,
+            sortJoinigQuery,
             filterQuery,
         )?;
 

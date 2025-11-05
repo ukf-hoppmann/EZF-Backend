@@ -36,6 +36,9 @@ use Common::{
 };
 use Entities::Interfaces::IData::IData;
 
+pub(crate) const JOIN_SORTING: &'static str = "LEFT JOIN @sortedvalues sortedvalues ON 
+    sortedvalues.patId = pat.id";
+
 pub(crate) const USER_TABLENAME: &'static str = "users";
 pub(crate) const PATIENTS_TABLENAME: &'static str = "patients";
 
@@ -119,7 +122,7 @@ where
 }
 
 pub(crate) mod CacheFactory {
-    use crate::Filtering::CachedFilterManager::FilterManager;
+    use crate::Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING};
     use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
@@ -202,6 +205,7 @@ pub(crate) mod CacheFactory {
                 expressionEnvelope,
                 sqlSelectionHeader,
                 sqlExtension,
+                JOIN_SORTING,
                 manager.filterQuery.as_ref(),
                 connector,
             )
