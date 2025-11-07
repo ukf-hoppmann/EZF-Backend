@@ -45,13 +45,41 @@ pub(crate) mod MsSqlQueryFactory {
             VIEW_FORM_WHERECLAUSE_PART,
         },
         MsSqlWorker::{getFilterruleQueryValueByColumn, ColumnFilter, ColumnSort},
-        PivotColumnType, SortRule,
+        PivotColumnType, SortRule, WHERE,
     };
     use dyn_fmt::AsStrFormatExt;
     use std::collections::HashMap;
     use strfmt::strfmt;
     use welds::{state::DbState, Client, Row, WeldsError};
     use welds_connections::ExecuteResult;
+
+    const WHERE_COMMAND: &'static str = "where_command";
+    const FILTERED_WHERE_CLAUSE: &'static str = "filteredwhereclause";
+    const FILTERED_TABLE_CONDITIONS: &'static str = "filtered_table_conditions";
+
+    const SORT_JOINING: &'static str = "sort_joining";
+    const SORTED_JOINED_VALUE: &'static str = "sorted_joined_value";
+    const SORTED_VALUE_STATEMENT: &'static str = ",sortedvalues.value AS value";
+
+    fn setSortingPlaceholder(
+        source: &str,
+        vars: &mut HashMap<String, String>,
+        value: &str,
+        sql: &str,
+    ) -> String {
+        vars.insert(SORTED_JOINED_VALUE.to_string(), value.to_string());
+        vars.insert(SORT_JOINING.to_string(), sql.to_string());
+        strfmt(source, &vars).unwrap()
+    }
+
+    fn setSkippedSelfSorting(source: &str, vars: &mut HashMap<String, String>) -> String {
+        setSortingPlaceholder(
+            source,
+            vars,
+            &format!("{{{}}}", SORTED_JOINED_VALUE),
+            &format!("{{{}}}", SORT_JOINING),
+        )
+    }
 
     fn buildQuerySequence(
         sqlBuilder: &mut string_builder::Builder,
@@ -387,13 +415,14 @@ pub(crate) mod MsSqlQueryFactory {
         sortJoinigQuery: &str,
         filterQuery: Option<&FilterRoot>,
     ) -> anyhow::Result<String, WeldsError> {
-        let mut builder = string_builder::Builder::default();
         let mut sortColumnId = None;
+        let mut builder = string_builder::Builder::default();
+
         if filterQuery.is_none() {
             let sqlExpression = sqlSelectionHeader.to_string();
             let mut vars: HashMap<String, String> = HashMap::new();
-            vars.insert("where_command".to_string(), String::default());
-            vars.insert("filteredwhereclause".to_string(), String::default());
+            vars.insert(WHERE_COMMAND.to_string(), String::default());
+            vars.insert(FILTERED_WHERE_CLAUSE.to_string(), String::default());
             let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
 
             let mut tmpBuilder = string_builder::Builder::default();
@@ -405,13 +434,11 @@ pub(crate) mod MsSqlQueryFactory {
             );
 
             let mut vars: HashMap<String, String> = HashMap::new();
-            vars.insert("filtered_table_conditions".to_string(), String::default());
-            vars.insert(
-                "sorted_joined_value".to_string(),
-                "{sorted_joined_value}".to_string(),
-            );
-            vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
-            builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
+            vars.insert(FILTERED_TABLE_CONDITIONS.to_string(), String::default());
+            builder.append(setSkippedSelfSorting(
+                &tmpBuilder.string().unwrap(),
+                &mut vars,
+            ));
         }
 
         if let Some(filterRoot) = filterQuery {
@@ -436,15 +463,11 @@ pub(crate) mod MsSqlQueryFactory {
 
                     let mut vars: HashMap<String, String> = HashMap::new();
                     vars.insert(
-                        "filtered_table_conditions".to_string(),
+                        FILTERED_TABLE_CONDITIONS.to_string(),
                         tmpBuilder.string().unwrap_or_default(),
                     );
-                    vars.insert(
-                        "sorted_joined_value".to_string(),
-                        "{sorted_joined_value}".to_string(),
-                    );
-                    vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
-                    let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+
+                    let sqlExpression = setSkippedSelfSorting(&sqlSelectionHeader, &mut vars);
                     let mut substSqlExtension = sqlExtension.to_string();
 
                     let mut filteredvars: HashMap<String, String> = HashMap::new();
@@ -456,13 +479,13 @@ pub(crate) mod MsSqlQueryFactory {
                             whereClause = format!("AND {}", whereClause);
                         }
                     }
-                    filteredvars.insert("filteredwhereclause".to_string(), whereClause);
 
-                    if substSqlExtension.find("where_command").is_some() {
+                    filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
+                    if substSqlExtension.find(WHERE_COMMAND).is_some() {
                         if hasFilterById {
-                            filteredvars.insert("where_command".to_string(), "WHERE".to_string());
+                            filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
                         } else {
-                            filteredvars.insert("where_command".to_string(), String::default());
+                            filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
                         }
                     }
 
@@ -483,15 +506,11 @@ pub(crate) mod MsSqlQueryFactory {
 
                     let mut vars: HashMap<String, String> = HashMap::new();
                     vars.insert(
-                        "filtered_table_conditions".to_string(),
+                        FILTERED_TABLE_CONDITIONS.to_string(),
                         tmpBuilder.string().unwrap_or_default(),
                     );
-                    vars.insert(
-                        "sorted_joined_value".to_string(),
-                        "{sorted_joined_value}".to_string(),
-                    );
-                    vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
-                    let sqlExpression = strfmt(&sqlSelectionHeader, &vars).unwrap();
+
+                    let sqlExpression = setSkippedSelfSorting(&sqlSelectionHeader, &mut vars);
                     let mut substSqlExtension = sqlExtension.to_string();
 
                     let mut filteredvars: HashMap<String, String> = HashMap::new();
@@ -503,13 +522,13 @@ pub(crate) mod MsSqlQueryFactory {
                             whereClause = format!("AND {}", whereClause);
                         }
                     }
-                    filteredvars.insert("filteredwhereclause".to_string(), whereClause);
+                    filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
 
-                    if substSqlExtension.find("where_command").is_some() {
+                    if substSqlExtension.find(WHERE_COMMAND).is_some() {
                         if hasFilterById {
-                            filteredvars.insert("where_command".to_string(), "WHERE".to_string());
+                            filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
                         } else {
-                            filteredvars.insert("where_command".to_string(), String::default());
+                            filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
                         }
                     }
 
@@ -524,8 +543,8 @@ pub(crate) mod MsSqlQueryFactory {
             } else {
                 let sqlExpression = sqlSelectionHeader.to_string();
                 let mut vars: HashMap<String, String> = HashMap::new();
-                vars.insert("where_command".to_string(), String::default());
-                vars.insert("filteredwhereclause".to_string(), String::default());
+                vars.insert(WHERE_COMMAND.to_string(), String::default());
+                vars.insert(FILTERED_WHERE_CLAUSE.to_string(), String::default());
                 let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
 
                 let mut tmpBuilder = string_builder::Builder::default();
@@ -537,13 +556,11 @@ pub(crate) mod MsSqlQueryFactory {
                 );
 
                 let mut vars: HashMap<String, String> = HashMap::new();
-                vars.insert("filtered_table_conditions".to_string(), String::default());
-                vars.insert(
-                    "sorted_joined_value".to_string(),
-                    "{sorted_joined_value}".to_string(),
-                );
-                vars.insert("sort_joining".to_string(), "{sort_joining}".to_string());
-                builder.append(strfmt(&tmpBuilder.string().unwrap(), &vars).unwrap());
+                vars.insert(FILTERED_TABLE_CONDITIONS.to_string(), String::default());
+                builder.append(setSkippedSelfSorting(
+                    &tmpBuilder.string().unwrap(),
+                    &mut vars,
+                ));
             }
 
             if expressionEnvelope.is_none() {
@@ -630,17 +647,20 @@ pub(crate) mod MsSqlQueryFactory {
             builderString = viewFilterSortingPart + "\n" + &builderString;
 
             vars = HashMap::new();
-            vars.insert(
-                "sorted_joined_value".to_string(),
-                ",sortedvalues.value AS value".to_string(),
+            builderString = setSortingPlaceholder(
+                &builderString,
+                &mut vars,
+                SORTED_VALUE_STATEMENT,
+                sortJoinigQuery,
             );
-            vars.insert("sort_joining".to_string(), sortJoinigQuery.to_string());
-            builderString = strfmt(&builderString, &vars).unwrap();
         } else {
             let mut vars: HashMap<String, String> = HashMap::new();
-            vars.insert("sorted_joined_value".to_string(), String::default());
-            vars.insert("sort_joining".to_string(), String::default());
-            builderString = strfmt(&builderString, &vars).unwrap();
+            builderString = setSortingPlaceholder(
+                &builderString,
+                &mut vars,
+                &String::default(),
+                &String::default(),
+            );
         }
 
         Ok(builderString)

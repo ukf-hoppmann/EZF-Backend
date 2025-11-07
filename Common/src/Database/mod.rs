@@ -61,6 +61,7 @@ pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
 
+pub(crate) const WHERE: &'static str = "WHERE";
 pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
