@@ -1,39 +1,33 @@
-/// Handles the insertion and loading of process datasets into the database, including related forms, fields, and values.
-///
-/// # Modules Used
-/// - `DataAccess::SqlScripts::GetQueryExpression`: Retrieves SQL query expressions.
-/// - `InternalData::KindOfFieldType`: Enum for field types.
-/// - `InternalData::Scheme`: Data structures for process, form, and field IDs.
-/// - `Transformation::Write::Entities`: Functions for setting various value types.
-/// - `Common::Database::MsSql::ConnectionFactory`: Async database execution and fetching.
-/// - `Entities::Data`: Core process and form data structures.
-/// - `Infrastructure::Datasource::QueryType`: Enum for query types.
-///
-/// # Main Functions
-/// - `InsertDataset`: Inserts a process and its related forms, fields, and values into the database.
-/// - `InsertForms`: Inserts forms related to a process.
-/// - `InsertFields`: Inserts fields for a form, including enum options if applicable.
-/// - `InsertValues`: Inserts or updates process values and saves form values.
-/// - `SaveForm`: Saves form values and delegates to appropriate value setters based on field type.
-/// - `LoadProcessDataset`: Entry point for loading a process dataset from JSON, deserializing it, and inserting it into the database.
-///
-/// # Parameters (for main functions)
-/// - `process`, `form`: Mutable references to process or form data structures.
-/// - `userId`, `patientId`, `processId`, `processValueId`: Identifiers for user, patient, process, and process value.
-/// - `affectedRows`: Mutable reference to track the number of affected database rows.
-/// - `*_Expression`: SQL query expressions for various insert/update operations.
-/// - `transaction`: Database transaction client.
-///
-/// # Error Handling
-/// All functions return `anyhow::Result<u64, WeldsError>`, propagating errors from database operations or data parsing.
-///
-/// # Usage
-/// Typically, call `LoadProcessDataset` with a JSON string and required parameters to insert a complete process dataset into the database.
-///
-/// # Notes
-/// - Assumes all referenced SQL expressions and data structures are defined elsewhere.
-/// - Uses async/await for all database operations.
-/// - Handles different field types dynamically when saving form values.
+//! This module provides functionality for inserting or updating process datasets into the database,
+//! including related forms, fields, and values. It handles the orchestration of database operations
+//! such as checking for existing records, inserting new records, and updating existing ones for
+//! processes, forms, fields, and their associated values.
+//!
+//! # Main Functions
+//!
+//! - `InsertOrUpdateProcess`: Inserts a new process or updates an existing one based on the process name and ID.
+//! - `InsertDataset`: Orchestrates the insertion of a process and its related forms and values.
+//! - `InsertForms`: Handles the insertion or update of forms associated with a process, including their fields and values.
+//! - `InsertFields`: Inserts or updates fields for a given form, including enum options if applicable.
+//! - `InsertValues`: Inserts or updates process values and delegates to insert form field values.
+//! - `InsertFormFieldValues`: Inserts or updates values for each field in a form, handling different field types appropriately.
+//! - `LoadProcessDataset`: Entry point for loading a process dataset from a JSON string, coordinating the entire insertion/update process.
+//!
+//! # Error Handling
+//!
+//! All main functions return a `Result` with either the number of affected rows or a `WeldsError` indicating the failure reason.
+//!
+//! # Dependencies
+//!
+//! - Uses `chrono` for date and time handling.
+//! - Uses `serde` for serialization/deserialization of data structures.
+//! - Relies on custom modules for database access, entity definitions, and utility functions.
+//!
+//! # Usage
+//!
+//! The primary entry point is `LoadProcessDataset`, which takes a JSON string representing the dataset,
+//! along with various SQL expressions and a database transaction client, and performs the necessary
+//! insertions or updates to persist the dataset in the database.
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{

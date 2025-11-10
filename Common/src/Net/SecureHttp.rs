@@ -1,3 +1,53 @@
+//! This module provides secure HTTP request and response handling utilities, including support for proxies, self-signed certificates, and custom authentication.
+//!
+//! # Overview
+//!
+//! - Defines the `SecureHttpResponse` struct for encapsulating HTTP response data, including status code, headers, and result body.
+//! - Provides the `Proxy` struct for specifying proxy settings.
+//! - Contains the `SecureHttpFactory` module with asynchronous `Get` and `Post` functions for performing HTTP requests using `curl` as a subprocess, with extensive options for security and customization.
+//! - Handles response parsing, status code extraction, and optional fallback to a dynamic library for HTTP operations if the subprocess fails.
+//!
+//! # Features
+//!
+//! - Supports both secured (mutual TLS) and unsecured HTTP(S) requests.
+//! - Allows custom headers, tokens, and basic authentication.
+//! - Handles proxies and self-signed certificates.
+//! - Parses HTTP responses to extract status codes and result bodies.
+//! - Cleans up temporary files after processing responses.
+//!
+//! # Usage
+//!
+//! Use the `SecureHttpFactory::Get` and `SecureHttpFactory::Post` async functions to perform HTTP requests. The response is parsed into a `SecureHttpResponse` struct, which provides access to the result, headers, status code, and success status.
+//!
+//! # Example
+//!
+//! ```rust
+//! use crate::Net::SecureHttp::{SecureHttpFactory, Proxy};
+//!
+//! let response = SecureHttpFactory::Get(
+//!     "/tmp",
+//!     "https://example.com/api",
+//!     false,
+//!     "",
+//!     "Content-Type: application/json",
+//!     "",
+//!     "",
+//!     false,
+//!     false,
+//!     None
+//! ).await;
+//! if let Some(resp) = response {
+//!     println!("Status: {:?}", resp.httpstatuscode);
+//!     println!("Body: {}", resp.result);
+//! }
+//! ```
+//!
+//! # Notes
+//!
+//! - Requires `curl` to be available in the system path.
+//! - Uses temporary files to store HTTP responses before parsing.
+//! - Optionally loads a dynamic library (`libRequester`) for HTTP operations if the subprocess fails.
+//! - Designed for use in environments where direct HTTP client libraries may not be available or suitable.
 #![allow(unused_must_use)]
 #![allow(unused_variables)]
 

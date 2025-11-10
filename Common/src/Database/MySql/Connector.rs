@@ -1,34 +1,30 @@
 //! This module provides functionality for establishing a MySQL database connection using configuration values,
-//! including support for placeholder substitution from an ini file. It defines the `DbConnection` struct,
-//! which manages the connection state, and implements an asynchronous method to establish a connection
-//! using the provided configuration. The connection options are further customized to log slow statements.
+//! including support for placeholder substitution from an ini file. It defines the `DbConnection` struct and
+//! its associated methods for connecting to a MySQL database using the `welds_connections` and `sqlx` crates.
 //!
-//! # Modules
-//!
-//! - `MySqlConnection`: Contains the `DbConnection` struct and its associated methods for managing MySQL connections.
+//! # Features
+//! - Reads database connection parameters (user, password, server, database name, etc.) from a configuration struct.
+//! - Supports placeholder substitution for sensitive values using a helper function and an ini file.
+//! - Constructs a MySQL connection URL dynamically.
+//! - Establishes a connection using `welds::connections::mysql::connect`.
+//! - Configures connection pool options, including logging of slow statements.
 //!
 //! # Structs
-//!
 //! - `DbConnection`: Represents the state of the database connection.
 //!
-//! # Functions
-//!
-//! - `establish_connection`: Asynchronously establishes a MySQL connection using configuration values, with support
-//!   for placeholder substitution and custom connection options. Returns a `MysqlClient` on success or an error if
-//!   the connection fails.
-//!
-//! # Dependencies
-//!
-//! - `dotenvy` for loading environment variables.
-//! - `welds_connections` and `welds` for MySQL connection management.
-//! - `sqlx` for connection options customization.
-//! - `log` for logging slow SQL statements.
+//! # Methods
+//! - `establish_connection`: Asynchronously establishes a connection to the MySQL database using the provided configuration.
 //!
 //! # Errors
+//! Returns `Error::PoolError` if the connection to the database could not be established.
 //!
-//! Returns `Error::PoolError` if the connection to the database cannot be established.
+//! # Example
+//! ```rust,ignore
+//! let config = ...; // Load your MySqlConfig::Config
+//! let db_conn = DbConnection::default();
+//! let client = db_conn.establish_connection(&config).await?;
+//! ```
 #![allow(non_snake_case)]
-
 #[cfg(feature = "db_mysql")]
 pub(crate) mod MySqlConnection {
     use crate::Database::{

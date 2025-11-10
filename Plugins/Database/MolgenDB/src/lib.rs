@@ -1,32 +1,35 @@
+//! # MolgenDB Plugin
+//!
+//! This module implements the `MolgenDb` struct, which serves as a plugin for interacting with a MolgenDB database via a Microsoft SQL Server backend.
+//!
+//! ## Features
+//! - Implements plugin lifecycle management (`IPlugin` trait).
+//! - Supports dynamic loading and unloading of configuration and database connections.
+//! - Provides domain, operation, and data source interfaces for integration with the host application.
+//! - Handles database operations such as Load and Save via asynchronous connectors.
+//!
+//! ## Main Components
+//! - `MolgenDb`: The main struct representing the plugin, holding configuration, request, and connector state.
+//! - Trait Implementations:
+//!   - `IDynamic`: Enables dynamic casting.
+//!   - `Clone`: Custom clone logic for deep copying requests and connectors.
+//!   - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: Provide the necessary interfaces for plugin operation and integration.
+//!
+//! ## Usage
+//! - Use `CreatePlugin()` to instantiate a new plugin instance.
+//! - The plugin lifecycle is managed via `on_load` and `on_unload` methods.
+//! - Database operations are dispatched based on the request's operation kind (Load, Save, etc.).
+//!
+//! ## Safety
+//! - `MolgenDb` is marked as `Send` and `Sync` for safe concurrent usage.
+//!
+//! ## Extensibility
+//! - The module is structured for extension, with submodules for data access, filtering, transformation, and response handling.
+//!
+//! ## Macros
+//! - Uses `declare_plugin!` macro to register the plugin with the host application.
 #![allow(non_snake_case)]
-/// The `MolgenDb` struct represents a plugin for handling MolgenDB database operations.
-///
-/// # Fields
-/// - `loaded`: Indicates whether the plugin has been loaded.
-/// - `config`: Holds the configuration for the MS SQL database.
-/// - `request`: Optionally stores the current request object.
-/// - `connector`: Optionally stores a reference-counted, thread-safe result of the MSSQL client connection.
-///
-/// # Safety
-/// Implements `Send` and `Sync` traits to allow safe sharing across threads.
-///
-/// # Trait Implementations
-/// - `IDynamic`: Enables dynamic casting.
-/// - `Clone`: Provides deep cloning, including boxed trait objects.
-/// - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: Integrates with the plugin architecture, supporting domain, operation, and data source interfaces.
-///
-/// # Main Methods
-/// - `on_load`: Loads configuration and initializes the plugin.
-/// - `on_unload`: Cleans up resources and marks the plugin as unloaded.
-/// - `apply`: Executes the requested operation (Load/Save) using the configured database connector.
-/// - `getRequest`: Retrieves the current request.
-/// - `to_src_box`, `to_op_box`: Returns boxed trait objects for interface compatibility.
-/// - `domainSetup`: Prepares the domain with the provided protocol.
-/// - `isLoaded`: Returns the loaded status of the plugin.
-///
-/// # Usage
-/// Use [`CreatePlugin`] to instantiate a new plugin instance.
-///
+
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::{mssql::MssqlClient, Error};

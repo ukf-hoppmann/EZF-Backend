@@ -1,33 +1,21 @@
 //! # ApiTests Module
 //!
 //! This module contains integration and unit tests for the UserApi REST API.
+//! It uses Rocket's local client to simulate HTTP requests and validate API endpoints.
 //!
-//! ## Functions
-//!
-//! - `getClient`: Initializes and returns a Rocket test client configured with the API routes and configuration.
-//!
-//! - `prepareHeader`: Adds standard headers (e.g., API key) to a Rocket request for authentication and authorization.
+//! ## Helper Functions
+//! - `getClient`: Initializes and returns a Rocket test client with the configured routes and settings.
+//! - `prepareHeader`: Adds standard headers (such as the API key) to a request for authentication.
 //!
 //! ## Tests
-//!
-//! - `misc`: Tests protocol building and patient manager application logic, verifying deserialization of process data.
-//!
-//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API call and prints the returned data in JSON format.
-//!
-//! - `test_getProcessListByPiz`: Sends a GET request to retrieve a process list by patient ID, printing the response status and body.
-//!
-//! - `test_getTest`: Verifies that the `/test` endpoint is running and returns an OK status.
-//!
-//! - `test_loadPatientList`: Loads patient list data from test files and verifies the API response status and body.
-//!
-//! ## Dependencies
-//!
-//! Uses various modules from the application, including API helpers, entities, infrastructure, and use cases.
-//! Relies on Rocket's local test client for HTTP request simulation.
+//! - `misc`: Tests the protocol builder and patient manager logic by simulating a process data retrieval and printing the result.
+//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API helper function and prints the returned JSON data.
+//! - `test_getProcessListByPiz`: Sends a GET request to `/getProcessListByIdTest` with query parameters and prints the response status and body.
+//! - `test_getTest`: Checks if the `/test` endpoint is running and returns an OK status.
+//! - `test_loadPatientList`: Sends a GET request to `/getPatientListTest` with query parameters, asserts the response is OK, and prints the response body.
 //!
 //! ## Usage
-//!
-//! Run with `cargo test` to execute all tests and verify API functionality.
+//! These tests are intended to be run with `cargo test` and require the appropriate API and database setup.
 #[cfg(test)]
 mod tests {
     use crate::ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp};

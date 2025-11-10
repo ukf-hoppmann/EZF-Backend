@@ -1,13 +1,12 @@
-/// Reads the process table and retrieves all `DBProcess` entries created by the specified user.
+/// Reads all entries from the `DBProcess` table and filters out those where the `created_by` field is empty.
 ///
 /// # Arguments
 ///
-/// * `userId` - A reference to the user ID string used to filter the processes by their creator.
-/// * `connector` - A reference to the MSSQL client used to execute the database query.
+/// * `connector` - A reference to a type implementing the `Client` trait, used to execute the database query.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing a vector of `DbState<DBProcess>` for all processes created by the given user,
+/// Returns a `Result` containing a `Vec` of `DbState<DBProcess>` for all processes where `created_by` is not empty,
 /// or a `WeldsError` if the query fails.
 ///
 /// # Errors
@@ -17,9 +16,8 @@
 /// # Example
 ///
 /// ```rust
-/// let processes = readProcessTable(&user_id, &connector).await?;
+/// let processes = readProcessTable(&connector).await?;
 /// ```
-
 const _TIMESTAMP_FILE: &'static str = "timestamp.json";
 
 /// Struct that safes information about the last change in onkostar, the path of the timestamp-file and the pizlist

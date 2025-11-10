@@ -1,3 +1,7 @@
+/// The root structure for a filter query, representing the top-level filter object.
+///
+/// # Fields
+/// - `tablefilterquery`: The main table filter query object.
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use serde_json::Value;

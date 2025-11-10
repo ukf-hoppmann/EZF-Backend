@@ -1,48 +1,53 @@
-//! This module provides configuration and connection management for Microsoft SQL Server (MsSql) databases.
+//! # MsSql Module
 //!
-//! # Modules
+//! This module provides the core functionality for interacting with a Microsoft SQL Server database.
+//! It includes configuration management, connection handling, query execution, and utility constants
+//! for building SQL queries. The module is organized into several submodules and exposes a set of
+//! constants and functions for use throughout the application.
 //!
-//! - `Config`: Contains configuration structures and logic for MsSql.
-//! - `Connector`: Handles the connection logic to MsSql databases.
-//! - `Engine`: Provides query execution and engine-specific logic.
+//! ## Modules
 //!
-//! # MsSqlConfigFactory
+//! - `Config`: Handles configuration for the MsSql connection.
+//! - `Connector`: Manages the database connection logic.
+//! - `Engine`: Provides query building and execution utilities.
 //!
-//! Provides a singleton-based configuration loader for MsSql. Ensures that configuration is loaded only once and is thread-safe.
+//! ## Constants
 //!
-//! ## Functions
+//! A set of SQL query fragments and filter patterns used for dynamic query construction, such as
+//! `FILTER_CONTAINS_PART`, `ORDER_BY_PART`, and others.
 //!
-//! - `create(path: &str, json: &str) -> Result<Config, String>`: Loads and returns the MsSql configuration from the provided path and JSON content. Returns an error if loading fails.
+//! ## MsSqlConfigFactory
 //!
-//! # MsSqlConnectionFactory
+//! Provides a singleton pattern for reading and storing MsSql configuration. Includes functions to
+//! create and retrieve the configuration instance in a thread-safe manner.
 //!
-//! Provides singleton-based connection management for MsSql, including connection establishment, testing, and query execution (both synchronous and asynchronous).
+//! ## MsSqlConnectionFactory (feature = "db_mssql")
 //!
-//! ## Functions
+//! Handles the creation and management of MsSql database connections using a singleton pattern.
+//! Provides synchronous and asynchronous methods for executing queries and fetching data, as well as
+//! transaction management. Includes utility functions to check connection status and remove connectors.
 //!
-//! - `testConnection(config: &Config) -> bool`: Tests if a connection can be established with the provided configuration.
-//! - `establishODBCConnector(env: &Environment<Version3>, config: &Config) -> anyhow::Result<Connection<AutocommitOn>, welds_connections::Error>`: Establishes an ODBC connection to MsSql, retrying up to the configured maximum number of attempts.
-//! - `establishConnector(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Establishes a Welds-based MsSql connection, retrying up to the configured maximum number of attempts.
-//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current database connection if open.
-//! - `fetchData<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Fetches data from the database synchronously.
-//! - `fetchDataAsync<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Fetches data from the database asynchronously.
-//! - `execute(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a query with transaction support synchronously.
-//! - `executeAsync(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a query asynchronously.
+//! ## Usage
 //!
-//! ## Internal Functions
+//! Import the required submodules and use the provided functions to configure, connect, and interact
+//! with a Microsoft SQL Server database in a thread-safe and efficient manner.
 //!
-//! - `fetchMssqlConnection(config: &Config)`: Establishes and returns a MsSql connection, updating the singleton state.
-//! - `fetchMssqlConnectionODBC(env: &Environment<Version3>, config: &Config)`: Establishes and returns an ODBC connection, updating the singleton state.
-//! - `isConnected() -> bool`: Returns whether the singleton connection is currently established.
+//! ## Safety & Concurrency
 //!
-//! # Thread Safety
+//! The module uses `Mutex` and `OnceLock` to ensure thread-safe access to configuration and connection
+//! singletons. All database operations are protected by mutexes to prevent concurrent access issues.
 //!
-//! All singleton access is protected by `Mutex` to ensure thread safety.
+//! ## Features
 //!
-//! # Error Handling
+//! - Thread-safe singleton configuration and connection management
+//! - Synchronous and asynchronous query execution
+//! - Transaction support for data operations
+//! - Utility constants for dynamic SQL query construction
 //!
-//! Most functions return `Result` types, propagating errors from underlying connection or configuration logic.
-
+//! ## Errors
+//!
+//! Functions return `Result` types to handle errors gracefully, including connection failures and
+//! configuration issues.
 use crate::combine;
 pub mod Config;
 pub(crate) mod Connector;

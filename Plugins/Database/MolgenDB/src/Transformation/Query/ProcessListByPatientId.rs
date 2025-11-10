@@ -1,26 +1,26 @@
-/// Asynchronously creates a list of processes filtered by patient ID.
+/// Asynchronously creates a list of processes associated with a given patient ID.
 ///
-/// This function reads the process table using the provided database connector,
-/// then, if expressions are provided, it extracts the patient ID from the first expression,
-/// constructs a query to fetch process value data associated with that patient,
-/// and matches the results with the existing processes. For each matching process,
-/// it creates a new `Process` instance, populates its fields, and pushes it to the repository's
-/// `molgenDbData` collection. If no matching process values are found, or if no expressions are provided,
-/// it returns a `RowNowFound` error.
+/// This function retrieves all processes from the database and, if expressions are provided,
+/// filters them by the patient ID specified in the first expression. It fetches process value
+/// data related to the patient, matches them with the corresponding processes, and populates
+/// the provided repository with detailed process information.
 ///
 /// # Arguments
-/// * `expressions` - A vector of strings containing query expressions, where the first element is expected to be the patient ID.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting processes will be stored.
-/// * `connector` - A reference to a database client used for querying.
+///
+/// * `expressions` - A vector of strings containing query expressions. The first element is expected to be the patient ID.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting process data will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
-/// * `Ok(Vec<DbState<DBProcess>>)` - A vector of database process states if successful.
-/// * `Err(WeldsError)` - Returns `RowNowFound` if no matching process values are found.
+///
+/// Returns a `Result` containing a vector of `DbState<DBProcess>` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
-/// Returns an error if database operations fail or if no matching process values are found.
+///
+/// Returns `WeldsError::RowNowFound` if no matching process values are found or if the expressions vector is empty.
 ///
 /// # Example
+///
 /// ```rust
 /// let result = CreateProcessListByPatientId(&expressions, &mut repository, connector).await;
 /// ```

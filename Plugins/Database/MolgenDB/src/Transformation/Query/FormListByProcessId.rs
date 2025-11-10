@@ -1,11 +1,25 @@
-//! This module provides functionality for querying form lists by process ID.
-//!
-//! It imports necessary data access and internal data structures, including:
-//! - `readProcessTable` for reading process table data
-//! - `GetQueryExpression` for obtaining SQL query expressions
-//! - Data structures such as `DBProcess`, `DBUser`, `FieldListResultData`, `FormListResultData`, and `ProcessValueIdResultData`
-//!
-//! These imports are used to facilitate transformation and querying operations related to forms and processes in the MolgenDB plugin.
+/// Asynchronously creates a list of forms for a given process ID and populates the provided repository with the process and its associated forms.
+///
+/// # Arguments
+///
+/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
+/// * `expressions` - A reference to a vector of strings containing SQL query expressions used to fetch form and field data.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting process and forms will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait, used for executing queries.
+///
+/// # Returns
+///
+/// Returns `Ok(())` if the operation is successful, or a `WeldsError` wrapped in an `anyhow::Result` if an error occurs.
+///
+/// # Errors
+///
+/// Returns an error if any of the database queries fail, if the process cannot be found, or if the input parameters are invalid.
+///
+/// # Example
+///
+/// ```ignore
+/// let result = CreateFormlistByProcessId(&processes, &expressions, &mut repository, connector).await;
+/// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{

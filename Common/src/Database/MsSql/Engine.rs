@@ -1,24 +1,29 @@
-//! MsSqlQueryFactory module provides functions to build and execute SQL queries for Microsoft SQL Server
-//! based on dynamic filter and sort rules. It supports generating queries for filtering by ID and Name,
-//! applying logical conjunctions, handling various data types, and managing pagination and sorting.
+//! MsSqlQueryFactory module provides functions for building and executing SQL queries
+//! specifically tailored for Microsoft SQL Server (MsSql) backends. It includes utilities
+//! for constructing dynamic filter and sorting clauses, handling different data types,
+//! and supporting pagination and sorting for tabular data queries.
 //!
-//! # Functions
+//! # Features
+//! - Dynamic SQL query generation for filtering and sorting
+//! - Support for various filter types (Id, Name, Date, Enum, etc.)
+//! - Pagination and sorting logic
+//! - Integration with the `welds` ORM and connection traits
+//! - Error handling with `anyhow` and `WeldsError`
 //!
-//! - `buildQuerySequence`: Appends an SQL expression to a builder, optionally wrapping it in an envelope.
-//! - `buildFilterFunctionConditions`: Constructs SQL filter conditions based on filter rules and logical conjunctions.
-//! - `buildSqlTableFilterQueryById`: Builds SQL filter queries for columns of type ID, handling different data types and conjunctions.
-//! - `buildSqlTableFilterQueryByName`: Builds SQL filter queries for columns of type Name, supporting logical conjunctions.
-//! - `LoadData`: Asynchronously loads data from the database using a SQL query and parameters, returning a vector of loaded objects.
-//! - `Execute`: Asynchronously executes a SQL command with parameters, returning the execution result.
-//! - `buildSqlTableFilterQuery`: Main entry point to build a complete SQL query string with filtering, sorting, and pagination based on a filter query.
+//! # Main Functions
+//! - `LoadData`: Asynchronously loads data from the database using a generated SQL query.
+//! - `Execute`: Executes a SQL command asynchronously.
+//! - `buildSqlTableFilterQuery`: Constructs a SQL query string with dynamic filters, sorting, and pagination.
 //!
-//! # Errors
-//!
-//! Functions return `WeldsError` for invalid filter keys, mismatched conjunctions, and invalid sort or pagination parameters.
+//! # Internal Utilities
+//! - `buildFilterFunctionConditions`: Builds SQL filter conditions for a given column and filter rules.
+//! - `buildSqlTableFilterQueryById`: Builds filter queries for columns of type Id.
+//! - `buildSqlTableFilterQueryByName`: Builds filter queries for columns of type Name.
+//! - Helper functions for formatting and assembling SQL fragments.
 //!
 //! # Usage
-//!
-//! Enable the `db_mssql` feature to use this module. Integrate with the rest of the database abstraction layer to dynamically build and execute queries for Microsoft SQL Server.
+//! This module is intended for internal use within the database abstraction layer and is
+//! enabled only when the `db_mssql` feature is active.
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{

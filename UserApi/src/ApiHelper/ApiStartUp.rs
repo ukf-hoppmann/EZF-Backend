@@ -1,11 +1,8 @@
-/// Imports the `ApiCors` module from the `ApiFairings` submodule located in the parent module.
+/// Prepares the Rocket routes for the server.
 ///
-/// `ApiCors` is typically used to configure Cross-Origin Resource Sharing (CORS) settings
-/// for the API, allowing or restricting requests from different origins as needed.
-///
-/// # Usage
-/// This import enables the use of CORS fairings in the API startup configuration,
-/// ensuring that the API can handle cross-origin requests according to the specified policies.
+/// Returns a `HashMap` where the key is a `String` representing the route base path,
+/// and the value is a `Vec<Route>` containing all the API routes to be mounted.
+/// All created routes must be passed in here.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef;
 use rocket::{routes, Build, Config, Rocket, Route};

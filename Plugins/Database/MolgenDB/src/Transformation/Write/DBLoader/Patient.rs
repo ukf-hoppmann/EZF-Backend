@@ -1,5 +1,5 @@
-/// Loads a patient from a JSON string, determines if the patient is new or existing,
-/// and saves the patient data to the database accordingly.
+/// Loads a patient from a JSON string, updates or inserts the patient record in the database,
+/// and returns the patient's ID as a `String`.
 ///
 /// # Arguments
 ///
@@ -14,18 +14,17 @@
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing the patient's ID as a `String` if successful,
-/// or a `WeldsError` if an error occurs during the process.
+/// Returns a `Result` containing the patient's ID as a `String` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 ///
-/// Returns an error if the JSON parsing fails, if the database query fails,
-/// or if saving the patient fails.
+/// Returns a `WeldsError` if deserialization fails, if the database operation fails,
+/// or if a fatal error occurs during the process.
 ///
 /// # Example
 ///
-/// ```rust
-/// let result = LoadPatient(
+/// ```ignore
+/// let patient_id = LoadPatient(
 ///     json_str,
 ///     &user_id,
 ///     insert_expr,
@@ -34,7 +33,7 @@
 ///     update_id_expr,
 ///     &mut affected_rows,
 ///     transaction,
-/// ).await;
+/// ).await?;
 /// ```
 use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};

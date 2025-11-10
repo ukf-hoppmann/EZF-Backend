@@ -1,13 +1,26 @@
 /// Represents the response after attempting to save data to the database.
 ///
 /// # Fields
-/// - `repository`: Optionally holds a boxed repository implementing `IDataRepository` that contains the result or error information.
+///
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, used to store the result or error repository.
 ///
 /// # Implementation Details
+///
 /// Implements the `IResponse` trait, providing access to the underlying repository.
 ///
-/// # Methods
-/// - `build`: Constructs a `SaveResponse` by processing the provided request, executing the appropriate database operation based on the request type and user function, and handling transactions and errors accordingly. The resulting repository (success or error) is stored in the response.
+/// The `build` function constructs a `SaveResponse` by executing the appropriate database operation
+/// based on the type of repository and user function specified in the request. It handles transaction
+/// management, error handling, and populates the repository with either the result or an error repository.
+///
+/// Supported user functions include:
+/// - Loading patient and process datasets
+/// - Loading process templates
+/// - Inserting or updating a user
+/// - Inserting or updating a patient
+/// - Inserting or updating a form by patient ID
+///
+/// If an error occurs during any operation, the repository is set to an `ErrorRepository` with details.
+/// On success, the repository contains a `ResultDataRepository` with the number of affected rows.
 use function_name::named;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};

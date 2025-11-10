@@ -1,19 +1,39 @@
+//! # ProcessTracker Plugin
+//!
+//! This module defines the `ProcessTracker` plugin, which implements dynamic plugin loading and domain operation handling
+//! for the EZF-Backend system. The plugin is designed to be loaded and managed at runtime, supporting database-backed
+//! and non-database-backed operation modes.
+//!
+//! ## Main Components
+//!
+//! - **ProcessTracker struct**: Represents the plugin instance, tracking its loaded state, associated database, and operation handler.
+//! - **Trait Implementations**:
+//!   - `IDynamic`: Enables dynamic downcasting of the plugin.
+//!   - `IPlugin`: Provides plugin lifecycle management, domain setup, and protocol building.
+//!   - `IDomain`: Handles domain-specific logic and delegates operations to the appropriate handler or sub-plugin.
+//!
+//! ## Key Methods
+//!
+//! - `on_load` / `on_unload`: Manage the plugin's loaded state.
+//! - `domainSetup`: Configures the plugin for database or non-database access, supporting plugin chaining.
+//! - `apply`: Executes the main domain logic, delegating to sub-plugins or the internal operation as needed.
+//! - `getOperation`: Retrieves the current operation handler, if any.
+//! - `buildProtocol`: Constructs a protocol object for function invocation.
+//!
+//! ## Usage
+//!
+//! The plugin is instantiated via the `CreatePlugin` function and registered using the `declare_plugin!` macro.
+//!
+//! ## Safety
+//!
+//! The `ProcessTracker` struct is marked as `Send` and `Sync` for safe concurrent usage.
+//!
+//! ## Dependencies
+//!
+//! Relies on several interfaces and utility modules from the EZF-Backend ecosystem, including dynamic plugin factories,
+//! protocol builders, and logging utilities.
 #![allow(non_snake_case)]
 
-/// Imports the `named` attribute macro from the `function_name` crate.
-///
-/// The `named` macro can be used to automatically inject the current function's name
-/// into the function body, which is useful for logging, debugging, or tracing purposes.
-///
-/// # Example
-/// ```rust
-/// use function_name::named;
-///
-/// #[named]
-/// fn example() {
-///     println!("Function name: {}", function_name!());
-/// }
-/// ```
 use function_name::named;
 use std::{
     any::Any,

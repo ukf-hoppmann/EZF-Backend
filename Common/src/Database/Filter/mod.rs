@@ -1,3 +1,24 @@
+//! This module provides SQL script constants and utilities for handling view filter queries in the database layer.
+//!
+//! # Modules
+//! - `FilterQuery`: Publicly exposed submodule for filter query logic.
+//! - `SqlScripts`: Internal module containing embedded SQL scripts and related constants.
+//!
+//! # SqlScripts Module
+//! The `SqlScripts` module embeds SQL script files from the `templates/viewfilter/` directory using the `rust_embed` crate.
+//! It provides constants for various SQL table and column names used in filtering patient data, as well as the names of embedded SQL script files.
+//!
+//! ## Constants
+//! - `VALUEIDLIST_VALUE`, `VALUEIDLIST_DATE_VALUE`, `VALUEENUMERATION_VALUE`: Column names for different value types.
+//! - `FILTERED_PATIENT_ID_LIST_*_TABLE`: Table name templates for filtered patient ID lists by value type.
+//! - `DECLARE_FILTERED_PATIENT_IDLIST`: Template for declaring a filtered patient ID list table.
+//! - `QUERY_VIEWFILTERPART_*`: Filenames of embedded SQL scripts for different filter parts.
+//!
+//! ## Functions
+//! - `getViewFilterPartQuery(part: &'static str) -> Option<String>`: Retrieves the content of an embedded SQL script by name, returning it as a `String` if found.
+//!
+//! # Usage
+//! Use the constants to reference SQL table/column names and script files, and use `getViewFilterPartQuery` to load SQL script content at runtime.
 pub mod FilterQuery;
 
 pub(crate) mod SqlScripts {

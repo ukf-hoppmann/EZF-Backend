@@ -1,5 +1,12 @@
-/// Imports the `KindOfDataAccessType`, `KindOfRepoType`, and `KindOfUserFunction` enums or traits
-/// from the `Entities::Interfaces` module for use in this file.
+/// Builds a `Protocol` for loading the list of template processes.
+///
+/// # Arguments
+///
+/// * `params` - A string slice containing additional parameters for the protocol.
+///
+/// # Returns
+///
+/// * `Protocol` - The constructed protocol for loading template process lists.
 use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 use Infrastructure::Datasource::KindOfDatabase;
 use UseCases::{

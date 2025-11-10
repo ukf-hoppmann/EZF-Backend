@@ -1,46 +1,54 @@
-//! This module defines a set of data structures representing various result sets returned from database queries,
-//! along with implementations for extracting these structures from ODBC rows.
+//! This module defines a set of data structures representing the result rows of various database queries,
+//! along with implementations for extracting these structures from ODBC query results.
 //!
-//! # Data Structures
+//! # Overview
 //!
-//! Each struct corresponds to a specific result set, typically representing a table or a query result in the database.
-//! The structs are annotated with `#[derive(Default, Debug, WeldsModel)]` and `#[welds(table = "...")]` to facilitate
-//! integration with the Welds ORM and database mapping.
+//! Each struct corresponds to a specific result set returned by the database, typically representing a row
+//! from a query or view. The structs are annotated with `#[derive(WeldsModel)]` and `#[welds(table = "...")]`
+//! to integrate with the Welds ORM, and implement the `OdbcSupportedType` trait to enable extraction from
+//! ODBC cursors.
 //!
-//! ## Result Data Types
+//! ## Structs
 //!
-//! - `TableRowCountResultData`: Holds a single integer counter.
+//! - `TableRowCountResultData`: Represents a row containing a single counter value.
 //! - `PatientResultData`: Contains patient ID and hospital ID.
-//! - `PatientIdentifierListResultData`: Contains patient ID and optional identifier type/value.
+//! - `PatientIdentifierListResultData`: Contains patient identifier information.
 //! - `FormListResultData`: Contains form metadata such as ID, name, label, position, and active status.
-//! - `FieldListResultData`: Contains field metadata including name, label, type, mandatory flag, order, and active status.
-//! - `EnumOptionsResultData`: Contains enum option ID, value, and position.
-//! - `ProcessIdByProcessNameResultData`: Contains process ID.
-//! - `ProcessNameByProcessIdResultData`: Contains process name.
-//! - `FormIdByFormNameResultData`: Contains form ID.
-//! - `FieldIdByFieldNameResultData`: Contains field ID.
+//! - `FieldListResultData`: Contains field metadata including name, label, type, order, and active status.
+//! - `EnumOptionsResultData`: Contains enumeration option data.
+//! - `ProcessformByIdResultData`: Contains process form ID and position.
+//! - `ProcessIdByProcessNameResultData`: Contains process ID by name.
+//! - `_ProcessNameByProcessIdResultData`: Contains process name by ID.
+//! - `FormIdByFormNameResultData`: Contains form ID by name.
+//! - `FieldIdByFieldNameResultData`: Contains field ID by name.
 //! - `ProcessValueIdResultData`, `ProcessValueIdByPatientIdResultData`, `ProcessValueIdByPatientIdAndProcessIdResultData`:
-//!   Contain process value IDs, patient/process IDs, current step, active status, and creation timestamp.
-//! - `ProcessValueIdsByProcessIdResultData`: Contains process value IDs, patient/process IDs, and creator.
+//!   Contain process value information including patient, process, step, active status, and creation timestamp.
+//! - `ProcessValueIdsByProcessIdResultData`: Contains process value IDs and related patient information.
+//! - `ProcessViewTableResultData`: Contains detailed process view information for forms and fields.
+//! - `ProcessFieldsByFormsResultData`: Contains form and field metadata for process forms.
 //! - `FormValueIdResultData`: Contains form value ID.
-//! - `EnumValueResultData`: Contains enum value ID, enum ID, and option.
-//! - `EnumOptionResultData`: Contains enum option ID and value.
-//! - `TextValueResultData`: Contains text value ID and optional value.
-//! - `NumberValueResultData`: Contains number value ID and optional value.
-//! - `DatetimeValueResultData`: Contains datetime value ID and optional timestamp.
-//! - `BooleanValueResultData`: Contains boolean value ID and optional value.
+//! - `EnumValueResultData`: Contains enumeration value data.
+//! - `EnumOptionResultData`: Contains enumeration option data.
+//! - `TextValueResultData`, `NumberValueResultData`, `DatetimeValueResultData`, `BooleanValueResultData`:
+//!   Contain value data for text, number, datetime, and boolean fields respectively.
 //!
-//! # ODBC Row Extraction
+//! ## ODBC Extraction
 //!
 //! Each struct implements the `OdbcSupportedType` trait, providing an `extract_from_row` method that
-//! extracts the struct from an ODBC cursor row. The extraction is performed by matching column indices
-//! and retrieving the corresponding data using the cursor's `get_data` method. For timestamp fields,
-//! conversion from `SQL_TIMESTAMP_STRUCT` to `chrono::NaiveDateTime` is handled.
+//! extracts the struct's fields from an ODBC cursor row. This enables seamless mapping from database
+//! query results to strongly-typed Rust structures.
+//!
+//! ## Dependencies
+//!
+//! - `chrono`: For date and datetime types.
+//! - `odbc`: For ODBC database access and cursor handling.
+//! - `welds`: For ORM integration.
+//! - `Common::Database::Odbc::OdbcSupportedType`: Custom trait for ODBC row extraction.
 //!
 //! # Usage
 //!
-//! These types are intended to be used as models for database queries, enabling type-safe extraction
-//! of query results into Rust structs for further processing within the application.
+//! These structs are intended to be used as result types for database queries, enabling type-safe
+//! access to query results and integration with the Welds ORM for further data manipulation.
 use chrono::{NaiveDate, NaiveDateTime};
 use odbc::safe::AutocommitMode;
 use std::error::Error;

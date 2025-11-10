@@ -1,28 +1,38 @@
 /// Inserts or updates a user in the database based on the provided username and expressions.
 ///
 /// This function performs the following steps:
-/// 1. Parses the `username` string to extract user information such as whether the user is a system user,
-///    the system user's name, and the authenticated user's name.
-/// 2. Fetches the user from the database using the extracted user information.
-/// 3. Determines the appropriate SQL scripts for inserting or updating the user based on the provided expressions.
-/// 4. Decodes and deserializes user data from a base64-encoded JSON string.
-/// 5. Executes the insert operation if the user does not exist, using the appropriate SQL script and parameters.
+/// 1. Generates a new API key for the user.
+/// 2. Parses the `username` string, which is expected to be a pipe-separated value containing:
+///    - A boolean indicating if the user is a system user,
+///    - The system user's name,
+///    - The authenticated user's name.
+/// 3. Fetches the system user from the database. If the user is not a system user, fetches the authenticated user.
+/// 4. Parses the first expression to determine which SQL scripts to use for insertion or update.
+/// 5. Decodes the base64-encoded user data and deserializes it into a `UserCore` struct.
+/// 6. Executes the appropriate SQL script to insert or update the user in the database, using the provided transaction.
+/// 7. Returns the number of affected rows.
 ///
 /// # Arguments
-/// * `username` - A string slice containing user information, separated by '|'.
-/// * `expressions` - A vector of strings containing encoded user data and SQL script types.
+///
+/// * `username` - A pipe-separated string containing user information.
+/// * `expressions` - A vector of strings representing encoded user data and SQL script types.
 /// * `transaction` - A reference to a database transaction client.
 ///
 /// # Returns
+///
 /// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
 ///
 /// # Errors
-/// Returns an error if any database operation fails, if decoding or deserialization of user data fails,
-/// or if required SQL expressions are not found.
+///
+/// Returns an error if any of the following occur:
+/// - SQL script retrieval fails,
+/// - Base64 decoding or JSON deserialization fails,
+/// - Database operations fail.
 ///
 /// # Example
-/// ```ignore
-/// let affected_rows = InsertOrUpdateUser("true|SYSSUSER|auth_user", &expressions, &transaction).await?;
+///
+/// ```rust
+/// let affected = InsertOrUpdateUser("true|sysuser|authuser", &expressions, transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},

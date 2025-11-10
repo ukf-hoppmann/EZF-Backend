@@ -1,27 +1,37 @@
-/// Asynchronously creates a view by process ID, retrieving patient and process-related data,
-/// and populates the provided repository with the results.
+/// Creates a view of process data by process ID, assembling patient and form field information
+/// for the specified processes. This function performs the following steps:
+///
+/// 1. Parses query expressions and options to extract user, filter, and process ID information.
+/// 2. Handles user group support and reorganizes user groups if enabled.
+/// 3. Optionally applies filters to the query if a filter is specified.
+/// 4. Retrieves process value data and checks if the specified process exists and has data.
+/// 5. For each process, gathers related patient and form field data, including field values
+///    (text, date, boolean, number, enum) and patient identifiers.
+/// 6. Constructs a `ViewByProcess` structure containing all relevant patient and form data,
+///    and appends it to the repository.
 ///
 /// # Arguments
-/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing available processes.
-/// * `expressions` - A reference to a vector of strings containing query expressions and parameters.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where results will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+///
+/// * `processes` - A vector of `DbState<DBProcess>` representing the processes to query.
+/// * `expressions` - A vector of query expression strings used to build SQL queries and options.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where results are stored.
+/// * `connector` - A database client implementing the `Client` trait for executing queries.
 ///
 /// # Returns
-/// * `Ok(())` if the operation was successful.
-/// * `Err(WeldsError)` if any error occurred during data retrieval or processing.
 ///
-/// # Details
-/// - Parses query parameters from `expressions`.
-/// - Finds the process by ID and retrieves associated process values.
-/// - For each process value, fetches related patients, applies optional filters, and populates patient data.
-/// - Retrieves patient identifiers and attaches them to each patient.
-/// - For each process value, fetches associated forms and their fields, adding them to the repository.
-/// - Utilizes caching and filtering mechanisms for efficient data access.
-/// - Returns an error if the process is not found.
+/// Returns `Ok(())` if the view is successfully created and data is appended to the repository,
+/// or a `WeldsError` if the process ID is not found or another error occurs during execution.
 ///
 /// # Errors
-/// Returns `WeldsError::RowNowFound` if the process with the specified ID does not exist.
+///
+/// Returns an error if:
+/// - The process ID is not found in the query or does not match any provided process.
+/// - Any database query fails or returns an error.
+/// - Required data is missing from the query expressions or results.
+///
+/// # Async
+///
+/// This function is asynchronous and should be awaited.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{

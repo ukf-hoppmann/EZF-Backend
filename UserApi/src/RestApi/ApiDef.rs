@@ -1,53 +1,52 @@
-/// This module defines the REST API endpoints for the EZF-Backend User API.
-/// It provides endpoints for authentication, authorization, logging, and CRUD operations
-/// on patients, processes, forms, and views. The endpoints are implemented using Rocket
-/// and are annotated for OpenAPI documentation where appropriate.
-///
-/// # Endpoints
-///
-/// - **Authentication & Authorization**
-///   - `getVersion`: Returns the backend service version.
-///   - `getAuthorize`: Handles user authorization and redirects after login.
-///   - `getRedirect`: Handles login redirects.
-///   - `getLoginUrl`: Returns the login URL.
-///   - `getLogoutUrl`: Returns the logout URL.
-///   - `getLogout`: Logs out the user and clears cookies.
-///
-/// - **Logging**
-///   - `logMessageFromUi`: Logs messages from the UI with a specified log level.
-///
-/// - **Test Suite Endpoints**
-///   - `getProcessListByPatientIdTestSuite`: Returns process list for a patient (test).
-///   - `getPatientListTestSuite`: Returns patient list (test).
-///
-/// - **Query Endpoints**
-///   - `getTableRowCountTest`: Redirects to table row count endpoint (test).
-///   - `getTableRowCount`: Returns the row count for a table.
-///   - `getPatientListTest`: Redirects to patient list endpoint (test).
-///   - `getPatientList`: Returns a list of patients.
-///   - `getProcessListByIdTest`: Redirects to process list by ID endpoint (test).
-///   - `getProcessListById`: Returns a list of processes by ID or template.
-///   - `getProcessByIdTest`: Redirects to process by ID endpoint (test).
-///   - `getProcessById`: Returns a process by ID or template.
-///   - `getFormByIdTest`: Redirects to form by ID endpoint (test).
-///   - `getFormById`: Returns a form by ID or template.
-///   - `getViewByProcessIdRowCountTest`: Redirects to view row count endpoint (test).
-///   - `getViewByProcessIdRowCount`: Returns the row count for a view by process ID.
-///   - `getViewByProcessIdTest`: Redirects to view by process ID endpoint (test).
-///   - `getViewByProcessId`: Returns a view by process ID.
-///
-/// - **Persistence Endpoints**
-///   - `persistProcessTemplate`: Persists a process template.
-///   - `persistProcessForm`: Persists a process form.
-///   - `persistPatient`: Persists a patient.
-///
-/// # Types
-/// - `QuerySearch`: Struct for query parameters used in test endpoints.
-///
-/// # Notes
-/// - Some endpoints are marked with `openapi(skip = true)` and are not included in the OpenAPI spec.
-/// - Logging is performed for authorized user actions and parameter settings.
-/// - Error handling is performed using `NetworkResponse`.
+//! # Rest API Definitions
+//!
+//! This module defines the REST API endpoints for the User API, including authentication, authorization, data retrieval, and persistence operations.
+//!
+//! ## Endpoints Overview
+//!
+//! - **Authentication & Authorization**
+//!   - `getVersion`: Returns the backend service version.
+//!   - `getAuthorize`: Handles user authorization and redirects after login.
+//!   - `getRedirect`: Handles login redirection and session management.
+//!   - `getLoginUrl`: Returns the login URL for the application.
+//!   - `getLogoutUrl`: Returns the logout URL for the application.
+//!   - `getLogout`: Logs out the user and clears session cookies.
+//!
+//! - **Data Retrieval**
+//!   - `getTableRowCountTest` / `getTableRowCount`: Retrieves the row count for a specified table, with optional filtering.
+//!   - `getPatientListTest` / `getPatientList`: Retrieves a list of patients, with optional filtering.
+//!   - `getProcessListByIdTest` / `getProcessListById`: Retrieves a list of processes by template or patient ID.
+//!   - `getProcessByIdTest` / `getProcessById`: Retrieves a process by ID, supporting both template and process value IDs.
+//!   - `getFormByIdTest` / `getFormById`: Retrieves a form by process and form ID, supporting both template and process value IDs.
+//!   - `getViewByProcessIdRowCountTest` / `getViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
+//!   - `getViewByProcessIdTest` / `getViewByProcessId`: Retrieves a view by process ID.
+//!
+//! - **Data Persistence**
+//!   - `persistLogFromUi`: Persists log messages from the UI with a specified log level.
+//!   - `persistProcessTemplate`: Persists a process template into the database.
+//!   - `persistProcessForm`: Persists a process form into the database.
+//!   - `persistPatient`: Persists patient data into the database.
+//!
+//! ## Internal Utilities
+//!
+//! - `extractFunctionNameFromTest`: Utility to extract the base function name from test endpoints.
+//! - `redirectToApiCall`: Utility to redirect test endpoints to their corresponding API calls.
+//!
+//! ## Query Parameters
+//!
+//! Many endpoints accept query parameters for filtering and identification, such as `table`, `filter`, `template`, `pid`, and `fid`. These are typically passed as URL query strings and may require base64 encoding for complex filters.
+//!
+//! ## Security
+//!
+//! Most endpoints require a valid JWT token for authentication and authorization, enforced via request guards.
+//!
+//! ## OpenAPI Integration
+//!
+//! Endpoints are annotated for OpenAPI documentation generation using `rocket_okapi`.
+//!
+//! ## Note
+//!
+//! Some endpoints are marked with `#[openapi(skip = true)]` and are not included in the OpenAPI specification, as they are intended for internal use only.
 use crate::{
     ApiHelper::{
         ApiCalls::{

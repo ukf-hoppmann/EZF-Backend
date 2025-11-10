@@ -1,3 +1,32 @@
+//! This module provides access to embedded SQL scripts for reading and writing database queries
+//! using the `rust-embed` crate. It defines several asset structs for different categories of SQL
+//! scripts (read, write, activation, and value-specific scripts), and exposes functions to retrieve
+//! the SQL expressions as strings based on query or write type enums.
+//!
+//! # Modules
+//! - `PatientReader`: Handles patient-related database reading operations.
+//! - `ProcessReader`: Handles process-related database reading operations.
+//!
+//! # SQL Script Asset Structs
+//! - `QueryAssets`: Embeds SQL scripts for general read queries.
+//! - `QueryValueAssets`: Embeds SQL scripts for value-specific read queries.
+//! - `InsertOrUpdateAssets`: Embeds SQL scripts for general insert or update operations.
+//! - `InsertOrUpdateValueAssets`: Embeds SQL scripts for value-specific insert or update operations.
+//! - `ActivationAssets`: Embeds SQL scripts for activation-related operations.
+//!
+//! # Constants
+//! Constants are defined for each SQL script filename, grouped by operation type (select, insert/update, activation).
+//!
+//! # Functions
+//! - `GetQueryExpression(query: &str) -> Option<String>`: Returns the SQL query string for a given query type, if available.
+//! - `GetWriteExpression(writer: &str) -> Option<String>`: Returns the SQL write (insert/update/activate) string for a given write type, if available.
+//!
+//! # Usage
+//! Use the provided functions to retrieve embedded SQL scripts by passing the appropriate query or write type as a string.
+//!
+//! # Dependencies
+//! - `rust-embed`: For embedding SQL script files into the binary.
+//! - `Infrastructure::Datasource::{QueryType, WriteToDBType}`: Enum types for identifying queries and write operations.
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 

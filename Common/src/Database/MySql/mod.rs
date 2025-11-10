@@ -3,31 +3,38 @@
 //! # Modules
 //!
 //! - `Config`: Contains configuration structures and logic for MySQL.
-//! - `Connector`: Handles the creation and management of MySQL connections.
+//! - `Connector`: Handles low-level MySQL connection logic.
 //! - `Engine`: Provides query execution and related utilities.
 //!
-//! ## MySqlConfigFactory
+//! # MySqlConfigFactory
 //!
-//! Provides a singleton-based configuration loader for MySQL settings.
+//! Provides a singleton-based configuration reader for MySQL settings.
 //!
-//! - `create(path: &str, json: &str) -> Result<Config, String>`: Loads and returns a singleton configuration instance from the given path and JSON content.
+//! ## Structs
 //!
-//! ## MySqlConnectionFactory
+//! - `SingletonReader`: Wraps a `Mutex<Config>` to provide thread-safe access to the configuration.
 //!
-//! Manages the lifecycle of MySQL connections using a singleton pattern.
+//! ## Functions
 //!
-//! - `establishConnector(config: &Config) -> anyhow::Result<MysqlClient, welds_connections::Error>`: Establishes a MySQL connection using the provided configuration, with retry logic.
-//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current database connection if open.
-//! - `fetchData<T>(...) -> anyhow::Result<Vec<T>, welds_connections::Error>`: Fetches data from the database using the provided query parameters and connection.
-//! - `fetchMysqlConnection(config: &Config) -> anyhow::Result<MysqlClient, String>`: Asynchronously establishes a MySQL connection and updates the singleton state.
+//! - `getInstance`: Returns a static singleton instance of the configuration reader, initializing it if necessary.
+//! - `create`: Initializes the singleton configuration from a given path and JSON string, returning a `Config` or error.
 //!
-//! # Thread Safety
+//! # MySqlConnectionFactory (requires `db_mysql` feature)
 //!
-//! All singleton access is protected by `Mutex` to ensure thread safety.
+//! Provides singleton-based management of MySQL database connections.
 //!
-//! # Errors
+//! ## Structs
 //!
-//! Functions return detailed errors if configuration loading or connection establishment fails.
+//! - `SingletonReader`: Wraps a `Mutex<DbConnection>` to provide thread-safe access to the database connection.
+//!
+//! ## Functions
+//!
+//! - `getInstance`: Returns a static singleton instance of the connection manager.
+//! - `establishConnector`: Attempts to establish a MySQL connection using the provided configuration, with retry logic.
+//! - `removeConnector`: Closes the current database connection if open.
+//! - `fetchData`: Loads data from the database using the provided query options and connection.
+//! - `isConnected`: Returns whether the database connection is currently established.
+//! - `fetchMysqlConnection`: Internal async function to establish a MySQL connection and update connection state.
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;

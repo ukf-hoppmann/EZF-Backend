@@ -1,3 +1,23 @@
+/// This module provides abstractions and utilities for handling different data sources,
+/// including database and file-based sources. It defines constants for configuration file names,
+/// functions for retrieving configuration paths, and enums representing query and write operations,
+/// as well as supported database types.
+///
+/// # Modules
+/// - `Database`: Database-related functionality.
+/// - `File`: File-based data source functionality.
+///
+/// # Constants
+/// - `PLUGIN_CONFIGFILE`: Name of the main plugin configuration file.
+/// - `PLUGIN_CONFIGUSERGROUPFILE`: Name of the user group configuration file.
+///
+/// # Functions
+/// - `GetMainConfigPath`: Returns the main configuration path as a `PathBuf`.
+///
+/// # Enums
+/// - `QueryType`: Represents the different types of queries that can be performed.
+/// - `WriteToDBType`: Represents the different types of write operations to the database.
+/// - `KindOfDatabase`: Represents the supported kinds of databases.
 use std::path::PathBuf;
 use Common::Helper::Functions::getHomeDir;
 

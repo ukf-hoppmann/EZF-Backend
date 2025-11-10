@@ -1,26 +1,29 @@
-use std::sync::OnceLock;
-
-/// Asynchronously retrieves the row count for a specified table using a query expression.
+/// Asynchronously retrieves the row count for a specified table, applying optional filters and user group restrictions.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A vector of strings containing query options. The first element should contain the query expression and table name separated by a semicolon.
+/// * `expressions` - A vector of strings containing query parameters:
+///     - The first element is the working user identifier.
+///     - The second element is the query expression envelope.
+///     - The third element (optional) is the filter URI.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing a vector of `DbState<TableRowCountResultData>` on success, or a `WeldsError` on failure.
+/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
+/// * `Err(WeldsError)` if an error occurs, such as missing rows or invalid filters.
 ///
 /// # Errors
 ///
-/// Returns an error if the table name is missing or invalid, or if the query execution fails.
+/// Returns an error if:
+/// - No rows are found for the specified table.
+/// - The filter is invalid or missing.
+/// - Any underlying database or infrastructure error occurs.
 ///
 /// # Example
 ///
-/// ```rust
-/// let expressions = vec!["query_expression;table_name".to_string()];
-/// let mut repository = Box::new(ResultDataRepository::new());
+/// ```rust,ignore
 /// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
@@ -33,6 +36,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
+use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};

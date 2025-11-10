@@ -1,36 +1,39 @@
-//! This module provides ODBC database connectivity and data extraction utilities.
+//! This module provides ODBC database connectivity and query execution utilities.
 //!
 //! # Modules
-//! - `Connector`: Handles ODBC connection management.
-//! - `Engine`: Provides query execution and data loading mechanisms.
+//! - `Connector`: Contains ODBC connection management logic.
+//! - `Engine`: Contains query execution and data loading logic.
 //!
 //! # Traits
-//! - `Extract`: Defines a method to extract a supported type from an ODBC cursor row.
-//! - `OdbcSupportedType`: Trait for types that can be extracted from an ODBC cursor row.
+//! - [`Extract`]: Defines a method for extracting typed values from an ODBC cursor row.
+//! - [`OdbcSupportedType`]: Trait for types that can be extracted from ODBC rows.
 //!
 //! # OdbcConnectionFactory (feature = "db_odbc")
-//! Provides a singleton-based ODBC connection factory with connection retry logic, data fetching, and connection state management.
+//! Provides a singleton-based ODBC connection factory with retry logic, connection management, and query execution.
 //!
 //! ## Structs
-//! - `SingletonReader`: Singleton wrapper for a thread-safe ODBC connection.
+//! - `SingletonReader`: Singleton wrapper holding a thread-safe ODBC connection.
 //!
 //! ## Functions
-//! - `getInstance()`: Returns a reference to the singleton ODBC connection reader.
-//! - `establishConnector()`: Establishes a new ODBC connection with retry logic based on configuration.
-//! - `fetchData()`: Executes a query and extracts results into a vector of supported types.
+//! - `getInstance()`: Returns a reference to the singleton connection reader.
+//! - `establishConnectorAutoCommitOn()`: Establishes a connection with autocommit enabled, with retry logic.
+//! - `establishConnectorAutoCommitOff()`: Establishes a connection with autocommit disabled, with retry logic.
+//! - `fetchData()`: Executes a query and loads results into a vector of a supported type.
+//! - `execute()`: Executes a statement (with commit/rollback logic) on a connection with autocommit off.
 //! - `isConnected()`: Checks if the singleton connection is currently established.
 //!
 //! ## Internal Functions
-//! - `fetchOdbcConnection()`: Asynchronously establishes a new ODBC connection and updates the singleton state.
+//! - `fetchOdbcConnection()`: Handles the actual connection establishment and updates connection state.
 //!
-//! # Usage
-//! This module is intended for internal use within the database abstraction layer, providing safe and ergonomic ODBC access.
+//! # Errors
+//! Most functions return `anyhow::Result` or propagate ODBC diagnostic records on failure.
+//!
+//! # Thread Safety
+//! The singleton connection is protected by a `Mutex` to ensure safe concurrent access.
 pub(crate) mod Connector;
 pub(crate) mod Engine;
-
-use std::error::Error;
-
 use odbc::{safe::AutocommitMode, Cursor};
+use std::error::Error;
 
 pub trait Extract {
     fn extract<T>(&mut self, cols: i16) -> anyhow::Result<T, Box<dyn Error>>

@@ -1,17 +1,18 @@
-/// Logs information about an authorized user for a REST API function.
+/// Logs information about an authorized user for a specific API function.
 ///
-/// This function records debug and info level logs containing the user's identity and authorization details,
-/// including colored output for better visibility in the logs.
+/// This function logs the user identifier and additional authorization details
+/// at different log levels (Debug and Info) using the application's logging system.
+/// The user information is extracted from the provided JWT token.
 ///
 /// # Arguments
 ///
-/// * `function` - The name of the REST API function being accessed.
-/// * `token` - A reference to a JWT token containing user identity and authorization information.
+/// * `function` - The name of the API function being accessed.
+/// * `token` - A reference to the JWT token containing user identification and authorization data.
 ///
 /// # Example
 ///
 /// ```rust
-/// LogAuthorizedUser("<rest api function name>", &token);
+/// LogAuthorizedUser("get_user", &token);
 /// ```
 pub mod ApiDef;
 

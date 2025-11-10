@@ -1,16 +1,16 @@
-/// Represents a process record in the `processes` database table.
+/// Represents a process record in the database.
+///
+/// This struct maps to the `processes` table and is used for ORM operations.
+/// It includes fields for the process ID, name, active status, creator, and creation timestamp.
 ///
 /// # Fields
 /// - `id`: The unique identifier for the process (primary key).
-/// - `process_name`: The name of the process, if available.
-/// - `active`: Indicates whether the process is active.
+/// - `process_name`: The name of the process (optional).
+/// - `active`: Indicates if the process is active (optional).
 /// - `created_by`: The user who created the process.
 /// - `created_at`: The timestamp when the process was created.
 ///
-/// # ODBC Integration
-/// Implements the `OdbcSupportedType` trait to allow extraction of a `DBProcess`
-/// instance from an ODBC cursor row. The extraction maps each column to the corresponding
-/// struct field, including conversion from SQL timestamp to `NaiveDateTime`.
+/// Implements [`OdbcSupportedType`] for extraction from ODBC result rows.
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;
 use std::error::Error;

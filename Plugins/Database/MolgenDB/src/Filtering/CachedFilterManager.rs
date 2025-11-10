@@ -1,32 +1,36 @@
-/// Manages cached filtering logic for database queries.
+/// Manages cached filtering logic for database queries, including filter parsing,
+/// query deserialization, and cache management for filtered data objects.
+///
+/// # Type Parameters
+/// - `T`: The data type implementing `IData`, representing the filtered entity.
+///
+/// # Fields
+/// - `filterUri`: The URI string representing the filter.
+/// - `filterQuery`: The deserialized filter query, if available.
+/// - `_cachedData`: A cache mapping row identifiers to vectors of data objects.
 ///
 /// # Constants
-/// - `USER_TABLENAME`: Table name for users.
-/// - `PATIENTS_TABLENAME`: Table name for patients.
-/// - `ID_COLUMN`, `PROCESSID_COLUMN`, `USERNAME_COLUMN`, `CREATEDBY_COLUMN`: Common column names.
-///
-/// # Structs
-/// - `FilterManager<T>`: Handles filter URI, deserialized filter query, and cached data objects.
-///   - `filterUri`: The URI string representing the filter.
-///   - `filterQuery`: The deserialized filter query.
-///   - `_cachedData`: Cache for data objects indexed by row.
+/// Provides SQL query templates and table/column name constants for constructing
+/// dynamic queries with filtering and sorting.
 ///
 /// # Methods
 /// - `reset`: Resets the filter manager to its default state.
 /// - `build`: Constructs a new filter manager from a filter string.
-/// - `rebuild`: Rebuilds the filter manager with a new filter string, deserializing the filter query.
-/// - `mustFilterd`: Determines if filtering is required based on table name or filter query.
+/// - `rebuild`: Rebuilds the filter manager state from a filter string, parsing and deserializing the filter query.
+/// - `mustFilterd`: Determines if filtering is required based on the presence of a table name or filter query.
 ///
 /// # Modules
-/// - `CacheFactory`: Provides singleton management and query execution for filter managers.
-///   - `SingletonReader<T>`: Thread-safe wrapper for `FilterManager<T>`.
-///   - `getInstance`: Returns the singleton instance of `SingletonReader<T>`.
-///   - `createFilterManager`: Initializes or rebuilds the filter manager and checks if filtering is needed.
-///   - `_rebuild`: Rebuilds the filter manager with a new filter string.
-///   - `getTableFilterResults`: Executes the filtered query and returns results, handling exclusions and filter rules.
+/// ## `CacheFactory`
+/// Provides a singleton-based factory for managing instances of `FilterManager`:
+/// - `SingletonReader`: Thread-safe wrapper for `FilterManager`.
+/// - `getInstance`: Retrieves or initializes a singleton instance.
+/// - `createFilterManager`: Initializes or rebuilds a filter manager and checks if filtering is needed.
+/// - `_rebuild`: Rebuilds the filter manager state.
+/// - `getTableFilterResults`: Asynchronously executes a filtered table query and returns the results.
 ///
 /// # Usage
-/// Use `FilterManager` and `CacheFactory` to manage and cache database filter queries efficiently, supporting thread-safe access and asynchronous query execution.
+/// Designed for use in database plugins requiring dynamic, cached filtering of entities,
+/// supporting thread-safe access and integration with async database clients.
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use Common::{

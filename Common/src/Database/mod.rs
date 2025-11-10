@@ -1,61 +1,58 @@
-//! Database module providing abstractions and utilities for working with different database backends.
+//! # Database Module
 //!
-//! # Modules
+//! This module provides abstractions and utilities for interacting with different database backends,
+//! including MsSql, MySql, and Odbc. It defines common constants, enums, and worker modules for each
+//! supported database type, as well as utility functions for configuration, connection management, and
+//! query execution.
+//!
+//! ## Modules
 //! - `Filter`: Filtering utilities and types.
-//! - `MsSql`: Microsoft SQL Server specific implementations.
-//! - `MySql`: MySQL specific implementations.
-//! - `Odbc`: ODBC generic database support.
+//! - `MsSql`: Microsoft SQL Server specific logic and configuration.
+//! - `MySql`: MySQL specific logic and configuration.
+//! - `Odbc`: ODBC generic database access logic and configuration.
 //!
-//! # Constants
-//! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common connection string keys.
+//! ## Constants
+//! - `WHERE`, `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common string constants used in database operations.
 //!
-//! # Enums
-//! - `UriQueryKey`: Keys for URI query parameters.
-//! - `SortRule`: Sorting order (ASC, DESC, Unknown).
-//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, Unknown).
-//! - `FilterFunctionKey`: Filtering functions (CONTAINS, EQUALS, etc.).
+//! ## Enums
+//! - `FilterTableKey`: Represents the type of filterable table columns (e.g., string, date, float, etc.).
+//! - `UriQueryKey`: Represents keys used in URI query parameters for database queries.
+//! - `PivotColumnType`: Represents the type of pivot column (unknown, name, or ID).
+//! - `SortRule`: Represents sorting rules (ascending, descending, unknown).
+//! - `LogicalConjunctionKey`: Represents logical conjunctions (AND, OR, unknown) for filter expressions.
+//! - `FilterFunctionKey`: Represents filter functions (e.g., contains, equals, less than, etc.).
 //!
-//! # Workers
+//! ## Worker Modules
 //!
-//! ## MsSqlWorker (enabled with `db_mssql` feature)
-//! Provides methods for configuration, connection management, data fetching, and query building for Microsoft SQL Server.
-//! - `ColumnSort`: Represents a column and its sort rule.
-//! - `ColumnFilter`: Represents filter rules for a column.
-//! - `getConfig`, `establishConnector`, `removeConnector`: Manage configuration and connections.
-//! - `fetchData`, `fetchDataAsync`: Fetch data synchronously or asynchronously.
-//! - `execute`, `executeAsync`: Execute SQL statements.
-//! - `isConnected`: Check connection status.
-//! - `getSortQueryValueByKey`, `getFilterruleQueryValueByColumn`: Parse sort and filter queries.
-//! - `ReadAllTableDataForUserGroup`, `executeTableFilterQuery`: High-level data access functions.
+//! ### MsSqlWorker (enabled with `db_mssql` feature)
+//! Provides functions and types for working with Microsoft SQL Server, including:
+//! - Configuration and connection management
+//! - Query building and execution (sync and async)
+//! - Filter and sort rule parsing
+//! - Utility types for column sorting and filtering
 //!
-//! ## MySqlWorker (enabled with `db_mysql` feature)
-//! Provides methods for configuration, connection management, and data fetching for MySQL.
-//! - `BuildSqlExpression`: Build SQL expressions.
-//! - `getConfig`, `establishConnector`, `removeConnector`: Manage configuration and connections.
-//! - `fetchData`: Fetch data.
-//! - `isConnected`: Check connection status.
+//! ### MySqlWorker (enabled with `db_mysql` feature)
+//! Provides functions for working with MySQL, including:
+//! - Configuration and connection management
+//! - Query building and execution
 //!
-//! ## ODBClWorker (enabled with `db_odbc` feature)
-//! Provides methods for configuration, connection management, and data fetching for ODBC-compatible databases.
-//! - `getConfig`, `establishConnectorAutocommitOn`, `establishConnectorAutocommitOff`: Manage configuration and connections.
-//! - `fetchData`, `Execute`: Fetch data and execute statements.
-//! - `isConnected`: Check connection status.
+//! ### ODBClWorker (enabled with `db_odbc` feature)
+//! Provides functions for working with ODBC-compatible databases, including:
+//! - Configuration and connection management (autocommit on/off)
+//! - Query execution
 //!
-//! # Utility Functions
-//! - `testConnection`: Test database connectivity for the enabled backend.
+//! ## Utility Functions
+//! - `testConnection`: Attempts to establish a connection to the configured database using the provided path and JSON configuration. Returns `true` if the connection is successful.
 //!
-//! # Features
-//! - `db_mssql`: Enable Microsoft SQL Server support.
-//! - `db_mysql`: Enable MySQL support.
-//! - `db_odbc`: Enable ODBC support.
+//! ## Feature Flags
+//! - `db_mssql`: Enables MsSql support and related worker module.
+//! - `db_mysql`: Enables MySql support and related worker module.
+//! - `db_odbc`: Enables ODBC support and related worker module.
 //!
-//! # Dependencies
-//! - `welds`, `welds_connections`: Database abstraction and connection management.
-//! - `sqlx`: Used for MySQL row mapping.
-//! - `odbc`: Used for ODBC connections.
+//! ## Usage
 //!
-//! # Usage
-//! Enable the desired database backend feature and use the corresponding worker module for database operations.
+//! Enable the desired database backend via Cargo features and use the corresponding worker module for database operations.
+//!
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;

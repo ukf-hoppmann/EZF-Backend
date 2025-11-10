@@ -1,3 +1,11 @@
+/// Represents a response containing error information, typically used for database operations.
+///
+/// # Fields
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`, used to store the repository instance.
+///
+/// # Implementations
+/// - Implements the `IResponse` trait, providing access to the underlying repository.
+/// - Provides a `build` method to construct an `ErrorResponse` from error information, logging the invocation and storing the error details in an `ErrorRepository`.
 use function_name::named;
 use Entities::{
     Interfaces::IDataRepository::IDataRepository, Repositories::ErrorRepository::ErrorRepository,
