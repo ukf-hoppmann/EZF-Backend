@@ -12,6 +12,7 @@ RUN cargo update
 RUN /bin/sh run_make.sh
 CMD /bin/sh DTERMINAL start ; tail -f /dev/null
 
+
 # Docker commands to build and run the container:
 #--------------------------------------------------------------
 #docker exec -it --user root ezf-backend bash
