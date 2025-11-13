@@ -1,52 +1,57 @@
-//! # Rest API Definitions
+//! # Rest API Definitions for UserApi
 //!
-//! This module defines the REST API endpoints for the User API, including authentication, authorization, data retrieval, and persistence operations.
+//! This module defines the REST API endpoints for the UserApi service, including authentication, authorization, data retrieval, and data persistence operations. The endpoints are implemented using the Rocket web framework and are annotated for OpenAPI documentation generation via `rocket_okapi`.
 //!
 //! ## Endpoints Overview
 //!
 //! - **Authentication & Authorization**
-//!   - `getVersion`: Returns the backend service version.
-//!   - `getAuthorize`: Handles user authorization and redirects after login.
-//!   - `getRedirect`: Handles login redirection and session management.
-//!   - `getLoginUrl`: Returns the login URL for the application.
-//!   - `getLogoutUrl`: Returns the logout URL for the application.
-//!   - `getLogout`: Logs out the user and clears session cookies.
+//!   - `/version`: Returns the backend service version.
+//!   - `/authorize/<cookie>`: Handles user authorization and redirects after login.
+//!   - `/redirect`: Handles login redirection and session management.
+//!   - `/getLoginUrl`: Returns the login URL for authentication.
+//!   - `/getLogoutUrl`: Returns the logout URL for the current session.
+//!   - `/getlogout`: Logs out the current user and clears session cookies.
 //!
 //! - **Data Retrieval**
-//!   - `getTableRowCountTest` / `getTableRowCount`: Retrieves the row count for a specified table, with optional filtering.
-//!   - `getPatientListTest` / `getPatientList`: Retrieves a list of patients, with optional filtering.
-//!   - `getProcessListByIdTest` / `getProcessListById`: Retrieves a list of processes by template or patient ID.
-//!   - `getProcessByIdTest` / `getProcessById`: Retrieves a process by ID, supporting both template and process value IDs.
-//!   - `getFormByIdTest` / `getFormById`: Retrieves a form by process and form ID, supporting both template and process value IDs.
-//!   - `getViewByProcessIdRowCountTest` / `getViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
-//!   - `getViewByProcessIdTest` / `getViewByProcessId`: Retrieves a view by process ID.
+//!   - `/getTableRowCountTest` & `/getTableRowCount`: Retrieves the row count for a specified table.
+//!   - `/getPatientListTest` & `/getPatientList`: Retrieves a list of patients based on query parameters.
+//!   - `/getProcessListByIdTest` & `/getProcessListById`: Retrieves a list of processes by template or patient ID.
+//!   - `/getProcessByIdTest` & `/getProcessById`: Retrieves a process by its ID or template status.
+//!   - `/getFormByIdTest` & `/getFormById`: Retrieves a form by process and form ID.
+//!   - `/getViewByProcessIdRowCountTest` & `/getViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
+//!   - `/getViewByProcessIdTest` & `/getViewByProcessId`: Retrieves a view by process ID.
 //!
 //! - **Data Persistence**
-//!   - `persistLogFromUi`: Persists log messages from the UI with a specified log level.
-//!   - `persistProcessTemplate`: Persists a process template into the database.
-//!   - `persistProcessForm`: Persists a process form into the database.
-//!   - `persistPatient`: Persists patient data into the database.
+//!   - `/persistLogFromUi/<level>`: Persists log messages from the UI at a specified log level.
+//!   - `/persistProcessTemplate`: Persists a process template into the database.
+//!   - `/persistProcessForm`: Persists a process form into the database.
+//!   - `/persistPatient`: Persists patient data into the database.
 //!
 //! ## Internal Utilities
 //!
-//! - `extractFunctionNameFromTest`: Utility to extract the base function name from test endpoints.
-//! - `redirectToApiCall`: Utility to redirect test endpoints to their corresponding API calls.
+//! - `verifyValidTable`: Ensures that only supported tables (e.g., "PATIENTS") are used in certain operations.
+//! - `extractFunctionNameFromTest`: Utility to strip "Test" suffix from function names for routing.
+//! - `redirectToApiCall`: Constructs a redirect URL for test endpoints.
 //!
-//! ## Query Parameters
+//! ## Structs
 //!
-//! Many endpoints accept query parameters for filtering and identification, such as `table`, `filter`, `template`, `pid`, and `fid`. These are typically passed as URL query strings and may require base64 encoding for complex filters.
+//! - `QuerySearch`: Represents query parameters for search endpoints.
+//!
+//! ## Error Handling
+//!
+//! Most endpoints return a `Result<T, NetworkResponse>`, where `NetworkResponse` encapsulates error information for HTTP responses.
 //!
 //! ## Security
 //!
-//! Most endpoints require a valid JWT token for authentication and authorization, enforced via request guards.
+//! Endpoints are protected using JWT tokens and API keys, with user identity and authorization checks performed before sensitive operations.
 //!
 //! ## OpenAPI Integration
 //!
-//! Endpoints are annotated for OpenAPI documentation generation using `rocket_okapi`.
+//! Endpoints are annotated with `#[openapi]` for automatic OpenAPI documentation generation. Some internal endpoints are skipped from documentation using `#[openapi(skip = true)]`.
 //!
-//! ## Note
+//! ## Logging
 //!
-//! Some endpoints are marked with `#[openapi(skip = true)]` and are not included in the OpenAPI specification, as they are intended for internal use only.
+//! User actions and API calls are logged using the application's logging infrastructure, with support for different log levels and structured log messages.
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -91,11 +96,36 @@ use Entities::Data::{
     Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
-use Infrastructure::MainSetup::MainConfigFactory;
+use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
 #[derive(Default, FromForm, JsonSchema)]
 pub struct QuerySearch {
     pub(crate) testparams: String,
+}
+
+fn verifyValidTable(query: &'static str) -> Result<(), NetworkResponse> {
+    let tablename = Common::Net::getUrlQueryValueByKey(
+        query,
+        &Common::Database::UriQueryKey::Table.to_string(),
+    );
+
+    let result;
+    if let Some(name) = tablename.as_ref() {
+        let tableResult = name.to_uppercase().parse::<VerifiedTables>();
+        let table = match tableResult {
+            Ok(VerifiedTables::PATIENTS) => Ok(()),
+            _ => Err(NetworkResponse::BadRequest(
+                "Only 'patients' table is supported for this operation".to_string(),
+            )),
+        };
+        result = table;
+    } else {
+        result = Err(NetworkResponse::BadRequest(
+            "Table name is missing for this operation".to_string(),
+        ));
+    }
+
+    result
 }
 
 fn extractFunctionNameFromTest(functionName: &str) -> &str {
@@ -169,9 +199,12 @@ pub fn getAuthorize(
 
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
+    let firstname = urlencoding::encode(token.0 .1 .1 .0).to_string();
+    let lastname = urlencoding::encode(token.0 .1 .1 .1).to_string();
+
     let url = format!(
         "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin, token.0 .1 .1 .0, token.0 .1 .1 .1
+        mainConfig.redirectafterlogin, &firstname, &lastname
     );
 
     Ok(Redirector::to(url))
@@ -295,6 +328,7 @@ pub fn getTableRowCount(
     LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -335,6 +369,7 @@ pub fn getPatientList(
     LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Patient list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -576,6 +611,7 @@ pub fn getViewByProcessIdRowCount(
     LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -617,6 +653,7 @@ pub fn getViewByProcessId(
     LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,

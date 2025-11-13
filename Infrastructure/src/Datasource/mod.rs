@@ -35,6 +35,14 @@ pub(crate) fn GetMainConfigPath() -> PathBuf {
 
 custom_derive! {
     #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum VerifiedTables {
+        #[default]
+        PATIENTS = 0x1,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum QueryType {
         #[default]
         Unknown = 0x0,

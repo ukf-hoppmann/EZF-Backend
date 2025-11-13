@@ -35,8 +35,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
         CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, PATIENTS_TABLENAME, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART,
-        SELECT_WITH_TABLE_PART,
+        CREATEDBY_COLUMN, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
     },
     InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
     Transformation::Query::UserGroups::CreateUserGroupIds,
@@ -53,6 +52,7 @@ use Entities::{
     Data::PatientCore::{Identifier, PatientCore, Sex},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
+use Infrastructure::Datasource::VerifiedTables;
 
 pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
@@ -81,7 +81,7 @@ pub(crate) async fn CreatePatientlist(
     }
 
     let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
-        .unwrap_or(PATIENTS_TABLENAME.to_string());
+        .unwrap_or(VerifiedTables::PATIENTS.to_string().to_lowercase());
     let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
     let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
     let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();

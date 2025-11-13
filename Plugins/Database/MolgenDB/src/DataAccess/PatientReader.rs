@@ -28,8 +28,7 @@
 pub(crate) mod PatientReader {
     use crate::{
         Filtering::CachedFilterManager::{
-            PATIENTS_TABLENAME, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART,
-            SELECT_WITH_TABLE_PART,
+            SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
         },
         InternalData::patient::DBPatient,
     };
@@ -38,6 +37,7 @@ pub(crate) mod PatientReader {
     use strfmt::strfmt;
     use welds::{state::DbState, Client, WeldsError};
     use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
+    use Infrastructure::Datasource::VerifiedTables;
 
     /// Function that get the data for each attribute
     ///
@@ -49,7 +49,11 @@ pub(crate) mod PatientReader {
         elements: &str,
         connector: &dyn Client,
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
-        let sqlTablePart = SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, column, elements]);
+        let sqlTablePart = SELECT_TABLE_PART.format(&[
+            &VerifiedTables::PATIENTS.to_string().to_lowercase(),
+            column,
+            elements,
+        ]);
         let mut sqlExpression = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
         let mut sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
 

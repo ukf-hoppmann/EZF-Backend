@@ -1,17 +1,15 @@
 /// Logs information about an authorized user for a specific API function.
 ///
-/// This function logs the user identifier and additional authorization details
-/// at different log levels (Debug and Info) using the application's logging system.
-/// The user information is extracted from the provided JWT token.
+/// This function logs two messages:
+/// 1. The user identifier and the API function being accessed, at the debug level.
+/// 2. The authorized user's details (including user name and additional info), at the info level.
 ///
 /// # Arguments
-///
 /// * `function` - The name of the API function being accessed.
-/// * `token` - A reference to the JWT token containing user identification and authorization data.
+/// * `token` - A reference to the JWT token containing user identification information.
 ///
 /// # Example
-///
-/// ```rust
+/// ```ignore
 /// LogAuthorizedUser("get_user", &token);
 /// ```
 pub mod ApiDef;
