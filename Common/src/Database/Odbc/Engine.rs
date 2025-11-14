@@ -99,13 +99,13 @@ pub(crate) mod OdbcQueryFacotry {
             | ffi::SqlDataType::SQL_TIME
             | ffi::SqlDataType::SQL_TIMESTAMP => {
                 let ref data = unsafe {
-                    #[cfg(target_os = "macos")]
+                    #[cfg(feature = "without_docker")]
                     {
                         std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
                             .to_string_lossy()
                             .to_string()
                     }
-                    #[cfg(target_os = "linux")]
+                    #[cfg(feature = "docker")]
                     {
                         // Fallback for other platforms, assuming UTF-8 string
                         std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
