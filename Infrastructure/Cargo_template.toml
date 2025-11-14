@@ -1,6 +1,6 @@
 [package]
-name = "BackendSrv"
-version = "1.6.85"
+name = "Infrastructure"
+version = "1.6.87"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -8,17 +8,18 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-odbc = { path = "../odbc-rs"}
-UserApi = {path = "../UserApi", features = ["swagger"]}
-Common = {path = "../Common", features = ["db_mssql"]}
+Common = {path = "../Common", features = ["db_mssql", "docker"]}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
-Infrastructure = {path = "../Infrastructure"}
-glob = "0.3.1"
-tokio = "*"
+anyhow = "1.0.80"
+log = "0.4.20"
+base64 = "0.22.0"
 serde = "*"
 serde_json = "*"
-chrono = { version = "0.4.38", features = ["serde"] }
-rweb = { version = "0.6", features = ["openapi"] }
-clap = {version = "4.5", features = ["derive"]}
+serde_derive = "*"
+enum_derive = "0.1.7"
+custom_derive = "0.1.7"
+function_name = "0.3.0"
+string-builder = "0.2.0"
+tokio = { version = "1", features = ["full"] }
 uuid = { version = "*", features = ["v4", "serde"] }

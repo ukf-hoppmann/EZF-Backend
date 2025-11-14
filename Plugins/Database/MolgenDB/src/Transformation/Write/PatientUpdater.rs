@@ -7,7 +7,6 @@ use crate::{
     InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},
 };
 use base64::{engine::general_purpose, Engine};
-use chrono::NaiveDate;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::PatientCore::{PatientCore, Sex};
@@ -31,12 +30,18 @@ pub(crate) async fn SavePatient(
         Sex::Unknown => sex = "u".to_string(),
     }
 
-    let mut date = NaiveDate::default();
+    let mut date = None;
     if let Some(dateStr) = patient.date_of_birth.as_str() {
         date = match chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d") {
-            Ok(date) => date.clone(),
-            Err(_) => return Err(WeldsError::InsertFailed("- Invalid date".to_string())),
+            Ok(date) => Some(date.clone()),
+            Err(_) => None,
         };
+        if date.is_none() {
+            date = match chrono::NaiveDateTime::parse_from_str(dateStr, "%Y-%m-%dT%H:%M:%S%.fZ") {
+                Ok(date) => Some(date.date()),
+                Err(_) => return Err(WeldsError::InsertFailed("- Invalid date".to_string())),
+            };
+        }
     }
 
     if isNew {
@@ -47,7 +52,7 @@ pub(crate) async fn SavePatient(
                 &patient.first_name,
                 &patient.last_name,
                 &patient.primary_hospital_id,
-                &date,
+                date.as_ref().unwrap(),
                 &sex,
                 userId,
             ],

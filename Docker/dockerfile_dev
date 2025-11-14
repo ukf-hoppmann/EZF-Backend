@@ -2,6 +2,7 @@ FROM rust:latest
 EXPOSE 8081
 ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=1
+ENV EZFBACKEND_DOCKERIZED=1
 ENV EZFBACKEND_SHAREDLIBS=so
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux

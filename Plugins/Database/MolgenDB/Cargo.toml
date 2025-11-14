@@ -1,6 +1,6 @@
 [package]
 name = "MolgenDB"
-version = "1.6.85"
+version = "1.6.87"
 edition = "2021"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Molgen database access (MS SQL Server)"
@@ -9,7 +9,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["db_mssql", "db_odbc"] }
+Common = {path = "../../../Common", features = ["db_mssql", "db_odbc", "without_docker"] }
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
