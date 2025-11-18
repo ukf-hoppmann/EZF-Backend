@@ -85,6 +85,7 @@ pub(crate) async fn CreatePatientlist(
     let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
     let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
     let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
+    let mut blankConditions = Vec::default();
 
     let patients = getTableFilterResults::<PatientCore, DBPatient>(
         &INSTANCE,
@@ -92,6 +93,7 @@ pub(crate) async fn CreatePatientlist(
         &sqlSelectionHeader,
         &sqlExtension,
         filterUri,
+        blankConditions.as_mut(),
         connector,
     )
     .await?;

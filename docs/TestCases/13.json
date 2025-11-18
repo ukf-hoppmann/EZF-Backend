@@ -106,8 +106,9 @@
             "enum_values": [
               "Therapie nicht ausgesch\u00f6pft",
               "Dx in den letzten 2 Jahren",
-              "keine MV-EV",
-              "technisch nicht m\u00f6glich"
+              "Einwilligung verweigert",
+              "Einwilligungsdokumente nicht zur\u00fcckgehalten",
+              "Andere patientenbezogene Gr\u00fcnde"
             ]
           },
           {
@@ -220,6 +221,30 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 6
+          },
+          {
+              "field_id": null,
+              "field_name": "Durchf\u00fchrung m\u00f6glich?",
+              "field_type": "bool",
+              "field_value": null,
+              "field_mandatory": false,
+              "field_order": 7
+          },
+          {
+              "field_id": null,
+              "field_name": "MV Nummer",
+              "field_type": "str",
+              "field_value": null,
+              "field_mandatory": false,
+              "field_order": 8
+          },
+          {
+              "field_id": null,
+              "field_name": "QC erfolgreich?",
+              "field_type": "bool",
+              "field_value": null,
+              "field_mandatory": false,
+              "field_order": 9
           }
         ]
       },

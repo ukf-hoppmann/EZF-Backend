@@ -1,44 +1,70 @@
-/// Manages cached filtering logic for database queries, including filter parsing,
-/// query deserialization, and cache management for filtered data objects.
-///
-/// # Type Parameters
-/// - `T`: The data type implementing `IData`, representing the filtered entity.
-///
-/// # Fields
-/// - `filterUri`: The URI string representing the filter.
-/// - `filterQuery`: The deserialized filter query, if available.
-/// - `_cachedData`: A cache mapping row identifiers to vectors of data objects.
-///
-/// # Constants
-/// Provides SQL query templates and table/column name constants for constructing
-/// dynamic queries with filtering and sorting.
-///
-/// # Methods
-/// - `reset`: Resets the filter manager to its default state.
-/// - `build`: Constructs a new filter manager from a filter string.
-/// - `rebuild`: Rebuilds the filter manager state from a filter string, parsing and deserializing the filter query.
-/// - `mustFilterd`: Determines if filtering is required based on the presence of a table name or filter query.
-///
-/// # Modules
-/// ## `CacheFactory`
-/// Provides a singleton-based factory for managing instances of `FilterManager`:
-/// - `SingletonReader`: Thread-safe wrapper for `FilterManager`.
-/// - `getInstance`: Retrieves or initializes a singleton instance.
-/// - `createFilterManager`: Initializes or rebuilds a filter manager and checks if filtering is needed.
-/// - `_rebuild`: Rebuilds the filter manager state.
-/// - `getTableFilterResults`: Asynchronously executes a filtered table query and returns the results.
-///
-/// # Usage
-/// Designed for use in database plugins requiring dynamic, cached filtering of entities,
-/// supporting thread-safe access and integration with async database clients.
+//! # CachedFilterManager
+//!
+//! This module provides functionality for managing and applying cached filters to database queries
+//! in the context of the MolgenDB plugin. It includes the `FilterManager` struct, which handles
+//! filter parsing, caching, and application, as well as the `CacheFactory` submodule, which
+//! provides singleton management and utility functions for filter managers.
+//!
+//! ## Constants
+//! - `JOIN_SORTING`: SQL join clause for sorting values.
+//! - `USER_TABLENAME`, `PROCESSID_COLUMN`, `USERNAME_COLUMN`, `CREATEDBY_COLUMN`: Common table/column names.
+//! - `IN_SELECT_PART`, `SELECT_TABLE_PART`, `SELECT_WITH_TABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_PART`,
+//!   `SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART`, `SELECT_EXTENSION_TABLE_PART`: SQL query templates.
+//!
+//! ## Structs
+//! - `FilterManager<T>`: Manages filter state, cache, and filter query deserialization for a generic data type `T`.
+//! - `SingletonReader<T>`: Thread-safe singleton wrapper for a `FilterManager<T>` instance.
+//!
+//! ## Key Methods (FilterManager)
+//! - `reset()`: Resets the filter manager state.
+//! - `build(filter: &str) -> Self`: Constructs a new filter manager from a filter string.
+//! - `rebuild(&mut self, filter: &str) -> bool`: Rebuilds the filter manager state from a filter string.
+//! - `mustFilterd(&self, tablename: Option<String>) -> bool`: Determines if filtering is required.
+//! - `createFilteredViewByProcess(...)`: Asynchronously builds a filtered view by process, populating form and field data.
+//!
+//! ## Submodule: CacheFactory
+//! Provides singleton management and utility functions for filter managers.
+//!
+//! - `getInstance<T>(...)`: Returns a singleton instance of `SingletonReader<T>`.
+//! - `createFilterManager<T>(...)`: Initializes or rebuilds a filter manager for a given filter URI.
+//! - `_rebuild<T>(...)`: Rebuilds the filter manager state.
+//! - `getTableFilterResults<T1, T2>(...)`: Executes a filtered table query and returns results.
+//! - `createFilteredViewByProcess<T>(...)`: Asynchronously creates a filtered view by process using the singleton manager.
+//!
+//! ## Usage
+//! Use this module to manage and apply complex filter logic to database queries, with support for
+//! caching and singleton access patterns. Designed for use with the MolgenDB backend and Welds ORM.
+//!
+//! ## Dependencies
+//! - `welds`: Database ORM
+//! - `serde_json`: JSON serialization/deserialization
+//! - `base64`: Encoding/decoding filter queries
+//! - `strfmt`: String formatting for SQL templates
+//! - `anyhow`: Error handling
+//!
+//! ## Safety & Concurrency
+//! The `CacheFactory` module uses `Mutex` and `OnceLock` to ensure thread-safe singleton access to filter managers.
+use crate::{
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::{
+        ProcessFieldsByFormsResultData, ProcessValueIdsByProcessIdResultData,
+        ProcessViewTableResultData,
+    },
+};
 use base64::{engine::general_purpose, Engine};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use strfmt::strfmt;
+use welds::{state::DbState, Client, WeldsError};
 use Common::{
-    Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
+    Database::{Filter::FilterQuery::FilterRoot, MsSqlWorker::fetchDataAsync, UriQueryKey},
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
 };
-use Entities::Interfaces::IData::IData;
+use Entities::{
+    Data::{FieldCore::Field, ViewByProcessCore::ViewByForm},
+    Interfaces::IData::IData,
+};
+use Infrastructure::Datasource::QueryType;
 
 pub(crate) const JOIN_SORTING: &'static str = "LEFT JOIN @sortedvalues sortedvalues ON 
     sortedvalues.patId = pat.id";
@@ -121,17 +147,170 @@ where
     fn mustFilterd(&self, tablename: Option<String>) -> bool {
         tablename.is_some() || self.filterQuery.is_some()
     }
+
+    async fn createFilteredViewByProcess(
+        &self,
+        processId: &String,
+        processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
+        formHash: &mut HashMap<String, HashMap<String, ViewByForm>>,
+        connector: &dyn Client,
+    ) -> anyhow::Result<(), WeldsError> {
+        let ref patientIds = processValues
+            .iter()
+            .map(|x| format!("''{}''", x.patient_id))
+            .collect::<Vec<_>>()
+            .join(",");
+
+        let mut sqlExpression =
+            GetQueryExpression(&QueryType::QueryProcessViewTableResultData.to_string()).unwrap();
+        let mut vars: HashMap<String, String> = HashMap::new();
+        vars.insert("PROCID".to_string(), format!("''{}''", processId));
+        vars.insert("PATIENTIDS".to_string(), format!("({})", patientIds));
+        sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
+
+        let processViewTableResultData =
+            fetchDataAsync::<ProcessViewTableResultData>(&sqlExpression, &[], connector).await?;
+
+        sqlExpression =
+            GetQueryExpression(&QueryType::QueryProcessFieldsByFormResultData.to_string()).unwrap();
+
+        let processFieldsByFormsResultData = fetchDataAsync::<ProcessFieldsByFormsResultData>(
+            &sqlExpression,
+            &[processId],
+            connector,
+        )
+        .await?;
+
+        let fields = processFieldsByFormsResultData
+            .iter()
+            .map(|x| {
+                (
+                    String::from(x.form_id.as_str()),
+                    Field {
+                        field_id: Some(x.field_id.clone()),
+                        field_name: x.field_name.clone(),
+                        field_abbreviation: Some(x.field_abbreviation.clone()),
+                        field_label: Some(x.field_label.clone()),
+                        field_type: x.field_type.clone(),
+                        field_mandatory: Some(x.field_mandatory),
+                        field_value: serde_json::Value::Null,
+                        field_order: Some(x.field_order),
+                        active: Some(x.active),
+                        enum_values: None,
+                    },
+                )
+            })
+            .collect::<HashSet<(String, Field)>>();
+
+        let hashedFields: HashMap<String, Vec<Field>> =
+            fields
+                .iter()
+                .cloned()
+                .fold(HashMap::new(), |mut acc, (form_id, field)| {
+                    acc.entry(form_id).or_insert_with(Vec::new).push(field);
+                    acc
+                });
+
+        for tableView in processViewTableResultData.iter() {
+            if !formHash.contains_key(&tableView.patientId) {
+                formHash.insert(tableView.patientId.clone(), HashMap::default());
+            }
+
+            let map = formHash.get_mut(&tableView.patientId).unwrap();
+            if !map.contains_key(&tableView.formId) {
+                let form_id = tableView.formId.clone();
+                let fields = hashedFields.get(&form_id).unwrap().clone();
+                map.insert(form_id.clone(), ViewByForm { form_id, fields });
+            }
+
+            let fieldOption = map.iter_mut().find(|s| s.0.eq(&tableView.formId));
+            if let Some(fieldTuple) = fieldOption {
+                if !tableView.text_field_id.is_empty() {
+                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+                        (**s)
+                            .field_id
+                            .as_ref()
+                            .unwrap()
+                            .eq(&tableView.text_field_id)
+                    });
+                    if let Some(field) = fieldOption {
+                        field.field_value =
+                            serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
+                    }
+                }
+                if !tableView.date_field_id.is_empty() {
+                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+                        (**s)
+                            .field_id
+                            .as_ref()
+                            .unwrap()
+                            .eq(&tableView.date_field_id)
+                    });
+                    if let Some(field) = fieldOption {
+                        field.field_value = serde_json::Value::from(
+                            tableView.date_value.as_ref().unwrap().date().to_string(),
+                        );
+                    }
+                }
+                if !tableView.bool_field_id.is_empty() {
+                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+                        (**s)
+                            .field_id
+                            .as_ref()
+                            .unwrap()
+                            .eq(&tableView.bool_field_id)
+                    });
+                    if let Some(field) = fieldOption {
+                        field.field_value = serde_json::Value::from(tableView.bool_value);
+                    }
+                }
+                if !tableView.number_field_id.is_empty() {
+                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+                        (**s)
+                            .field_id
+                            .as_ref()
+                            .unwrap()
+                            .eq(&tableView.number_field_id)
+                    });
+                    if let Some(field) = fieldOption {
+                        field.field_value = serde_json::Value::from(tableView.number_value);
+                    }
+                }
+                if !tableView.enum_field_id.is_empty() {
+                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+                        (**s)
+                            .field_id
+                            .as_ref()
+                            .unwrap()
+                            .eq(&tableView.enum_field_id)
+                    });
+                    if let Some(field) = fieldOption {
+                        field.field_value =
+                            serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
 }
 
 pub(crate) mod CacheFactory {
-    use crate::Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING};
-    use std::sync::{Mutex, OnceLock};
+    use crate::{
+        Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING},
+        InternalData::Scheme::ProcessValueIdsByProcessIdResultData,
+    };
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, OnceLock},
+    };
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
-        Database::{MsSqlWorker::executeTableFilterQuery, UriQueryKey},
+        Database::{FilterFunctionKey, MsSqlWorker::executeTableFilterQuery, UriQueryKey},
         Net::getUrlQueryValueByKey,
     };
-    use Entities::Interfaces::IData::IData;
+    use Entities::{Data::ViewByProcessCore::ViewByForm, Interfaces::IData::IData};
 
     pub(crate) struct SingletonReader<T>
     where
@@ -158,7 +337,7 @@ pub(crate) mod CacheFactory {
         })
     }
 
-    pub fn createFilterManager<T>(
+    pub(crate) fn createFilterManager<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         filterUri: &'static str,
     ) -> bool
@@ -182,12 +361,13 @@ pub(crate) mod CacheFactory {
         manager.rebuild(filter);
     }
 
-    pub async fn getTableFilterResults<T1, T2>(
+    pub(crate) async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,
         sqlSelectionHeader: &str,
         sqlExtension: &str,
         filterUri: &'static str,
+        blankConditions: &mut Vec<(String, Option<FilterFunctionKey>)>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T2>>, WeldsError>
     where
@@ -209,6 +389,7 @@ pub(crate) mod CacheFactory {
                 sqlExtension,
                 JOIN_SORTING,
                 manager.filterQuery.as_ref(),
+                blankConditions,
                 connector,
             )
             .await?;
@@ -219,5 +400,22 @@ pub(crate) mod CacheFactory {
         Err(WeldsError::Other(anyhow::anyhow!(
             "No correct sort/filter rules defined for the query."
         )))
+    }
+
+    pub(crate) async fn createFilteredViewByProcess<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        processId: &String,
+        processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
+        formHash: &mut HashMap<String, HashMap<String, ViewByForm>>,
+        connector: &dyn Client,
+    ) -> anyhow::Result<(), WeldsError>
+    where
+        T: IData + Default + 'static,
+    {
+        let s = getInstance(instance, None);
+        let manager = s.inner.lock().unwrap();
+        manager
+            .createFilteredViewByProcess(processId, processValues, formHash, connector)
+            .await
     }
 }

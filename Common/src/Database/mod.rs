@@ -380,6 +380,7 @@ pub mod MsSqlWorker {
         sqlExtension: &str,
         sortJoinigQuery: &str,
         filterQuery: Option<&FilterRoot>,
+        blankConditions: &mut Vec<(String, Option<FilterFunctionKey>)>,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
@@ -392,6 +393,7 @@ pub mod MsSqlWorker {
             sqlExtension,
             sortJoinigQuery,
             filterQuery,
+            blankConditions,
         )?;
 
         crate::Logging::Logger::Log::Dump(

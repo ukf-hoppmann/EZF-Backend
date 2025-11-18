@@ -1,59 +1,57 @@
-/// Creates a view of process data by process ID, assembling patient and form field information
-/// for the specified processes. This function performs the following steps:
-///
-/// 1. Parses query expressions and options to extract user, filter, and process ID information.
-/// 2. Handles user group support and reorganizes user groups if enabled.
-/// 3. Optionally applies filters to the query if a filter is specified.
-/// 4. Retrieves process value data and checks if the specified process exists and has data.
-/// 5. For each process, gathers related patient and form field data, including field values
-///    (text, date, boolean, number, enum) and patient identifiers.
-/// 6. Constructs a `ViewByProcess` structure containing all relevant patient and form data,
-///    and appends it to the repository.
+/// Asynchronously creates a `ViewByProcess` object for a given process ID, applying optional filters and user group logic.
 ///
 /// # Arguments
 ///
-/// * `processes` - A vector of `DbState<DBProcess>` representing the processes to query.
-/// * `expressions` - A vector of query expression strings used to build SQL queries and options.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where results are stored.
-/// * `connector` - A database client implementing the `Client` trait for executing queries.
+/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
+/// * `expressions` - A reference to a vector of `String` containing query expressions and options.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting view will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the view is successfully created and data is appended to the repository,
-/// or a `WeldsError` if the process ID is not found or another error occurs during execution.
+/// * `Ok(())` if the view was successfully created and added to the repository.
+/// * `Err(WeldsError)` if an error occurred during the process, such as missing process ID or database errors.
+///
+/// # Behavior
+///
+/// - Parses the provided expressions to extract the working user, query expression, and optional filter.
+/// - Handles user group support and reorganizes user groups if enabled.
+/// - Applies filters if provided, using a filter manager and filter URI.
+/// - Retrieves process values from the database based on the process ID and filters.
+/// - Constructs a `ViewByProcess` object, populating it with patient and form data.
+/// - Fetches patient identifiers and attaches them to the corresponding patient core data.
+/// - Stores the resulting view in the provided repository.
 ///
 /// # Errors
 ///
-/// Returns an error if:
-/// - The process ID is not found in the query or does not match any provided process.
-/// - Any database query fails or returns an error.
-/// - Required data is missing from the query expressions or results.
+/// Returns a `WeldsError` if:
+/// - The process ID is missing or invalid.
+/// - Database queries fail.
+/// - No matching process is found.
 ///
-/// # Async
+/// # Example
 ///
-/// This function is asynchronous and should be awaited.
+/// ```ignore
+/// let result = CreateViewByProcessId(&processes, &expressions, &mut repository, &connector).await;
+/// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CacheFactory::{
+            createFilterManager, createFilteredViewByProcess, getTableFilterResults,
+            SingletonReader,
+        },
         CREATEDBY_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
         SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
     },
     InternalData::{
         process::DBProcess,
-        Scheme::{
-            PatientIdentifierListResultData, ProcessFieldsByFormsResultData,
-            ProcessValueIdsByProcessIdResultData, ProcessViewTableResultData,
-        },
+        Scheme::{PatientIdentifierListResultData, ProcessValueIdsByProcessIdResultData},
     },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::OnceLock,
-};
-use strfmt::strfmt;
+use std::{collections::HashMap, sync::OnceLock};
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
     Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
@@ -62,10 +60,9 @@ use Common::{
 };
 use Entities::{
     Data::{
-        FieldCore::Field,
         PatientCore::{Identifier, PatientCore, Sex},
         ProcessCore::Process,
-        ViewByProcessCore::{ViewByForm, ViewByPatient, ViewByProcess},
+        ViewByProcessCore::{ViewByPatient, ViewByProcess},
     },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
@@ -107,6 +104,8 @@ pub(crate) async fn CreateViewByProcessId(
 
     let sqlExtension;
     let processValues;
+    let mut blankConditions = Vec::default();
+
     let sqlSelectionHeader = expression.format(&[elements]);
     if filter.is_none() || !runFilters {
         sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
@@ -130,6 +129,7 @@ pub(crate) async fn CreateViewByProcessId(
         &sqlSelectionHeader,
         &sqlExtension,
         filterUri,
+        blankConditions.as_mut(),
         connector,
     )
     .await?;
@@ -141,144 +141,16 @@ pub(crate) async fn CreateViewByProcessId(
 
     if foundProcessOption.is_some() && !processValues.is_empty() {
         let mut viewByProcess = ViewByProcess::default();
+        let mut formHash = HashMap::default();
 
-        let ref patientIds = processValues
-            .iter()
-            .map(|x| format!("''{}''", x.patient_id))
-            .collect::<Vec<_>>()
-            .join(",");
-
-        let mut sqlExpression =
-            GetQueryExpression(&QueryType::QueryProcessViewTableResultData.to_string()).unwrap();
-        let mut vars: HashMap<String, String> = HashMap::new();
-        vars.insert("PROCID".to_string(), format!("''{}''", processId));
-        vars.insert("PATIENTIDS".to_string(), format!("({})", patientIds));
-        sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
-
-        let processViewTableResultData =
-            fetchDataAsync::<ProcessViewTableResultData>(&sqlExpression, &[], connector).await?;
-
-        sqlExpression =
-            GetQueryExpression(&QueryType::QueryProcessFieldsByFormResultData.to_string()).unwrap();
-
-        let processFieldsByFormsResultData = fetchDataAsync::<ProcessFieldsByFormsResultData>(
-            &sqlExpression,
-            &[processId],
+        createFilteredViewByProcess(
+            &INSTANCE,
+            processId,
+            &processValues,
+            &mut formHash,
             connector,
         )
         .await?;
-
-        let mut formHash: HashMap<String, HashMap<String, ViewByForm>> = HashMap::default();
-        let fields = processFieldsByFormsResultData
-            .iter()
-            .map(|x| {
-                (
-                    String::from(x.form_id.as_str()),
-                    Field {
-                        field_id: Some(x.field_id.clone()),
-                        field_name: x.field_name.clone(),
-                        field_abbreviation: Some(x.field_abbreviation.clone()),
-                        field_label: Some(x.field_label.clone()),
-                        field_type: x.field_type.clone(),
-                        field_mandatory: Some(x.field_mandatory),
-                        field_value: serde_json::Value::Null,
-                        field_order: Some(x.field_order),
-                        active: Some(x.active),
-                        enum_values: None,
-                    },
-                )
-            })
-            .collect::<HashSet<(String, Field)>>();
-
-        let hashedFields: HashMap<String, Vec<Field>> =
-            fields
-                .iter()
-                .cloned()
-                .fold(HashMap::new(), |mut acc, (form_id, field)| {
-                    acc.entry(form_id).or_insert_with(Vec::new).push(field);
-                    acc
-                });
-
-        for tableView in processViewTableResultData.iter() {
-            if !formHash.contains_key(&tableView.patientId) {
-                formHash.insert(tableView.patientId.clone(), HashMap::default());
-            }
-
-            let map = formHash.get_mut(&tableView.patientId).unwrap();
-            if !map.contains_key(&tableView.formId) {
-                let form_id = tableView.formId.clone();
-                let fields = hashedFields.get(&form_id).unwrap().clone();
-                map.insert(form_id.clone(), ViewByForm { form_id, fields });
-            }
-
-            let fieldOption = map.iter_mut().find(|s| s.0.eq(&tableView.formId));
-            if let Some(fieldTuple) = fieldOption {
-                if !tableView.text_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.text_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value =
-                            serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
-                    }
-                }
-                if !tableView.date_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.date_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(
-                            tableView.date_value.as_ref().unwrap().date().to_string(),
-                        );
-                    }
-                }
-                if !tableView.bool_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.bool_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(tableView.bool_value);
-                    }
-                }
-                if !tableView.number_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.number_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(tableView.number_value);
-                    }
-                }
-                if !tableView.enum_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.enum_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value =
-                            serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
-                    }
-                }
-            }
-        }
 
         for processValue in processValues.iter() {
             let mut viewByPatient = ViewByPatient::default();
@@ -293,6 +165,26 @@ pub(crate) async fn CreateViewByProcessId(
                     .iter()
                     .map(|(_k, v)| v.clone())
                     .collect::<Vec<_>>();
+
+                if !blankConditions.is_empty() {
+                    let s = viewByPatient
+                        .fieldsByForms
+                        .iter()
+                        .map(|s| s.fields.clone())
+                        .find(|s| {
+                            s.iter()
+                                .find(|i| {
+                                    blankConditions.iter().any(|blanks| {
+                                        blanks.0.eq(i.field_id.as_ref().unwrap())
+                                            && !i.field_value.is_null()
+                                    })
+                                })
+                                .is_some()
+                        });
+                    if s.is_some() {
+                        continue;
+                    }
+                }
             }
 
             patientCore.id = Some(processValue.patient_id.clone());

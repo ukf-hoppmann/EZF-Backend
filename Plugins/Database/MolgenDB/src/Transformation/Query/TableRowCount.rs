@@ -78,6 +78,7 @@ pub(crate) async fn GetTableRowCount(
         let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
         let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
         let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
+        let mut blankConditions = Vec::default();
 
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
@@ -85,6 +86,7 @@ pub(crate) async fn GetTableRowCount(
             &sqlSelectionHeader,
             &sqlExtension,
             filterUri,
+            blankConditions.as_mut(),
             connector,
         )
         .await?;

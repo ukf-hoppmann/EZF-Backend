@@ -73,6 +73,7 @@ pub(crate) async fn InsertOrUpdateProcess(
 
     let expression =
         GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string()).unwrap();
+
     let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
         &expression,
         &[processName],
@@ -93,20 +94,22 @@ pub(crate) async fn InsertOrUpdateProcess(
             process.process_id = Some(uuid::Uuid::new_v4().to_string());
         }
 
-        let transactionResult = executeAsync(
-            insertProcessExpression,
-            &[process.process_id.as_ref().unwrap(), processName, userId],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+        if processes.is_empty() {
+            let transactionResult = executeAsync(
+                insertProcessExpression,
+                &[process.process_id.as_ref().unwrap(), processName, userId],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
 
-        processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-            &expression,
-            &[processName],
-            transaction,
-        )
-        .await?;
+            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+                &expression,
+                &[processName],
+                transaction,
+            )
+            .await?;
+        }
 
         if !processes.is_empty() {
             process.process_id = Some(processes.first().unwrap().id.clone());

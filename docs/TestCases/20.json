@@ -15,7 +15,7 @@
       {
         "form_id": "4f0e4890-76b6-4946-b839-77d663d77afc",
         "form_name": "HumGen Koordination",
-        "form_label": "HumGen Koordination",
+        "form_label": "Koordination",
         "form_position": 0,
         "active": true,
         "form_fields": [
@@ -159,7 +159,7 @@
       {
         "form_id": "1d816f07-d8ac-4811-979b-9dec42653931",
         "form_name": "HumGen Labor",
-        "form_label": "HumGen Labor",
+        "form_label": "Labor",
         "form_position": 1,
         "active": true,
         "form_fields": [
@@ -247,7 +247,7 @@
       },
       {
         "form_id": "251b5723-72cd-4033-aefd-6f7ce2022340",
-        "form_name": "DIZ",
+        "form_name": "HumGen DIZ",
         "form_label": "DIZ",
         "form_position": 2,
         "active": true,
@@ -276,7 +276,7 @@
       },
       {
         "form_id": "73d74a04-dd5f-4337-bc96-9559e2c59cea",
-        "form_name": "IBSM",
+        "form_name": "HumGen IBSM",
         "form_label": "IBSM",
         "form_position": 3,
         "active": true,
@@ -305,7 +305,7 @@
       },
       {
         "form_id": "e24b8873-8538-46cb-8601-a91b1a0acd68",
-        "form_name": "G2",
+        "form_name": "HumGen G2",
         "form_label": "G2",
         "form_position": 4,
         "active": true,

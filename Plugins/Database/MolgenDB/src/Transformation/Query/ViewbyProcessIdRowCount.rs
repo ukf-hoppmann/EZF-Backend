@@ -1,40 +1,44 @@
-/// Retrieves the row count for a view filtered by a specific process ID.
-///
-/// This asynchronous function constructs and executes a query to count the number of rows
-/// in a view table associated with a given process ID, optionally applying additional filters.
-/// It supports user group filtering and caching of filter results. The result is stored in the
-/// provided `ResultDataRepository`.
+/// Retrieves the row count for a view filtered by process ID, applying optional filters and user group support.
 ///
 /// # Arguments
 ///
 /// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
-/// * `expressions` - A reference to a vector of strings containing query expressions and options.
+/// * `expressions` - A reference to a vector of `String` containing query expressions and options.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the row count was successfully retrieved and stored in the repository,
-/// or a `WeldsError` wrapped in `anyhow::Result` if an error occurred (e.g., no rows found,
-/// missing process ID, or query execution failure).
+/// Returns `Ok(())` if the row count was successfully determined and stored in the repository, or a `WeldsError` wrapped in `Err` if no rows were found or an error occurred during processing.
 ///
 /// # Errors
 ///
 /// Returns an error if:
-/// - The process ID is not found in the query.
+/// - No valid process ID is found in the query.
 /// - No rows are found for the specified table.
-/// - The process ID does not match any in the provided processes.
-/// - Any database or query execution error occurs.
+/// - Any database or filter operation fails.
+///
+/// # Details
+///
+/// - Parses the provided expressions to extract the working user, query expression, and optional filter.
+/// - Handles user group support if enabled in the configuration.
+/// - Applies filters using a filter manager if a filter is specified.
+/// - Retrieves process values from the database, optionally applying filters.
+/// - If blank conditions are present, further filters the results based on form field values.
+/// - Stores the resulting row count as a string in the provided repository.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let result = GetViewByProcessIdRowCount(&processes, &expressions, &mut repository, connector).await;
+/// let result = GetViewByProcessIdRowCount(&processes, &expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CacheFactory::{
+            createFilterManager, createFilteredViewByProcess, getTableFilterResults,
+            SingletonReader,
+        },
         CREATEDBY_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
         SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
     },
@@ -42,7 +46,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
@@ -84,8 +88,11 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
+    let mut rowCount = 0;
     let sqlExtension;
-    let processValues;
+    let processValues: Vec<DbState<ProcessValueIdsByProcessIdResultData>>;
+    let mut blankConditions = Vec::default();
+
     let sqlSelectionHeader = expression.format(&[elements]);
     if filter.is_none() || !runFilters {
         sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
@@ -109,31 +116,75 @@ pub(crate) async fn GetViewByProcessIdRowCount(
         &sqlSelectionHeader,
         &sqlExtension,
         filterUri,
+        blankConditions.as_mut(),
         connector,
     )
     .await?;
-
-    if processValues.is_empty() {
-        return Err(WeldsError::Other(anyhow::anyhow!(
-            "No rows found for the specified table"
-        )));
-    }
 
     let foundProcessOption = processes
         .iter()
         .enumerate()
         .find(|s| s.1.id.eq(&processId.to_lowercase()));
 
-    if foundProcessOption.is_some() {
-        let result = processValues.len().to_string();
+    if !blankConditions.is_empty() {
+        if foundProcessOption.is_some() && !processValues.is_empty() {
+            let mut formHash = HashMap::default();
+
+            createFilteredViewByProcess(
+                &INSTANCE,
+                processId,
+                &processValues,
+                &mut formHash,
+                connector,
+            )
+            .await?;
+
+            for processValue in processValues.iter() {
+                if let Some(foundMap) = formHash
+                    .iter()
+                    .find(|(k, _v)| (**k).eq(processValue.patient_id.to_string().as_str()))
+                {
+                    let viewFields = foundMap
+                        .1
+                        .iter()
+                        .map(|(_k, v)| v.clone())
+                        .collect::<Vec<_>>();
+
+                    if !blankConditions.is_empty() {
+                        let s = viewFields.iter().map(|s| s.fields.clone()).find(|s| {
+                            s.iter()
+                                .find(|i| {
+                                    blankConditions.iter().any(|blanks| {
+                                        blanks.0.eq(i.field_id.as_ref().unwrap())
+                                            && !i.field_value.is_null()
+                                    })
+                                })
+                                .is_some()
+                        });
+                        if s.is_some() {
+                            continue;
+                        }
+                        rowCount += 1
+                    }
+                }
+            }
+        }
+    } else {
+        rowCount = processValues.len();
+    }
+
+    if 0 == rowCount {
+        Err(WeldsError::Other(anyhow::anyhow!(
+            "No rows found for the specified table"
+        )))
+    } else {
+        let result = rowCount.to_string();
         let resultData = Box::new(ResultData {
             id: Uuid::default(),
             result,
         });
 
         repository.result = Some(resultData);
-        return Ok(());
+        Ok(())
     }
-
-    Err(WeldsError::RowNowFound)
 }
