@@ -1,33 +1,28 @@
-/// Asynchronously creates a `ViewByProcess` object for a given process ID, applying optional filters and user group logic.
+/// Asynchronously creates a `ViewByProcess` object for a given process ID, applying optional filters and user group restrictions.
 ///
 /// # Arguments
 ///
 /// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
-/// * `expressions` - A reference to a vector of `String` containing query expressions and options.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting view will be stored.
+/// * `expressions` - A reference to a vector of strings containing query expressions and options. The first element is expected to be a semicolon-separated string with the working user, query expression, and optional filter.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting `ViewByProcess` will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// * `Ok(())` if the view was successfully created and added to the repository.
-/// * `Err(WeldsError)` if an error occurred during the process, such as missing process ID or database errors.
-///
-/// # Behavior
-///
-/// - Parses the provided expressions to extract the working user, query expression, and optional filter.
-/// - Handles user group support and reorganizes user groups if enabled.
-/// - Applies filters if provided, using a filter manager and filter URI.
-/// - Retrieves process values from the database based on the process ID and filters.
-/// - Constructs a `ViewByProcess` object, populating it with patient and form data.
-/// - Fetches patient identifiers and attaches them to the corresponding patient core data.
-/// - Stores the resulting view in the provided repository.
+/// Returns `Ok(())` if the view was successfully created and added to the repository, or a `WeldsError` if an error occurred (e.g., process not found).
 ///
 /// # Errors
 ///
-/// Returns a `WeldsError` if:
-/// - The process ID is missing or invalid.
-/// - Database queries fail.
-/// - No matching process is found.
+/// Returns `WeldsError::Other` if the process ID is missing from the query, or `WeldsError::RowNowFound` if no matching process or process values are found.
+///
+/// # Details
+///
+/// - Parses the input expressions to extract the working user, query expression, and optional filter.
+/// - Handles user group support and reorganizes user groups if enabled.
+/// - Applies filters if provided, using a filter manager and filter URI.
+/// - Retrieves process values from the database, applying filters as needed.
+/// - For each matching process value, constructs a `ViewByPatient` with patient core data and identifiers.
+/// - Assembles the results into a `ViewByProcess` and stores it in the provided repository.
 ///
 /// # Example
 ///
@@ -51,6 +46,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
+use ordermap::OrderSet;
 use std::{collections::HashMap, sync::OnceLock};
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
@@ -139,6 +135,27 @@ pub(crate) async fn CreateViewByProcessId(
         .enumerate()
         .find(|s| s.1.id.eq(&processId.to_lowercase()));
 
+    let hashedOrderedProcessValues = processValues
+        .iter()
+        .map(|x| {
+            (
+                String::from(&x.procvalueId),
+                crate::Filtering::CachedFilterManager::HashedOrderedProcessValueIds {
+                    patient_id: x.patient_id.clone(),
+                    date_of_birth: x.date_of_birth,
+                    first_name: x.first_name.clone(),
+                    id: x.id.clone(),
+                    last_name: x.last_name.clone(),
+                    primary_hospital_id: x.primary_hospital_id.clone(),
+                    sex: x.sex.clone(),
+                },
+            )
+        })
+        .collect::<OrderSet<(
+            String,
+            crate::Filtering::CachedFilterManager::HashedOrderedProcessValueIds,
+        )>>();
+
     if foundProcessOption.is_some() && !processValues.is_empty() {
         let mut viewByProcess = ViewByProcess::default();
         let mut formHash = HashMap::default();
@@ -152,14 +169,11 @@ pub(crate) async fn CreateViewByProcessId(
         )
         .await?;
 
-        for processValue in processValues.iter() {
+        for processValue in hashedOrderedProcessValues.iter() {
             let mut viewByPatient = ViewByPatient::default();
             let mut patientCore = PatientCore::default();
 
-            if let Some(foundMap) = formHash
-                .iter()
-                .find(|(k, _v)| (**k).eq(processValue.patient_id.to_string().as_str()))
-            {
+            if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&processValue.0)) {
                 viewByPatient.fieldsByForms = foundMap
                     .1
                     .iter()
@@ -187,17 +201,17 @@ pub(crate) async fn CreateViewByProcessId(
                 }
             }
 
-            patientCore.id = Some(processValue.patient_id.clone());
-            patientCore.first_name = processValue.first_name.as_ref().unwrap().clone();
-            patientCore.last_name = processValue.last_name.as_ref().unwrap().clone();
+            patientCore.id = Some(processValue.1.patient_id.clone());
+            patientCore.first_name = processValue.1.first_name.as_ref().unwrap().clone();
+            patientCore.last_name = processValue.1.last_name.as_ref().unwrap().clone();
             patientCore.primary_hospital_id =
-                processValue.primary_hospital_id.as_ref().unwrap().clone();
-            if processValue.date_of_birth.is_some() {
+                processValue.1.primary_hospital_id.as_ref().unwrap().clone();
+            if processValue.1.date_of_birth.is_some() {
                 patientCore.date_of_birth = serde_json::Value::from(
-                    processValue.date_of_birth.as_ref().unwrap().to_string(),
+                    processValue.1.date_of_birth.as_ref().unwrap().to_string(),
                 );
             }
-            match processValue.sex.as_ref().unwrap().as_str() {
+            match processValue.1.sex.as_ref().unwrap().as_str() {
                 "f" => patientCore.sex = Sex::Female,
                 "m" => patientCore.sex = Sex::Male,
                 _ => patientCore.sex = Sex::Unknown,
@@ -208,7 +222,7 @@ pub(crate) async fn CreateViewByProcessId(
                     .unwrap();
             let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
                 expression,
-                &[&processValue.id], // is patient id
+                &[&processValue.1.id], // is patient id
                 connector,
             )
             .await?;

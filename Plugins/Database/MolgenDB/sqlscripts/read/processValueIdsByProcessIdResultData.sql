@@ -4,6 +4,7 @@ SELECT DISTINCT
 	,processvalues.patient_id 
 	,processvalues.process_id
 	,processvalues.created_by
+	,formvalues.id AS formvalueId
 	,pat.id
 	,pat.primary_hospital_id
 	,pat.first_name
@@ -12,6 +13,9 @@ SELECT DISTINCT
 	,pat.sex
 	{{sorted_joined_value}}
 FROM process_values processvalues
+INNER JOIN form_values formvalues ON 
+    formvalues.process_value_id = processvalues.id
+    AND formvalues.active = 1
 INNER JOIN patients pat ON 
 	pat.id = processvalues.patient_id
 	AND pat.created_by IN ({})

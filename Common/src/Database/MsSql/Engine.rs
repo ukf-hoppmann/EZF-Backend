@@ -43,10 +43,12 @@ pub(crate) mod MsSqlQueryFactory {
         FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
         MsSql::{
             ENDROW_PART, FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART,
-            FILTER_GREATER_OR_EQUAL_PART, FILTER_GREATER_PART, FILTER_LESS_OR_EQUAL_PART,
-            FILTER_LESS_PART, FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART,
-            FILTER_STARTSWITH_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
-            VIEW_FIELD_ID_PART, VIEW_FORM_VALUE_PART, VIEW_FORM_WHERECLAUSE_PART,
+            FILTER_FALSE_PART, FILTER_GREATER_OR_EQUAL_PART, FILTER_GREATER_PART,
+            FILTER_LESS_OR_EQUAL_PART, FILTER_LESS_PART, FILTER_NOTBLANK_PART,
+            FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART,
+            FILTER_TRUE_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
+            VIEW_FIELD_ID_PART, VIEW_FORM_VALUE_PART, VIEW_FORM_WHERECLAUSE_PART1,
+            VIEW_FORM_WHERECLAUSE_PART2,
         },
         MsSqlWorker::{getFilterruleQueryValueByColumn, ColumnFilter, ColumnSort},
         PivotColumnType, SortRule, WHERE,
@@ -176,6 +178,9 @@ pub(crate) mod MsSqlQueryFactory {
                 Some(FilterFunctionKey::LESSTHANOREQUAL) => FILTER_LESS_OR_EQUAL_PART,
                 Some(FilterFunctionKey::GREATERTHAN) => FILTER_GREATER_PART,
                 Some(FilterFunctionKey::GREATERTHANOREQUAL) => FILTER_GREATER_OR_EQUAL_PART,
+                Some(FilterFunctionKey::TRUE) => FILTER_TRUE_PART,
+                Some(FilterFunctionKey::FALSE) => FILTER_FALSE_PART,
+                Some(FilterFunctionKey::INRANGE) => FILTER_NOTBLANK_PART,
                 Some(FilterFunctionKey::BLANK) => FILTER_NOTBLANK_PART,
                 Some(FilterFunctionKey::NOTBLANK) => FILTER_NOTBLANK_PART,
                 _ => {
@@ -283,7 +288,7 @@ pub(crate) mod MsSqlQueryFactory {
                         formlistValue = VALUEIDLIST_VALUE.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_BOOLEANVALUES).unwrap()
                     }
-                    Ok(FilterTableKey::FLOAT) => {
+                    Ok(FilterTableKey::NUMBER) => {
                         filteredTableDecleration =
                             FILTERED_PATIENT_ID_LIST_NUMBER_TABLE.format(&[index]);
                         sqlDeclerations.append(format!(
@@ -314,7 +319,11 @@ pub(crate) mod MsSqlQueryFactory {
                 if 0 == index {
                     sqlFieldIds.append(format!("({})", VIEW_FIELD_ID_PART.format(&[column])));
                     sqlFormValueWhereClause
-                        .append(VIEW_FORM_WHERECLAUSE_PART.format(&[&filteredTableDecleration]));
+                        .append(VIEW_FORM_WHERECLAUSE_PART1.format(&[&filteredTableDecleration]));
+                    sqlFormValueWhereClause.append(format!(
+                        "\nAND {}",
+                        VIEW_FORM_WHERECLAUSE_PART2.format(&[&filteredTableDecleration])
+                    ));
                 } else {
                     sqlFieldIds.append(format!(
                         "\n\t\t\tOR ({})",
@@ -322,7 +331,11 @@ pub(crate) mod MsSqlQueryFactory {
                     ));
                     sqlFormValueWhereClause.append(format!(
                         "\nAND {}",
-                        VIEW_FORM_WHERECLAUSE_PART.format(&[&filteredTableDecleration])
+                        VIEW_FORM_WHERECLAUSE_PART1.format(&[&filteredTableDecleration])
+                    ));
+                    sqlFormValueWhereClause.append(format!(
+                        "\nAND {}",
+                        VIEW_FORM_WHERECLAUSE_PART2.format(&[&filteredTableDecleration])
                     ));
                 }
 

@@ -1,5 +1,5 @@
 DECLARE @sql NVARCHAR(MAX) = 'DECLARE @gatherdProcessValueIds TABLE (patId uniqueidentifier, id uniqueidentifier);
-DECLARE @formValueIds TABLE (label varchar(255), patId uniqueidentifier, formpos int, formId uniqueidentifier, id uniqueidentifier);
+DECLARE @formValueIds TABLE (label varchar(255), patId uniqueidentifier, formpos int, formId uniqueidentifier, processvalueId uniqueidentifier, id uniqueidentifier);
 DECLARE @textValueIds TABLE (label varchar(255), value varchar(255), formvalueId uniqueidentifier, patId uniqueidentifier, formId uniqueidentifier, fieldId uniqueidentifier, id uniqueidentifier);
 DECLARE @boolValueIds TABLE (label varchar(255), value bit, formvalueId uniqueidentifier, patId uniqueidentifier, formId uniqueidentifier, fieldId uniqueidentifier, id uniqueidentifier);
 DECLARE @dateValueIds TABLE (label varchar(255), value datetime, formvalueId uniqueidentifier, patId uniqueidentifier, formId uniqueidentifier, fieldId uniqueidentifier, id uniqueidentifier);
@@ -31,6 +31,7 @@ BEGIN
 	WITH formValueIds AS (
 	SELECT DISTINCT
 		formvalues.id AS formvalueId
+		,formvalues.process_value_id AS processValueId
 		,frms.form_label AS label
 		,processforms.form_position AS formposition
 		,formvalues.patient_id 
@@ -45,8 +46,8 @@ BEGIN
 	WHERE
 		formvalues.active = 1
 	)
-	INSERT INTO @formValueIds (label, patId, formpos, formId, id) 
-        SELECT DISTINCT formValueIds.label, formValueIds.patient_id, formValueIds.formposition, formValueIds.form_id, formValueIds.formvalueId FROM formValueIds
+	INSERT INTO @formValueIds (label, patId, formpos, formId, processvalueId, id) 
+        SELECT DISTINCT formValueIds.label, formValueIds.patient_id, formValueIds.formposition, formValueIds.form_id, formValueIds.processvalueId, formValueIds.formvalueId FROM formValueIds
 
 END;
 
@@ -174,22 +175,28 @@ END;
 
 WITH processViewTableResultData AS (
 SELECT DISTINCT
-	formvalues.patId AS patientId
+	formvalues.processValueId AS processValueId
+	,formvalues.patId AS patientId
 	,formvalues.formpos AS formposition
 	,formvalues.formId AS formId
 	,formvalues.label AS form_label
+	,textvalues.id AS text_value_id
 	,textvalues.fieldId AS text_field_id
 	,textvalues.label AS text_label
 	,textvalues.value AS text_value
+	,boolvalues.id AS bool_value_id
 	,boolvalues.fieldId AS bool_field_id
 	,boolvalues.label AS bool_label
 	,boolvalues.value AS bool_value
+	,datevalues.id AS date_value_id
 	,datevalues.fieldId AS date_field_id
-	,datevalues.label AS date_label
+	,datevalues.label AS date_label 
 	,datevalues.value AS date_value
+	,numbervalues.id AS number_value_id
 	,numbervalues.fieldId AS number_field_id
 	,numbervalues.label AS number_label
 	,numbervalues.value AS number_value
+	,enumvalues.id AS enum_value_id
 	,enumvalues.fieldId AS enum_field_id
 	,enumvalues.label AS enum_label
 	,enumvalues.value AS enum_value

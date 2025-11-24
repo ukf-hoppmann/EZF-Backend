@@ -7,10 +7,10 @@ BEGIN
             {conjunction} ({datafilter})
             AND fv.active = 1
     )
-    INSERT INTO {filteredPatientIdList} (patId) 
-        SELECT fv.patient_id
+    INSERT INTO {filteredPatientIdList} (id, formvalueId) 
+        SELECT fv.patient_id, fv.id
         FROM form_values fv
         WHERE 
-        	fv.id IN (SELECT DISTINCT * FROM formValueIdList_text)
+        	fv.id IN (SELECT DISTINCT form_value_id FROM formValueIdList_text)
             AND fv.active = 1 
 END;

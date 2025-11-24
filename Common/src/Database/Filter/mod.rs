@@ -43,7 +43,7 @@ pub(crate) mod SqlScripts {
     pub(crate) const FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE: &'static str =
         "@filteredPatientIdListBoolean{}";
     pub(crate) const DECLARE_FILTERED_PATIENT_IDLIST: &'static str =
-        "DECLARE {} TABLE (patId uniqueidentifier);";
+        "DECLARE {} TABLE (id uniqueidentifier, formvalueId uniqueidentifier);";
 
     pub(crate) const QUERY_VIEWFILTERPART_MAIN: &'static str = "viewfilterpart_main.sql";
     pub(crate) const QUERY_VIEWFILTERPART_BOOLEANVALUES: &'static str =

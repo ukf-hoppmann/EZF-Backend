@@ -56,7 +56,9 @@ pub(crate) mod Engine;
 pub(crate) const VIEW_FIELD_ID_PART: &'static str = "f.id = '{}'";
 pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
     "'{}' IN (SELECT id FROM @filteredFields) AND {}";
-pub(crate) const VIEW_FORM_WHERECLAUSE_PART: &'static str = "id IN (SELECT * FROM {})";
+pub(crate) const VIEW_FORM_WHERECLAUSE_PART1: &'static str = "id IN (SELECT id FROM {})";
+pub(crate) const VIEW_FORM_WHERECLAUSE_PART2: &'static str =
+    "formvalueId IN (SELECT formvalueId FROM {})";
 
 pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
 pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
@@ -68,6 +70,8 @@ pub(crate) const FILTER_LESS_PART: &'static str = "< '{}'";
 pub(crate) const FILTER_LESS_OR_EQUAL_PART: &'static str = "<= '{}'";
 pub(crate) const FILTER_GREATER_PART: &'static str = "> '{}'";
 pub(crate) const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">= '{}'";
+pub(crate) const FILTER_TRUE_PART: &'static str = "= 1";
+pub(crate) const FILTER_FALSE_PART: &'static str = "= 0";
 pub(crate) const _FILTER_BLANK_PART: &'static str = "IS NULL";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL";
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";

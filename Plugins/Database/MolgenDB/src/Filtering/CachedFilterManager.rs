@@ -1,49 +1,47 @@
 //! # CachedFilterManager
 //!
-//! This module provides functionality for managing and applying cached filters to database queries
-//! in the context of the MolgenDB plugin. It includes the `FilterManager` struct, which handles
-//! filter parsing, caching, and application, as well as the `CacheFactory` submodule, which
-//! provides singleton management and utility functions for filter managers.
+//! This module provides filtering and caching utilities for managing filtered database queries and results.
 //!
 //! ## Constants
 //! - `JOIN_SORTING`: SQL join clause for sorting values.
 //! - `USER_TABLENAME`, `PROCESSID_COLUMN`, `USERNAME_COLUMN`, `CREATEDBY_COLUMN`: Common table/column names.
-//! - `IN_SELECT_PART`, `SELECT_TABLE_PART`, `SELECT_WITH_TABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_PART`,
-//!   `SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART`, `SELECT_EXTENSION_TABLE_PART`: SQL query templates.
+//! - `IN_SELECT_PART`, `SELECT_TABLE_PART`, `SELECT_WITH_TABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART`, `SELECT_EXTENSION_TABLE_PART`: SQL query templates for various filtering scenarios.
 //!
 //! ## Structs
-//! - `FilterManager<T>`: Manages filter state, cache, and filter query deserialization for a generic data type `T`.
-//! - `SingletonReader<T>`: Thread-safe singleton wrapper for a `FilterManager<T>` instance.
 //!
-//! ## Key Methods (FilterManager)
-//! - `reset()`: Resets the filter manager state.
-//! - `build(filter: &str) -> Self`: Constructs a new filter manager from a filter string.
-//! - `rebuild(&mut self, filter: &str) -> bool`: Rebuilds the filter manager state from a filter string.
-//! - `mustFilterd(&self, tablename: Option<String>) -> bool`: Determines if filtering is required.
-//! - `createFilteredViewByProcess(...)`: Asynchronously builds a filtered view by process, populating form and field data.
+//! ### `HashedProcessValueIds`
+//! Represents a unique identifier for process value IDs, including patient and demographic information.
 //!
-//! ## Submodule: CacheFactory
-//! Provides singleton management and utility functions for filter managers.
+//! ### `FilterManager<T>`
+//! Generic filter manager for handling filter URIs, deserialized filter queries, and cached data objects.
+//! - `filterUri`: The filter URI string.
+//! - `filterQuery`: The deserialized filter query object.
+//! - `_cachedData`: Cached data objects indexed by row.
 //!
-//! - `getInstance<T>(...)`: Returns a singleton instance of `SingletonReader<T>`.
-//! - `createFilterManager<T>(...)`: Initializes or rebuilds a filter manager for a given filter URI.
-//! - `_rebuild<T>(...)`: Rebuilds the filter manager state.
-//! - `getTableFilterResults<T1, T2>(...)`: Executes a filtered table query and returns results.
-//! - `createFilteredViewByProcess<T>(...)`: Asynchronously creates a filtered view by process using the singleton manager.
+//! #### Methods
+//! - `reset`: Resets the filter manager state.
+//! - `build`: Constructs a new filter manager from a filter string.
+//! - `rebuild`: Rebuilds the filter manager state from a filter string.
+//! - `mustFilterd`: Determines if filtering is required based on table name or filter query.
+//! - `createFilteredViewByProcess`: Asynchronously creates a filtered view by process, populating a form hash with filtered data.
+//!
+//! ## Module: `CacheFactory`
+//! Provides singleton-based caching and management for filter managers.
+//!
+//! ### Structs
+//!
+//! #### `SingletonReader<T>`
+//! Thread-safe wrapper around a `FilterManager<T>` instance.
+//!
+//! ### Functions
+//! - `getInstance`: Returns a singleton instance of `SingletonReader<T>` for a given filter URI.
+//! - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
+//! - `_rebuild`: Rebuilds the filter manager with a new filter string.
+//! - `getTableFilterResults`: Asynchronously retrieves filtered table results based on filter and query parameters.
+//! - `createFilteredViewByProcess`: Asynchronously creates a filtered view by process using the singleton filter manager.
 //!
 //! ## Usage
-//! Use this module to manage and apply complex filter logic to database queries, with support for
-//! caching and singleton access patterns. Designed for use with the MolgenDB backend and Welds ORM.
-//!
-//! ## Dependencies
-//! - `welds`: Database ORM
-//! - `serde_json`: JSON serialization/deserialization
-//! - `base64`: Encoding/decoding filter queries
-//! - `strfmt`: String formatting for SQL templates
-//! - `anyhow`: Error handling
-//!
-//! ## Safety & Concurrency
-//! The `CacheFactory` module uses `Mutex` and `OnceLock` to ensure thread-safe singleton access to filter managers.
+//! This module is intended for use in scenarios where filtered database queries and result caching are required, such as in backend data access layers for applications with complex filtering and sorting requirements.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::{
@@ -87,6 +85,17 @@ pub(crate) const SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART: &'static str =
     "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})\n{{filteredwhereclause}}";
 pub(crate) const SELECT_EXTENSION_TABLE_PART: &'static str =
     "SELECT DISTINCT * FROM foundItems {where_command}\n{filteredwhereclause}";
+
+#[derive(Default, Clone, Hash, Eq, PartialEq)]
+pub struct HashedOrderedProcessValueIds {
+    pub patient_id: String,
+    pub id: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub primary_hospital_id: Option<String>,
+    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub sex: Option<String>,
+}
 
 #[derive(Default)]
 pub(crate) struct FilterManager<T>
@@ -152,7 +161,7 @@ where
         &self,
         processId: &String,
         processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
-        formHash: &mut HashMap<String, HashMap<String, ViewByForm>>,
+        formHash: &mut HashMap<String, HashMap<(String, String), ViewByForm>>,
         connector: &dyn Client,
     ) -> anyhow::Result<(), WeldsError> {
         let ref patientIds = processValues
@@ -212,18 +221,19 @@ where
                 });
 
         for tableView in processViewTableResultData.iter() {
-            if !formHash.contains_key(&tableView.patientId) {
-                formHash.insert(tableView.patientId.clone(), HashMap::default());
+            if !formHash.contains_key(&tableView.processValueId) {
+                formHash.insert(tableView.processValueId.clone(), HashMap::default());
             }
 
-            let map = formHash.get_mut(&tableView.patientId).unwrap();
-            if !map.contains_key(&tableView.formId) {
+            let mapKey = (tableView.patientId.clone(), tableView.formId.clone());
+            let map = formHash.get_mut(&tableView.processValueId).unwrap();
+            if !map.contains_key(&mapKey) {
                 let form_id = tableView.formId.clone();
                 let fields = hashedFields.get(&form_id).unwrap().clone();
-                map.insert(form_id.clone(), ViewByForm { form_id, fields });
+                map.insert(mapKey.clone(), ViewByForm { form_id, fields });
             }
 
-            let fieldOption = map.iter_mut().find(|s| s.0.eq(&tableView.formId));
+            let fieldOption = map.iter_mut().find(|s| s.0.eq(&mapKey));
             if let Some(fieldTuple) = fieldOption {
                 if !tableView.text_field_id.is_empty() {
                     let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
@@ -295,7 +305,6 @@ where
         Ok(())
     }
 }
-
 pub(crate) mod CacheFactory {
     use crate::{
         Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING},
@@ -406,7 +415,7 @@ pub(crate) mod CacheFactory {
         instance: &'static OnceLock<SingletonReader<T>>,
         processId: &String,
         processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
-        formHash: &mut HashMap<String, HashMap<String, ViewByForm>>,
+        formHash: &mut HashMap<String, HashMap<(String, String), ViewByForm>>,
         connector: &dyn Client,
     ) -> anyhow::Result<(), WeldsError>
     where
