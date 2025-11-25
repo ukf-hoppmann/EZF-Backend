@@ -44,15 +44,12 @@
 //! This module is intended for use in scenarios where filtered database queries and result caching are required, such as in backend data access layers for applications with complex filtering and sorting requirements.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::{
-        ProcessFieldsByFormsResultData, ProcessValueIdsByProcessIdResultData,
-        ProcessViewTableResultData,
-    },
+    InternalData::Scheme::{ProcessFieldsByFormsResultData, ProcessViewTableResultData},
 };
 use base64::{engine::general_purpose, Engine};
 use std::collections::{HashMap, HashSet};
 use strfmt::strfmt;
-use welds::{state::DbState, Client, WeldsError};
+use welds::{Client, WeldsError};
 use Common::{
     Database::{Filter::FilterQuery::FilterRoot, MsSqlWorker::fetchDataAsync, UriQueryKey},
     Helper::Functions::to_static_str,
@@ -64,17 +61,15 @@ use Entities::{
 };
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) const JOIN_SORTING: &'static str = "LEFT JOIN @sortedvalues sortedvalues ON 
-    sortedvalues.patId = pat.id";
-
+pub(crate) const JOIN_SORTING: &'static str = "INNER JOIN @sortedvalues sortedvalues ON 
+    sortedvalues.patId = pat.id
+    AND sortedvalues.form_value_id = formvalues.id";
 pub(crate) const USER_TABLENAME: &'static str = "users";
 pub(crate) const PROCESSID_COLUMN: &'static str = "process_id";
 pub(crate) const USERNAME_COLUMN: &'static str = "username";
 pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
-
 pub(crate) const IN_SELECT_PART: &'static str = "SELECT {} FROM {}";
 pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
-
 pub(crate) const SELECT_WITH_TABLE_PART: &'static str = "WITH foundItems AS (
 	{}
     {{filtered_table_conditions}}
@@ -160,13 +155,13 @@ where
     async fn createFilteredViewByProcess(
         &self,
         processId: &String,
-        processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
+        patientIds: &Vec<String>,
         formHash: &mut HashMap<String, HashMap<(String, String), ViewByForm>>,
         connector: &dyn Client,
     ) -> anyhow::Result<(), WeldsError> {
-        let ref patientIds = processValues
+        let ref transformedPatientIds = patientIds
             .iter()
-            .map(|x| format!("''{}''", x.patient_id))
+            .map(|x| format!("''{}''", x))
             .collect::<Vec<_>>()
             .join(",");
 
@@ -174,7 +169,10 @@ where
             GetQueryExpression(&QueryType::QueryProcessViewTableResultData.to_string()).unwrap();
         let mut vars: HashMap<String, String> = HashMap::new();
         vars.insert("PROCID".to_string(), format!("''{}''", processId));
-        vars.insert("PATIENTIDS".to_string(), format!("({})", patientIds));
+        vars.insert(
+            "PATIENTIDS".to_string(),
+            format!("({})", transformedPatientIds),
+        );
         sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
 
         let processViewTableResultData =
@@ -306,10 +304,7 @@ where
     }
 }
 pub(crate) mod CacheFactory {
-    use crate::{
-        Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING},
-        InternalData::Scheme::ProcessValueIdsByProcessIdResultData,
-    };
+    use crate::Filtering::CachedFilterManager::{FilterManager, JOIN_SORTING};
     use std::{
         collections::HashMap,
         sync::{Mutex, OnceLock},
@@ -414,7 +409,7 @@ pub(crate) mod CacheFactory {
     pub(crate) async fn createFilteredViewByProcess<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         processId: &String,
-        processValues: &Vec<DbState<ProcessValueIdsByProcessIdResultData>>,
+        patientIds: &Vec<String>,
         formHash: &mut HashMap<String, HashMap<(String, String), ViewByForm>>,
         connector: &dyn Client,
     ) -> anyhow::Result<(), WeldsError>
@@ -424,7 +419,7 @@ pub(crate) mod CacheFactory {
         let s = getInstance(instance, None);
         let manager = s.inner.lock().unwrap();
         manager
-            .createFilteredViewByProcess(processId, processValues, formHash, connector)
+            .createFilteredViewByProcess(processId, patientIds, formHash, connector)
             .await
     }
 }

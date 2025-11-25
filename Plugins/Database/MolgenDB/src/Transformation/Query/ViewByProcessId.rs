@@ -160,20 +160,19 @@ pub(crate) async fn CreateViewByProcessId(
         let mut viewByProcess = ViewByProcess::default();
         let mut formHash = HashMap::default();
 
-        createFilteredViewByProcess(
-            &INSTANCE,
-            processId,
-            &processValues,
-            &mut formHash,
-            connector,
-        )
-        .await?;
+        let ref patientIds = hashedOrderedProcessValues
+            .iter()
+            .map(|x| x.1.patient_id.clone())
+            .collect::<Vec<_>>();
 
-        for processValue in hashedOrderedProcessValues.iter() {
+        createFilteredViewByProcess(&INSTANCE, processId, patientIds, &mut formHash, connector)
+            .await?;
+
+        for hashedIds in hashedOrderedProcessValues.iter() {
             let mut viewByPatient = ViewByPatient::default();
             let mut patientCore = PatientCore::default();
 
-            if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&processValue.0)) {
+            if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&hashedIds.0)) {
                 viewByPatient.fieldsByForms = foundMap
                     .1
                     .iter()
@@ -201,17 +200,17 @@ pub(crate) async fn CreateViewByProcessId(
                 }
             }
 
-            patientCore.id = Some(processValue.1.patient_id.clone());
-            patientCore.first_name = processValue.1.first_name.as_ref().unwrap().clone();
-            patientCore.last_name = processValue.1.last_name.as_ref().unwrap().clone();
+            patientCore.id = Some(hashedIds.1.patient_id.clone());
+            patientCore.first_name = hashedIds.1.first_name.as_ref().unwrap().clone();
+            patientCore.last_name = hashedIds.1.last_name.as_ref().unwrap().clone();
             patientCore.primary_hospital_id =
-                processValue.1.primary_hospital_id.as_ref().unwrap().clone();
-            if processValue.1.date_of_birth.is_some() {
+                hashedIds.1.primary_hospital_id.as_ref().unwrap().clone();
+            if hashedIds.1.date_of_birth.is_some() {
                 patientCore.date_of_birth = serde_json::Value::from(
-                    processValue.1.date_of_birth.as_ref().unwrap().to_string(),
+                    hashedIds.1.date_of_birth.as_ref().unwrap().to_string(),
                 );
             }
-            match processValue.1.sex.as_ref().unwrap().as_str() {
+            match hashedIds.1.sex.as_ref().unwrap().as_str() {
                 "f" => patientCore.sex = Sex::Female,
                 "m" => patientCore.sex = Sex::Male,
                 _ => patientCore.sex = Sex::Unknown,
@@ -222,7 +221,7 @@ pub(crate) async fn CreateViewByProcessId(
                     .unwrap();
             let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
                 expression,
-                &[&processValue.1.id], // is patient id
+                &[&hashedIds.1.id], // is patient id
                 connector,
             )
             .await?;

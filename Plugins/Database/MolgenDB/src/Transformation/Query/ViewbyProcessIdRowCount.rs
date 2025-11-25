@@ -131,24 +131,23 @@ pub(crate) async fn GetViewByProcessIdRowCount(
 
     let hashedProcessValues = processValues
         .iter()
-        .map(|x| String::from(&x.procvalueId))
-        .collect::<HashSet<String>>();
+        .map(|x| (x.procvalueId.clone(), x.patient_id.clone()))
+        .collect::<HashSet<(String, String)>>();
 
     if !blankConditions.is_empty() {
         if foundProcessOption.is_some() && !processValues.is_empty() {
             let mut formHash = HashMap::default();
 
-            createFilteredViewByProcess(
-                &INSTANCE,
-                processId,
-                &processValues,
-                &mut formHash,
-                connector,
-            )
-            .await?;
+            let ref patientIds = hashedProcessValues
+                .iter()
+                .map(|x| x.1.clone())
+                .collect::<Vec<_>>();
 
-            for processValueId in hashedProcessValues.iter() {
-                if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(processValueId)) {
+            createFilteredViewByProcess(&INSTANCE, processId, patientIds, &mut formHash, connector)
+                .await?;
+
+            for hashedIds in hashedProcessValues.iter() {
+                if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&hashedIds.0)) {
                     let viewFields = foundMap
                         .1
                         .iter()

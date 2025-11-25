@@ -69,9 +69,10 @@ custom_derive! {
     pub enum FilterTableKey {
         STR = 0x1,
         DATE = 0x2,
-        NUMBER = 0x3,
-        BOOL = 0x4,
-        ENUM = 0x5
+        INTEGER = 0x3,
+        FLOAT = 0x4,
+        BOOL = 0x5,
+        ENUM = 0x6
     }
 }
 

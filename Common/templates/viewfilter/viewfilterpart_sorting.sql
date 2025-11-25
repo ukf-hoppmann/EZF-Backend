@@ -1,6 +1,13 @@
 DECLARE @sortedFields TABLE (id uniqueidentifier, fname varchar(255), ftype varchar(16));
 DECLARE @sortedvalues TABLE (patId uniqueidentifier, form_value_id uniqueidentifier, value varchar(255));
 DECLARE @sortedfieldId uniqueidentifier = {FIELDID};
+DECLARE @descTextOrder CHAR(4) = {DIRECTION};
+DECLARE @IsDescOrder bit = -1
+
+IF @descTextOrder = 'DESC'
+	SET @IsDescOrder = 1
+ELSE
+	SET @IsDescOrder = 0
 
 BEGIN
     WITH fieldIds AS (
@@ -35,6 +42,9 @@ BEGIN
         WHERE 
         	tv.field_id IN (SELECT DISTINCT id FROM @sortedFields)
             AND tv.active = 1
+        ORDER BY
+            CASE WHEN @IsDescOrder = 1 THEN tv.value ELSE '' END DESC,
+            CASE WHEN @IsDescOrder = 0 THEN tv.value ELSE '' END ASC
 END;
 
 BEGIN
@@ -58,6 +68,9 @@ BEGIN
         WHERE 
         	dv.field_id IN (SELECT DISTINCT id FROM @sortedFields)
             AND dv.active = 1
+        ORDER BY
+            CASE WHEN @IsDescOrder = 1 THEN dv.[start] ELSE '' END DESC,
+            CASE WHEN @IsDescOrder = 0 THEN dv.[start] ELSE '' END ASC
 END;
 
 BEGIN
@@ -81,12 +94,16 @@ BEGIN
         WHERE 
         	bv.field_id IN (SELECT DISTINCT id FROM @sortedFields)
             AND bv.active = 1
+        ORDER BY
+            CASE WHEN @IsDescOrder = 1 THEN bv.value ELSE '' END DESC,
+            CASE WHEN @IsDescOrder = 0 THEN bv.value ELSE '' END ASC
 END;
 
 BEGIN
 	IF (EXISTS (SELECT * FROM @sortedFields 
     	WHERE
-			'float' IN (SELECT ftype FROM @sortedFields)
+			'integer' IN (SELECT ftype FROM @sortedFields)
+			OR 'float' IN (SELECT ftype FROM @sortedFields)
 	))		
     WITH formValueIdList_number AS (
         SELECT * 
@@ -104,6 +121,9 @@ BEGIN
         WHERE 
         	nv.field_id IN (SELECT DISTINCT id FROM @sortedFields)
             AND nv.active = 1
+        ORDER BY
+            CASE WHEN @IsDescOrder = 1 THEN nv.value ELSE '' END DESC,
+            CASE WHEN @IsDescOrder = 0 THEN nv.value ELSE '' END ASC
 END;
 
 BEGIN
@@ -130,4 +150,7 @@ BEGIN
         WHERE 
         	ev.field_id IN (SELECT DISTINCT id FROM @sortedFields)
             AND ev.active = 1
+        ORDER BY
+            CASE WHEN @IsDescOrder = 1 THEN ev.value ELSE '' END DESC,
+            CASE WHEN @IsDescOrder = 0 THEN ev.value ELSE '' END ASC
 END;

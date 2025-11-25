@@ -576,7 +576,6 @@ pub(crate) struct ProcessValueIdsByProcessIdResultData {
     pub patient_id: String,
     pub process_id: String,
     pub created_by: String,
-    pub formvalueId: String,
     pub id: String,
     pub first_name: Option<String>,
     pub last_name: Option<String>,

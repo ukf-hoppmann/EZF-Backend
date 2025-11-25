@@ -32,10 +32,11 @@ pub(crate) mod MsSqlQueryFactory {
             SqlScripts::{
                 getViewFilterPartQuery, DECLARE_FILTERED_PATIENT_IDLIST,
                 FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE, FILTERED_PATIENT_ID_LIST_DATE_TABLE,
-                FILTERED_PATIENT_ID_LIST_ENUM_TABLE, FILTERED_PATIENT_ID_LIST_NUMBER_TABLE,
-                FILTERED_PATIENT_ID_LIST_TEXT_TABLE, QUERY_VIEWFILTERPART_BOOLEANVALUES,
-                QUERY_VIEWFILTERPART_DATEVALUES, QUERY_VIEWFILTERPART_ENUMVALUES,
-                QUERY_VIEWFILTERPART_MAIN, QUERY_VIEWFILTERPART_NUMBERVALUES,
+                FILTERED_PATIENT_ID_LIST_ENUM_TABLE, FILTERED_PATIENT_ID_LIST_FLOAT_TABLE,
+                FILTERED_PATIENT_ID_LIST_INTEGER_TABLE, FILTERED_PATIENT_ID_LIST_TEXT_TABLE,
+                QUERY_VIEWFILTERPART_BOOLEANVALUES, QUERY_VIEWFILTERPART_DATEVALUES,
+                QUERY_VIEWFILTERPART_ENUMVALUES, QUERY_VIEWFILTERPART_FLOATVALUES,
+                QUERY_VIEWFILTERPART_INTEGERVALUES, QUERY_VIEWFILTERPART_MAIN,
                 QUERY_VIEWFILTERPART_SORTING, QUERY_VIEWFILTERPART_TEXTVALUES,
                 VALUEENUMERATION_VALUE, VALUEIDLIST_DATE_VALUE, VALUEIDLIST_VALUE,
             },
@@ -66,6 +67,8 @@ pub(crate) mod MsSqlQueryFactory {
     const SORT_JOINING: &'static str = "sort_joining";
     const SORTED_JOINED_VALUE: &'static str = "sorted_joined_value";
     const SORTED_VALUE_STATEMENT: &'static str = ",sortedvalues.value AS value";
+    const FORM_VALUE_ID_COLUMN: &'static str = "form_value_id_column";
+    const FORM_VALUE_ID_COLUMN_STATEMENT: &'static str = ",formvalues.id AS formvalueId";
 
     fn setSortingPlaceholder(
         source: &str,
@@ -78,13 +81,17 @@ pub(crate) mod MsSqlQueryFactory {
         strfmt(source, &vars).unwrap()
     }
 
-    fn setSkippedSelfSorting(source: &str, vars: &mut HashMap<String, String>) -> String {
-        setSortingPlaceholder(
-            source,
-            vars,
-            &format!("{{{}}}", SORTED_JOINED_VALUE),
-            &format!("{{{}}}", SORT_JOINING),
-        )
+    fn setSelfSkippedFormats(source: &str, vars: &mut HashMap<String, String>) -> String {
+        vars.insert(
+            FORM_VALUE_ID_COLUMN.to_string(),
+            format!("{{{}}}", FORM_VALUE_ID_COLUMN),
+        );
+        vars.insert(
+            SORTED_JOINED_VALUE.to_string(),
+            format!("{{{}}}", SORTED_JOINED_VALUE),
+        );
+        vars.insert(SORT_JOINING.to_string(), format!("{{{}}}", SORT_JOINING));
+        strfmt(source, &vars).unwrap()
     }
 
     fn buildQuerySequence(
@@ -120,6 +127,7 @@ pub(crate) mod MsSqlQueryFactory {
         let mut vars: HashMap<String, String> = HashMap::new();
         vars.insert(WHERE_COMMAND.to_string(), String::default());
         vars.insert(FILTERED_WHERE_CLAUSE.to_string(), String::default());
+
         let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
 
         let mut tmpBuilder = string_builder::Builder::default();
@@ -132,7 +140,7 @@ pub(crate) mod MsSqlQueryFactory {
 
         let mut vars: HashMap<String, String> = HashMap::new();
         vars.insert(FILTERED_TABLE_CONDITIONS.to_string(), String::default());
-        sqlBuilder.append(setSkippedSelfSorting(
+        sqlBuilder.append(setSelfSkippedFormats(
             &tmpBuilder.string().unwrap(),
             &mut vars,
         ));
@@ -248,12 +256,14 @@ pub(crate) mod MsSqlQueryFactory {
                 let formlistValue;
                 let mut filterConjunction = "AND";
                 if filterConjunctions.is_some() {
-                    filterConjunction = filterConjunctions
-                        .as_ref()
-                        .unwrap()
-                        .iter()
-                        .nth(filter.index - 1)
-                        .unwrap();
+                    if filter.index < filterConjunctions.as_ref().unwrap().len() {
+                        filterConjunction = filterConjunctions
+                            .as_ref()
+                            .unwrap()
+                            .iter()
+                            .nth(filter.index)
+                            .unwrap();
+                    }
                 }
 
                 let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
@@ -288,15 +298,25 @@ pub(crate) mod MsSqlQueryFactory {
                         formlistValue = VALUEIDLIST_VALUE.to_string();
                         getViewFilterPartQuery(QUERY_VIEWFILTERPART_BOOLEANVALUES).unwrap()
                     }
-                    Ok(FilterTableKey::NUMBER) => {
+                    Ok(FilterTableKey::INTEGER) => {
                         filteredTableDecleration =
-                            FILTERED_PATIENT_ID_LIST_NUMBER_TABLE.format(&[index]);
+                            FILTERED_PATIENT_ID_LIST_INTEGER_TABLE.format(&[index]);
                         sqlDeclerations.append(format!(
                             "{}\n",
                             DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
                         ));
                         formlistValue = VALUEIDLIST_VALUE.to_string();
-                        getViewFilterPartQuery(QUERY_VIEWFILTERPART_NUMBERVALUES).unwrap()
+                        getViewFilterPartQuery(QUERY_VIEWFILTERPART_INTEGERVALUES).unwrap()
+                    }
+                    Ok(FilterTableKey::FLOAT) => {
+                        filteredTableDecleration =
+                            FILTERED_PATIENT_ID_LIST_FLOAT_TABLE.format(&[index]);
+                        sqlDeclerations.append(format!(
+                            "{}\n",
+                            DECLARE_FILTERED_PATIENT_IDLIST.format(&[&filteredTableDecleration])
+                        ));
+                        formlistValue = VALUEIDLIST_VALUE.to_string();
+                        getViewFilterPartQuery(QUERY_VIEWFILTERPART_FLOATVALUES).unwrap()
                     }
                     Ok(FilterTableKey::ENUM) => {
                         filteredTableDecleration =
@@ -416,12 +436,14 @@ pub(crate) mod MsSqlQueryFactory {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
                     let mut filterConjunction = "AND";
                     if filterConjunctions.is_some() {
-                        filterConjunction = filterConjunctions
-                            .as_ref()
-                            .unwrap()
-                            .iter()
-                            .nth(filter.index - 1)
-                            .unwrap();
+                        if filter.index < filterConjunctions.as_ref().unwrap().len() {
+                            filterConjunction = filterConjunctions
+                                .as_ref()
+                                .unwrap()
+                                .iter()
+                                .nth(filter.index)
+                                .unwrap();
+                        }
                     }
                     sqlBuilder.append(format!(")\n\t{} (", filterConjunction));
                 }
@@ -478,6 +500,7 @@ pub(crate) mod MsSqlQueryFactory {
         blankConditions: &mut Vec<(String, Option<FilterFunctionKey>)>,
     ) -> anyhow::Result<String, WeldsError> {
         let mut sortColumnId = None;
+        let mut sortDirection = String::default();
         let mut builder = string_builder::Builder::default();
 
         let mut filterConjunctions = None;
@@ -486,16 +509,29 @@ pub(crate) mod MsSqlQueryFactory {
         if filterQuery.is_some() {
             filterrules =
                 getFilterruleQueryValueByColumn(filterQuery.unwrap(), &mut filterConjunctions);
-            if let Some(filterRules) = filterrules.as_ref() {
-                if blankConditions.is_empty() {
-                    let foundFilterRules = filterRules
-                        .iter()
-                        .filter(|x| {
-                            x.1.type_field
-                                .eq(&PivotColumnType::Id.to_string().to_lowercase())
-                        })
-                        .collect::<Vec<_>>();
-                    *blankConditions = hasBlankConditions(foundFilterRules);
+            if let Some(filterRules) = filterrules.as_mut() {
+                let foundFilterRules = filterRules
+                    .iter()
+                    .filter(|x| {
+                        x.1.type_field
+                            .eq(&PivotColumnType::Id.to_string().to_lowercase())
+                    })
+                    .collect::<Vec<_>>();
+
+                *blankConditions = hasBlankConditions(foundFilterRules);
+                if !blankConditions.is_empty() {
+                    let lenBefore = filterRules.len();
+                    for bc in blankConditions.iter() {
+                        filterRules.retain(|x| x.0 != bc.0);
+                    }
+                    let afterlen = lenBefore - filterRules.len();
+
+                    filterConjunctions = filterConjunctions.as_ref().map(|fc| {
+                        fc.iter()
+                            .cloned()
+                            .take(fc.len().saturating_sub(afterlen))
+                            .collect::<Vec<String>>()
+                    });
                 }
             }
         } else {
@@ -508,107 +544,108 @@ pub(crate) mod MsSqlQueryFactory {
         }
 
         if let Some(filterRoot) = filterQuery {
-            let mut hasBuildFilterrulesQuery = false;
-            if blankConditions.is_empty() {
-                hasBuildFilterrulesQuery = filterrules.is_some();
-                if let Some(filterRules) = filterrules.as_ref() {
-                    let mut sqlFormValueWhereClause = string_builder::Builder::default();
-                    let hasFilterById = buildSqlTableFilterQueryById(
-                        &mut builder,
+            //let mut hasBuildFilterrulesQuery = false;
+            //if blankConditions.is_empty() {
+            let hasBuildFilterrulesQuery = filterrules.is_some();
+            if let Some(filterRules) = filterrules.as_ref() {
+                let mut sqlFormValueWhereClause = string_builder::Builder::default();
+                let hasFilterById = buildSqlTableFilterQueryById(
+                    &mut builder,
+                    &filterRules,
+                    filterConjunctions.as_ref(),
+                    &mut sqlFormValueWhereClause,
+                )?;
+                if expressionEnvelope.is_some() {
+                    // is for row counting
+                    let mut tmpBuilder = string_builder::Builder::default();
+                    buildSqlTableFilterQueryByName(
+                        &mut tmpBuilder,
                         &filterRules,
                         filterConjunctions.as_ref(),
-                        &mut sqlFormValueWhereClause,
                     )?;
-                    if expressionEnvelope.is_some() {
-                        // is for row counting
-                        let mut tmpBuilder = string_builder::Builder::default();
-                        buildSqlTableFilterQueryByName(
-                            &mut tmpBuilder,
-                            &filterRules,
-                            filterConjunctions.as_ref(),
-                        )?;
 
-                        let mut vars: HashMap<String, String> = HashMap::new();
-                        vars.insert(
-                            FILTERED_TABLE_CONDITIONS.to_string(),
-                            tmpBuilder.string().unwrap_or_default(),
-                        );
+                    let mut vars: HashMap<String, String> = HashMap::new();
+                    vars.insert(
+                        FILTERED_TABLE_CONDITIONS.to_string(),
+                        tmpBuilder.string().unwrap_or_default(),
+                    );
 
-                        let sqlExpression = setSkippedSelfSorting(&sqlSelectionHeader, &mut vars);
-                        let mut substSqlExtension = sqlExtension.to_string();
+                    let sqlExpression = setSelfSkippedFormats(&sqlSelectionHeader, &mut vars);
+                    let mut substSqlExtension = sqlExtension.to_string();
 
-                        let mut filteredvars: HashMap<String, String> = HashMap::new();
+                    let mut filteredvars: HashMap<String, String> = HashMap::new();
 
-                        let mut whereClause = String::default();
-                        if hasFilterById {
-                            whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
-                            if !whereClause.is_empty() {
-                                whereClause = format!("AND {}", whereClause);
-                            }
+                    let mut whereClause = String::default();
+                    if hasFilterById {
+                        whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
+                        if !whereClause.is_empty() {
+                            whereClause = format!("AND {}", whereClause);
                         }
-
-                        filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
-                        if substSqlExtension.find(WHERE_COMMAND).is_some() {
-                            if hasFilterById {
-                                filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
-                            } else {
-                                filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
-                            }
-                        }
-
-                        substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
-                        buildQuerySequence(
-                            &mut builder,
-                            expressionEnvelope,
-                            &sqlExpression,
-                            &substSqlExtension,
-                        );
-                    } else {
-                        let mut tmpBuilder = string_builder::Builder::default();
-                        buildSqlTableFilterQueryByName(
-                            &mut tmpBuilder,
-                            &filterRules,
-                            filterConjunctions.as_ref(),
-                        )?;
-
-                        let mut vars: HashMap<String, String> = HashMap::new();
-                        vars.insert(
-                            FILTERED_TABLE_CONDITIONS.to_string(),
-                            tmpBuilder.string().unwrap_or_default(),
-                        );
-
-                        let sqlExpression = setSkippedSelfSorting(&sqlSelectionHeader, &mut vars);
-                        let mut substSqlExtension = sqlExtension.to_string();
-
-                        let mut filteredvars: HashMap<String, String> = HashMap::new();
-
-                        let mut whereClause = String::default();
-                        if hasFilterById {
-                            whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
-                            if !whereClause.is_empty() {
-                                whereClause = format!("AND {}", whereClause);
-                            }
-                        }
-                        filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
-
-                        if substSqlExtension.find(WHERE_COMMAND).is_some() {
-                            if hasFilterById {
-                                filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
-                            } else {
-                                filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
-                            }
-                        }
-
-                        substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
-                        buildQuerySequence(
-                            &mut builder,
-                            expressionEnvelope,
-                            &sqlExpression,
-                            &substSqlExtension,
-                        );
                     }
+
+                    filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
+                    if substSqlExtension.find(WHERE_COMMAND).is_some() {
+                        if hasFilterById {
+                            filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
+                        } else {
+                            filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
+                        }
+                    }
+
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
+                    buildQuerySequence(
+                        &mut builder,
+                        expressionEnvelope,
+                        &sqlExpression,
+                        &substSqlExtension,
+                    );
+                } else {
+                    let mut tmpBuilder = string_builder::Builder::default();
+                    buildSqlTableFilterQueryByName(
+                        &mut tmpBuilder,
+                        &filterRules,
+                        filterConjunctions.as_ref(),
+                    )?;
+
+                    let mut vars: HashMap<String, String> = HashMap::new();
+                    vars.insert(
+                        FILTERED_TABLE_CONDITIONS.to_string(),
+                        tmpBuilder.string().unwrap_or_default(),
+                    );
+
+                    let sqlExpression = setSelfSkippedFormats(&sqlSelectionHeader, &mut vars);
+
+                    let mut substSqlExtension = sqlExtension.to_string();
+
+                    let mut filteredvars: HashMap<String, String> = HashMap::new();
+
+                    let mut whereClause = String::default();
+                    if hasFilterById {
+                        whereClause = sqlFormValueWhereClause.string().unwrap_or_default();
+                        if !whereClause.is_empty() {
+                            whereClause = format!("AND {}", whereClause);
+                        }
+                    }
+                    filteredvars.insert(FILTERED_WHERE_CLAUSE.to_string(), whereClause);
+
+                    if substSqlExtension.find(WHERE_COMMAND).is_some() {
+                        if hasFilterById {
+                            filteredvars.insert(WHERE_COMMAND.to_string(), WHERE.to_string());
+                        } else {
+                            filteredvars.insert(WHERE_COMMAND.to_string(), String::default());
+                        }
+                    }
+
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
+                    buildQuerySequence(
+                        &mut builder,
+                        expressionEnvelope,
+                        &sqlExpression,
+                        &substSqlExtension,
+                    );
                 }
             }
+            //}
 
             if !hasBuildFilterrulesQuery {
                 buildStandardQuerySequence(
@@ -642,6 +679,7 @@ pub(crate) mod MsSqlQueryFactory {
                         }
                     };
 
+                    sortDirection = sort.rule.to_string().to_uppercase();
                     let mut sortComplete = sortRule.format(&[sort.columnName.clone()]);
                     if sort
                         .type_field
@@ -697,12 +735,24 @@ pub(crate) mod MsSqlQueryFactory {
         if let Some(sortfieldId) = sortColumnId {
             let mut viewFilterSortingPart =
                 getViewFilterPartQuery(QUERY_VIEWFILTERPART_SORTING).unwrap();
+
             let mut vars: HashMap<String, String> = HashMap::new();
             vars.insert("FIELDID".to_string(), format!("'{}'", sortfieldId));
+            vars.insert("DIRECTION".to_string(), format!("'{}'", sortDirection));
             viewFilterSortingPart = strfmt(&viewFilterSortingPart, &vars).unwrap();
             builderString = viewFilterSortingPart + "\n" + &builderString;
 
             vars = HashMap::new();
+
+            if filterrules.is_some() {
+                vars.insert(
+                    FORM_VALUE_ID_COLUMN.to_string(),
+                    FORM_VALUE_ID_COLUMN_STATEMENT.to_string(),
+                );
+            } else {
+                vars.insert(FORM_VALUE_ID_COLUMN.to_string(), String::default());
+            }
+
             builderString = setSortingPlaceholder(
                 &builderString,
                 &mut vars,
@@ -711,6 +761,15 @@ pub(crate) mod MsSqlQueryFactory {
             );
         } else {
             let mut vars: HashMap<String, String> = HashMap::new();
+            if filterrules.is_some() {
+                vars.insert(
+                    FORM_VALUE_ID_COLUMN.to_string(),
+                    FORM_VALUE_ID_COLUMN_STATEMENT.to_string(),
+                );
+            } else {
+                vars.insert(FORM_VALUE_ID_COLUMN.to_string(), String::default());
+            }
+
             builderString = setSortingPlaceholder(
                 &builderString,
                 &mut vars,
