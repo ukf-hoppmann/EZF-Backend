@@ -11,6 +11,7 @@ WORKDIR /opt/ezf-backend
 COPY . .
 RUN cargo update
 RUN /bin/sh run_make.sh
+# RUN cargo run --release -q -- -u -d -l docs/TestCases
 CMD /bin/sh DTERMINAL start ; tail -f /dev/null
 
 
