@@ -9,7 +9,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["db_mysql", "docker"]}
+Common = {path = "../../../Common", features = ["db_mysql", "without_docker"]}
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
