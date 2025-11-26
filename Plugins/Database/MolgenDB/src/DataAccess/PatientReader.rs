@@ -59,12 +59,12 @@ pub(crate) mod PatientReader {
 
         let mut vars: HashMap<String, String> = HashMap::new();
         vars.insert("filtered_table_conditions".to_string(), String::default());
-        sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
+        sqlExpression = strfmt(&sqlExpression, &vars).unwrap_or_default();
 
         let mut vars: HashMap<String, String> = HashMap::new();
         vars.insert("where_command".to_string(), String::default());
         vars.insert("filteredwhereclause".to_string(), String::default());
-        sqlExtension = strfmt(&sqlExtension, &vars).unwrap();
+        sqlExtension = strfmt(&sqlExtension, &vars).unwrap_or_default();
 
         let patients = ReadAllTableDataForUserGroup::<DBPatient>(
             &format!("{}\n{}", sqlExpression, sqlExtension),

@@ -70,8 +70,6 @@ pub(crate) const FILTER_LESS_PART: &'static str = "< '{}'";
 pub(crate) const FILTER_LESS_OR_EQUAL_PART: &'static str = "<= '{}'";
 pub(crate) const FILTER_GREATER_PART: &'static str = "> '{}'";
 pub(crate) const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">= '{}'";
-pub(crate) const FILTER_TRUE_PART: &'static str = "= 1";
-pub(crate) const FILTER_FALSE_PART: &'static str = "= 0";
 pub(crate) const _FILTER_BLANK_PART: &'static str = "IS NULL";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL";
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";

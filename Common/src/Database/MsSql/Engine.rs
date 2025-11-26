@@ -44,10 +44,9 @@ pub(crate) mod MsSqlQueryFactory {
         FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
         MsSql::{
             ENDROW_PART, FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART, FILTER_EQUALS_PART,
-            FILTER_FALSE_PART, FILTER_GREATER_OR_EQUAL_PART, FILTER_GREATER_PART,
-            FILTER_LESS_OR_EQUAL_PART, FILTER_LESS_PART, FILTER_NOTBLANK_PART,
-            FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART,
-            FILTER_TRUE_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
+            FILTER_GREATER_OR_EQUAL_PART, FILTER_GREATER_PART, FILTER_LESS_OR_EQUAL_PART,
+            FILTER_LESS_PART, FILTER_NOTBLANK_PART, FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART,
+            FILTER_STARTSWITH_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
             VIEW_FIELD_ID_PART, VIEW_FORM_VALUE_PART, VIEW_FORM_WHERECLAUSE_PART1,
             VIEW_FORM_WHERECLAUSE_PART2,
         },
@@ -78,7 +77,7 @@ pub(crate) mod MsSqlQueryFactory {
     ) -> String {
         vars.insert(SORTED_JOINED_VALUE.to_string(), value.to_string());
         vars.insert(SORT_JOINING.to_string(), sql.to_string());
-        strfmt(source, &vars).unwrap()
+        strfmt(source, &vars).unwrap_or_default()
     }
 
     fn setSelfSkippedFormats(source: &str, vars: &mut HashMap<String, String>) -> String {
@@ -91,7 +90,7 @@ pub(crate) mod MsSqlQueryFactory {
             format!("{{{}}}", SORTED_JOINED_VALUE),
         );
         vars.insert(SORT_JOINING.to_string(), format!("{{{}}}", SORT_JOINING));
-        strfmt(source, &vars).unwrap()
+        strfmt(source, &vars).unwrap_or_default()
     }
 
     fn buildQuerySequence(
@@ -110,7 +109,7 @@ pub(crate) mod MsSqlQueryFactory {
                 "select_extension_table_part".to_string(),
                 sqlExtension.to_string(),
             );
-            let envelope = strfmt(expressionEnvelope.as_ref().unwrap(), &vars).unwrap();
+            let envelope = strfmt(expressionEnvelope.as_ref().unwrap(), &vars).unwrap_or_default();
             sqlBuilder.append(envelope);
         } else {
             sqlBuilder.append(format!("{}\n{}", sqlExpression, sqlExtension));
@@ -128,7 +127,7 @@ pub(crate) mod MsSqlQueryFactory {
         vars.insert(WHERE_COMMAND.to_string(), String::default());
         vars.insert(FILTERED_WHERE_CLAUSE.to_string(), String::default());
 
-        let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap();
+        let substSqlExtension = strfmt(&sqlExtension, &vars).unwrap_or_default();
 
         let mut tmpBuilder = string_builder::Builder::default();
         buildQuerySequence(
@@ -186,10 +185,7 @@ pub(crate) mod MsSqlQueryFactory {
                 Some(FilterFunctionKey::LESSTHANOREQUAL) => FILTER_LESS_OR_EQUAL_PART,
                 Some(FilterFunctionKey::GREATERTHAN) => FILTER_GREATER_PART,
                 Some(FilterFunctionKey::GREATERTHANOREQUAL) => FILTER_GREATER_OR_EQUAL_PART,
-                Some(FilterFunctionKey::TRUE) => FILTER_TRUE_PART,
-                Some(FilterFunctionKey::FALSE) => FILTER_FALSE_PART,
-                Some(FilterFunctionKey::INRANGE) => FILTER_NOTBLANK_PART,
-                Some(FilterFunctionKey::BLANK) => FILTER_NOTBLANK_PART,
+                //Some(FilterFunctionKey::BLANK) => FILTER_NOTBLANK_PART,
                 Some(FilterFunctionKey::NOTBLANK) => FILTER_NOTBLANK_PART,
                 _ => {
                     return Err(WeldsError::Other(anyhow::anyhow!(
@@ -379,7 +375,7 @@ pub(crate) mod MsSqlQueryFactory {
                 );
                 vars.insert("conjunction".to_string(), filterConjunction.to_string());
                 vars.insert("datafilter".to_string(), addExpression);
-                let formValueQuery = strfmt(&subquery, &vars).unwrap();
+                let formValueQuery = strfmt(&subquery, &vars).unwrap_or_default();
                 sqlFormValueSubQueries.append(format!("\n{}", formValueQuery));
 
                 index += 1;
@@ -399,7 +395,7 @@ pub(crate) mod MsSqlQueryFactory {
                 sqlFormValueSubQueries.string().unwrap(),
             );
 
-            viewFilterMainPart = strfmt(&viewFilterMainPart, &vars).unwrap();
+            viewFilterMainPart = strfmt(&viewFilterMainPart, &vars).unwrap_or_default();
             sqlBuilder.append(viewFilterMainPart);
         }
 
@@ -530,7 +526,7 @@ pub(crate) mod MsSqlQueryFactory {
                         fc.iter()
                             .cloned()
                             .take(fc.len().saturating_sub(afterlen))
-                            .collect::<Vec<String>>()
+                            .collect::<Vec<_>>()
                     });
                 }
             }
@@ -592,7 +588,7 @@ pub(crate) mod MsSqlQueryFactory {
                         }
                     }
 
-                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap_or_default();
                     buildQuerySequence(
                         &mut builder,
                         expressionEnvelope,
@@ -636,7 +632,7 @@ pub(crate) mod MsSqlQueryFactory {
                         }
                     }
 
-                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap();
+                    substSqlExtension = strfmt(&sqlExtension, &filteredvars).unwrap_or_default();
                     buildQuerySequence(
                         &mut builder,
                         expressionEnvelope,
@@ -739,7 +735,7 @@ pub(crate) mod MsSqlQueryFactory {
             let mut vars: HashMap<String, String> = HashMap::new();
             vars.insert("FIELDID".to_string(), format!("'{}'", sortfieldId));
             vars.insert("DIRECTION".to_string(), format!("'{}'", sortDirection));
-            viewFilterSortingPart = strfmt(&viewFilterSortingPart, &vars).unwrap();
+            viewFilterSortingPart = strfmt(&viewFilterSortingPart, &vars).unwrap_or_default();
             builderString = viewFilterSortingPart + "\n" + &builderString;
 
             vars = HashMap::new();

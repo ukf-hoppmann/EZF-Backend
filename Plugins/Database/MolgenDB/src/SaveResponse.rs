@@ -35,6 +35,8 @@ use UseCases::{
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
 
+use crate::logErrorMessage;
+
 /*
  * This struct represents the database response
  */
@@ -110,6 +112,12 @@ impl SaveResponse {
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
@@ -117,6 +125,12 @@ impl SaveResponse {
                                         "Error while starting transaction.",
                                         Some(transactionResult.err().unwrap().to_string()).as_ref(),
                                     ));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -144,6 +158,12 @@ impl SaveResponse {
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
@@ -151,6 +171,12 @@ impl SaveResponse {
                                         "Error while starting transaction.",
                                         Some(transactionResult.err().unwrap().to_string()).as_ref(),
                                     ));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -173,6 +199,12 @@ impl SaveResponse {
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
@@ -180,6 +212,12 @@ impl SaveResponse {
                                         "Error while starting transaction.",
                                         Some(transactionResult.err().unwrap().to_string()).as_ref(),
                                     ));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -202,6 +240,12 @@ impl SaveResponse {
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
@@ -209,6 +253,12 @@ impl SaveResponse {
                                         "Error while starting transaction.",
                                         Some(transactionResult.err().unwrap().to_string()).as_ref(),
                                     ));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows
@@ -236,6 +286,12 @@ impl SaveResponse {
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
@@ -243,6 +299,12 @@ impl SaveResponse {
                                         "Error while starting transaction.",
                                         Some(transactionResult.err().unwrap().to_string()).as_ref(),
                                     ));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
                                     this.repository = Some(errorRepo);
                                 }
                                 affRows

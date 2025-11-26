@@ -1,3 +1,4 @@
+use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 /// Represents the response from loading data from the database.
 ///
 /// # Fields
@@ -33,8 +34,6 @@ use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
-
-use crate::DataAccess::ProcessReader::ProcessReader::readProcessTable;
 
 /*
  * This struct represents the database response
@@ -105,6 +104,12 @@ impl LoadResponse {
                                             "Error while initialize user groups from database",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -138,6 +143,12 @@ impl LoadResponse {
                                             "Error while loading patient list",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -163,6 +174,12 @@ impl LoadResponse {
                                             "Error while loading process list templates",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -189,6 +206,12 @@ impl LoadResponse {
                                             "Error while loading process list by patient id",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -218,6 +241,12 @@ impl LoadResponse {
                                                 "Error while loading form list by process id",
                                                 Some(result.err().unwrap().to_string()).as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -248,6 +277,12 @@ impl LoadResponse {
                                                 "Error while loading form fields by form id",
                                                 Some(result.err().unwrap().to_string()).as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -280,6 +315,12 @@ impl LoadResponse {
                                                 Some(result.as_ref().err().unwrap().to_string())
                                                     .as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -315,6 +356,12 @@ impl LoadResponse {
                                             "Error while loading patient list",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -344,6 +391,12 @@ impl LoadResponse {
                                                 "Error while loading patient list",
                                                 Some(result.err().unwrap().to_string()).as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }

@@ -1,33 +1,41 @@
 //! # MolgenDB Plugin
 //!
-//! This module implements the `MolgenDb` struct, which serves as a plugin for interacting with a MolgenDB database via a Microsoft SQL Server backend.
+//! This module implements the `MolgenDB` plugin for database operations, providing integration with Microsoft SQL Server via the `welds` and `tiberius` libraries.
 //!
 //! ## Features
-//! - Implements plugin lifecycle management (`IPlugin` trait).
-//! - Supports dynamic loading and unloading of configuration and database connections.
-//! - Provides domain, operation, and data source interfaces for integration with the host application.
-//! - Handles database operations such as Load and Save via asynchronous connectors.
+//! - Implements plugin lifecycle (`IPlugin`): load, unload, setup, and status.
+//! - Supports domain and operation interfaces (`IDomain`, `IOperation`).
+//! - Provides data source interface (`IDataSource`) for database requests.
+//! - Handles configuration loading from plugin config files.
+//! - Establishes and manages SQL Server connections.
+//! - Supports load and save operations with error handling and logging.
 //!
-//! ## Main Components
-//! - `MolgenDb`: The main struct representing the plugin, holding configuration, request, and connector state.
-//! - Trait Implementations:
-//!   - `IDynamic`: Enables dynamic casting.
-//!   - `Clone`: Custom clone logic for deep copying requests and connectors.
-//!   - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: Provide the necessary interfaces for plugin operation and integration.
+//! ## Main Structures
+//! - `MolgenDb`: Core struct representing the plugin, holding configuration, request, and connector state.
+//!
+//! ## Traits Implemented
+//! - `IDynamic`: For dynamic casting and plugin management.
+//! - `Clone`, `Send`, `Sync`: For safe sharing and duplication.
+//! - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: For plugin, domain, operation, and data source behaviors.
+//!
+//! ## Key Functions
+//! - `logErrorMessage`: Logs detailed error messages for debugging and auditing.
+//! - `CreatePlugin`: Factory function to instantiate the plugin.
 //!
 //! ## Usage
-//! - Use `CreatePlugin()` to instantiate a new plugin instance.
-//! - The plugin lifecycle is managed via `on_load` and `on_unload` methods.
-//! - Database operations are dispatched based on the request's operation kind (Load, Save, etc.).
+//! The plugin is declared using the `declare_plugin!` macro and can be loaded/unloaded dynamically by the host application.
+//!
+//! ## Modules
+//! - `DataAccess`, `Filtering`, `InternalData`, `LoadResponse`, `SaveResponse`, `Test`, `Transformation`: Internal modules for various plugin functionalities.
 //!
 //! ## Safety
-//! - `MolgenDb` is marked as `Send` and `Sync` for safe concurrent usage.
+//! - Implements `Send` and `Sync` for thread safety.
 //!
-//! ## Extensibility
-//! - The module is structured for extension, with submodules for data access, filtering, transformation, and response handling.
+//! ## Dependencies
+//! - Relies on external crates such as `welds`, `function_name`, `anyhow`, and `log`.
 //!
-//! ## Macros
-//! - Uses `declare_plugin!` macro to register the plugin with the host application.
+//! ## Note
+//! This module is intended to be used as part of a larger plugin-based backend system.
 #![allow(non_snake_case)]
 
 use function_name::named;
@@ -40,6 +48,10 @@ use Common::{
     },
     Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
+};
+use Entities::{
+    Data::Error::ErrorData, Interfaces::KindOfUserFunction,
+    Repositories::ErrorRepository::ErrorRepository,
 };
 use Infrastructure::{
     BuildDatabaseRequestHandler, Datasource::KindOfDatabase, MainSetup::prepareStartup,
@@ -67,6 +79,34 @@ mod LoadResponse;
 mod SaveResponse;
 pub mod Test;
 pub(crate) mod Transformation;
+
+pub(crate) fn logErrorMessage(
+    functionName: &str,
+    userFunction: &KindOfUserFunction,
+    errorRepo: &Box<ErrorRepository>,
+) {
+    let errorData = errorRepo
+        .error
+        .as_ref()
+        .unwrap()
+        .downcast_ref::<ErrorData>()
+        .unwrap();
+
+    Common::Logging::Logger::Log::Dump(
+        "Internal {} -> function ID: {}, detail: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Error,
+        &[
+            &functionName,
+            &userFunction.to_string(),
+            errorData
+                .detailedMessage
+                .as_ref()
+                .map(|s| s.as_str())
+                .unwrap_or(""),
+        ],
+    );
+}
 
 #[repr(C)]
 #[repr(align(1))]

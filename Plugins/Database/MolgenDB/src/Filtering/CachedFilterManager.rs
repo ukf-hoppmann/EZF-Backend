@@ -173,7 +173,7 @@ where
             "PATIENTIDS".to_string(),
             format!("({})", transformedPatientIds),
         );
-        sqlExpression = strfmt(&sqlExpression, &vars).unwrap();
+        sqlExpression = strfmt(&sqlExpression, &vars).unwrap_or_default();
 
         let processViewTableResultData =
             fetchDataAsync::<ProcessViewTableResultData>(&sqlExpression, &[], connector).await?;

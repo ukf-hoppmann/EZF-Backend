@@ -252,7 +252,7 @@ pub mod Functions {
             if let Some(placeholdertemplate) = contentMap.get(placeholdertoken) {
                 let mut vars = HashMap::new();
                 vars.insert(placeholdertoken.to_string(), placeholdertemplate.as_str());
-                let substitutedPlaceholder = strfmt(&configStr, &vars).unwrap();
+                let substitutedPlaceholder = strfmt(&configStr, &vars).unwrap_or_default();
 
                 return Ok(substitutedPlaceholder);
             }

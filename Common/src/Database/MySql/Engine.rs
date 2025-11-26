@@ -51,7 +51,7 @@ pub(crate) mod MySqlQueryFactory {
                 index += 1;
             }
 
-            let queryTemplate = strfmt(resource, &vars).unwrap();
+            let queryTemplate = strfmt(resource, &vars).unwrap_or_default();
             return Ok(queryTemplate);
         }
 
@@ -82,7 +82,7 @@ pub(crate) mod MySqlQueryFactory {
             let mut vars = HashMap::default();
             vars.insert(WHERECLAUSE_PLACEHOLDER.to_string(), whereClause);
             vars.insert(LIMIT_PLACEHOLDER.to_string(), limitation);
-            let queryTemplate = strfmt(resource, &vars).unwrap();
+            let queryTemplate = strfmt(resource, &vars).unwrap_or_default();
 
             let connector = connector.as_sqlx_pool();
             let results = sqlx::query_as::<_, T>(&queryTemplate)
