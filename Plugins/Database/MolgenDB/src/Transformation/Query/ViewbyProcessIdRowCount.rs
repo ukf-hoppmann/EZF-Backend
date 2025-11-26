@@ -3,34 +3,34 @@
 /// # Arguments
 ///
 /// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
-/// * `expressions` - A reference to a vector of `String` containing query expressions and options.
+/// * `expressions` - A reference to a vector of `String` containing the query expressions and filter information.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// * `connector` - A reference to a type implementing the `Client` trait, used for database access.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the row count was successfully determined and stored in the repository, or a `WeldsError` wrapped in `Err` if no rows were found or an error occurred during processing.
+/// Returns `Ok(())` if the row count was successfully calculated and stored in the repository, or an `Err(WeldsError)` if an error occurred (e.g., no rows found).
 ///
 /// # Errors
 ///
 /// Returns an error if:
-/// - No valid process ID is found in the query.
+/// - No correct process ID is found in the query.
 /// - No rows are found for the specified table.
-/// - Any database or filter operation fails.
+/// - Any underlying database or filter operation fails.
 ///
 /// # Details
 ///
 /// - Parses the provided expressions to extract the working user, query expression, and optional filter.
 /// - Handles user group support if enabled in the configuration.
-/// - Applies filters using a filter manager if a filter is specified.
-/// - Retrieves process values from the database, optionally applying filters.
-/// - If blank conditions are present, further filters the results based on form field values.
+/// - Applies filters if specified, using a singleton cache for filter management.
+/// - Constructs and executes the appropriate SQL query to retrieve process values.
+/// - Counts the number of unique process value IDs, optionally filtering out rows based on blank conditions.
 /// - Stores the resulting row count as a string in the provided repository.
 ///
 /// # Example
 ///
-/// ```ignore
-/// let result = GetViewByProcessIdRowCount(&processes, &expressions, &mut repository, &connector).await;
+/// ```rust
+/// let result = GetViewByProcessIdRowCount(&processes, &expressions, &mut repository, connector).await;
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
@@ -46,7 +46,10 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
@@ -126,24 +129,25 @@ pub(crate) async fn GetViewByProcessIdRowCount(
         .enumerate()
         .find(|s| s.1.id.eq(&processId.to_lowercase()));
 
+    let hashedProcessValues = processValues
+        .iter()
+        .map(|x| (x.procvalueId.clone(), x.patient_id.clone()))
+        .collect::<HashSet<(String, String)>>();
+
     if !blankConditions.is_empty() {
         if foundProcessOption.is_some() && !processValues.is_empty() {
             let mut formHash = HashMap::default();
 
-            createFilteredViewByProcess(
-                &INSTANCE,
-                processId,
-                &processValues,
-                &mut formHash,
-                connector,
-            )
-            .await?;
+            let ref patientIds = hashedProcessValues
+                .iter()
+                .map(|x| x.1.clone())
+                .collect::<Vec<_>>();
 
-            for processValue in processValues.iter() {
-                if let Some(foundMap) = formHash
-                    .iter()
-                    .find(|(k, _v)| (**k).eq(processValue.patient_id.to_string().as_str()))
-                {
+            createFilteredViewByProcess(&INSTANCE, processId, patientIds, &mut formHash, connector)
+                .await?;
+
+            for hashedIds in hashedProcessValues.iter() {
+                if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&hashedIds.0)) {
                     let viewFields = foundMap
                         .1
                         .iter()
@@ -170,7 +174,7 @@ pub(crate) async fn GetViewByProcessIdRowCount(
             }
         }
     } else {
-        rowCount = processValues.len();
+        rowCount = hashedProcessValues.len();
     }
 
     if 0 == rowCount {

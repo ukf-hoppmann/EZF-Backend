@@ -69,11 +69,13 @@ pub(crate) async fn SetFloatValue(
 pub(crate) async fn InvalidateNumberValue(
     formValueId: &String,
     fieldId: &String,
+    userId: &String,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     let expression = GetWriteExpression(&WriteToDBType::DeactivateNumberValue.to_string()).unwrap();
-    let transactionResult = executeAsync(&expression, &[formValueId, fieldId], transaction).await?;
+    let transactionResult =
+        executeAsync(&expression, &[formValueId, fieldId, userId], transaction).await?;
     affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)

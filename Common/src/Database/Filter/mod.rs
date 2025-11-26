@@ -38,20 +38,24 @@ pub(crate) mod SqlScripts {
         "@filteredPatientIdListDate{}";
     pub(crate) const FILTERED_PATIENT_ID_LIST_ENUM_TABLE: &'static str =
         "@filteredPatientIdListEnum{}";
-    pub(crate) const FILTERED_PATIENT_ID_LIST_NUMBER_TABLE: &'static str =
-        "@filteredPatientIdListNumber{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_INTEGER_TABLE: &'static str =
+        "@filteredPatientIdListInteger{}";
+    pub(crate) const FILTERED_PATIENT_ID_LIST_FLOAT_TABLE: &'static str =
+        "@filteredPatientIdListFloat{}";
     pub(crate) const FILTERED_PATIENT_ID_LIST_BOOLEAN_TABLE: &'static str =
         "@filteredPatientIdListBoolean{}";
     pub(crate) const DECLARE_FILTERED_PATIENT_IDLIST: &'static str =
-        "DECLARE {} TABLE (patId uniqueidentifier);";
+        "DECLARE {} TABLE (id uniqueidentifier, formvalueId uniqueidentifier);";
 
     pub(crate) const QUERY_VIEWFILTERPART_MAIN: &'static str = "viewfilterpart_main.sql";
     pub(crate) const QUERY_VIEWFILTERPART_BOOLEANVALUES: &'static str =
         "viewfilterpart_booleanvalues.sql";
     pub(crate) const QUERY_VIEWFILTERPART_DATEVALUES: &'static str =
         "viewfilterpart_datevalues.sql";
-    pub(crate) const QUERY_VIEWFILTERPART_NUMBERVALUES: &'static str =
-        "viewfilterpart_numbervalues.sql";
+    pub(crate) const QUERY_VIEWFILTERPART_INTEGERVALUES: &'static str =
+        "viewfilterpart_integervalues.sql";
+    pub(crate) const QUERY_VIEWFILTERPART_FLOATVALUES: &'static str =
+        "viewfilterpart_floatvalues.sql";
     pub(crate) const QUERY_VIEWFILTERPART_TEXTVALUES: &'static str =
         "viewfilterpart_textvalues.sql";
     pub(crate) const QUERY_VIEWFILTERPART_ENUMVALUES: &'static str =

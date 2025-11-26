@@ -639,7 +639,7 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateTextValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateTextValue(&formValueId, fieldId, userId, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATE => {
@@ -654,7 +654,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::DATETIME => {
@@ -669,7 +670,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::BOOL => {
@@ -684,7 +686,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateBooleanValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateBooleanValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::INTEGER => {
@@ -699,7 +702,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateNumberValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::FLOAT => {
@@ -714,7 +718,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateNumberValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 _ => unreachable!(),
