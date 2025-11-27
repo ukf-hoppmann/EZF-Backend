@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-Common = {path = "../Common", features = ["db_mssql", "without_docker"]}
+Common = {path = "../Common", features = ["db_mssql", "docker"]}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 anyhow = "1.0.80"
