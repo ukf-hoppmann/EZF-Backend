@@ -427,18 +427,20 @@ pub(crate) mod MsSqlQueryFactory {
                 )));
             }
 
+            let mut index = 0;
             sqlBuilder.append("AND (");
             for (column, filter) in foundFilterRules.iter() {
                 if prevColumn.is_some() && !prevColumn.as_ref().unwrap().eq(column) {
                     let mut filterConjunction = "AND";
                     if filterConjunctions.is_some() {
-                        if filter.index < filterConjunctions.as_ref().unwrap().len() {
+                        if index < filterConjunctions.as_ref().unwrap().len() {
                             filterConjunction = filterConjunctions
                                 .as_ref()
                                 .unwrap()
                                 .iter()
-                                .nth(filter.index)
+                                .nth(index)
                                 .unwrap();
+                            index += 1;
                         }
                     }
                     sqlBuilder.append(format!(")\n\t{} (", filterConjunction));
