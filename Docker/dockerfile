@@ -7,6 +7,7 @@ ENV EZFBACKEND_SHAREDLIBS=so
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install unixodbc unixodbc-dev
+RUN apt -y install vim && apt -y install less
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cargo update
