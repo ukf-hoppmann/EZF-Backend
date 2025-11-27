@@ -182,15 +182,6 @@ async fn InsertForms(
             transaction,
         )
         .await?;
-        let expression =
-            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-        let transactionResult = executeAsync(
-            &expression,
-            &[&form.form_id, &process.process_id, &0, &1],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)

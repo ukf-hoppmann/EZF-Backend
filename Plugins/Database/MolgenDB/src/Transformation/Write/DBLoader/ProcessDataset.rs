@@ -29,7 +29,7 @@
 //! along with various SQL expressions and a database transaction client, and performs the necessary
 //! insertions or updates to persist the dataset in the database.
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         Scheme::{
@@ -52,7 +52,7 @@ use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::{FormCore::Form, ProcessCore::Process};
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::QueryType;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -293,15 +293,6 @@ async fn InsertForms(
             transaction,
         )
         .await?;
-        let expression =
-            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-        let transactionResult = executeAsync(
-            &expression,
-            &[&form.form_id, processId, &0, &1],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)
