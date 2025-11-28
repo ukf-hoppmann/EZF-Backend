@@ -31,6 +31,13 @@ macro_rules! p {
 }
 
 fn main() {
+    let profile = std::env::var("PROFILE").unwrap();
+    match profile.as_str() {
+        "debug" => (),
+        "release" => (),
+        _ => (),
+    }
+
     let feature_enabled_swagger_result = env::var("EZFBACKEND_SWAGGERUI");
     let feature_enabled_swagger = match feature_enabled_swagger_result {
         Ok(feature) => 1 == feature.parse::<i32>().unwrap(),
@@ -52,27 +59,32 @@ fn main() {
 
     if feature_enabled_swagger {
         vars.insert("SWAGGER_PLACEHOLDER".to_string(), "swagger".to_string());
+        vars.insert("FEATURE_SWAGGER_HINT".to_string(), "on".to_string());
     } else {
         vars.insert("SWAGGER_PLACEHOLDER".to_string(), "noswagger".to_string());
+        vars.insert("FEATURE_SWAGGER_HINT".to_string(), "off".to_string());
     }
 
     if feature_enabled_docker {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "docker".to_string());
+        vars.insert("FEATURE_DOCKER_HINT".to_string(), "on".to_string());
     } else {
         vars.insert(
             "DOCKER_PLACEHOLDER".to_string(),
             "without_docker".to_string(),
         );
+        vars.insert("FEATURE_DOCKER_HINT".to_string(), "off".to_string());
     }
+
+    p!(
+        "## build {} service with following features -- dockerization: {}, swagger ui: {}",
+        profile,
+        vars.get("FEATURE_DOCKER_HINT").unwrap(),
+        vars.get("FEATURE_SWAGGER_HINT").unwrap()
+    );
 
     cargo_str = cargo_str.replace("swagger", vars.get("SWAGGER_PLACEHOLDER").unwrap());
     cargo_str = cargo_str.replace("docker", vars.get("DOCKER_PLACEHOLDER").unwrap());
 
     fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
-
-    p!(
-        "Rewrite Cargo.toml with the following features: Dockerization: {}, Swagger UI: {}",
-        feature_enabled_docker,
-        feature_enabled_swagger
-    );
 }

@@ -1,9 +1,9 @@
 macro_rules! p {
     ($($tokens: tt)*) => {
-        println!("cargo::warning={}", format!($($tokens)*))
+        println!("{}", format!($($tokens)*))
     }
 }
 
 fn main() {
-    p!("Build common library");
+    p!("-- build common library");
 }

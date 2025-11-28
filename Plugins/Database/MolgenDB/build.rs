@@ -17,12 +17,20 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 
+macro_rules! p {
+    ($($tokens: tt)*) => {
+        println!("{}", format!($($tokens)*))
+    }
+}
+
 fn main() {
     let feature_enabled_docker_result = env::var("EZFBACKEND_DOCKERIZED");
     let feature_enabled_docker = match feature_enabled_docker_result {
         Ok(feature) => 1 == feature.parse::<i32>().unwrap(),
         Err(_) => false,
     };
+
+    p!("-- build molgen database plugin");
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")
