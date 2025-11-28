@@ -24,6 +24,12 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 
+macro_rules! p {
+    ($($tokens: tt)*) => {
+        println!("cargo::warning={}", format!($($tokens)*))
+    }
+}
+
 fn main() {
     let feature_enabled_swagger_result = env::var("EZFBACKEND_SWAGGERUI");
     let feature_enabled_swagger = match feature_enabled_swagger_result {
@@ -63,4 +69,10 @@ fn main() {
     cargo_str = cargo_str.replace("docker", vars.get("DOCKER_PLACEHOLDER").unwrap());
 
     fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
+
+    p!(
+        "Rewrite Cargo.toml with the following features: Dockerization: {}, Swagger UI: {}",
+        feature_enabled_docker,
+        feature_enabled_swagger
+    );
 }

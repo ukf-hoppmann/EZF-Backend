@@ -2,13 +2,14 @@
 name = "Entities"
 version = "1.6.95"
 edition = "2021"
+build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-Common = {path = "../Common", features = ["db_mssql", "docker"]}
+Common = {path = "../Common", features = ["db_mssql", "without_docker"]}
 strfmt = "0.2.4"
 log = "0.4.20"
 multimap = "0.10.0"

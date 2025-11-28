@@ -2,6 +2,7 @@
 name = "BackendSrv"
 version = "1.6.95"
 edition = "2021"
+build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
@@ -10,7 +11,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [dependencies]
 odbc = { path = "../odbc-rs"}
 UserApi = {path = "../UserApi", features = ["swagger"]}
-Common = {path = "../Common", features = ["db_mssql", "docker"]}
+Common = {path = "../Common", features = ["db_mssql", "without_docker"]}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 Infrastructure = {path = "../Infrastructure"}
