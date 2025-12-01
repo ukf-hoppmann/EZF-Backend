@@ -1,31 +1,38 @@
-/// Asynchronously creates and populates form fields for a given form ID, using provided query expressions,
-/// a mutable repository, and a database connector. This function performs the following steps:
-/// - Parses the query expressions to extract SQL scripts for form and field data retrieval.
-/// - Extracts parameters (process value ID, process ID, form ID) from the expressions.
-/// - If a specific process value ID is provided, fetches related patient and process IDs.
-/// - Finds the corresponding process and form in the database.
-/// - Retrieves the list of fields for the form, and for each field:
-///     - Determines its type and fetches enumeration options if applicable.
-///     - If patient and process value IDs are specified, fetches the field's value from the database,
-///       handling different field types (enum, string, integer, date, datetime, boolean, float).
-/// - Populates the repository with the form and its fields.
-/// - Returns the list of processes if successful, or a `RowNowFound` error if no matching form is found.
+/// Asynchronously creates and populates form fields for a given form ID, using provided process and expression data.
+///
+/// This function performs the following steps:
+/// 1. Parses the first expression to extract SQL script identifiers and parameters.
+/// 2. Determines the appropriate SQL scripts for fetching form and field data.
+/// 3. Extracts process value, process ID, and form ID from the parameters.
+/// 4. If a specific process value ID is provided, fetches the corresponding patient and process IDs.
+/// 5. Searches for the matching process in the provided list of processes.
+/// 6. Fetches the form data for the specified process and form ID.
+/// 7. If the form is found, fetches the associated field data.
+/// 8. For each field:
+///     - Populates core field properties.
+///     - If the field is an enumeration, fetches its possible options.
+///     - If patient and process value IDs are specified, fetches the field's value from the database based on its type.
+/// 9. Adds the populated form (with its fields) to the repository.
 ///
 /// # Arguments
-/// * `expressions` - A vector of query expression strings used to determine SQL scripts and parameters.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` for storing the resulting form data.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// * `processes` - A reference to a vector of database process states.
+/// * `expressions` - A reference to a vector of string expressions used to determine SQL scripts and parameters.
+/// * `repository` - A mutable reference to a boxed core data repository where the resulting form data will be stored.
+/// * `connector` - A reference to a database client used for executing queries.
 ///
 /// # Returns
-/// * `Ok(Vec<DbState<DBProcess>>)` - The list of processes if the form and fields are successfully created.
-/// * `Err(WeldsError)` - If no matching form is found or a database error occurs.
+/// * `Ok(())` if the operation is successful and the form fields are created and stored in the repository.
+/// * `Err(WeldsError)` if any step fails, such as missing data or database errors.
 ///
 /// # Errors
-/// Returns `WeldsError::RowNowFound` if the form or process cannot be found, or propagates any database errors encountered.
+/// Returns `WeldsError::RowNowFound` if the specified process or form cannot be found.
+///
+/// # Panics
+/// Panics if an unsupported query type is encountered or if an unreachable field type is matched.
 ///
 /// # Example
-/// ```rust
-/// let result = CreateFormFieldsByFormId(&expressions, &mut repository, connector).await?;
+/// ```ignore
+/// let result = CreateFormFieldsByFormId(&processes, &expressions, &mut repository, connector).await;
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,

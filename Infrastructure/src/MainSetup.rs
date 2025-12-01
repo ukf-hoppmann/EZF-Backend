@@ -120,6 +120,8 @@ pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
 
 pub fn prepareStartup() -> Result<(), std::io::Error> {
     let mut result = false;
+    let mut usergroupSupport = false;
+
     let mut loglevel = Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetMainConfig.to_string(),
@@ -137,6 +139,7 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
                         result = !configCore.mainConfig.function_modules.is_empty();
                         if result {
                             loglevel = configCore.mainConfig.loglevel.clone();
+                            usergroupSupport = configCore.mainConfig.usergroupsupport;
                             MainConfigFactory::createInstance(&configCore.mainConfig);
                         }
                     }
@@ -146,8 +149,11 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
         }
     }
 
-    ConfigUsergroupFactory::createInstance(&UserGroupsConfig::default());
-    result = result && reorganizeUserGroups(true).is_ok();
+    if usergroupSupport {
+        ConfigUsergroupFactory::createInstance(&UserGroupsConfig::default());
+        result = result && reorganizeUserGroups(true).is_ok();
+    }
+
     result = result && Entities::registerLogger(to_static_str(loglevel));
 
     if result {

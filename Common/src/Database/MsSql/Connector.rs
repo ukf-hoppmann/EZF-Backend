@@ -1,32 +1,26 @@
 //! This module provides functionality for establishing a connection to a Microsoft SQL Server database
-//! using configuration parameters and helper functions for placeholder substitution.
+//! using configuration parameters and environment variables. It defines the `DbConnection` struct,
+//! which manages the connection state and provides an asynchronous method to establish a connection
+//! using the provided configuration. The connection setup supports placeholder substitution for sensitive
+//! information (such as username and password) and allows for various encryption levels. The connection
+//! is established using the `tiberius` and `welds_connections` crates, with support for connection pooling.
 //!
-//! # Modules
+//! # Features
+//! - Reads database connection parameters from configuration and environment variables
+//! - Supports placeholder substitution for credentials and server information
+//! - Configurable encryption levels for secure connections
+//! - Connection pooling support
+//! - Implements `Send` and `Sync` for safe concurrent usage
 //!
-//! - `MsSqlConnection`: Contains the `DbConnection` struct and its implementation for connecting to MSSQL.
+//! # Usage
+//! Use the `DbConnection::establish_connection` async method to create a new connection to the database.
+//! The method returns a `Result` containing a `MssqlClient` on success or an error if the connection fails.
 //!
-//! # Structs
-//!
-//! - `DbConnection`: Represents a database connection state and provides an async method to establish a connection.
-//!
-//! # Functions
-//!
-//! - `establish_connection`: Reads configuration, substitutes placeholders, and establishes a connection to the MSSQL database.
-//!
-//! # Safety
-//!
-//! - `DbConnection` is marked as `Send` and `Sync` via unsafe implementations to allow usage across threads.
-//!
-//! # Dependencies
-//!
-//! - Uses `tiberius` for SQL Server connection configuration.
-//! - Uses `welds_connections` for MSSQL client pooling.
-//! - Uses `dotenvy` for environment variable loading.
-//! - Uses helper functions for placeholder substitution in configuration values.
-//!
-//! # Errors
-//!
-//! - Returns an error if the connection to the database cannot be established.
+//! # Example
+//! ```rust,ignore
+//! let db_connection = DbConnection::default();
+//! let client = db_connection.establish_connection(&config).await?;
+//! ```
 #![allow(non_snake_case)]
 
 #[cfg(feature = "db_mssql")]

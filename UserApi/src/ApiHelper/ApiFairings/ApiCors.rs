@@ -1,7 +1,22 @@
-/// This module imports necessary types from the `rocket` crate to implement CORS (Cross-Origin Resource Sharing)
-/// fairings for a Rocket web application. It brings in the `Fairing` trait, `Info`, and `Kind` for fairing
-/// configuration, as well as HTTP `Header` manipulation, and core types such as `Build`, `Request`, `Response`,
-/// and `Rocket` for request/response lifecycle handling.
+/// A Rocket fairing that adds CORS (Cross-Origin Resource Sharing) headers to all responses.
+///
+/// # Usage
+/// Attach this fairing to your Rocket instance to enable CORS for your API.
+///
+/// The following headers are added to each response:
+/// - `Access-Control-Allow-Credentials: true`
+/// - `Access-Control-Allow-Headers: content-type, x-api-key`
+/// - `Access-Control-Allow-Methods: POST, GET, PATCH, OPTIONS`
+/// - `Access-Control-Allow-Origin: http://localhost:5173`
+///
+/// # Example
+/// ```rust
+/// use rocket::build;
+/// use your_crate::addCors;
+///
+/// let rocket = build();
+/// let rocket = addCors(rocket);
+/// ```
 use rocket::{
     fairing::{Fairing, Info, Kind},
     http::Header,
@@ -37,10 +52,6 @@ impl Fairing for CORS {
             "Access-Control-Allow-Origin",
             "http://localhost:5173",
         ));
-
-        // response.set_header(Header::new("access-control-expose-headers", "Set-Cookie"));
-        // response.set_header(Header::new("Access-Control-Allow-Origin", "*"));
-        // response.set_header(Header::new("Vary", "Origin"));
     }
 }
 

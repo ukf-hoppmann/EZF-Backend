@@ -1,3 +1,32 @@
+//! This module provides access to embedded SQL scripts for reading and writing database queries
+//! using the `rust-embed` crate. It defines several asset structs for different categories of SQL
+//! scripts (read, write, activation, and value-specific scripts), and exposes functions to retrieve
+//! the SQL expressions as strings based on query or write type enums.
+//!
+//! # Modules
+//! - `PatientReader`: Handles patient-related database reading operations.
+//! - `ProcessReader`: Handles process-related database reading operations.
+//!
+//! # SQL Script Asset Structs
+//! - `QueryAssets`: Embeds SQL scripts for general read queries.
+//! - `QueryValueAssets`: Embeds SQL scripts for value-specific read queries.
+//! - `InsertOrUpdateAssets`: Embeds SQL scripts for general insert or update operations.
+//! - `InsertOrUpdateValueAssets`: Embeds SQL scripts for value-specific insert or update operations.
+//! - `ActivationAssets`: Embeds SQL scripts for activation-related operations.
+//!
+//! # Constants
+//! Constants are defined for each SQL script filename, grouped by operation type (select, insert/update, activation).
+//!
+//! # Functions
+//! - `GetQueryExpression(query: &str) -> Option<String>`: Returns the SQL query string for a given query type, if available.
+//! - `GetWriteExpression(writer: &str) -> Option<String>`: Returns the SQL write (insert/update/activate) string for a given write type, if available.
+//!
+//! # Usage
+//! Use the provided functions to retrieve embedded SQL scripts by passing the appropriate query or write type as a string.
+//!
+//! # Dependencies
+//! - `rust-embed`: For embedding SQL script files into the binary.
+//! - `Infrastructure::Datasource::{QueryType, WriteToDBType}`: Enum types for identifying queries and write operations.
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
@@ -21,10 +50,6 @@ pub(crate) mod SqlScripts {
     #[folder = "sqlscripts/write/values/"]
     struct InsertOrUpdateValueAssets;
 
-    #[derive(RustEmbed)]
-    #[folder = "sqlscripts/activation/"]
-    struct ActivationAssets;
-
     // Select ----------------------------
     const QUERY_USERBYID: &'static str = "userbyid.sql";
     const QUERY_USERBYNAME: &'static str = "userbyname.sql";
@@ -42,14 +67,20 @@ pub(crate) mod SqlScripts {
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &'static str = "formIdByFormNameResultData.sql";
     const QUERY_FIELDBYFIELDNAMERESULTDATA: &'static str = "fieldIdByFieldNameResultData.sql";
+    const QUERY_PROCESSFORMBYIDRESULTDATA: &'static str = "processformByIdResultData.sql";
     const QUERY_PROCESSIDBYPROCESSNAMERESULTDATA: &'static str =
         "processIdByProcessNameResultData.sql";
+    const QUERY_PROCESSNAMEBYPROCESSIDRESULTDATA: &'static str =
+        "processNameByProcessIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA: &'static str =
         "processValueIdByPatientIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
         "processValueIdByPatientAndProcessIdResultData.sql";
+
     const QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA: &'static str =
         "processValueIdsByProcessIdResultData.sql";
+    const QUERY_PROCESSVIEWTABLERESULTDATA: &'static str = "processViewTableResultData.sql";
+    const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
@@ -89,9 +120,6 @@ pub(crate) mod SqlScripts {
 
     const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
     const DEACTIVATE_BOOLEANVALUE: &'static str = "booleanvaluedeactivate.sql";
-
-    // activation ------------------
-    const ACTIVATE_PROCESS_FORMS: &'static str = "activateprocessforms.sql";
 
     pub(crate) fn GetQueryExpression(query: &str) -> Option<String> {
         let test = query.parse::<QueryType>();
@@ -197,9 +225,28 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                QueryType::QueryProcessFormByIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSFORMBYIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 QueryType::QueryProcessIdByProcessNameResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSIDBYPROCESSNAMERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessNameByProcessIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_PROCESSNAMEBYPROCESSIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -258,6 +305,24 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessValueIdsByProcessIdResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewTableResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEWTABLERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessFieldsByFormResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSFIELDSBYFORMRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -556,15 +621,6 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::DeactivateBooleanValue => {
                     let ref resourceOption =
                         InsertOrUpdateValueAssets::get(DEACTIVATE_BOOLEANVALUE);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                WriteToDBType::ActivateProcessForms => {
-                    let ref resourceOption = ActivationAssets::get(ACTIVATE_PROCESS_FORMS);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

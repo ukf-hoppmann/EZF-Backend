@@ -2,58 +2,43 @@
 //!
 //! # Overview
 //!
-//! The `MySqlConfig` module defines a `Config` struct to represent MySQL connection settings,
-//! and a `ConfigBuilder` struct to facilitate constructing and loading configuration data,
-//! typically from a JSON file.
+//! The `MySqlConfig` module defines the `Config` struct, which holds all necessary parameters for connecting to a MySQL database,
+//! and a `ConfigBuilder` struct, which implements the builder pattern for constructing `Config` instances, including reading from
+//! JSON configuration files.
 //!
-//! # Structs
+//! # Structures
 //!
-//! - [`Config`]: Holds all configuration parameters required for connecting to a MySQL database.
-//! - [`ConfigBuilder`]: Implements the builder pattern for constructing a `Config` instance,
-//!   including reading from a configuration file.
+//! - [`Config`]: Represents the MySQL configuration, including database credentials, server information, and connection options.
+//! - [`ConfigBuilder`]: A builder for `Config`, supporting default values and reading configuration from a JSON string.
 //!
 //! # Usage
 //!
-//! Use `ConfigBuilder::new()` to create a builder, optionally load configuration from a JSON string
-//! with `read_config`, and finally call `build` to obtain a `Config` instance.
-//!
-//! # Example
+//! Typical usage involves creating a `ConfigBuilder` using [`Config::builder()`], optionally reading configuration from a file,
+//! and then building a `Config` instance.
 //!
 //! ```rust
-//! use crate::Database::MySql::Config::MySqlConfig::{Config, ConfigBuilder};
+//! use crate::Database::MySql::Config::MySqlConfig::Config;
 //!
-//! let config_json = r#"{
-//!     "database": "mydb",
-//!     "ssl": "required",
-//!     "user": "admin",
-//!     "password": "secret",
-//!     "dbserver": "localhost",
-//!     "port": "3306",
-//!     "database_name": "mydb",
-//!     "connection_string": null,
-//!     "placeholderinifile": "config.ini",
-//!     "limitation": 10,
-//!     "max_connection_trials": 3,
-//!     "max_poolsize": 3
-//! }"#;
-//!
-//! let builder = ConfigBuilder::new()
-//!     .read_config(config_json)
-//!     .expect("Failed to read config");
-//! let config = builder.build(Some("/app"));
+//! let builder = Config::builder();
+//! let builder = builder.read_config(json_str)?;
+//! let config = builder.build(Some("/app/dir"));
 //! ```
 //!
 //! # Features
 //!
 //! - Serialization and deserialization via `serde`.
-//! - Builder pattern for flexible configuration construction.
-//! - Optional JSON configuration loading.
-//! - Default values for certain fields.
+//! - Default values for certain configuration fields.
+//! - Builder pattern for flexible and safe configuration construction.
+//! - Optional support for application directory prefixing in file paths.
 //!
 //! # Errors
 //!
-//! - `read_config` returns an error if the JSON is invalid or missing required fields.
-//! - `to_json` returns a `serde_json::Error` if serialization fails.
+//! - Reading configuration from a JSON string may fail if the input is invalid JSON or missing required fields.
+//!
+//! # See Also
+//!
+//! - [`serde_json`]: Used for serialization and deserialization of configuration data.
+//! - [`serde_derive`]: Used for deriving serialization traits.
 #![allow(non_snake_case)]
 pub mod MySqlConfig {
     use serde_derive::{Deserialize, Serialize};

@@ -1,43 +1,55 @@
-//! This module defines a set of data structures representing various result data types
-//! used internally in the MolgenDB plugin. Each struct corresponds to a specific table
-//! or result set in the database and is annotated for use with the `welds` ORM.
+//! This module defines a set of data structures representing the result rows of various database queries,
+//! along with implementations for extracting these structures from ODBC query results.
 //!
-//! The structs implement the `OdbcSupportedType` trait, allowing them to be constructed
-//! from ODBC cursor rows. The extraction logic maps each column in the result set to
-//! the appropriate struct field, handling types such as `String`, `i32`, `f64`, `bool`,
-//! and `chrono::NaiveDateTime`.
+//! # Overview
 //!
-//! # Structs
-//! - `PatientResultData`: Represents patient result data with an ID and hospital ID.
-//! - `PatientIdentifierResultData`: Contains a patient identifier.
-//! - `PatientIdentifierListResultData`: Contains a list of patient identifiers with type and value.
-//! - `FormListResultData`: Represents a list of forms with ID, name, and position.
-//! - `FieldListResultData`: Represents a list of fields with name, type, mandatory flag, and order.
-//! - `EnumOptionsResultData`: Represents enumeration options with position.
-//! - `ProcessIdByProcessNameResultData`: Maps process names to process IDs.
-//! - `FormIdByFormNameResultData`: Maps form names to form IDs.
-//! - `FieldIdByFieldNameResultData`: Maps field names to field IDs.
-//! - `ProcessValueIdResultData`: Contains process value information including timestamps and step.
-//! - `ProcessValueIdByPatientIdResultData`: Process value data filtered by patient ID.
-//! - `ProcessValueIdByPatientIdAndProcessIdResultData`: Process value data filtered by patient and process ID.
-//! - `FormValueIdResultData`: Contains form value IDs.
+//! Each struct corresponds to a specific result set returned by the database, typically representing a row
+//! from a query or view. The structs are annotated with `#[derive(WeldsModel)]` and `#[welds(table = "...")]`
+//! to integrate with the Welds ORM, and implement the `OdbcSupportedType` trait to enable extraction from
+//! ODBC cursors.
+//!
+//! ## Structs
+//!
+//! - `TableRowCountResultData`: Represents a row containing a single counter value.
+//! - `PatientResultData`: Contains patient ID and hospital ID.
+//! - `PatientIdentifierListResultData`: Contains patient identifier information.
+//! - `FormListResultData`: Contains form metadata such as ID, name, label, position, and active status.
+//! - `FieldListResultData`: Contains field metadata including name, label, type, order, and active status.
+//! - `EnumOptionsResultData`: Contains enumeration option data.
+//! - `ProcessformByIdResultData`: Contains process form ID and position.
+//! - `ProcessIdByProcessNameResultData`: Contains process ID by name.
+//! - `_ProcessNameByProcessIdResultData`: Contains process name by ID.
+//! - `FormIdByFormNameResultData`: Contains form ID by name.
+//! - `FieldIdByFieldNameResultData`: Contains field ID by name.
+//! - `ProcessValueIdResultData`, `ProcessValueIdByPatientIdResultData`, `ProcessValueIdByPatientIdAndProcessIdResultData`:
+//!   Contain process value information including patient, process, step, active status, and creation timestamp.
+//! - `ProcessValueIdsByProcessIdResultData`: Contains process value IDs and related patient information.
+//! - `ProcessViewTableResultData`: Contains detailed process view information for forms and fields.
+//! - `ProcessFieldsByFormsResultData`: Contains form and field metadata for process forms.
+//! - `FormValueIdResultData`: Contains form value ID.
 //! - `EnumValueResultData`: Contains enumeration value data.
 //! - `EnumOptionResultData`: Contains enumeration option data.
-//! - `TextValueResultData`: Contains text value data.
-//! - `NumberValueResultData`: Contains numeric value data.
-//! - `DatetimeValueResultData`: Contains datetime value data.
-//! - `BooleanValueResultData`: Contains boolean value data.
+//! - `TextValueResultData`, `NumberValueResultData`, `DatetimeValueResultData`, `BooleanValueResultData`:
+//!   Contain value data for text, number, datetime, and boolean fields respectively.
 //!
-//! # Implementation Details
-//! - Each struct derives `Default`, `Debug`, and `WeldsModel` for ORM and debugging support.
-//! - The `extract_from_row` method is implemented for each struct to map ODBC cursor data
-//!   into the struct fields, handling optional and required values as appropriate.
-//! - Timestamp fields are converted from `odbc::ffi::SQL_TIMESTAMP_STRUCT` to `chrono::NaiveDateTime`.
+//! ## ODBC Extraction
+//!
+//! Each struct implements the `OdbcSupportedType` trait, providing an `extract_from_row` method that
+//! extracts the struct's fields from an ODBC cursor row. This enables seamless mapping from database
+//! query results to strongly-typed Rust structures.
+//!
+//! ## Dependencies
+//!
+//! - `chrono`: For date and datetime types.
+//! - `odbc`: For ODBC database access and cursor handling.
+//! - `welds`: For ORM integration.
+//! - `Common::Database::Odbc::OdbcSupportedType`: Custom trait for ODBC row extraction.
 //!
 //! # Usage
-//! These structs are intended for use with database queries via ODBC, enabling type-safe
-//! mapping of query results to Rust data structures for further processing within the application.
-use chrono::NaiveDateTime;
+//!
+//! These structs are intended to be used as result types for database queries, enabling type-safe
+//! access to query results and integration with the Welds ORM for further data manipulation.
+use chrono::{NaiveDate, NaiveDateTime};
 use odbc::safe::AutocommitMode;
 use std::error::Error;
 use welds::WeldsModel;
@@ -244,6 +256,33 @@ impl OdbcSupportedType for EnumOptionsResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processformByIdResultData")]
+pub(crate) struct ProcessformByIdResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub form_position: i32,
+}
+
+impl OdbcSupportedType for ProcessformByIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "processIdByProcessNameResultData")]
 pub(crate) struct ProcessIdByProcessNameResultData {
     #[welds(primary_key)]
@@ -260,6 +299,31 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processNameByProcessIdResultData")]
+pub(crate) struct _ProcessNameByProcessIdResultData {
+    pub process_name: String,
+}
+
+impl OdbcSupportedType for _ProcessNameByProcessIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.process_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -508,10 +572,16 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
 #[welds(table = "processValueIdsByProcessIdResultData")]
 pub(crate) struct ProcessValueIdsByProcessIdResultData {
     #[welds(primary_key)]
-    pub id: String,
+    pub procvalueId: String,
     pub patient_id: String,
     pub process_id: String,
     pub created_by: String,
+    pub id: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub primary_hospital_id: Option<String>,
+    pub date_of_birth: Option<NaiveDate>,
+    pub sex: Option<String>,
 }
 
 impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
@@ -523,7 +593,7 @@ impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.procvalueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
                     this.patient_id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -533,6 +603,163 @@ impl OdbcSupportedType for ProcessValueIdsByProcessIdResultData {
                 }
                 4 => {
                     this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                5 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                6 => {
+                    this.first_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                7 => {
+                    this.last_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                8 => {
+                    this.primary_hospital_id = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                9 => {
+                    this.date_of_birth = Some(
+                        NaiveDate::parse_from_str(
+                            &cursor.get_data::<String>(i as u16)?.unwrap(),
+                            "%Y-%m-%d",
+                        )
+                        .unwrap_or_default(),
+                    );
+                }
+                10 => {
+                    this.sex = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processViewTableResultData")]
+pub(crate) struct ProcessViewTableResultData {
+    #[welds(primary_key)]
+    pub processValueId: String,
+    pub patientId: String,
+    pub formposition: i32,
+    pub formId: String,
+    pub form_label: String,
+    pub text_value_id: String,
+    pub text_field_id: String,
+    pub text_label: Option<String>,
+    pub text_value: Option<String>,
+    pub bool_value_id: String,
+    pub bool_field_id: String,
+    pub bool_label: Option<String>,
+    pub bool_value: Option<bool>,
+    pub date_value_id: String,
+    pub date_field_id: String,
+    pub date_label: Option<String>,
+    pub date_value: Option<NaiveDateTime>,
+    pub number_value_id: String,
+    pub number_field_id: String,
+    pub number_label: Option<String>,
+    pub number_value: Option<f64>,
+    pub enum_value_id: String,
+    pub enum_field_id: String,
+    pub enum_label: Option<String>,
+    pub enum_value: Option<String>,
+}
+
+impl OdbcSupportedType for ProcessViewTableResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.formposition = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "processFieldsByFormsResultData")]
+pub(crate) struct ProcessFieldsByFormsResultData {
+    #[welds(primary_key)]
+    pub form_id: String,
+    pub form_name: String,
+    pub form_label: String,
+    pub form_position: i32,
+    pub active: bool,
+    pub field_id: String,
+    pub field_name: String,
+    pub field_abbreviation: String,
+    pub field_label: String,
+    pub field_type: String,
+    pub field_mandatory: bool,
+    pub field_order: i32,
+    pub fieldactive: bool,
+}
+
+impl OdbcSupportedType for ProcessFieldsByFormsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.form_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.form_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.form_position = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                5 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                6 => {
+                    this.field_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                7 => {
+                    this.field_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                8 => {
+                    this.field_abbreviation = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                9 => {
+                    this.field_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                10 => {
+                    this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                11 => {
+                    this.field_mandatory = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                12 => {
+                    this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                13 => {
+                    this.fieldactive = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

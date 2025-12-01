@@ -1,3 +1,28 @@
+/// Represents the response for loading files into a repository.
+///
+/// # Fields
+/// - `repository`: Optionally holds a boxed dynamic reference to an `IDataRepository` implementation,
+///   which is populated based on the type of repository requested.
+///
+/// # Implementation Details
+/// Implements the `IResponse` trait, providing access to the underlying repository.
+/// The `build` function constructs a `LoadFileResponse` by:
+/// - Determining the repository type from the request.
+/// - Reading and deserializing files into the appropriate data structures.
+/// - Populating the repository with the deserialized data.
+/// - Logging the invocation for debugging purposes.
+///
+/// Supported repository types include:
+/// - `COREDATAREPO`: Loads `PatientCore` data.
+/// - `CONFIGREPO`: Loads `MainConfig` data into a `ConfigCore`.
+/// - `CONFIGUSERGROUPREPO`: Loads `UserGroupsConfig` data into a `UserGroupsConfigCore`.
+/// - `TESTREPO`: For testing, initializes an empty test repository.
+///
+/// # Panics
+/// - If the repository type is not implemented, the function will panic with `unimplemented!()`.
+///
+/// # Usage
+/// Typically used as a response object in use cases where files are loaded into a specific repository type.
 use function_name::named;
 use Common::Helper::Functions::readfiletostring;
 use Entities::{

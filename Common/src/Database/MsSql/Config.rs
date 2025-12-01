@@ -2,17 +2,14 @@
 //!
 //! # Overview
 //!
-//! The `MsSqlConfig` module defines the following key components:
+//! The `MsSqlConfig` module defines the `Config` struct, which holds all necessary configuration parameters for establishing a connection to an MSSQL database. It also provides a `ConfigBuilder` struct that implements the builder pattern, allowing for flexible and safe construction of configuration objects, including reading from a JSON configuration file.
 //!
-//! - `Config`: A struct representing the configuration required to connect to an MS SQL database, including fields such as TLS level, user credentials, server address, port, database name, connection string, and various connection limits.
-//! - `ConfigBuilder`: A builder struct for incrementally constructing a `Config` instance, supporting default values and reading configuration from a JSON file.
+//! # Features
 //!
-//! # Usage
-//!
-//! 1. Use `Config::builder()` to create a new `ConfigBuilder` instance with default values.
-//! 2. Optionally, call `read_config` on the builder to populate fields from a JSON configuration string.
-//! 3. Call `build` to create a finalized `Config` instance, optionally specifying an application directory for the placeholder INI file path.
-//! 4. Use `to_json` on a `Config` instance to serialize it back to a JSON string.
+//! - Serialization and deserialization of configuration via `serde`.
+//! - Builder pattern for constructing configuration objects.
+//! - Default values for several configuration fields.
+//! - Utility methods for reading configuration from a JSON string and converting configuration to JSON.
 //!
 //! # Example
 //!
@@ -21,11 +18,11 @@
 //!
 //! let config_json = r#"{
 //!     "tls": 0,
-//!     "user": "sa",
+//!     "user": "username",
 //!     "password": "password",
 //!     "dbserver": "localhost",
 //!     "port": "1433",
-//!     "database_name": "testdb",
+//!     "database_name": "mydb",
 //!     "connection_string": null,
 //!     "placeholderinifile": "config.ini",
 //!     "limitation": 10,
@@ -33,24 +30,22 @@
 //!     "max_poolsize": 3
 //! }"#;
 //!
-//! let builder = Config::builder()
-//!     .read_config(config_json)
-//!     .expect("Failed to read config");
-//! let config = builder.build(Some("/app"));
-//! let json = config.to_json().unwrap();
+//! let builder = Config::builder().read_config(config_json).unwrap();
+//! let config = builder.build(Some("/app/dir"));
 //! ```
 //!
-//! # Dependencies
+//! # Structs
 //!
-//! - `serde` and `serde_derive` for serialization and deserialization.
-//! - `serde_json` for JSON parsing.
-//! - `tiberius` for MS SQL encryption level constants.
+//! - [`Config`]: Holds the configuration parameters for the MSSQL connection.
+//! - [`ConfigBuilder`]: Builder for constructing `Config` instances, including reading from JSON.
 //!
-//! # Notes
+//! # Methods
 //!
-//! - The builder pattern allows for flexible and safe construction of configuration objects.
-//! - Default values are provided for several fields to simplify configuration management.
-//! - Error handling is performed when reading configuration from JSON.
+//! - `Config::builder()`: Returns a new `ConfigBuilder` with default values.
+//! - `Config::to_json()`: Serializes the configuration to a JSON string.
+//! - `ConfigBuilder::new()`: Creates a new builder with default values.
+//! - `ConfigBuilder::read_config()`: Reads configuration from a JSON string.
+//! - `ConfigBuilder::build()`: Builds a `Config` instance, optionally prepending an application directory to the placeholder ini file path.
 #![allow(non_snake_case)]
 
 pub mod MsSqlConfig {

@@ -1,3 +1,20 @@
+/// Represents the response for saving a file operation.
+///
+/// # Fields
+///
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, used to store the repository associated with the response.
+///
+/// # Implements
+///
+/// * `IResponse` - Provides access to the underlying repository.
+///
+/// # Methods
+///
+/// * `build(request: Box<dyn IRequest>) -> Self` - Constructs a `SaveFileResponse` from a given request. Decodes base64-encoded file data from the request, writes it to a file, and updates the repository with the result.
+///
+/// # Usage
+///
+/// This struct is typically used as a response object in use cases where files are saved and the result needs to be encapsulated along with repository information.
 use base64::{engine::general_purpose, Engine};
 use function_name::named;
 use uuid::Uuid;

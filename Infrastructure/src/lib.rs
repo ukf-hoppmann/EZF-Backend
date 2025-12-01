@@ -1,3 +1,29 @@
+//! # Infrastructure Library
+//!
+//! This module provides the core infrastructure for handling data access operations in the application.
+//! It defines functions to build operation handlers and request handlers for both file and database access types.
+//!
+//! ## Modules
+//! - `Datasource`: Contains implementations for different data sources (e.g., File, Database).
+//! - `MainSetup`: Handles main setup routines for the infrastructure.
+//! - `Responses`: Contains response types and utilities.
+//! - `Test`: Internal module for testing purposes.
+//!
+//! ## Functions
+//!
+//! ### `BuildOperationHandler`
+//! Creates a new operation handler based on the provided protocol and root path. It determines the type of data access (file or database),
+//! builds the appropriate request handler, and returns an operation handler for loading or saving data.
+//!
+//! ### `BuildFileRequestHandler`
+//! Constructs a new file request handler based on the operation specified in the protocol (load or save).
+//!
+//! ### `BuildDatabaseRequestHandler`
+//! Constructs a new database request handler based on the operation specified in the protocol (load or save).
+//!
+//! ## Usage
+//! These functions are intended to be used as entry points for setting up data access operations in the application,
+//! abstracting away the details of request and operation construction.
 #![allow(non_snake_case)]
 
 #[macro_use]
@@ -17,7 +43,6 @@ use UseCases::{
 };
 
 pub mod Datasource;
-pub mod Interfaces;
 pub mod MainSetup;
 pub mod Responses;
 pub(crate) mod Test;

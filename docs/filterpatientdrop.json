@@ -1,0 +1,37 @@
+{
+    "tablefilterquery": {   
+        "type": "object",
+        "properties": {
+            "filtering": {
+                "type": "object",
+                "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
+                "conjunctions": ["OR"],
+                "columns": [
+                    {
+                        "type": "name",
+                        "table": "patients",
+                        "pivot": "first_name",
+                        "expression": "contains+hei"
+                    },
+                    {
+                        "type": "name",
+                        "table": "patients",
+                        "pivot": "last_name",
+                        "expression": "contains+bo"
+                    }                   
+                ]
+            },
+            "startrow": {
+                "type": "integer",
+                "description": "Starting row number for pagination. Example: startrow={min}",
+                "minimum": 0
+            },
+            "endrow": {
+                "type": "integer",
+                "description": "Ending row number for pagination. Example: endrow={max}",
+                "maximum": 10
+            }
+        },
+        "required": []
+    }
+}

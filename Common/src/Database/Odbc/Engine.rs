@@ -1,37 +1,40 @@
-//! This module provides functionality for executing ODBC queries with parameter binding and result extraction.
+//! This module provides ODBC query factory functions for executing SQL queries and commands
+//! with parameter binding support. It is enabled with the `db_odbc` feature.
 //!
 //! # Functions
 //!
-//! - `bindParameter`: Binds a parameter value to a SQL statement by replacing parameter placeholders with their actual values,
-//!   based on the ODBC SQL data type. Supports various types including integers, floats, booleans, strings, and date/time types.
-//!   Returns the SQL statement with parameters replaced.
-//!
-//! - `LoadData`: Executes a SQL query with the provided parameters using an ODBC connection, and loads the results into a vector of type `T`.
-//!   Handles parameter binding, statement preparation, execution, and result extraction. Returns a vector of results or an error.
+//! - `bindParameter`: Binds a parameter value to a SQL statement by replacing parameter placeholders
+//!   (e.g., `@p1`, `@p2`) with the actual value, handling various ODBC-supported data types.
+//! - `LoadData`: Executes a parameterized SQL query and loads the result set into a vector of the
+//!   specified type, using the provided ODBC connection.
+//! - `Execute`: Executes a parameterized SQL command (such as INSERT, UPDATE, DELETE) and returns
+//!   the number of affected rows, using the provided ODBC connection.
 //!
 //! # Type Parameters
 //!
-//! - `T`: The type of data to extract from the query results. Must implement `OdbcSupportedType`.
-//! - `AC`: The autocommit mode for the ODBC connection. Must implement `odbc_safe::AutocommitMode`.
+//! - `T`: The type of data to extract from the result set, must implement `OdbcSupportedType`.
+//! - `AC`: The autocommit mode for the ODBC connection, must implement `AutocommitMode`.
+//!
+//! # Parameters
+//!
+//! - `sql`: The SQL statement with parameter placeholders (e.g., `@p1`, `@p2`).
+//! - `params`: A slice of references to values implementing `OdbcType`, to be bound to the SQL statement.
+//! - `connector`: A reference to an ODBC connection.
 //!
 //! # Errors
 //!
-//! Both functions return a `Result` type, with errors wrapped in `Box<dyn Error>` for flexibility.
+//! All functions return a `Result` with an error type implementing `std::error::Error` if any step fails,
+//! such as parameter binding, statement preparation, execution, or result extraction.
 //!
 //! # Safety
 //!
-//! This module uses `unsafe` code to cast pointers for parameter extraction. Care must be taken to ensure type safety and validity of pointers.
+//! This module uses `unsafe` code for casting and dereferencing pointers when extracting parameter values.
+//! Care must be taken to ensure that the types and memory representations are correct.
 //!
-//! # Example
+//! # Platform Support
 //!
-//! ```rust
-//! let results: Vec<MyType> = OdbcQueryFacotry::LoadData(
-//!     "SELECT * FROM my_table WHERE id = @p1",
-//!     &[&my_param],
-//!     &connection
-//! )?;
-//! ```
-
+//! String extraction logic differs between macOS and Linux, using conditional compilation to handle
+//! platform-specific pointer casting for string types.
 #[cfg(feature = "db_odbc")]
 pub(crate) mod OdbcQueryFacotry {
     extern crate odbc;
@@ -76,9 +79,19 @@ pub(crate) mod OdbcQueryFacotry {
             }
             ffi::SqlDataType::SQL_CHAR | ffi::SqlDataType::SQL_VARCHAR => {
                 let ref data = unsafe {
-                    std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
-                        .to_string_lossy()
-                        .to_string()
+                    #[cfg(feature = "without_docker")]
+                    {
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
+                    #[cfg(feature = "docker")]
+                    {
+                        // Fallback for other platforms, assuming UTF-8 string
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
                 };
                 newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
             }
@@ -86,9 +99,19 @@ pub(crate) mod OdbcQueryFacotry {
             | ffi::SqlDataType::SQL_TIME
             | ffi::SqlDataType::SQL_TIMESTAMP => {
                 let ref data = unsafe {
-                    std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
-                        .to_string_lossy()
-                        .to_string()
+                    #[cfg(feature = "without_docker")]
+                    {
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
+                    #[cfg(feature = "docker")]
+                    {
+                        // Fallback for other platforms, assuming UTF-8 string
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
                 };
                 newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
             }

@@ -1,42 +1,30 @@
-/// Loads patient and associated process datasets into the database.
+/// Loads patient and process dataset information into the database for a given user.
 ///
 /// This asynchronous function performs the following steps:
 /// 1. Retrieves the user from the database using the provided `username`.
-/// 2. Parses the first expression in the `expressions` vector to extract SQL script types.
-/// 3. For each recognized `WriteToDBType`, retrieves the corresponding SQL write expression.
-/// 4. Decodes the first parameter (expected to be a base64-encoded JSON string).
-/// 5. Loads the patient data using the decoded JSON and the collected SQL expressions.
-/// 6. Loads the associated process dataset for the patient using the same JSON and SQL expressions.
-/// 7. Returns the total number of affected rows.
+/// 2. Parses the first expression in the `expressions` vector to determine which SQL scripts to use for various database operations.
+/// 3. Decodes a base64-encoded JSON string containing patient and process dataset data.
+/// 4. Loads patient data into the database using the appropriate SQL scripts.
+/// 5. Loads process dataset data associated with the patient into the database using the appropriate SQL scripts.
 ///
 /// # Arguments
-/// * `username` - The username of the user performing the operation.
-/// * `expressions` - A vector of strings containing encoded expressions and SQL script types.
-/// * `transaction` - A reference to the database transaction client.
+/// * `username` - The username of the user for whom the data is being loaded.
+/// * `expressions` - A vector of strings containing encoded expressions that specify which SQL scripts to use.
+/// * `transaction` - A reference to a database client used to execute the operations within a transaction.
 ///
 /// # Returns
-/// * `Ok(u64)` - The number of affected rows if the operation is successful.
-/// * `Err(WeldsError)` - If any database or decoding error occurs.
+/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 /// Returns an error if:
-/// - The user cannot be found or fetched from the database.
-/// - The base64 decoding or UTF-8 conversion fails.
-/// - Any of the SQL expressions cannot be retrieved.
-/// - The patient or process dataset loading fails.
-///
-/// # Panics
-/// Panics if:
-/// - The `expressions` vector is empty or the first element is not properly formatted.
-/// - The decoded JSON is not valid UTF-8.
+/// - The user is not found in the database.
+/// - Any of the required SQL scripts cannot be retrieved.
+/// - Decoding or parsing the JSON data fails.
+/// - Any database operation fails.
 ///
 /// # Example
 /// ```ignore
-/// let affected_rows = LoadPatientAndProcessDatasets(
-///     "username",
-///     &vec!["base64json:InsertPatient:InsertProcess".to_string()],
-///     &transaction
-/// ).await?;
+/// let affected_rows = LoadPatientAndProcessDatasets("username", &expressions, &transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},

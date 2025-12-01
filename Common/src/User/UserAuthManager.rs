@@ -1,6 +1,44 @@
-/// Imports the `IDynamic` trait or struct from the `IDynamic` module within the `Interfaces`
-/// namespace of the current crate. This allows the use of dynamic interface functionality
-/// provided by `IDynamic` in this module.
+/// `UserAuthManager` is responsible for decoding and validating JWT tokens within the authentication flow.
+///
+/// # Safety
+///
+/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and sent across threads.
+///
+/// # Trait Implementations
+///
+/// Implements the `IDynamic` trait, providing dynamic casting capabilities for plugin management.
+///
+/// # Methods
+///
+/// ## `decoder`
+///
+/// Decodes and validates a JWT token. It extracts the signature, parses the token header, and validates claims such as audience and key identifiers.
+/// Supports RSA-based JWTs and integrates with JWK sets for key discovery.
+///
+/// - `jwt`: The JWT token as a string.
+/// - `audienceId`: The expected audience claim.
+/// - `publickey`: The public key in PEM format for signature verification.
+///
+/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
+///
+/// ## `validator`
+///
+/// Validates the JWT token using the provided audience, signature, and public key.
+///
+/// - `token`: The JWT token as a string.
+/// - `audienceId`: The expected audience claim.
+/// - `signature`: The extracted signature from the token.
+/// - `publickey`: The public key in PEM format for signature verification.
+///
+/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
+///
+/// # Error Handling
+///
+/// Errors during decoding, validation, or key extraction are mapped to custom error kinds from the `jsonwebtoken` crate.
+///
+/// # Logging
+///
+/// Uses the application's logging system to output debug and error information during the validation process.
 use crate::Interfaces::IDynamic::IDynamic;
 use base64::{
     engine::general_purpose::{self},

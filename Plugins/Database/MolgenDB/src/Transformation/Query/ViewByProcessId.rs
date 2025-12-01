@@ -1,46 +1,53 @@
-/// Asynchronously creates a view by process ID, retrieving patient and process-related data,
-/// and populates the provided repository with the results.
+/// Asynchronously creates a `ViewByProcess` object for a given process ID, applying optional filters and user group restrictions.
 ///
 /// # Arguments
-/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing available processes.
-/// * `expressions` - A reference to a vector of strings containing query expressions and parameters.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where results will be stored.
+///
+/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
+/// * `expressions` - A reference to a vector of strings containing query expressions and options. The first element is expected to be a semicolon-separated string with the working user, query expression, and optional filter.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting `ViewByProcess` will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
-/// * `Ok(())` if the operation was successful.
-/// * `Err(WeldsError)` if any error occurred during data retrieval or processing.
 ///
-/// # Details
-/// - Parses query parameters from `expressions`.
-/// - Finds the process by ID and retrieves associated process values.
-/// - For each process value, fetches related patients, applies optional filters, and populates patient data.
-/// - Retrieves patient identifiers and attaches them to each patient.
-/// - For each process value, fetches associated forms and their fields, adding them to the repository.
-/// - Utilizes caching and filtering mechanisms for efficient data access.
-/// - Returns an error if the process is not found.
+/// Returns `Ok(())` if the view was successfully created and added to the repository, or a `WeldsError` if an error occurred (e.g., process not found).
 ///
 /// # Errors
-/// Returns `WeldsError::RowNowFound` if the process with the specified ID does not exist.
+///
+/// Returns `WeldsError::Other` if the process ID is missing from the query, or `WeldsError::RowNowFound` if no matching process or process values are found.
+///
+/// # Details
+///
+/// - Parses the input expressions to extract the working user, query expression, and optional filter.
+/// - Handles user group support and reorganizes user groups if enabled.
+/// - Applies filters if provided, using a filter manager and filter URI.
+/// - Retrieves process values from the database, applying filters as needed.
+/// - For each matching process value, constructs a `ViewByPatient` with patient core data and identifiers.
+/// - Assembles the results into a `ViewByProcess` and stores it in the provided repository.
+///
+/// # Example
+///
+/// ```ignore
+/// let result = CreateViewByProcessId(&processes, &expressions, &mut repository, &connector).await;
+/// ```
 use crate::{
-    CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, ID_COLUMN, PATIENTS_TABLENAME, PROCESSID_COLUMN,
-    },
     DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
+        CacheFactory::{
+            createFilterManager, createFilteredViewByProcess, getTableFilterResults,
+            SingletonReader,
+        },
+        CREATEDBY_COLUMN, PROCESSID_COLUMN, SELECT_EXTENSION_VIEWTABLE_PART,
+        SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART,
+    },
     InternalData::{
-        patient::DBPatient,
         process::DBProcess,
         Scheme::{PatientIdentifierListResultData, ProcessValueIdsByProcessIdResultData},
     },
-    Transformation::Query::{
-        FormFieldsByFormId::CreateFormFieldsByFormId,
-        FormListByProcessId::CreateFormlistByProcessId, UriFilterTableKey,
-        UserGroups::CreateUserGroupIds, SELECT_TABLE_PART,
-    },
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::sync::OnceLock;
+use ordermap::OrderSet;
+use std::{collections::HashMap, sync::OnceLock};
 use welds::{state::DbState, Client, WeldsError};
 use Common::{
     Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
@@ -49,7 +56,6 @@ use Common::{
 };
 use Entities::{
     Data::{
-        FormCore::Form,
         PatientCore::{Identifier, PatientCore, Sex},
         ProcessCore::Process,
         ViewByProcessCore::{ViewByPatient, ViewByProcess},
@@ -73,174 +79,165 @@ pub(crate) async fn CreateViewByProcessId(
     let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let filter = options.into_iter().nth(2);
 
-    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
+    let usergroupSupport =
+        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+
+    if usergroupSupport {
+        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    }
+    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
+    let ref filter = getUrlQueryValueByKey(filterUri, &UriQueryKey::Filter.to_string());
     let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
         .ok_or_else(|| {
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let sqlSelectionHeader = expression.format(&[
-        elements,
-        PROCESSID_COLUMN,
-        &format!("'{}'", processId),
-        CREATEDBY_COLUMN,
-        elements,
-    ]);
-
+    let sqlExtension;
     let processValues;
-    if !runFilters {
-        processValues = fetchDataAsync::<ProcessValueIdsByProcessIdResultData>(
-            &sqlSelectionHeader,
-            &[],
-            connector,
-        )
-        .await?;
+    let mut blankConditions = Vec::default();
+
+    let sqlSelectionHeader = expression.format(&[elements]);
+    if filter.is_none() || !runFilters {
+        sqlExtension = SELECT_EXTENSION_VIEWTABLE_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
     } else {
-        processValues = getTableFilterResults::<Process, ProcessValueIdsByProcessIdResultData>(
-            &INSTANCE,
-            None,
-            &sqlSelectionHeader,
-            filterUri,
-            None,
-            connector,
-        )
-        .await?;
+        sqlExtension = SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART.format(&[
+            PROCESSID_COLUMN,
+            &format!("'{}'", processId),
+            CREATEDBY_COLUMN,
+            elements,
+        ]);
     }
+
+    processValues = getTableFilterResults::<Process, ProcessValueIdsByProcessIdResultData>(
+        &INSTANCE,
+        None,
+        &sqlSelectionHeader,
+        &sqlExtension,
+        filterUri,
+        blankConditions.as_mut(),
+        connector,
+    )
+    .await?;
 
     let foundProcessOption = processes
         .iter()
         .enumerate()
         .find(|s| s.1.id.eq(&processId.to_lowercase()));
 
+    let hashedOrderedProcessValues = processValues
+        .iter()
+        .map(|x| {
+            (
+                String::from(&x.procvalueId),
+                crate::Filtering::CachedFilterManager::HashedOrderedProcessValueIds {
+                    patient_id: x.patient_id.clone(),
+                    date_of_birth: x.date_of_birth,
+                    first_name: x.first_name.clone(),
+                    id: x.id.clone(),
+                    last_name: x.last_name.clone(),
+                    primary_hospital_id: x.primary_hospital_id.clone(),
+                    sex: x.sex.clone(),
+                },
+            )
+        })
+        .collect::<OrderSet<(
+            String,
+            crate::Filtering::CachedFilterManager::HashedOrderedProcessValueIds,
+        )>>();
+
     if foundProcessOption.is_some() && !processValues.is_empty() {
         let mut viewByProcess = ViewByProcess::default();
+        let mut formHash = HashMap::default();
 
-        let patientIds = processValues
+        let ref patientIds = hashedOrderedProcessValues
             .iter()
-            .map(|x| format!("'{}'", x.patient_id))
-            .collect::<Vec<_>>()
-            .join(",");
+            .map(|x| x.1.patient_id.clone())
+            .collect::<Vec<_>>();
 
-        let patients;
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[PATIENTS_TABLENAME, ID_COLUMN, &patientIds]);
+        createFilteredViewByProcess(&INSTANCE, processId, patientIds, &mut formHash, connector)
+            .await?;
 
-        if !runFilters {
-            patients = fetchDataAsync::<DBPatient>(&sqlSelectionHeader, &[], connector).await?;
-        } else {
-            let excludes = Some(vec![UriFilterTableKey::STARTROW, UriFilterTableKey::ENDROW]);
-            patients = getTableFilterResults::<Process, DBPatient>(
-                &INSTANCE,
-                None,
-                &sqlSelectionHeader,
-                filterUri,
-                excludes,
+        for hashedIds in hashedOrderedProcessValues.iter() {
+            let mut viewByPatient = ViewByPatient::default();
+            let mut patientCore = PatientCore::default();
+
+            if let Some(foundMap) = formHash.iter().find(|(k, _v)| (**k).eq(&hashedIds.0)) {
+                viewByPatient.fieldsByForms = foundMap
+                    .1
+                    .iter()
+                    .map(|(_k, v)| v.clone())
+                    .collect::<Vec<_>>();
+
+                if !blankConditions.is_empty() {
+                    let s = viewByPatient
+                        .fieldsByForms
+                        .iter()
+                        .map(|s| s.fields.clone())
+                        .find(|s| {
+                            s.iter()
+                                .find(|i| {
+                                    blankConditions.iter().any(|blanks| {
+                                        blanks.0.eq(i.field_id.as_ref().unwrap())
+                                            && !i.field_value.is_null()
+                                    })
+                                })
+                                .is_some()
+                        });
+                    if s.is_some() {
+                        continue;
+                    }
+                }
+            }
+
+            patientCore.id = Some(hashedIds.1.patient_id.clone());
+            patientCore.first_name = hashedIds.1.first_name.as_ref().unwrap().clone();
+            patientCore.last_name = hashedIds.1.last_name.as_ref().unwrap().clone();
+            patientCore.primary_hospital_id =
+                hashedIds.1.primary_hospital_id.as_ref().unwrap().clone();
+            if hashedIds.1.date_of_birth.is_some() {
+                patientCore.date_of_birth = serde_json::Value::from(
+                    hashedIds.1.date_of_birth.as_ref().unwrap().to_string(),
+                );
+            }
+            match hashedIds.1.sex.as_ref().unwrap().as_str() {
+                "f" => patientCore.sex = Sex::Female,
+                "m" => patientCore.sex = Sex::Male,
+                _ => patientCore.sex = Sex::Unknown,
+            }
+            let mut identifiers = Vec::new();
+            let ref expression =
+                GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string())
+                    .unwrap();
+            let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+                expression,
+                &[&hashedIds.1.id], // is patient id
                 connector,
             )
             .await?;
-        }
-
-        for processValue in processValues.iter() {
-            let foundPatient = patients.iter().find(|s| s.id.eq(&processValue.patient_id));
-            if let Some(patient) = foundPatient.as_ref() {
-                let mut viewByPatient = ViewByPatient::default();
-
-                let mut patientCore = PatientCore::default();
-                patientCore.id = Some(patient.id.clone());
-                patientCore.first_name = patient.first_name.as_ref().unwrap().clone();
-                patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
-                patientCore.primary_hospital_id =
-                    patient.primary_hospital_id.as_ref().unwrap().clone();
-                if patient.date_of_birth.is_some() {
-                    patientCore.birth_date = serde_json::Value::from(
-                        patient.date_of_birth.as_ref().unwrap().to_string(),
-                    );
-                }
-                match patient.sex.as_ref().unwrap().as_str() {
-                    "f" => patientCore.sex = Sex::Female,
-                    "m" => patientCore.sex = Sex::Male,
-                    _ => patientCore.sex = Sex::Unknown,
-                }
-                let mut identifiers = Vec::new();
-                let ref expression = GetQueryExpression(
-                    &QueryType::QueryPatientIdentifierListResultData.to_string(),
-                )
-                .unwrap();
-                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                    expression,
-                    &[&patient.id],
-                    connector,
-                )
-                .await?;
-                for patientIdentifier in patientIdentifiers.iter() {
-                    identifiers.push(Identifier {
-                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-                    });
-                }
-
-                patientCore.identifiers = identifiers.clone();
-                viewByPatient.patient = patientCore.clone();
-
-                let processValueId = processValue.id.clone();
-                let params = format!(
-                    "{};*:{}",
-                    processValueId,
-                    QueryType::QueryFormListResultData.to_string(),
-                );
-                let ref expressions = vec![params];
-
-                // get forms
-                let ref mut formsrepository = Box::new(CoreDataRepository::default());
-                CreateFormlistByProcessId(processes, expressions, formsrepository, connector)
-                    .await?;
-
-                let processlist = formsrepository
-                    .molgenDbData
-                    .iter()
-                    .map(|x| {
-                        let processCore = x.downcast_ref::<Process>().unwrap().clone();
-                        processCore
-                    })
-                    .collect::<Vec<_>>();
-                viewByProcess.process = (*processlist).first().unwrap().clone();
-
-                for form in viewByProcess.process.forms.as_ref().unwrap().iter() {
-                    let params = format!(
-                        "{};*;{}:{}:{}",
-                        processValueId,
-                        form.form_id.as_ref().unwrap(),
-                        QueryType::QueryFormListResultData.to_string(),
-                        QueryType::QueryFieldListResultData.to_string(),
-                    );
-                    let ref expressions = vec![params];
-
-                    // get fields
-                    let ref mut fieldsrepository = Box::new(CoreDataRepository::default());
-                    CreateFormFieldsByFormId(processes, expressions, fieldsrepository, connector)
-                        .await?;
-                    let fieldslist = fieldsrepository
-                        .molgenDbData
-                        .iter()
-                        .map(|x| {
-                            let form = x.downcast_ref::<Form>().unwrap();
-                            form.form_fields.clone().unwrap()
-                        })
-                        .collect::<Vec<_>>();
-                    viewByPatient
-                        .fieldsByForms
-                        .push(fieldslist.first().unwrap().clone());
-                }
-
-                viewByProcess.patientsByProcess.push(viewByPatient);
+            for patientIdentifier in patientIdentifiers.iter() {
+                identifiers.push(Identifier {
+                    identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
+                    value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
+                });
             }
+
+            if !identifiers.is_empty() {
+                patientCore.identifiers = Some(identifiers.clone());
+            }
+
+            viewByPatient.patient = patientCore.clone();
+            viewByProcess.patientsByProcess.push(viewByPatient);
         }
 
         repository

@@ -1,31 +1,37 @@
+//! This module provides functionality for establishing ODBC database connections.
+//!
+//! # Features
+//!
+//! - Only available when the `db_odbc` feature is enabled.
+//!
+//! # Structs
+//!
+//! ## `DbConnection`
+//! Represents a database connection state. Implements `Send` and `Sync` traits for thread safety.
+//!
+//! ### Fields
+//! - `connected`: Indicates whether the connection is established.
+//!
+//! # Methods
+//!
+//! ## `DbConnection::establish_connection`
+//! Establishes a new ODBC connection using the provided environment and configuration.
+//!
+//! ### Arguments
+//! - `env`: Reference to an ODBC environment (`Environment<Version3>`).
+//! - `config`: Reference to the database configuration (`Config`).
+//!
+//! ### Returns
+//! - `Ok(Connection<'env, AutocommitOn>)` if the connection is successful.
+//! - `Err(DiagnosticRecord)` if the connection fails.
+//!
+//! # Implementation Details
+//!
+//! - Loads environment variables using `dotenvy`.
+//! - Substitutes placeholders for user, password, server, and database name from a configuration file.
+//! - Builds the connection string, using a default if not provided in the config.
+//! - Connects to the database using the constructed connection string.
 #![allow(non_snake_case)]
-/// Module providing ODBC database connection functionality.
-///
-/// This module defines the `DbConnection` struct and its associated methods for establishing
-/// a connection to a database using ODBC. It supports configuration via environment variables
-/// and placeholder substitution from an ini file.
-///
-/// # Features
-/// - Only compiled if the `db_odbc` feature is enabled.
-///
-/// # Structs
-/// - `DbConnection`: Represents the state of a database connection.
-///
-/// # Safety
-/// - `DbConnection` is marked as `Send` and `Sync` for safe usage across threads.
-///
-/// # Methods
-/// - `establish_connection`: Asynchronously establishes a connection to the database using the provided
-///   environment and configuration. Supports placeholder substitution for sensitive information such as
-///   username, password, server, and database name.
-///
-/// # Errors
-/// Returns an `anyhow::Result` with a possible `DiagnosticRecord` error if the connection fails.
-///
-/// # Dependencies
-/// - Uses the `odbc` crate for ODBC operations.
-/// - Uses the `dyn_fmt` crate for formatting connection strings.
-/// - Loads environment variables using the `dotenvy` crate.
 #[cfg(feature = "db_odbc")]
 pub(crate) mod OdbcConnection {
     use crate::Database::{

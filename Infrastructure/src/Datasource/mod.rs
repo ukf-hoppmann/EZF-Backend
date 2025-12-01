@@ -1,3 +1,23 @@
+/// This module provides abstractions and utilities for handling different data sources,
+/// including database and file-based sources. It defines constants for configuration file names,
+/// functions for retrieving configuration paths, and enums representing query and write operations,
+/// as well as supported database types.
+///
+/// # Modules
+/// - `Database`: Database-related functionality.
+/// - `File`: File-based data source functionality.
+///
+/// # Constants
+/// - `PLUGIN_CONFIGFILE`: Name of the main plugin configuration file.
+/// - `PLUGIN_CONFIGUSERGROUPFILE`: Name of the user group configuration file.
+///
+/// # Functions
+/// - `GetMainConfigPath`: Returns the main configuration path as a `PathBuf`.
+///
+/// # Enums
+/// - `QueryType`: Represents the different types of queries that can be performed.
+/// - `WriteToDBType`: Represents the different types of write operations to the database.
+/// - `KindOfDatabase`: Represents the supported kinds of databases.
 use std::path::PathBuf;
 use Common::Helper::Functions::getHomeDir;
 
@@ -11,6 +31,14 @@ pub(crate) fn GetMainConfigPath() -> PathBuf {
     let mut path = PathBuf::from(getHomeDir());
     path.push("deployment");
     path
+}
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum VerifiedTables {
+        #[default]
+        PATIENTS = 0x1,
+    }
 }
 
 custom_derive! {
@@ -35,10 +63,14 @@ custom_derive! {
         QueryProcessValueIdByPatientIdResultData = 0x106,
         QueryProcessValueIdByPatientIdAndProcessIdResultData = 0x107,
         QueryProcessValueIdsByProcessIdResultData = 0x108,
-        QueryProcessIdByProcessNameResultData = 0x109,
-        QueryFormIdByFormNameResultData = 0x110,
-        QueryFieldIdByFieldNameResultData = 0x111,
-        QueryViewResultData = 0x112,
+        QueryProcessViewTableResultData = 0x109,
+        QueryProcessFieldsByFormResultData = 0x110,
+        QueryProcessIdByProcessNameResultData = 0x111,
+        QueryProcessNameByProcessIdResultData = 0x112,
+        QueryProcessFormByIdResultData = 0x113,
+        QueryFormIdByFormNameResultData = 0x114,
+        QueryFieldIdByFieldNameResultData = 0x115,
+        QueryViewResultData = 0x116,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,
@@ -82,8 +114,6 @@ custom_derive! {
         InsertEnumOption = 0x430,
         InsertFormField = 0x440,
         InsertProcessForms = 0x450,
-            // Activation ---------------------------
-        ActivateProcessForms = 0x500,
     }
 }
 

@@ -1,3 +1,37 @@
+//! # Infrastructure Tests Module
+//!
+//! This module contains integration and unit tests for the infrastructure layer of the EZF-Backend project.
+//! The tests cover various scenarios related to configuration loading, plugin management, patient/process/form data handling,
+//! and database/file operations. Each test is annotated with `#[named]` for function name logging and uses a consistent logging
+//! and assertion strategy.
+//!
+//! ## Test Overview
+//!
+//! - **run_test1_congigload**: Verifies loading of configuration from the deployment directory and checks the integrity of the imported data.
+//! - **run_test2_pluginload**: Tests plugin loading from the plugin root directory and applies plugins to fetch patient lists from both database and files.
+//! - **run_test3_seqmanager_fileload**: Loads patient core data from JSON files and validates the import process.
+//! - **run_test4_seqmanager_processlisttemplates**: Loads process list templates from the database and serializes the result to a file.
+//! - **run_test5_seqmanager_processlistbypatientid**: Loads process lists by patient ID from the database and serializes the result to a file.
+//! - **run_test6_seqmanager_formlistbyprocessid**: Loads form lists by process ID from the database and serializes the result to a file.
+//! - **run_test7_seqmanager_formfieldsbyformid**: Loads form fields by form ID from the database and serializes the result to a file.
+//! - **run_test8_seqmanager_saveformbypatient**: Saves form data by patient, encoding the payload as base64, and validates the result.
+//!
+//! ## Common Patterns
+//!
+//! - All tests register a logger at the start for consistent logging.
+//! - Protocols are built using `ProtocolBuilder` to define the operation context.
+//! - Results are asserted for success and, where applicable, serialized to JSON and written to `/tmp` for inspection.
+//! - Errors and results are logged using the common logging infrastructure for traceability.
+//!
+//! ## Dependencies
+//!
+//! - Uses various modules from the `Entities`, `UseCases`, `Common`, and `Datasource` namespaces.
+//! - Relies on external crates such as `base64`, `function_name`, `string_builder`, and `serde_json`.
+//!
+//! ## Note
+//!
+//! These tests are intended to be run in an environment with access to the necessary configuration files, plugins, and test data.
+//! Some tests may require a running database or specific file structures to succeed.
 #[cfg(test)]
 mod infrastructuretests {
     use crate::{

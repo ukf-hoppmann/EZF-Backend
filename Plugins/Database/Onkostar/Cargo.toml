@@ -1,7 +1,8 @@
 [package]
 name = "Onkostar"
-version = "1.4.26"
+version = "1.6.96"
 edition = "2021"
+build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Onkostar database access (MySQL Server)"
 license = "MIT OR Apache-2.0"
@@ -9,7 +10,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["db_mysql"]}
+Common = {path = "../../../Common", features = ["db_mysql", "without_docker"]}
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}

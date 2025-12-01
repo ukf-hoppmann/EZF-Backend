@@ -1,46 +1,41 @@
-/// Handles the insertion and loading of process datasets into the database, including related forms, fields, and values.
-///
-/// # Modules Used
-/// - `DataAccess::SqlScripts::GetQueryExpression`: Retrieves SQL query expressions.
-/// - `InternalData::KindOfFieldType`: Enum for field types.
-/// - `InternalData::Scheme`: Data structures for process, form, and field IDs.
-/// - `Transformation::Write::Entities`: Functions for setting various value types.
-/// - `Common::Database::MsSql::ConnectionFactory`: Async database execution and fetching.
-/// - `Entities::Data`: Core process and form data structures.
-/// - `Infrastructure::Datasource::QueryType`: Enum for query types.
-///
-/// # Main Functions
-/// - `InsertDataset`: Inserts a process and its related forms, fields, and values into the database.
-/// - `InsertForms`: Inserts forms related to a process.
-/// - `InsertFields`: Inserts fields for a form, including enum options if applicable.
-/// - `InsertValues`: Inserts or updates process values and saves form values.
-/// - `SaveForm`: Saves form values and delegates to appropriate value setters based on field type.
-/// - `LoadProcessDataset`: Entry point for loading a process dataset from JSON, deserializing it, and inserting it into the database.
-///
-/// # Parameters (for main functions)
-/// - `process`, `form`: Mutable references to process or form data structures.
-/// - `userId`, `patientId`, `processId`, `processValueId`: Identifiers for user, patient, process, and process value.
-/// - `affectedRows`: Mutable reference to track the number of affected database rows.
-/// - `*_Expression`: SQL query expressions for various insert/update operations.
-/// - `transaction`: Database transaction client.
-///
-/// # Error Handling
-/// All functions return `anyhow::Result<u64, WeldsError>`, propagating errors from database operations or data parsing.
-///
-/// # Usage
-/// Typically, call `LoadProcessDataset` with a JSON string and required parameters to insert a complete process dataset into the database.
-///
-/// # Notes
-/// - Assumes all referenced SQL expressions and data structures are defined elsewhere.
-/// - Uses async/await for all database operations.
-/// - Handles different field types dynamically when saving form values.
+//! This module provides functionality for inserting or updating process datasets into the database,
+//! including related forms, fields, and values. It handles the orchestration of database operations
+//! such as checking for existing records, inserting new records, and updating existing ones for
+//! processes, forms, fields, and their associated values.
+//!
+//! # Main Functions
+//!
+//! - `InsertOrUpdateProcess`: Inserts a new process or updates an existing one based on the process name and ID.
+//! - `InsertDataset`: Orchestrates the insertion of a process and its related forms and values.
+//! - `InsertForms`: Handles the insertion or update of forms associated with a process, including their fields and values.
+//! - `InsertFields`: Inserts or updates fields for a given form, including enum options if applicable.
+//! - `InsertValues`: Inserts or updates process values and delegates to insert form field values.
+//! - `InsertFormFieldValues`: Inserts or updates values for each field in a form, handling different field types appropriately.
+//! - `LoadProcessDataset`: Entry point for loading a process dataset from a JSON string, coordinating the entire insertion/update process.
+//!
+//! # Error Handling
+//!
+//! All main functions return a `Result` with either the number of affected rows or a `WeldsError` indicating the failure reason.
+//!
+//! # Dependencies
+//!
+//! - Uses `chrono` for date and time handling.
+//! - Uses `serde` for serialization/deserialization of data structures.
+//! - Relies on custom modules for database access, entity definitions, and utility functions.
+//!
+//! # Usage
+//!
+//! The primary entry point is `LoadProcessDataset`, which takes a JSON string representing the dataset,
+//! along with various SQL expressions and a database transaction client, and performs the necessary
+//! insertions or updates to persist the dataset in the database.
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         Scheme::{
             FieldIdByFieldNameResultData, FormIdByFormNameResultData, FormValueIdResultData,
             ProcessIdByProcessNameResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
+            ProcessformByIdResultData,
         },
     },
     Transformation::Write::Entities::{
@@ -53,16 +48,79 @@ use crate::{
 };
 use chrono::Timelike;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::{FormCore::Form, ProcessCore::Process};
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::QueryType;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Dataset {
     #[serde(rename = "process")]
     pub process: Process,
+}
+
+pub(crate) async fn InsertOrUpdateProcess(
+    process: &mut Process,
+    userId: &String,
+    affectedRows: &mut u64,
+    insertProcessExpression: &str,
+    transaction: &dyn Client,
+) -> anyhow::Result<(), WeldsError> {
+    let processId = process.process_id.clone();
+    let processName = &process.process_name;
+
+    let expression =
+        GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string()).unwrap();
+
+    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+        &expression,
+        &[processName],
+        transaction,
+    )
+    .await?;
+
+    if !processes.is_empty()
+        && processId.is_some()
+        && processes.first().unwrap().id != processId.as_ref().unwrap().to_lowercase()
+    {
+        return Err(WeldsError::InsertFailed(format!(
+            "- Process name '{}' already exists with a different ID",
+            processName
+        )));
+    } else {
+        if processId.is_none() {
+            process.process_id = Some(uuid::Uuid::new_v4().to_string());
+        }
+
+        if processes.is_empty() {
+            let transactionResult = executeAsync(
+                insertProcessExpression,
+                &[process.process_id.as_ref().unwrap(), processName, userId],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
+
+            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+                &expression,
+                &[processName],
+                transaction,
+            )
+            .await?;
+        }
+
+        if !processes.is_empty() {
+            process.process_id = Some(processes.first().unwrap().id.clone());
+            return Ok(());
+        }
+    }
+
+    Err(WeldsError::InsertFailed(format!(
+        "- Process '{}' not found after insertion",
+        processName
+    )))
 }
 
 async fn InsertDataset(
@@ -82,31 +140,15 @@ async fn InsertDataset(
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let processName = &process.process_name;
-
-    let expression =
-        GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string()).unwrap();
-    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-        &expression,
-        &[processName],
+    InsertOrUpdateProcess(
+        process,
+        userId,
+        affectedRows,
+        insertProcessExpression,
         transaction,
     )
     .await?;
 
-    if processes.is_empty() {
-        let transactionResult =
-            executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-            &expression,
-            &[processName],
-            transaction,
-        )
-        .await?;
-    }
-
-    process.process_id = Some(processes.first().unwrap().id.clone());
     InsertForms(
         process,
         userId,
@@ -147,7 +189,12 @@ async fn InsertForms(
     let new = false;
     let loading = true;
     let processId = process.process_id.as_mut().unwrap();
-    let processValueId = process.process_value_id.as_mut().unwrap();
+    let mut tmpProcessValueId = Uuid::new_v4().to_string();
+
+    let processValueId = process
+        .process_value_id
+        .as_mut()
+        .unwrap_or(&mut tmpProcessValueId);
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref formName = form.form_name;
         if form.form_label.is_none() {
@@ -196,9 +243,24 @@ async fn InsertForms(
 
         let formId = form.form_id.as_ref().unwrap();
         let formPosition = form.form_position;
+
+        let processformexpression =
+            GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
+        let processform = fetchDataAsync::<ProcessformByIdResultData>(
+            &processformexpression,
+            &[processId, formId, &formPosition],
+            transaction,
+        )
+        .await?;
+
+        let mut processformId = uuid::Uuid::new_v4().to_string();
+        if !processform.is_empty() {
+            processformId = processform.first().unwrap().id.clone();
+        }
+
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
-            &[processId, formId, &formPosition, userId],
+            &[&processformId, processId, formId, &formPosition, userId],
             transaction,
         )
         .await?;
@@ -231,15 +293,6 @@ async fn InsertForms(
             transaction,
         )
         .await?;
-        let expression =
-            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-        let transactionResult = executeAsync(
-            &expression,
-            &[&form.form_id, processId, &0, &1],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)
@@ -577,7 +630,7 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateTextValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateTextValue(&formValueId, fieldId, userId, transaction).await?;
                     }
                 }
                 KindOfFieldType::DATE => {
@@ -592,7 +645,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::DATETIME => {
@@ -607,7 +661,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateDatetimeValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::BOOL => {
@@ -622,7 +677,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateBooleanValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateBooleanValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::INTEGER => {
@@ -637,7 +693,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateNumberValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 KindOfFieldType::FLOAT => {
@@ -652,7 +709,8 @@ async fn InsertFormFieldValues(
                         .await?;
                     } else {
                         *affectedRows +=
-                            InvalidateNumberValue(&formValueId, fieldId, transaction).await?;
+                            InvalidateNumberValue(&formValueId, fieldId, userId, transaction)
+                                .await?;
                     }
                 }
                 _ => unreachable!(),

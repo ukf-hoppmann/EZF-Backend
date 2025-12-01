@@ -55,7 +55,8 @@ custom_derive! {
         GetFormListByProcessId = 0x2,
         GetFormFieldsByFormId = 0x3,
         GetProcessListByPatientId = 0x4,
-        GetViewByProcessId = 0x5,
+        GetViewByProcessIdRowCount = 0x5,
+        GetViewByProcessId = 0x6,
         // writing to database
         PersistProcessForm = 0x100,
         ProcessTemplateLoader = 0x110,

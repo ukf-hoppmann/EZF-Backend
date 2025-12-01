@@ -1,5 +1,12 @@
-/// Imports the `KindOfDataAccessType`, `KindOfRepoType`, and `KindOfUserFunction` enums or traits
-/// from the `Entities::Interfaces` module for use in this file.
+/// Builds a `Protocol` for loading the list of template processes.
+///
+/// # Arguments
+///
+/// * `params` - A string slice containing additional parameters for the protocol.
+///
+/// # Returns
+///
+/// * `Protocol` - The constructed protocol for loading template process lists.
 use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
 use Infrastructure::Datasource::KindOfDatabase;
 use UseCases::{
@@ -44,6 +51,17 @@ pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::PROCESSLISTBYPATIENTID,
         KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildViewByProcessIdRowCount(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT,
+        KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
         &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),

@@ -1,9 +1,9 @@
-/// Retrieves the value of a specified query parameter from a URL string.
+/// Retrieves the value associated with a given key from a URL query string.
 ///
 /// # Arguments
 ///
-/// * `url` - A string slice that holds the URL to search.
-/// * `key` - The key of the query parameter to retrieve.
+/// * `queryUri` - A string slice representing the URL query string (e.g., "key1=value1&key2=value2").
+/// * `key` - The key whose value should be retrieved from the query string.
 ///
 /// # Returns
 ///
@@ -12,10 +12,10 @@
 /// # Example
 ///
 /// ```
-/// let url = "https://example.com/?foo=bar&baz=qux";
-/// assert_eq!(getUrlQueryByKey(url, "foo"), Some("bar".to_string()));
-/// assert_eq!(getUrlQueryByKey(url, "baz"), Some("qux".to_string()));
-/// assert_eq!(getUrlQueryByKey(url, "missing"), None);
+/// let query = "foo=bar&baz=qux";
+/// assert_eq!(getUrlQueryValueByKey(query, "foo"), Some("bar".to_string()));
+/// assert_eq!(getUrlQueryValueByKey(query, "baz"), Some("qux".to_string()));
+/// assert_eq!(getUrlQueryValueByKey(query, "missing"), None);
 /// ```
 pub mod SecureHttp;
 

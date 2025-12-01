@@ -1,0 +1,14 @@
+.git
+*.lock
+*.bak
+*.zip
+target
+*.ini.*
+*_test.json
+docs/out*
+docs/*.sql
+deployment
+log
+RUNNING_BACKEND_PID
+BACKEND_LAUNCHER
+TERMINAL

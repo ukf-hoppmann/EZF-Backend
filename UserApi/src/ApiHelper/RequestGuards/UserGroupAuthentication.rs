@@ -1,29 +1,21 @@
-/// Creates and configures user group mappings based on JWT claims and provided user group keys.
+/// Creates and updates user group configuration based on JWT claims, user group keys, user identity,
+/// and an optional simulated user group.
 ///
-/// This function parses the provided JWT claims and user group keys to determine the user's group membership.
-/// It then updates the user group configuration accordingly, simulating user roles if `__SIMULATEUSER__` is enabled.
-/// The function supports roles such as `ROLE_EZF`, `ROLE_ONCO`, and `ROLE_HUMGEN`, and inserts the user into the
-/// appropriate group mapping. After updating, it triggers a rebuild of the user group configuration.
+/// This function checks if the user belongs to any of the specified user groups by inspecting the JWT claims.
+/// If a match is found, it updates the corresponding user group configuration (e.g., `onco_users` or `humgen_users`)
+/// with the user's identity and group role. If a simulated user group is provided, it overrides the detected group.
+/// After updating, it triggers a rebuild of the user group configuration.
 ///
 /// # Arguments
 ///
-/// * `jwt` - A reference to the JWT token data containing user claims.
-/// * `usergroupkeys` - A semicolon-separated string of user group keys to check against the JWT claims.
-/// * `userIdent` - A comma-separated string identifying the user.
+/// * `jwt` - Reference to the JWT token data containing user claims.
+/// * `usergroupkeys` - Semicolon-separated string of user group keys to check against.
+/// * `userIdent` - Comma-separated string representing the user's identity.
+/// * `simulatedUsergroup` - Optional simulated user group to override the detected group.
 ///
 /// # Returns
 ///
-/// Returns `true` if the user group configuration was successfully updated and rebuilt, otherwise `false`.
-///
-/// # Panics
-///
-/// Panics if the expected claim or user identifier format is not present.
-///
-/// # Example
-///
-/// ```rust
-/// let success = CreateUserGroupConfiguration(&jwt, "key;groupname1;groupname2", "user_id,other_info");
-/// ```
+/// * `bool` - Returns `true` if the user group configuration was successfully updated and rebuilt, otherwise `false`.
 pub(crate) mod UserGroupAuthentication {
     use std::collections::HashMap;
 

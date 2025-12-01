@@ -14,9 +14,9 @@
 /// - `created_by`: The identifier of the user who created the record.
 ///
 /// # ODBC Integration
-/// Implements `OdbcSupportedType` to allow extraction of patient data from ODBC query results.
-/// The `extract_from_row` method maps each column from the ODBC cursor to the corresponding struct field,
-/// handling conversion for date and timestamp types.
+/// Implements `OdbcSupportedType` to allow extraction of patient data from an ODBC cursor.
+/// The `extract_from_row` method maps each column from the database row to the corresponding struct field,
+/// handling optional values and converting date/time types as needed.
 use chrono::{NaiveDate, NaiveDateTime};
 use odbc::safe::AutocommitMode;
 use std::error::Error;

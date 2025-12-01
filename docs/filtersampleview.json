@@ -1,0 +1,66 @@
+{
+    "tablefilterquery": {   
+        "type": "object",
+        "properties": {
+            "sorting": {
+                "type": "name",
+                "column": "primary_hospital_id",
+                "order": "asc"
+            },
+            "filtering": {
+                "type": "object",
+                "description": "Specified how the colums conjuncted. Example: filtering=piz OR first_name OR last_name",
+                "conjunctions": ["AND", "AND", "AND", "AND", "AND"],
+                "columns": [
+                    {
+                        "type": "name",
+                        "table": "patients",
+                        "pivot": "primary_hospital_id",
+                        "expression": "contains+1+OR+contains+4"
+                    },
+                    {
+                        "type": "name",
+                        "table": "patients",
+                        "pivot": "last_name",
+                        "expression": "blank+OR+contains+a"
+                    },                   
+                    {
+                        "type": "name",
+                        "table": "patients",
+                        "pivot": "date_of_birth",
+                        "expression": "contains+1111-11-11"
+                    },                    
+                    {
+                        "type": "id",
+                        "table": "str",
+                        "pivot": "FEAFCDD9-52C2-43F8-A265-1F6E0764A9EF",
+                        "expression": "contains+Opt"
+                    },                    
+                    {
+                        "type": "id",
+                        "table": "date",
+                        "pivot": "BF588637-E613-4B4C-8FA4-F27AC78BD19F",
+                        "expression": "after+2021-09-10+AND+before+2026-09-20"
+                    },
+                    {
+                        "type": "id",
+                        "table": "enum",
+                        "pivot": "C4D58F48-3F4C-422A-BCDD-8A36293443A6",
+                        "expression": "contains+HG+OR+contains+Psychiatrie"
+                    }                      
+                ]
+            },
+            "startrow": {
+                "type": "integer",
+                "description": "Starting row number for pagination. Example: startrow={min}",
+                "minimum": 0
+            },
+            "endrow": {
+                "type": "integer",
+                "description": "Ending row number for pagination. Example: endrow={max}",
+                "maximum": 100
+            }
+        },
+        "required": []
+    }
+}

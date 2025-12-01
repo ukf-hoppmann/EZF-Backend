@@ -1,35 +1,32 @@
-/// Loads process templates into the database for a given user, using provided SQL expressions and a database transaction.
+/// Loads process templates into the database for a given user.
+///
+/// This function decodes a base64-encoded JSON string containing process templates,
+/// parses it into Rust structures, and inserts or updates the corresponding records
+/// in the database. It uses a set of SQL expressions provided in the `expressions`
+/// vector to perform the necessary database operations within a transaction.
 ///
 /// # Arguments
 ///
-/// * `username` - The username of the user performing the operation.
-/// * `expressions` - A vector of strings containing encoded SQL expressions and parameters.
-/// * `transaction` - A reference to the database transaction client.
+/// * `username` - The name of the user performing the operation. Used to fetch the user ID.
+/// * `expressions` - A vector of strings containing SQL write expressions, encoded as
+///   `WriteToDBType` variants, used for inserting forms, processes, fields, etc.
+/// * `transaction` - A reference to the database client/transaction to use for all operations.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+/// Returns the total number of affected rows as a `u64` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 ///
 /// Returns an error if:
 /// - The user is not found in the database.
-/// - Any of the SQL expressions fail to execute.
-/// - The provided JSON cannot be decoded or deserialized.
-/// - Any insert operation fails.
-///
-/// # Workflow
-///
-/// 1. Fetches the user from the database using the provided username.
-/// 2. Parses and prepares SQL expressions for inserting processes, forms, fields, enum options, and form fields.
-/// 3. Decodes and deserializes the process templates from a base64-encoded JSON string.
-/// 4. Iteratively inserts processes, forms, fields, and related data into the database, updating the number of affected rows.
-/// 5. Returns the total number of affected rows.
+/// - The base64 decoding or JSON parsing fails.
+/// - Any of the database operations fail.
 ///
 /// # Example
 ///
 /// ```rust
-/// let affected_rows = LoadProcessTemplates("username", &expressions, &transaction).await?;
+/// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
@@ -37,10 +34,10 @@ use crate::{
         users::DBUser,
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, FormIdByFormNameResultData,
-            ProcessIdByProcessNameResultData,
+            FieldIdByFieldNameResultData, FormIdByFormNameResultData, ProcessformByIdResultData,
         },
     },
+    Transformation::Write::DBLoader::ProcessDataset::InsertOrUpdateProcess,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
@@ -63,52 +60,29 @@ async fn InsertTemplates(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     for process in processes.iter_mut() {
-        let processName = &process.process_name;
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessIdByProcessNameResultData.to_string())
-                .unwrap();
-        let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-            &expression,
-            &[processName],
+        InsertOrUpdateProcess(
+            process,
+            userId,
+            affectedRows,
+            insertProcessExpression,
             transaction,
         )
         .await?;
 
-        if processes.is_empty() {
-            let transactionResult =
-                executeAsync(insertProcessExpression, &[processName, userId], transaction).await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-                &expression,
-                &[processName],
-                transaction,
-            )
-            .await?;
-        }
-
-        if !processes.is_empty() {
-            process.process_id = Some(processes.first().unwrap().id.clone());
-            InsertForms(
-                process,
-                userId,
-                affectedRows,
-                insertFormExpression,
-                insertProcessFormsExpression,
-                insertFieldExpression,
-                insertEnumOptionExpression,
-                insertFormFieldExpression,
-                transaction,
-            )
-            .await?;
-        } else {
-            return Err(WeldsError::InsertFailed(format!(
-                "- Process '{}' not found",
-                processName
-            )));
-        }
+        InsertForms(
+            process,
+            userId,
+            affectedRows,
+            insertFormExpression,
+            insertProcessFormsExpression,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
     }
+
     Ok(*affectedRows)
 }
 
@@ -169,11 +143,31 @@ async fn InsertForms(
             *affectedRows += transactionResult.rows_affected();
         }
 
+        let processformexpression =
+            GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
+        let processform = fetchDataAsync::<ProcessformByIdResultData>(
+            &processformexpression,
+            &[&process.process_id, &form.form_id, &form.form_position],
+            transaction,
+        )
+        .await?;
+
+        let mut processformId = uuid::Uuid::new_v4().to_string();
+        if !processform.is_empty() {
+            processformId = processform.first().unwrap().id.clone();
+        }
+
         let formId = form.form_id.as_ref().unwrap();
         let formPosition = form.form_position;
         let transactionResult = executeAsync(
             insertProcessFormsExpression,
-            &[&process.process_id, formId, &formPosition, userId],
+            &[
+                &processformId,
+                &process.process_id,
+                formId,
+                &formPosition,
+                userId,
+            ],
             transaction,
         )
         .await?;
@@ -188,15 +182,6 @@ async fn InsertForms(
             transaction,
         )
         .await?;
-        let expression =
-            GetWriteExpression(&WriteToDBType::ActivateProcessForms.to_string()).unwrap();
-        let transactionResult = executeAsync(
-            &expression,
-            &[&form.form_id, &process.process_id, &0, &1],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
     }
 
     Ok(*affectedRows)

@@ -1,24 +1,24 @@
+use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 /// Represents the response from loading data from the database.
 ///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which stores the result of the database operation.
+///
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, which holds the result of the database operation.
 ///
 /// # Implementation Details
-/// Implements the `IResponse` trait, providing access to the underlying repository.
 ///
-/// The `build` function constructs a `LoadResponse` by:
-/// - Logging the invocation.
-/// - Downcasting the incoming request to a `LoadDatabaseRequest`.
-/// - Matching on the repository type and user function to determine the appropriate database operation.
-/// - Executing the operation within a transaction, committing on success or rolling back and storing an error repository on failure.
-/// - Returning the constructed `LoadResponse` with the resulting repository.
+/// Implements the `IResponse` trait, providing access to the contained repository via `getRepository`.
 ///
-/// # Errors
-/// If an error occurs during the database operation, an `ErrorRepository` is created and stored in the response.
+/// The `build` function constructs a `LoadResponse` by executing the appropriate database queries and transformations
+/// based on the provided request. It handles different repository types and user functions, performing database transactions
+/// and error handling as needed. If an error occurs during the operation, an `ErrorRepository` is stored in the response.
 ///
-/// # Panics
-/// - If the repository type or user function is not implemented, the function will panic with `unimplemented!()`.
-/// - If `getRepository` is called when `repository` is `None`, it will panic due to `unwrap()`.
+/// Logging is performed at the start of the build process for debugging purposes.
+///
+/// # Usage
+///
+/// Use `LoadResponse::build` to create a new response based on the request and database connection.
+/// Access the resulting repository via the `getRepository` method.
 use function_name::named;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
@@ -34,8 +34,6 @@ use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
-
-use crate::DataAccess::ProcessReader::ProcessReader::readProcessTable;
 
 /*
  * This struct represents the database response
@@ -106,6 +104,12 @@ impl LoadResponse {
                                             "Error while initialize user groups from database",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -139,6 +143,12 @@ impl LoadResponse {
                                             "Error while loading patient list",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -164,6 +174,12 @@ impl LoadResponse {
                                             "Error while loading process list templates",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -190,6 +206,12 @@ impl LoadResponse {
                                             "Error while loading process list by patient id",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
                                     }
                                 }
@@ -219,6 +241,12 @@ impl LoadResponse {
                                                 "Error while loading form list by process id",
                                                 Some(result.err().unwrap().to_string()).as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -249,6 +277,12 @@ impl LoadResponse {
                                                 "Error while loading form fields by form id",
                                                 Some(result.err().unwrap().to_string()).as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -278,8 +312,15 @@ impl LoadResponse {
                                             let _ = transaction.rollback().await;
                                             let errorRepo = Box::new(ErrorRepository::new(
                                                 "Error while loading view by process id",
-                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                                Some(result.as_ref().err().unwrap().to_string())
+                                                    .as_ref(),
                                             ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
                                             this.repository = Some(errorRepo);
                                         }
                                     }
@@ -315,7 +356,49 @@ impl LoadResponse {
                                             "Error while loading patient list",
                                             Some(result.err().unwrap().to_string()).as_ref(),
                                         ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
                                         this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
+                        KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result = crate::Transformation::Query::ViewbyProcessIdRowCount::GetViewByProcessIdRowCount(
+                                            processes,
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        )
+                                        .await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading patient list",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
+                                            this.repository = Some(errorRepo);
+                                        }
                                     }
                                 }
                                 this.repository

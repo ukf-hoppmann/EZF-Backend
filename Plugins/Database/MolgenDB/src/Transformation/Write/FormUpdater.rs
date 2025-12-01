@@ -1,32 +1,34 @@
-/// Inserts or updates a form in the database based on the provided expressions and parameters.
+/// Inserts or updates a `Form` record in the database based on the provided expressions and user context.
 ///
-/// This function parses the input expressions to determine the appropriate SQL scripts for
-/// inserting or updating form and process values. It decodes the form data from a base64-encoded
-/// JSON string, deserializes it into a `Form` struct, and then calls `InsertValues` to perform
-/// the database operation. The function returns the number of affected rows.
+/// This asynchronous function performs the following steps:
+/// 1. Retrieves the user by `username` using a query expression.
+/// 2. If the user does not exist, returns a `WeldsError::InsertFailed`.
+/// 3. Parses the first expression to determine which SQL scripts to use for insert/update operations.
+/// 4. Extracts parameters from the expression, including flags and identifiers.
+/// 5. Decodes a base64-encoded JSON string representing a `Form`.
+/// 6. Deserializes the JSON into a `Form` struct.
+/// 7. Calls `InsertValues` to perform the actual insert or update operation in the database.
+/// 8. Returns the number of affected rows or an error.
 ///
 /// # Arguments
-///
-/// * `username` - The username of the user performing the operation.
-/// * `expressions` - A vector of strings containing the operation type and parameters.
+/// * `username` - The name of the user performing the operation.
+/// * `expressions` - A vector of strings containing the operation parameters and SQL script identifiers.
 /// * `transaction` - A reference to the database transaction client.
 ///
 /// # Returns
-///
-/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+/// * `Ok(u64)` - The number of affected rows if the operation is successful.
+/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
 ///
 /// # Errors
-///
 /// Returns an error if:
-/// - The user cannot be fetched from the database.
-/// - The input expressions are malformed or missing required parameters.
+/// - The user is not found in the database.
+/// - Any of the required parameters are missing or invalid.
 /// - The base64 decoding or JSON deserialization fails.
 /// - The database operation fails.
 ///
 /// # Example
-///
-/// ```rust
-/// let affected_rows = InsertOrUpdateForm("user1", &expressions, transaction).await?;
+/// ```ignore
+/// let affected = InsertOrUpdateForm("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},

@@ -1,30 +1,33 @@
-//! This module provides utility functions for building and executing SQL queries using templates and dynamic parameters
-//! for MySQL databases. It leverages the `strfmt` crate for string formatting and the `sqlx` crate for database interaction.
+//! This module provides utility functions for building and executing MySQL queries
+//! using SQL templates and dynamic parameters. It is enabled with the `db_mysql` feature.
 //!
 //! # Constants
-//! - `SQL_VALUE_PLACEHOLDER`: Placeholder prefix for SQL parameter substitution.
-//! - `LIMIT_PLACEHOLDER`: Placeholder for optional SQL LIMIT clause.
-//! - `WHERECLAUSE_PLACEHOLDER`: Placeholder for optional SQL WHERE clause.
+//! - `SQL_VALUE_PLACEHOLDER`: The base string used for parameter placeholders in SQL templates.
+//! - `LIMIT_PLACEHOLDER`: The placeholder string for optional SQL LIMIT clauses.
+//! - `WHERECLAUSE_PLACEHOLDER`: The placeholder string for optional SQL WHERE clauses.
 //!
 //! # Functions
 //!
 //! ## BuildSqlExpression
-//! Builds a SQL query string by substituting parameter placeholders in a template resource string.
+//! Builds a SQL query string by formatting a template with provided parameters.
 //!
-//! - `resourceOption`: An optional reference to a template SQL string containing placeholders.
+//! - `resourceOption`: An optional reference to a SQL template string containing placeholders.
 //! - `params`: A vector of parameter values to substitute into the template.
 //!
-//! Returns a `Result` containing the formatted SQL string or an error if the resource is not provided.
+//! Returns a formatted SQL query string on success, or an error if the resource is not provided.
 //!
 //! ## LoadData
-//! Asynchronously loads data from the database by constructing a SQL query from a template, optional WHERE clause, and optional LIMIT clause.
+//! Asynchronously loads data from a MySQL database using a formatted SQL query.
 //!
-//! - `resourceOption`: An optional reference to a template SQL string containing placeholders.
+//! - `resourceOption`: An optional reference to a SQL template string containing placeholders.
 //! - `sqlWhereclauseOption`: An optional reference to a WHERE clause string.
 //! - `sqlLimitOption`: An optional reference to a LIMIT clause string.
-//! - `connector`: A mutable reference to a `MysqlClient` for database connection.
+//! - `connector`: A mutable reference to a `MysqlClient` for database access.
 //!
-//! Returns a `Result` containing a vector of deserialized rows of type `T` or a database error.
+//! Returns a vector of deserialized rows of type `T` on success, or a database error otherwise.
+//!
+//! # Type Parameters
+//! - `T`: The type to deserialize each row into. Must implement `FromRow`, `Unpin`, `Send`, and `Sync`.
 #[cfg(feature = "db_mysql")]
 pub(crate) mod MySqlQueryFactory {
     use sqlx::prelude::FromRow;
@@ -48,7 +51,7 @@ pub(crate) mod MySqlQueryFactory {
                 index += 1;
             }
 
-            let queryTemplate = strfmt(resource, &vars).unwrap();
+            let queryTemplate = strfmt(resource, &vars).unwrap_or_default();
             return Ok(queryTemplate);
         }
 
@@ -79,7 +82,7 @@ pub(crate) mod MySqlQueryFactory {
             let mut vars = HashMap::default();
             vars.insert(WHERECLAUSE_PLACEHOLDER.to_string(), whereClause);
             vars.insert(LIMIT_PLACEHOLDER.to_string(), limitation);
-            let queryTemplate = strfmt(resource, &vars).unwrap();
+            let queryTemplate = strfmt(resource, &vars).unwrap_or_default();
 
             let connector = connector.as_sqlx_pool();
             let results = sqlx::query_as::<_, T>(&queryTemplate)

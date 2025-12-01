@@ -1,36 +1,32 @@
-/// Processes and persists various entities (users, patients, processes, forms) via API calls and plugins.
+/// Helper functions for API calls related to user, patient, process, and form management.
 ///
-/// # Functions
+/// This module provides concrete implementations for various API endpoints, including:
+/// - Loading datasets and process templates
+/// - Persisting users and patients
+/// - Initializing user group configurations
+/// - Querying table row counts
+/// - Retrieving patient lists and process lists
+/// - Fetching processes and forms by ID
+/// - Getting view data by process ID
+/// - Persisting process forms and patient data
 ///
-/// - `processDatasetLoader`: Loads a dataset for a user into the database using a plugin.
-/// - `processProcessesTemplateLoader`: Loads process templates for a user into the database using a plugin.
-/// - `processPersistUser`: Persists a user (system or regular) into the database, returning a response or error.
-/// - `processLoader`: Loads either a dataset or a process template, depending on the `isTemplate` flag.
-/// - `processGetPatientList`: Retrieves the list of patients from the database.
-/// - `processGetTemplateProcessList`: Retrieves the list of process templates from the database.
-/// - `processGetTemplateProcess`: Retrieves a process template by its process ID.
-/// - `processGetTemplateForm`: Retrieves a form and its fields by process and form ID.
-/// - `processGetFormByFormId`: Retrieves a form and its fields by process value ID and form ID.
-/// - `processGetProcessByPatientId`: Retrieves a process by patient ID.
-/// - `processGetProcessListByPatientId`: Retrieves a list of processes by patient ID.
-/// - `processPersistProcessForm`: Persists a process form for a user, with options for new or existing forms.
-/// - `processPersistPatient`: Persists a patient entity for a user, with options for new or existing patients.
+/// The functions interact with plugins and database handlers, encode data as needed,
+/// and handle serialization/deserialization of results and errors.
+/// Error handling is performed via `anyhow::Result` and custom error types.
 ///
-/// # Details
-///
-/// - Uses plugins and protocol factories to abstract database and plugin operations.
-/// - Serializes and deserializes data using `serde_json`.
-/// - Encodes data as base64 for transmission.
-/// - Handles errors and logs plugin/database errors.s
-/// - Returns results as `Result<T>` or boolean flags indicating success.
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
 use std::io::ErrorKind;
 use Entities::{
     Data::{
-        ConfigMapper::findValue, Error::ErrorData, FormCore::Form, PatientCore::PatientCore,
-        ProcessCore::Process, Result::ResultData, ViewByProcessCore::ViewByProcess,
+        ConfigMapper::findValue,
+        Error::ErrorData,
+        FormCore::Form,
+        PatientCore::PatientCore,
+        ProcessCore::Process,
+        Result::ResultData,
+        ViewByProcessCore::{ViewByPatient, ViewByProcess},
     },
     Interfaces::IData::IData,
 };
@@ -478,10 +474,47 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     returnValue
 }
 
-pub fn processGetViewByProcessId(
+pub(crate) fn processGetViewByProcessIdRowCount(
     userIdent: &str,
     query: Option<&String>,
-) -> Result<Vec<ViewByProcess>> {
+) -> Result<u32> {
+    let filter = match query {
+        Some(x) => format!(";{}", x),
+        None => String::default(),
+    };
+
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function =
+        UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessIdRowCount.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}{}",
+            userIdent,
+            QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
+            filter
+        );
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+
+        if let Ok(response) = response.as_ref() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let resultData = serde_json::from_str::<ResultData>(&json)?;
+                returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+            }
+        }
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetViewByProcessId(
+    userIdent: &str,
+    query: Option<&String>,
+) -> Result<Vec<ViewByPatient>> {
+    //) -> Result<Vec<ViewByProcess>> { GKO
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -506,7 +539,8 @@ pub fn processGetViewByProcessId(
             if let Ok(json) = response.getRepository().to_json(true) {
                 let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
                 returnValue = match resultValue {
-                    Ok(value) => Ok(value),
+                    Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
+                    //Ok(value) => Ok(value),  GKO
                     Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
                 };
             }
@@ -520,7 +554,7 @@ pub fn processGetViewByProcessId(
     This function is used to process the persist process form from the Api endpoint
     It is the concrete implementation of the Api call
 */
-pub fn processPersistProcessForm(
+pub(crate) fn processPersistProcessForm(
     username: &str,
     isNew: bool,
     processValueId: &str,

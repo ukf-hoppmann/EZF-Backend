@@ -36,10 +36,10 @@ pub struct PatientCore {
     pub first_name: String,
     pub last_name: String,
     pub primary_hospital_id: String,
-    pub birth_date: Value,
+    pub date_of_birth: Value,
     pub sex: Sex,
     #[serde(skip_deserializing)]
-    pub identifiers: Vec<Identifier>,
+    pub identifiers: Option<Vec<Identifier>>,
 }
 
 unsafe impl Send for PatientCore {}

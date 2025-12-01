@@ -1,7 +1,8 @@
 [package]
 name = "MolgenDB"
-version = "1.4.26"
+version = "1.6.96"
 edition = "2021"
+build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Molgen database access (MS SQL Server)"
 license = "MIT OR Apache-2.0"
@@ -9,7 +10,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["db_mssql", "db_odbc"] }
+Common = {path = "../../../Common", features = ["db_mssql", "db_odbc", "without_docker"] }
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
@@ -19,6 +20,8 @@ dyn-fmt = "0.4.0"
 log = "0.4.20"
 valico = "4.0.0"
 base64 = "0.22.0"
+strfmt = "0.2.4"
+ordermap = "1.0.0"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"

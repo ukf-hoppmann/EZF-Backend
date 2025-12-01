@@ -23,10 +23,11 @@
 ///
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
 use crate::{
-    CachedFilterManager::{USERNAME_COLUMN, USER_TABLENAME},
     DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
+        IN_SELECT_PART, SELECT_TABLE_PART, USERNAME_COLUMN, USER_TABLENAME,
+    },
     InternalData::users::DBUser,
-    Transformation::Query::SELECT_TABLE_PART,
 };
 use dyn_fmt::AsStrFormatExt;
 use welds::{state::DbState, Client, WeldsError};
@@ -45,10 +46,18 @@ use Entities::{
 use Infrastructure::MainSetup::ConfigUsergroupFactory;
 
 pub(crate) async fn CreateUserGroupIds(
+    usergroupSupport: bool,
     workingUser: &str,
     connector: &dyn Client,
 ) -> anyhow::Result<String, WeldsError> {
-    let ref elements = ConfigUsergroupFactory::CreateUsernameListFromUserGroups(workingUser);
+    let elements;
+    if usergroupSupport {
+        elements = to_static_str(ConfigUsergroupFactory::CreateUsernameListFromUserGroups(
+            workingUser,
+        ));
+    } else {
+        elements = to_static_str(IN_SELECT_PART.format(&[USERNAME_COLUMN, USER_TABLENAME]));
+    }
 
     let sqlSelectionHeader = SELECT_TABLE_PART.format(&[USER_TABLENAME, USERNAME_COLUMN, elements]);
     let userIdList = ReadAllTableDataForUserGroup::<DBUser>(&sqlSelectionHeader, connector).await?;

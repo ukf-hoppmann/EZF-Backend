@@ -11,7 +11,7 @@ appenders:
     policy:
       trigger:
         kind: size
-        limit: 30 mb
+        limit: 10 mb
       roller:
         kind: fixed_window
         pattern: %PATH%/%LOGNAME%_{}.gz
@@ -27,7 +27,7 @@ appenders:
     policy:
       trigger:
         kind: size
-        limit: 30 mb
+        limit: 10 mb
       roller:
         kind: fixed_window
         pattern: %PATH%/%LOGNAME%_{}.gz
@@ -43,7 +43,7 @@ appenders:
     policy:
       trigger:
         kind: size
-        limit: 30 mb
+        limit: 10 mb
       roller:
         kind: fixed_window
         pattern: %PATH%/%LOGNAME%_{}.gz
@@ -59,7 +59,7 @@ appenders:
     policy:
       trigger:
         kind: size
-        limit: 30 mb
+        limit: 10 mb
       roller:
         kind: fixed_window
         pattern: %PATH%/%LOGNAME%_{}.gz
@@ -75,7 +75,7 @@ appenders:
     policy:
       trigger:
         kind: size
-        limit: 30 mb
+        limit: 10 mb
       roller:
         kind: fixed_window
         pattern: %PATH%/userinterface_{}.gz

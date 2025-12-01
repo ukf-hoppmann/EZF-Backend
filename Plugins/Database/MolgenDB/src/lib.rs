@@ -1,32 +1,43 @@
+//! # MolgenDB Plugin
+//!
+//! This module implements the `MolgenDB` plugin for database operations, providing integration with Microsoft SQL Server via the `welds` and `tiberius` libraries.
+//!
+//! ## Features
+//! - Implements plugin lifecycle (`IPlugin`): load, unload, setup, and status.
+//! - Supports domain and operation interfaces (`IDomain`, `IOperation`).
+//! - Provides data source interface (`IDataSource`) for database requests.
+//! - Handles configuration loading from plugin config files.
+//! - Establishes and manages SQL Server connections.
+//! - Supports load and save operations with error handling and logging.
+//!
+//! ## Main Structures
+//! - `MolgenDb`: Core struct representing the plugin, holding configuration, request, and connector state.
+//!
+//! ## Traits Implemented
+//! - `IDynamic`: For dynamic casting and plugin management.
+//! - `Clone`, `Send`, `Sync`: For safe sharing and duplication.
+//! - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: For plugin, domain, operation, and data source behaviors.
+//!
+//! ## Key Functions
+//! - `logErrorMessage`: Logs detailed error messages for debugging and auditing.
+//! - `CreatePlugin`: Factory function to instantiate the plugin.
+//!
+//! ## Usage
+//! The plugin is declared using the `declare_plugin!` macro and can be loaded/unloaded dynamically by the host application.
+//!
+//! ## Modules
+//! - `DataAccess`, `Filtering`, `InternalData`, `LoadResponse`, `SaveResponse`, `Test`, `Transformation`: Internal modules for various plugin functionalities.
+//!
+//! ## Safety
+//! - Implements `Send` and `Sync` for thread safety.
+//!
+//! ## Dependencies
+//! - Relies on external crates such as `welds`, `function_name`, `anyhow`, and `log`.
+//!
+//! ## Note
+//! This module is intended to be used as part of a larger plugin-based backend system.
 #![allow(non_snake_case)]
-/// The `MolgenDb` struct represents a plugin for handling MolgenDB database operations.
-///
-/// # Fields
-/// - `loaded`: Indicates whether the plugin has been loaded.
-/// - `config`: Holds the configuration for the MS SQL database.
-/// - `request`: Optionally stores the current request object.
-/// - `connector`: Optionally stores a reference-counted, thread-safe result of the MSSQL client connection.
-///
-/// # Safety
-/// Implements `Send` and `Sync` traits to allow safe sharing across threads.
-///
-/// # Trait Implementations
-/// - `IDynamic`: Enables dynamic casting.
-/// - `Clone`: Provides deep cloning, including boxed trait objects.
-/// - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: Integrates with the plugin architecture, supporting domain, operation, and data source interfaces.
-///
-/// # Main Methods
-/// - `on_load`: Loads configuration and initializes the plugin.
-/// - `on_unload`: Cleans up resources and marks the plugin as unloaded.
-/// - `apply`: Executes the requested operation (Load/Save) using the configured database connector.
-/// - `getRequest`: Retrieves the current request.
-/// - `to_src_box`, `to_op_box`: Returns boxed trait objects for interface compatibility.
-/// - `domainSetup`: Prepares the domain with the provided protocol.
-/// - `isLoaded`: Returns the loaded status of the plugin.
-///
-/// # Usage
-/// Use [`CreatePlugin`] to instantiate a new plugin instance.
-///
+
 use function_name::named;
 use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::{mssql::MssqlClient, Error};
@@ -37,6 +48,10 @@ use Common::{
     },
     Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
+};
+use Entities::{
+    Data::Error::ErrorData, Interfaces::KindOfUserFunction,
+    Repositories::ErrorRepository::ErrorRepository,
 };
 use Infrastructure::{
     BuildDatabaseRequestHandler, Datasource::KindOfDatabase, MainSetup::prepareStartup,
@@ -57,13 +72,41 @@ extern crate custom_derive;
 #[macro_use]
 extern crate enum_derive;
 
-pub(crate) mod CachedFilterManager;
 mod DataAccess;
+pub(crate) mod Filtering;
 mod InternalData;
 mod LoadResponse;
 mod SaveResponse;
 pub mod Test;
 pub(crate) mod Transformation;
+
+pub(crate) fn logErrorMessage(
+    functionName: &str,
+    userFunction: &KindOfUserFunction,
+    errorRepo: &Box<ErrorRepository>,
+) {
+    let errorData = errorRepo
+        .error
+        .as_ref()
+        .unwrap()
+        .downcast_ref::<ErrorData>()
+        .unwrap();
+
+    Common::Logging::Logger::Log::Dump(
+        "Internal {} -> function ID: {}, detail: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Error,
+        &[
+            &functionName,
+            &userFunction.to_string(),
+            errorData
+                .detailedMessage
+                .as_ref()
+                .map(|s| s.as_str())
+                .unwrap_or(""),
+        ],
+    );
+}
 
 #[repr(C)]
 #[repr(align(1))]

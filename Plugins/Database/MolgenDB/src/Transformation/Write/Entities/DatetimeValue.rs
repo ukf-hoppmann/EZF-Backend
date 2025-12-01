@@ -88,12 +88,14 @@ pub(crate) async fn SetDatetimeValue(
 pub(crate) async fn InvalidateDatetimeValue(
     formValueId: &String,
     fieldId: &String,
+    userId: &String,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     let expression =
         GetWriteExpression(&WriteToDBType::DeactivateDatetimeValue.to_string()).unwrap();
-    let transactionResult = executeAsync(&expression, &[formValueId, fieldId], transaction).await?;
+    let transactionResult =
+        executeAsync(&expression, &[formValueId, fieldId, userId], transaction).await?;
     affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)

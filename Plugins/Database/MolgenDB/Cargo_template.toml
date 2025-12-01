@@ -1,0 +1,40 @@
+[package]
+name = "MolgenDB"
+version = "1.6.96"
+edition = "2021"
+build = "build.rs"
+authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
+description = "Molgen database access (MS SQL Server)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hoppmann/EZF-Backend.git"
+
+[dependencies]
+odbc = { path = "../../../odbc-rs"}
+Common = {path = "../../../Common", features = ["db_mssql", "db_odbc", "docker"] }
+Entities = {path = "../../../Entities"}
+UseCases = {path = "../../../UseCases"}
+Infrastructure = {path = "../../../Infrastructure"}
+welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
+anyhow = "1.0.80"
+dyn-fmt = "0.4.0"
+log = "0.4.20"
+valico = "4.0.0"
+base64 = "0.22.0"
+strfmt = "0.2.4"
+ordermap = "1.0.0"
+serde = "*"
+serde_json = "*"
+serde_derive = "*"
+rust-embed = "8.2.0"
+enum_derive = "0.1.7"
+custom_derive = "0.1.7"
+function_name = "0.3.0"
+tiberius = { version = "0.12.3", features = ["chrono"] }
+tokio = { version = "1", features = ["full"] }
+chrono = { version = "*", features = ["serde"] }
+uuid = { version = "*", features = ["v4", "serde"] }
+async-std = { version = "1", features = ["attributes"] }
+sqlx = { version = "0.8", features = [ "runtime-async-std", "tls-rustls", "macros", "chrono"] }
+
+[lib]
+crate-type = ["cdylib"]

@@ -1,20 +1,19 @@
 /// Represents a user record in the `users` table.
 ///
-/// This struct is used for database operations and implements the `OdbcSupportedType` trait
-/// for extracting user data from ODBC query results. It also derives several traits for
-/// ORM and row mapping.
-///
 /// # Fields
 /// - `id`: The unique identifier for the user (primary key).
 /// - `username`: The user's username (optional).
 /// - `first_name`: The user's first name (optional).
 /// - `last_name`: The user's last name (optional).
+/// - `api_key`: The user's API key (optional).
 /// - `created_by`: The identifier of the user who created this record.
 /// - `created_at`: The timestamp when the user was created.
+/// - `changed_at`: The timestamp when the user was last modified.
 ///
-/// # ODBC Extraction
-/// Implements `OdbcSupportedType` to allow extraction from ODBC cursor rows, mapping each
-/// column to the corresponding struct field. Handles conversion of SQL timestamp to `NaiveDateTime`.
+/// # ODBC Integration
+/// Implements [`OdbcSupportedType`] to allow extraction from ODBC result rows.
+/// The `extract_from_row` method maps each column from the ODBC cursor to the corresponding struct field,
+/// handling conversion for string and timestamp types.
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;
 use std::error::Error;

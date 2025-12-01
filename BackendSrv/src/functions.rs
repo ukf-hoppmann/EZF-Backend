@@ -22,9 +22,13 @@ use UserApi::ApiHelper::ApiCalls::{
 /// * `bool` - Returns `true` if the user was successfully persisted, `false` otherwise.
 pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let mainConfig = MainConfigFactory::getConfig();
+    let sysUser = Common::User::SYSSUSER.split_once('_').unwrap_or((
+        to_static_str("test".to_string()),
+        to_static_str("generator".to_string()),
+    ));
     let userparams = mainConfig.systemuser.split_once('_').unwrap_or((
-        to_static_str("system".to_string()),
-        to_static_str("user".to_string()),
+        to_static_str(sysUser.0.to_string()),
+        to_static_str(sysUser.1.to_string()),
     ));
 
     *username = format!("{}_{}", userparams.0.to_string(), userparams.1.to_string());

@@ -1,40 +1,44 @@
-use std::sync::OnceLock;
-
-/// Asynchronously retrieves the row count for a specified table using a query expression.
+/// Asynchronously retrieves the row count for a specified table, applying optional filters and user group restrictions.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A vector of strings containing query options. The first element should contain the query expression and table name separated by a semicolon.
+/// * `expressions` - A vector of strings containing query parameters:
+///     - The first element is the working user identifier.
+///     - The second element is the query expression envelope.
+///     - The third element (optional) is the filter URI.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing a vector of `DbState<TableRowCountResultData>` on success, or a `WeldsError` on failure.
+/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
+/// * `Err(WeldsError)` if an error occurs, such as missing rows or invalid filters.
 ///
 /// # Errors
 ///
-/// Returns an error if the table name is missing or invalid, or if the query execution fails.
+/// Returns an error if:
+/// - No rows are found for the specified table.
+/// - The filter is invalid or missing.
+/// - Any underlying database or infrastructure error occurs.
 ///
 /// # Example
 ///
-/// ```rust
-/// let expressions = vec!["query_expression;table_name".to_string()];
-/// let mut repository = Box::new(ResultDataRepository::new());
+/// ```rust,ignore
 /// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN,
-    },
     DataAccess::SqlScripts::GetQueryExpression,
+    Filtering::CachedFilterManager::{
+        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        CREATEDBY_COLUMN, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
+    },
     InternalData::Scheme::TableRowCountResultData,
-    Transformation::Query::{UserGroups::CreateUserGroupIds, SELECT_TABLE_PART},
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
+use std::sync::OnceLock;
 use uuid::Uuid;
-use welds::{state::DbState, Client, WeldsError};
+use welds::{Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
@@ -44,7 +48,7 @@ pub(crate) async fn GetTableRowCount(
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<TableRowCountResultData>>, WeldsError> {
+) -> anyhow::Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<ResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
@@ -55,8 +59,13 @@ pub(crate) async fn GetTableRowCount(
         Some(GetQueryExpression(options.iter().nth(1).as_ref().unwrap()).unwrap());
     let filter = options.into_iter().nth(2);
 
-    let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    let ref elements = CreateUserGroupIds(workingUser, connector).await?;
+    let usergroupSupport =
+        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+
+    if usergroupSupport {
+        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    }
+    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
@@ -66,15 +75,18 @@ pub(crate) async fn GetTableRowCount(
     if runFilters {
         let tablename =
             getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string()).unwrap_or_default();
-        let sqlSelectionHeader =
-            SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+        let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
+        let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
+        let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
+        let mut blankConditions = Vec::default();
 
         let tableRowCount = getTableFilterResults::<ResultData, TableRowCountResultData>(
             &INSTANCE,
             expressionEnvelope.as_ref(),
             &sqlSelectionHeader,
+            &sqlExtension,
             filterUri,
-            None,
+            blankConditions.as_mut(),
             connector,
         )
         .await?;
@@ -92,7 +104,7 @@ pub(crate) async fn GetTableRowCount(
         });
 
         repository.result = Some(resultData);
-        return Ok(tableRowCount);
+        return Ok(());
     }
 
     Err(WeldsError::Other(anyhow::anyhow!(

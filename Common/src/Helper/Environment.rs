@@ -1,42 +1,32 @@
 #![allow(non_snake_case)]
 
-/// A hash map implemented with quadratic probing and SIMD lookup.
+/// A struct for parsing and storing command-line arguments as key-value pairs.
 ///
-/// `HashMap` allows you to store key-value pairs with unique keys. It provides
-/// efficient insertion, removal, and lookup operations. Keys are hashed using a
-/// hashing algorithm, which determines where the key-value pair is stored in memory.
+/// # Fields
+/// - `args`: A `HashMap` that stores argument keys and their corresponding values as strings.
 ///
-/// # Examples
+/// # Methods
+/// - `new() -> Self`  
+///   Creates a new, empty `CommandLine` instance.
 ///
-/// ```
-/// use std::collections::HashMap;
+/// - `ArgAsString(&self, key: String) -> String`  
+///   Retrieves the value for the given key as a `String`. Returns an empty string if the key does not exist.
 ///
-/// let mut map = HashMap::new();
-/// map.insert("key", "value");
-/// assert_eq!(map.get("key"), Some(&"value"));
-/// ```
+/// - `ArgAsLong(&self, key: String) -> i64`  
+///   Retrieves the value for the given key as an `i64`. Returns `-1` if the key does not exist or parsing fails.
 ///
-/// # Type Parameters
+/// - `ArgAsDouble(&self, key: String) -> f64`  
+///   Retrieves the value for the given key as a `f64`. Returns `-1.0` if the key does not exist or parsing fails.
 ///
-/// * `K`: the type of the keys in the map. Keys must implement the `Eq` and `Hash` traits.
-/// * `V`: the type of the values in the map.
+/// - `ParseArgs(&mut self, arguments: Vec<String>, default: String)`  
+///   Parses a vector of argument strings (in the form `"key=value"`) and an optional default string (semicolon-separated `"key=value"` pairs).
+///   The default values are parsed first, then overridden by any provided arguments.
 ///
-/// # Performance
-///
-/// Most operations (insert, remove, lookup) are expected to run in constant time, but
-/// worst-case performance can be linear in the number of elements.
-///
-/// # Notes
-///
-/// The order of iteration over keys and values is not guaranteed and may change as
-/// elements are added or removed.
+/// - `ParseDefaults(&mut self, default: String)`  
+///   Parses a semicolon-separated string of default `"key=value"` pairs and inserts them into the argument map.
+///   If the default string is empty, this method does nothing.
 use std::collections::HashMap;
 
-/*
-pub struct CommandLine {
-    args: HashMap<String, String>,
-}
- */
 pub struct CommandLine {
     args: HashMap<String, String>,
 }
@@ -47,28 +37,12 @@ pub struct CommandLine {
 }
  */
 impl CommandLine {
-    /*
-    pub fn new(arguments: Vec<String>, default: String) -> Self {
-        let mut commandLine = CommandLine {
-            args: HashMap::new(),
-        };
-
-        commandLine.ParseArgs(arguments, default);
-
-        return commandLine;
-     */
     pub fn new() -> Self {
         Self {
             args: HashMap::new(),
         }
     }
 
-    /*
-    pub fn new() -> Self {
-        Self {
-            args: HashMap::new(),
-        }
-     */
     pub fn ArgAsString(&self, key: String) -> String {
         let mut ret = String::from("");
 
@@ -79,16 +53,6 @@ impl CommandLine {
         return ret;
     }
 
-    /*
-    pub fn ArgAsLong(&self, key: String) -> i64 {
-        let mut ret = -1;
-
-        if self.args.contains_key(&key) {
-            ret = self.args.get(&key).unwrap().parse::<i64>().unwrap();
-        }
-
-        return ret;
-     */
     pub fn ArgAsLong(&self, key: String) -> i64 {
         let mut ret = -1;
 
@@ -99,16 +63,6 @@ impl CommandLine {
         return ret;
     }
 
-    /*
-    pub fn ArgAsDouble(&self, key: String) -> f64 {
-        let mut ret = -1.0;
-
-        if self.args.contains_key(&key) {
-            ret = self.args.get(&key).unwrap().parse::<f64>().unwrap();
-        }
-
-        return ret;
-     */
     pub fn ArgAsDouble(&self, key: String) -> f64 {
         let mut ret = -1.0;
 
@@ -119,16 +73,6 @@ impl CommandLine {
         return ret;
     }
 
-    /*
-    pub fn ArgAsBool(&self, key: String) -> bool {
-        let mut ret = false;
-
-        if self.args.contains_key(&key) {
-            ret = self.args.get(&key).unwrap().parse::<bool>().unwrap();
-        }
-
-        return ret;
-     */
     pub fn ParseArgs(&mut self, arguments: Vec<String>, default: String) {
         self.ParseDefaults(default);
 
@@ -139,20 +83,6 @@ impl CommandLine {
         }
     }
 
-    /*
-    pub fn ParseDefaults(&mut self, default: String) {
-        if default.is_empty() {
-            return;
-        }
-
-        let arguments: Vec<&str> = default.split(';').collect();
-
-        for argument in arguments.iter() {
-            let words: Vec<&str> = argument.split('=').collect();
-            self.args
-                .insert(String::from(words[0]), String::from(words[1]));
-        }
-     */
     fn ParseDefaults(&mut self, default: String) {
         if default.is_empty() {
             return;

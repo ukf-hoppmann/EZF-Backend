@@ -1,14 +1,10 @@
-/// Imports the `ApiCors` module from the `ApiFairings` submodule located in the parent module.
+/// Prepares the Rocket routes for the server.
 ///
-/// `ApiCors` is typically used to configure Cross-Origin Resource Sharing (CORS) settings
-/// for the API, allowing or restricting requests from different origins as needed.
-///
-/// # Usage
-/// This import enables the use of CORS fairings in the API startup configuration,
-/// ensuring that the API can handle cross-origin requests according to the specified policies.
+/// Returns a `HashMap` where the key is a `String` representing the route base path,
+/// and the value is a `Vec<Route>` containing all the API routes to be mounted.
+/// All created routes must be passed in here.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef;
-use crate::RestApi::UiApi;
 use rocket::{routes, Build, Config, Rocket, Route};
 use rocket_okapi::openapi_get_routes;
 #[cfg(feature = "swagger")]
@@ -24,38 +20,31 @@ use Infrastructure::MainSetup::MainConfigFactory;
 */
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
-        UiApi::logMessageFromUi,
-        UiApi::getLoginUrl,
-        UiApi::getLogoutUrl,
-        UiApi::getLogout,
-        UiApi::getPatientList,
-        // --- ProcessManger api endpoints
-        UiApi::getTemplateProcessList,
-        UiApi::getTemplateProcess,
-        UiApi::getTemplateForm,
-        UiApi::getProcessById,
-        UiApi::getFormById,
-        UiApi::getProcessListByPatientId,
-        UiApi::getProcessByProcessValueId,
-        UiApi::getFormByProcessValueId,
+        // regulary API functions
+        ApiDef::getLoginUrl,
+        ApiDef::getLogoutUrl,
+        ApiDef::getLogout,
         // new API function calls
-        ApiDef::_getTableRowCount,
-        ApiDef::_getPatientList,
-        ApiDef::_getProcessListById,
-        ApiDef::_getProcessById,
-        ApiDef::_getFormById,
-        ApiDef::_getViewByProcessId,
+        ApiDef::getTableRowCount,
+        ApiDef::getPatientList,
+        ApiDef::getProcessListById,
+        ApiDef::getProcessById,
+        ApiDef::getFormById,
+        ApiDef::getViewByProcessIdRowCount,
+        ApiDef::getViewByProcessId,
         // new API function calls as test version for swagger ui
-        ApiDef::_getTableRowCountTest,
-        ApiDef::_getPatientListTest,
-        ApiDef::_getProcessListByIdTest,
-        ApiDef::_getProcessByIdTest,
-        ApiDef::_getFormByIdTest,
-        ApiDef::_getViewByProcessIdTest,
+        ApiDef::getTableRowCountTest,
+        ApiDef::getPatientListTest,
+        ApiDef::getProcessListByIdTest,
+        ApiDef::getProcessByIdTest,
+        ApiDef::getFormByIdTest,
+        ApiDef::getViewByProcessIdRowCountTest,
+        ApiDef::getViewByProcessIdTest,
         // persiting API functon calls
-        UiApi::persistProcessTemplate,
-        UiApi::persistProcessForm,
-        UiApi::persistPatient,
+        ApiDef::persistLogFromUi,
+        ApiDef::persistProcessTemplate,
+        ApiDef::persistProcessForm,
+        ApiDef::persistPatient,
     ];
 
     let mut openApiRouteMap = HashMap::new();
@@ -131,15 +120,15 @@ pub fn preapreRocketRestApi(
     };
 
     let mut api = rocket::custom(config);
-    api = api.mount("/", routes![UiApi::getRedirect]);
-    api = api.mount("/", routes![UiApi::getAuthorize]);
-    api = api.mount(&baseUrlExtension, routes![UiApi::getVersion]);
+    api = api.mount("/", routes![ApiDef::getRedirect]);
+    api = api.mount("/", routes![ApiDef::getAuthorize]);
+    api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
 
     // add routes to the rocket server
     for routeUri in routesMap.keys() {
         if let Some(routes) = routesMap.get(routeUri) {
             api = api.mount(&baseUrlExtension, routes.clone());
-            api = api.mount("/", routes![UiApi::all_options]);
+            api = api.mount("/", routes![ApiDef::all_options]);
         }
 
         #[cfg(feature = "swagger")]

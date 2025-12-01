@@ -1,8 +1,9 @@
-/// Derives JSON schema information for the annotated type, enabling automatic schema generation
-/// for use in OpenAPI, Swagger, or other tools that consume JSON Schema definitions.
+/// A wrapper struct for patient data, used to encapsulate a `PatientCore` entity
+/// along with a flag indicating whether the patient is new.
 ///
-/// This trait is provided by the `schemars` crate and is commonly used to facilitate
-/// API documentation and validation by describing the structure of types at compile time.
+/// # Fields
+/// - `isNew`: A boolean flag (serialized as `is_new`) that specifies if the patient is new.
+/// - `patient`: The core patient data, represented by the `PatientCore` struct (serialized as `patient_core`).
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use Entities::Data::PatientCore::PatientCore;
