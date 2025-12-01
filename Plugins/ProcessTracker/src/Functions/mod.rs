@@ -51,7 +51,7 @@ pub(crate) mod FunctionFactory {
                 }
                 // writing to database
                 ProcessTrackerFuncton::PersistProcessForm => {
-                    super::Builder::BuildSavingProcessForm(params)
+                    super::Builder::BuildPersistProcessForm(params)
                 }
                 ProcessTrackerFuncton::ProcessTemplateLoader => {
                     super::Builder::BuildProcessTemplateLoader(params)

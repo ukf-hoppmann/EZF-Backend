@@ -80,10 +80,10 @@ pub(crate) fn BuildViewByProcessId(params: &str) -> Protocol {
     .build()
 }
 
-pub(crate) fn BuildSavingProcessForm(params: &str) -> Protocol {
+pub(crate) fn BuildPersistProcessForm(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::FORMBYPATIENTID,
-        KindOfRepoType::RESULTREPO,
+        KindOfRepoType::PERSISTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
         &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),

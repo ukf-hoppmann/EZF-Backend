@@ -31,19 +31,32 @@
 /// let affected = InsertOrUpdateForm("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::{
+        ProcessReader::ProcessReader::readProcessTable,
+        SqlScripts::{GetQueryExpression, GetWriteExpression},
+    },
     InternalData::users::DBUser,
-    Transformation::Write::DBLoader::ProcessDataset::InsertValues,
+    Transformation::{
+        Query::FormFieldsByFormId::CreateFormFieldsByFormId,
+        Write::DBLoader::ProcessDataset::InsertValues,
+    },
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::FormCore::Form;
+use Entities::{
+    Data::{FormCore::Form, PersistFormCore::PersistFormData},
+    Interfaces::IDataRepository::IDataRepository,
+    Repositories::{
+        CoreDataRepository::CoreDataRepository, PersistDataRepository::PersistDataRepository,
+    },
+};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn InsertOrUpdateForm(
     username: &str,
     expressions: &Vec<String>,
+    repository: &mut Box<PersistDataRepository>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
@@ -119,6 +132,32 @@ pub(crate) async fn InsertOrUpdateForm(
                     transaction,
                 )
                 .await?;
+
+                let params = format!(
+                    "{};*;{}:{}:{}",
+                    processValueId,
+                    form.form_id.as_ref().unwrap(),
+                    QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFieldListResultData.to_string(),
+                );
+
+                let ref expressions = vec![params];
+                let ref processes = readProcessTable(transaction).await?;
+
+                let mut formRepository = Box::new(CoreDataRepository::default());
+                CreateFormFieldsByFormId(processes, expressions, &mut formRepository, transaction)
+                    .await?;
+
+                if let Ok(json) = formRepository.to_json(true) {
+                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(form) = formsResult.as_ref() {
+                        let persist = Box::new(PersistFormData {
+                            form: Some(form.first().unwrap().clone()),
+                            error: None,
+                        });
+                        repository.persistence = Some(persist);
+                    }
+                }
             }
         }
     }

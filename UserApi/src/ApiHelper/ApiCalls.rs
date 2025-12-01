@@ -24,6 +24,7 @@ use Entities::{
         Error::ErrorData,
         FormCore::Form,
         PatientCore::PatientCore,
+        PersistFormCore::PersistFormData,
         ProcessCore::Process,
         Result::ResultData,
         ViewByProcessCore::{ViewByPatient, ViewByProcess},
@@ -561,7 +562,7 @@ pub(crate) fn processPersistProcessForm(
     patientId: &str,
     processId: &str,
     form: Form,
-) -> anyhow::Result<(), ErrorData> {
+) -> anyhow::Result<PersistFormData, ErrorData> {
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
@@ -586,12 +587,15 @@ pub(crate) fn processPersistProcessForm(
 
             if let Ok(response) = response.as_ref() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    let run = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                    if run.is_err() {
-                        if let Ok(errData) =
-                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                        {
-                            return Err(errData);
+                    let persistResult = serde_json::from_str::<PersistFormData>(&json);
+                    if let Ok(persistFormData) = persistResult.as_ref() {
+                        return Ok(persistFormData.clone());
+                    } else {
+                        if persistResult.is_err() {
+                            return Err(Entities::Data::Error::ErrorData {
+                                userMessage: "Failed to parse persisted data.".to_string(),
+                                detailedMessage: Some(persistResult.err().unwrap().to_string()),
+                            });
                         }
                     }
                 }
@@ -599,7 +603,12 @@ pub(crate) fn processPersistProcessForm(
         }
     }
 
-    Ok(())
+    Err(Entities::Data::Error::ErrorData {
+        userMessage: "Failed to persist process form.".to_string(),
+        detailedMessage: Some(
+            "An unknown error occurred while persisting the process form.".to_string(),
+        ),
+    })
 }
 
 pub(crate) fn processPersistPatient(

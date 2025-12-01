@@ -467,7 +467,7 @@ mod infrastructuretests {
 
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMBYPATIENTID,
-            KindOfRepoType::RESULTREPO,
+            KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
             &format!(

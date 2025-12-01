@@ -93,8 +93,8 @@ use Common::{
     Net::getUrlQueryValueByKey,
 };
 use Entities::Data::{
-    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, ProcessCore::Process,
-    ViewByProcessCore::ViewByPatient,
+    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, PersistFormCore::PersistFormData,
+    ProcessCore::Process, ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
@@ -748,7 +748,7 @@ pub fn persistProcessTemplate(
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+) -> Result<Json<PersistFormData>, NetworkResponse> {
     let token = key?;
     LogAuthorizedUser(function_name!(), &token);
 
@@ -763,11 +763,17 @@ pub fn persistProcessForm(
         data.processForm,
     );
 
+    let value;
     if result.is_err() {
-        return Ok(Json(Some(result.err().unwrap())));
+        value = PersistFormData {
+            form: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
     }
 
-    Ok(Json(None))
+    Ok(Json(value))
 }
 
 #[named]

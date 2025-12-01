@@ -14,6 +14,7 @@ pub enum KindOfDataType {
     Form = 0x11,
     ViewByProcess = 0x12,
     ResultData = 0x20,
+    PersistForm = 0x21,
     Error = 0x100,
 }
 
@@ -28,6 +29,7 @@ custom_derive! {
         PANELREPO = 0x4,
         ERRORREPO = 0x5,
         RESULTREPO = 0x6,
+        PERSISTREPO = 0x7,
         TESTREPO = 0x100,
     }
 }

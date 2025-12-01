@@ -1,29 +1,34 @@
-/// Provides core data structures and utility functions for mapping and searching within
-/// a `HashMap<MappingKey, String>`. Includes modules for various core entities and error handling.
-///
-/// # Modules
-/// - `ConfigCore`: Configuration-related core logic.
-/// - `Error`: Error types and handling.
-/// - `FieldCore`: Field-related core logic.
-/// - `FormCore`: Form-related core logic.
-/// - `PatientCore`: Patient-related core logic.
-/// - `ProcessCore`: Process-related core logic.
-/// - `Result`: Result types.
-/// - `UserCore`: User-related core logic.
-/// - `UserGroupConfigCore`: User group configuration logic.
-///
-/// # Structs
-/// - [`MappingKey`]: A wrapper around a `String` used as a key in mappings.
-///
-/// # Functions
-/// - [`findKeyfromMapping`]: Finds the key in the mapping whose value matches the given string (case-insensitive).
-/// - [`findValue`]: Finds the value in the mapping whose key matches the given function name.
-/// - [`find_keys_for_value`]: Finds all keys in the mapping whose value matches the given string (case-insensitive).
+//! This module provides core data structures and mapping utilities for the EZF-Backend Entities.
+//!
+//! # Submodules
+//! - `ConfigCore`: Configuration core structures.
+//! - `Error`: Error handling utilities.
+//! - `FieldCore`: Field-related core logic.
+//! - `FormCore`: Form-related core logic.
+//! - `PatientCore`: Patient-related core logic.
+//! - `PersistFormCore`: Persistence logic for forms.
+//! - `ProcessCore`: Process-related core logic.
+//! - `Result`: Result type definitions.
+//! - `UserCore`: User-related core logic.
+//! - `UserGroupsConfigCore`: User group configuration logic.
+//! - `ViewByProcessCore`: View logic by process.
+//!
+//! # ConfigMapper
+//! The `ConfigMapper` module provides utilities for mapping configuration keys and values.
+//!
+//! ## Structs
+//! - `MappingKey`: Represents a mapping key with a string value.
+//!
+//! ## Functions
+//! - `findKeyfromMapping`: Finds a key in the mapping by its value (case-insensitive).
+//! - `findValue`: Finds a value in the mapping by its key.
+//! - `find_keys_for_value`: Finds all keys that map to a given value (case-insensitive).
 pub mod ConfigCore;
 pub mod Error;
 pub mod FieldCore;
 pub mod FormCore;
 pub mod PatientCore;
+pub mod PersistFormCore;
 pub mod ProcessCore;
 pub mod Result;
 pub mod UserCore;

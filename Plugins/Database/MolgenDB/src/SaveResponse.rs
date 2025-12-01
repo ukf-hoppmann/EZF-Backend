@@ -26,9 +26,12 @@ use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
-    Data::Result::ResultData,
+    Data::{PersistFormCore::PersistFormData, Result::ResultData},
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
-    Repositories::{ErrorRepository::ErrorRepository, ResultDataRepository::ResultDataRepository},
+    Repositories::{
+        ErrorRepository::ErrorRepository, PersistDataRepository::PersistDataRepository,
+        ResultDataRepository::ResultDataRepository,
+    },
 };
 use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
@@ -86,6 +89,82 @@ impl SaveResponse {
             let username = params.0.to_string();
             let queries = vec![params.1.to_string()];
             match request.repository {
+                KindOfRepoType::PERSISTREPO => {
+                    let mut repository = Box::new(PersistDataRepository::default());
+                    match request.userFunction {
+                        KindOfUserFunction::FORMBYPATIENTID => {
+                            this = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let updatingResult =
+                                    crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                                        &username,
+                                        &queries,
+                                        &mut repository,
+                                        &transaction,
+                                    )
+                                    .await;
+                                    if updatingResult.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let errorResult = updatingResult.err().unwrap().to_string();
+                                        let persist = Box::new(PersistFormData {
+                                            form: None,
+                                            error: Some(Entities::Data::Error::ErrorData {
+                                                userMessage: "Insert or update form has failed."
+                                                    .to_string(),
+                                                detailedMessage: Some(errorResult.clone()),
+                                            }),
+                                        });
+
+                                        let mut errorRepo = Box::new(ErrorRepository::default());
+                                        errorRepo.error =
+                                            Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
+                                        repository.persistence = Some(persist);
+                                        this.repository = Some(repository);
+                                    }
+                                } else {
+                                    let persist = Box::new(PersistFormData {
+                                        form: None,
+                                        error: Some(Entities::Data::Error::ErrorData {
+                                            userMessage: "Error while starting transaction."
+                                                .to_string(),
+                                            detailedMessage: Some(
+                                                transactionResult
+                                                    .as_ref()
+                                                    .err()
+                                                    .unwrap()
+                                                    .to_string(),
+                                            ),
+                                        }),
+                                    });
+
+                                    let mut errorRepo = Box::new(ErrorRepository::default());
+                                    errorRepo.error =
+                                        Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                    logErrorMessage(
+                                        function_name!(),
+                                        &request.userFunction,
+                                        &errorRepo,
+                                    );
+
+                                    repository.persistence = Some(persist);
+                                    this.repository = Some(repository);
+                                }
+                                this
+                            });
+                        }
+                        _ => unimplemented!(),
+                    }
+                }
                 KindOfRepoType::RESULTREPO => {
                     let affectedRows;
                     let mut repository = Box::new(ResultDataRepository::default());
@@ -237,52 +316,6 @@ impl SaveResponse {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
                                             "Error while inserting or updating patient",
-                                            Some(updatingResult.err().unwrap().to_string())
-                                                .as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                } else {
-                                    let errorRepo = Box::new(ErrorRepository::new(
-                                        "Error while starting transaction.",
-                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
-                                    ));
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo,
-                                    );
-
-                                    this.repository = Some(errorRepo);
-                                }
-                                affRows
-                            });
-                        }
-                        KindOfUserFunction::FORMBYPATIENTID => {
-                            affectedRows = async_std::task::block_on(async {
-                                let mut affRows = 0xffffffff;
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                    crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                                        &username,
-                                        &queries,
-                                        &transaction,
-                                    )
-                                    .await;
-                                    if let Ok(updatedRows) = updatingResult {
-                                        let _ = transaction.commit().await;
-                                        affRows = updatedRows;
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while inserting or updating form",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
