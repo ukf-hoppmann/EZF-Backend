@@ -3,9 +3,13 @@
 /// - `DBUser` from `InternalData::users` for user-related database operations.
 /// - `PatientIdentifierListResultData` from `InternalData::Scheme` for managing patient identifier list results.
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::{
+        PatientReader::PatientReader::readPatientTable,
+        SqlScripts::{GetQueryExpression, GetWriteExpression},
+    },
+    Filtering::CachedFilterManager::CREATEDBY_COLUMN,
     InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},
-    Transformation::Query::Patientlist::CreatePatientlist,
+    Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
@@ -15,10 +19,7 @@ use Entities::{
         PatientCore::{PatientCore, Sex},
         PersistPatientCore::PersistPatientData,
     },
-    Interfaces::IDataRepository::IDataRepository,
-    Repositories::{
-        CoreDataRepository::CoreDataRepository, PersistDataRepository::PersistDataRepository,
-    },
+    Repositories::PersistDataRepository::PersistDataRepository,
 };
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
@@ -209,33 +210,26 @@ pub(crate) async fn InsertOrUpdatePatient(
                 transaction,
             )
             .await?;
-        }
 
-        let params = format!(
-            "{};{}",
-            username,
-            QueryType::QueryPatientIdentifierListResultData.to_string(),
-        );
+            let usergroupSupport =
+                Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
 
-        let ref expressions = vec![params];
+            if usergroupSupport {
+                let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+            }
 
-        let mut patientRepository = Box::new(CoreDataRepository::default());
-        CreatePatientlist(expressions, &mut patientRepository, transaction).await?;
+            let ref elements = CreateUserGroupIds(usergroupSupport, username, transaction).await?;
+            let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
 
-        if let Ok(json) = patientRepository.to_json(true) {
-            let formsResult = serde_json::from_str::<Vec<PatientCore>>(&json);
-            if let Ok(patient) = formsResult.as_ref() {
-                let foundPatient = patient.iter().find(|p| {
-                    p.id.as_ref()
-                        .unwrap()
-                        .eq(patientResult.as_ref().unwrap().id.as_ref().unwrap())
-                });
+            let foundPatient = result
+                .iter()
+                .find(|p| p.id.eq(patient.id.as_ref().unwrap()));
 
+            if foundPatient.is_some() {
                 let persist = Box::new(PersistPatientData {
-                    patient: Some(foundPatient.unwrap().clone()),
+                    patient: Some(patient.clone()),
                     error: None,
                 });
-
                 repository.persistence = Some(persist);
             }
         }
