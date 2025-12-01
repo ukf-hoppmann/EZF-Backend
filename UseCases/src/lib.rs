@@ -156,7 +156,7 @@ pub mod GeneralFunctionFactory {
     fn BuildPatientToFile(params: &str) -> Protocol {
         ProtocolBuilder::new(
             KindOfUserFunction::SINGLEPATIENT,
-            KindOfRepoType::RESULTREPO,
+            KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Save,
             params,
@@ -167,7 +167,7 @@ pub mod GeneralFunctionFactory {
     fn BuildPatientToDatabase(params: &str) -> Protocol {
         ProtocolBuilder::new(
             KindOfUserFunction::SINGLEPATIENT,
-            KindOfRepoType::RESULTREPO,
+            KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
             params,

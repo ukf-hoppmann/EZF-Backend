@@ -15,6 +15,7 @@ pub enum KindOfDataType {
     ViewByProcess = 0x12,
     ResultData = 0x20,
     PersistForm = 0x21,
+    PersistPatient = 0x22,
     Error = 0x100,
 }
 

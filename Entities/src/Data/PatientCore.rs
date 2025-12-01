@@ -21,7 +21,7 @@ pub enum Sex {
 }
 
 #[repr(C)]
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(rename = "type")]
     pub identifierType: String,
@@ -30,7 +30,7 @@ pub struct Identifier {
 }
 
 #[repr(C)]
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
     pub id: Option<String>,
     pub first_name: String,

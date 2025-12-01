@@ -25,6 +25,7 @@ use Entities::{
         FormCore::Form,
         PatientCore::PatientCore,
         PersistFormCore::PersistFormData,
+        PersistPatientCore::PersistPatientData,
         ProcessCore::Process,
         Result::ResultData,
         ViewByProcessCore::{ViewByPatient, ViewByProcess},
@@ -615,7 +616,7 @@ pub(crate) fn processPersistPatient(
     username: &str,
     isNew: bool,
     patient: PatientCore,
-) -> anyhow::Result<(), ErrorData> {
+) -> anyhow::Result<PersistPatientData, ErrorData> {
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
@@ -638,17 +639,25 @@ pub(crate) fn processPersistPatient(
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let run = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                if run.is_err() {
-                    if let Ok(errData) =
-                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                    {
-                        return Err(errData);
+                let persistResult = serde_json::from_str::<PersistPatientData>(&json);
+                if let Ok(persistPatientData) = persistResult.as_ref() {
+                    return Ok(persistPatientData.clone());
+                } else {
+                    if persistResult.is_err() {
+                        return Err(Entities::Data::Error::ErrorData {
+                            userMessage: "Failed to parse persisted data.".to_string(),
+                            detailedMessage: Some(persistResult.err().unwrap().to_string()),
+                        });
                     }
                 }
             }
         }
     }
 
-    Ok(())
+    Err(Entities::Data::Error::ErrorData {
+        userMessage: "Failed to persist patient.".to_string(),
+        detailedMessage: Some(
+            "An unknown error occurred while persisting the patient.".to_string(),
+        ),
+    })
 }

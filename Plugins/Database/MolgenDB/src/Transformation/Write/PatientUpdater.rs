@@ -5,11 +5,21 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},
+    Transformation::Query::Patientlist::CreatePatientlist,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::PatientCore::{PatientCore, Sex};
+use Entities::{
+    Data::{
+        PatientCore::{PatientCore, Sex},
+        PersistPatientCore::PersistPatientData,
+    },
+    Interfaces::IDataRepository::IDataRepository,
+    Repositories::{
+        CoreDataRepository::CoreDataRepository, PersistDataRepository::PersistDataRepository,
+    },
+};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn SavePatient(
@@ -131,6 +141,7 @@ pub(crate) async fn SavePatient(
 pub(crate) async fn InsertOrUpdatePatient(
     username: &str,
     expressions: &Vec<String>,
+    repository: &mut Box<PersistDataRepository>,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
@@ -198,6 +209,35 @@ pub(crate) async fn InsertOrUpdatePatient(
                 transaction,
             )
             .await?;
+        }
+
+        let params = format!(
+            "{};{}",
+            username,
+            QueryType::QueryPatientIdentifierListResultData.to_string(),
+        );
+
+        let ref expressions = vec![params];
+
+        let mut patientRepository = Box::new(CoreDataRepository::default());
+        CreatePatientlist(expressions, &mut patientRepository, transaction).await?;
+
+        if let Ok(json) = patientRepository.to_json(true) {
+            let formsResult = serde_json::from_str::<Vec<PatientCore>>(&json);
+            if let Ok(patient) = formsResult.as_ref() {
+                let foundPatient = patient.iter().find(|p| {
+                    p.id.as_ref()
+                        .unwrap()
+                        .eq(patientResult.as_ref().unwrap().id.as_ref().unwrap())
+                });
+
+                let persist = Box::new(PersistPatientData {
+                    patient: Some(foundPatient.unwrap().clone()),
+                    error: None,
+                });
+
+                repository.persistence = Some(persist);
+            }
         }
     }
 

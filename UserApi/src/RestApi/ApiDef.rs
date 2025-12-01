@@ -94,7 +94,7 @@ use Common::{
 };
 use Entities::Data::{
     Error::ErrorData, FormCore::Form, PatientCore::PatientCore, PersistFormCore::PersistFormData,
-    ProcessCore::Process, ViewByProcessCore::ViewByPatient,
+    PersistPatientCore::PersistPatientData, ProcessCore::Process, ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
@@ -782,7 +782,7 @@ pub fn persistProcessForm(
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+) -> Result<Json<PersistPatientData>, NetworkResponse> {
     let token = key?;
     LogAuthorizedUser(function_name!(), &token);
 
@@ -790,9 +790,15 @@ pub fn persistPatient(
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&username, data.isNew, data.patient);
 
+    let value;
     if result.is_err() {
-        return Ok(Json(Some(result.err().unwrap())));
+        value = PersistPatientData {
+            patient: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
     }
 
-    Ok(Json(None))
+    Ok(Json(value))
 }

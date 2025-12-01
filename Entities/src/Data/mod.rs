@@ -29,6 +29,7 @@ pub mod FieldCore;
 pub mod FormCore;
 pub mod PatientCore;
 pub mod PersistFormCore;
+pub mod PersistPatientCore;
 pub mod ProcessCore;
 pub mod Result;
 pub mod UserCore;
