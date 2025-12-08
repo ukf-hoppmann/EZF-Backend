@@ -713,7 +713,7 @@ async fn InsertFormFieldValues(
                                 .await?;
                     }
                 }
-                _ => unreachable!(),
+                KindOfFieldType::Unknown => unreachable!(),
             }
         }
     }
