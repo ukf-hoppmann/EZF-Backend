@@ -3,21 +3,32 @@ IF (NOT EXISTS (SELECT * FROM process_values
         id = @p1
         AND patient_id = @p2
         AND process_id = @p3
-        AND current_step = @p4
         AND active = 1
     ))
     INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active)
         VALUES (@p1, @p2, @p3, @p4, @p5, @p6, 1)
 ELSE
 BEGIN
-    INSERT INTO process_values (patient_id, process_id, current_step, created_by, created_at, active)
-        VALUES (@p2, @p3, @p4, @p5, @p6, 0)
+    DECLARE @existingcurrentStep INT
+    SET @existingcurrentStep =
+        (SELECT TOP 1 processvalues.current_step
+        FROM process_values AS processvalues
+            WHERE
+                id = @p1
+                AND patient_id = @p2
+                AND process_id = @p3
+                AND active = 1)
 
-    UPDATE process_values SET current_step = @p4
-        WHERE
-            id = @p1
-            AND patient_id = @p2
-            AND process_id = @p3
-            AND current_step != @p4
-            AND active = 1
+    IF (@existingcurrentStep != @p4)
+    BEGIN
+        UPDATE process_values SET active = 0, changed_at = SYSDATETIME()
+            WHERE
+                id = @p1
+                AND patient_id = @p2
+                AND process_id = @p3
+                AND active = 1
+
+        INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active)
+            VALUES (NEWID(), @p2, @p3, @p4, @p5, @p6, 1)
+    END
 END

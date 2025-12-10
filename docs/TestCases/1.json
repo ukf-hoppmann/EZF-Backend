@@ -1,10 +1,10 @@
 {
-  "id": "817d2222-b6bc-464d-955c-03a546776539",
+  "id": "945d5e83-68af-44fa-b16f-b4500bb39fdd",
   "first_name": "James",
   "last_name": "Bond",
   "primary_hospital_id": "00700700",
   "sex": "m",
-  "birth_date": "1962-09-02",
+  "date_of_birth": "1962-09-02",
   "process": {
     "process_id": "cb18ec4a-f364-4f79-9b78-256bd3d71d77",
     "process_name": "Modellvorhaben",

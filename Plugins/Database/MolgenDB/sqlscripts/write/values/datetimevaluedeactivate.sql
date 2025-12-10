@@ -4,7 +4,7 @@ IF (EXISTS (SELECT * FROM form_values
             AND active = 1
     ))
 BEGIN
-    UPDATE datetime_values SET active = 0
+    UPDATE datetime_values SET active = 0, changed_at = SYSDATETIME()
         WHERE
             form_value_id = @p1
             AND field_id = @p2

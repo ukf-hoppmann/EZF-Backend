@@ -1,4 +1,5 @@
 {
+  "id": "4a4e0135-de35-4b6e-ba5d-f0f0e20e97ba",
   "primary_hospital_id": "11011022",
   "first_name": "Mo",
   "last_name": "Jito",
@@ -7,7 +8,7 @@
   "process": {
     "process_id": "7d920f0b-d95a-4ffc-bb22-de31fce0ad12",
     "process_name": "Modellvorhaben HumGen",
-    "process_value_id": null,
+    "process_value_id": "cb5f7ff9-9d11-43df-af51-977b5b6e0a18",
     "current_step": 1,
     "created_at": null,
     "active": true,

@@ -113,35 +113,23 @@ async fn InsertForms(
 
         if forms.is_empty() {
             form.form_id = Some(uuid::Uuid::new_v4().to_string());
-            let transactionResult = executeAsync(
-                insertFormExpression,
-                &[
-                    form.form_id.as_ref().unwrap(),
-                    formName,
-                    form.form_label.as_ref().unwrap(),
-                    userId,
-                    &active,
-                ],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
         } else {
             form.form_id = Some(forms.first().unwrap().id.clone());
-            let transactionResult = executeAsync(
-                insertFormExpression,
-                &[
-                    form.form_id.as_ref().unwrap(),
-                    formName,
-                    form.form_label.as_ref().unwrap(),
-                    userId,
-                    &active,
-                ],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
         }
+
+        let transactionResult = executeAsync(
+            insertFormExpression,
+            &[
+                form.form_id.as_ref().unwrap(),
+                formName,
+                form.form_label.as_ref().unwrap(),
+                userId,
+                &active,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
 
         let processformexpression =
             GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
@@ -236,41 +224,26 @@ async fn InsertFields(
 
         if fields.is_empty() {
             field.field_id = Some(uuid::Uuid::new_v4().to_string());
-            fieldId = field.field_id.as_ref().unwrap();
-            let transactionResult = executeAsync(
-                insertFieldExpression,
-                &[
-                    fieldId,
-                    &fieldName,
-                    fieldLabel.as_ref().unwrap(),
-                    &fieldAbbreviation,
-                    &fieldType,
-                    userId,
-                    &active, // active
-                ],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
         } else {
             field.field_id = Some(fields.first().unwrap().id.clone());
-            fieldId = field.field_id.as_ref().unwrap();
-            let transactionResult = executeAsync(
-                insertFieldExpression,
-                &[
-                    fieldId,
-                    &fieldName,
-                    fieldLabel.as_ref().unwrap(),
-                    &fieldAbbreviation,
-                    &fieldType,
-                    userId,
-                    &active,
-                ],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
         }
+
+        fieldId = field.field_id.as_ref().unwrap();
+        let transactionResult = executeAsync(
+            insertFieldExpression,
+            &[
+                fieldId,
+                &fieldName,
+                fieldLabel.as_ref().unwrap(),
+                &fieldAbbreviation,
+                &fieldType,
+                userId,
+                &active,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
 
         let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
