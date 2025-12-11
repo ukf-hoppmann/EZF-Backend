@@ -1,19 +1,42 @@
-/// This module imports necessary components for handling enum options in queries.
+/// Asynchronously retrieves the enum options for a given field and form from the database.
 ///
-/// - `GetQueryExpression` is imported from the `DataAccess::SqlScripts` module and is likely used to construct or retrieve SQL query expressions.
-/// - `EnumOptionsResultData` is imported from the `InternalData::Scheme` module and represents the result data structure for enum options.
+/// # Arguments
+///
+/// * `fieldId` - A reference to the field identifier as a `String`.
+/// * `formId` - A reference to the form identifier as a `String`.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
+///
+/// # Returns
+///
+/// Returns a `Result` containing an `Option` with a vector of `EnumOption` if successful,
+/// or a `WeldsError` if an error occurs during the database operation. If no enum options
+/// are found, returns `Ok(None)`.
+///
+/// # Errors
+///
+/// Returns an error if the query expression cannot be retrieved or if the database fetch fails.
+///
+/// # Example
+///
+/// ```rust
+/// let options = GetEnumOptions(&field_id, &form_id, connector).await?;
+/// if let Some(enum_options) = options {
+///     // Process enum options
+/// }
+/// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
 };
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
+use Entities::Data::FieldCore::EnumOption;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetEnumOptions(
     fieldId: &String,
     formId: &String,
     connector: &dyn Client,
-) -> anyhow::Result<Option<Vec<String>>, WeldsError> {
+) -> anyhow::Result<Option<Vec<EnumOption>>, WeldsError> {
     let expression =
         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
     let valueVec =
@@ -23,8 +46,12 @@ pub(crate) async fn GetEnumOptions(
             valueVec
                 .iter()
                 .enumerate()
-                .map(|s| s.1.enum_option.clone())
-                .collect::<Vec<String>>(),
+                .map(|s| EnumOption {
+                    option: s.1.enum_option.clone(),
+                    position: Some(s.1.position),
+                    active: Some(s.1.active),
+                })
+                .collect::<Vec<EnumOption>>(),
         ));
     }
 

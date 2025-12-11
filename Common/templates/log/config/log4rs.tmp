@@ -93,19 +93,16 @@ loggers:
     level: %LOGLEVEL%
     appenders:
       - unix_log
-    additive: false
   
   macos:
     level: %LOGLEVEL%
     appenders:
       - macos_log
-    additive: false
 
   windows:
     level: %LOGLEVEL%
     appenders:
       - windows_log
-    additive: false
 
   userinterface:
     level: %LOGLEVEL%

@@ -228,6 +228,7 @@ pub(crate) struct EnumOptionsResultData {
     pub id: String,
     pub enum_option: String,
     pub position: i32,
+    pub active: bool,
 }
 
 impl OdbcSupportedType for EnumOptionsResultData {
@@ -246,6 +247,9 @@ impl OdbcSupportedType for EnumOptionsResultData {
                 }
                 3 => {
                     this.position = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

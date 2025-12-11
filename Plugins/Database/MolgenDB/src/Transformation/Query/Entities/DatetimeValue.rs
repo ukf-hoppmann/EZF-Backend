@@ -1,7 +1,20 @@
-/// This module imports necessary components for handling datetime value queries.
+/// Retrieves the date part of a datetime value for a specific field, patient, process value, and form.
 ///
-/// - `GetQueryExpression` is imported from the `DataAccess::SqlScripts` module and is likely used to build or retrieve SQL query expressions.
-/// - `DatetimeValueResultData` is imported from the `InternalData::Scheme` module and represents the result data structure for datetime values.
+/// # Arguments
+///
+/// * `fieldId` - The ID of the field to query.
+/// * `patientId` - The ID of the patient to query.
+/// * `processValueId` - The ID of the process value to query.
+/// * `formId` - The ID of the form to query.
+/// * `connector` - The database client used for the query.
+///
+/// # Returns
+///
+/// Returns a `serde_json::Value` containing the date as a string if found, or `Null` if not found.
+///
+/// # Errors
+///
+/// Returns an error if the query fails or if there is a problem fetching the data.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
 };

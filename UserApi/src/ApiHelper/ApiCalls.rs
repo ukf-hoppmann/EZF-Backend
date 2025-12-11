@@ -365,8 +365,8 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
             if let Ok(json) = response.getRepository().to_json(true) {
                 let formResult = serde_json::from_str::<Vec<Form>>(&json);
                 if let Ok(form) = formResult.as_ref() {
-                    if form.len() > 0 {
-                        returnValue = Ok(form[0].clone());
+                    if !form.is_empty() {
+                        returnValue = Ok(form.first().unwrap().clone());
                     }
                 }
             }
@@ -402,8 +402,8 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
             if let Ok(json) = response.getRepository().to_json(true) {
                 let formResult = serde_json::from_str::<Vec<Form>>(&json);
                 if let Ok(form) = formResult.as_ref() {
-                    if form.len() > 0 {
-                        returnValue = Ok(form[0].clone());
+                    if !form.is_empty() {
+                        returnValue = Ok(form.first().unwrap().clone());
                     }
                 }
             }

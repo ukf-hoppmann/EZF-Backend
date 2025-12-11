@@ -42,7 +42,7 @@ use crate::{
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::{FormCore::Form, ProcessCore::Process};
+use Entities::Data::{FieldCore::EnumOption, FormCore::Form, ProcessCore::Process};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 type Root = Vec<Process>;
@@ -186,7 +186,7 @@ async fn InsertFields(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut fieldPosition = 0;
     let mut fieldMandatory: bool = false;
-    let mut enumValues: Option<Vec<String>> = None;
+    let mut enumOptions: Option<Vec<EnumOption>> = None;
     let formId = form.form_id.as_ref().unwrap();
 
     for field in form.form_fields.as_mut().unwrap().iter_mut() {
@@ -204,8 +204,18 @@ async fn InsertFields(
         if field.field_abbreviation.is_some() {
             fieldAbbreviation = field.field_abbreviation.as_ref().unwrap().clone();
         }
-        if field.enum_values.is_some() {
-            enumValues = field.enum_values.clone();
+        if field.enum_options.is_some() {
+            enumOptions = field.enum_options.clone();
+            // GKO for compatbility fill enum_values as well
+            field.enum_values = Some(
+                enumOptions
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .enumerate()
+                    .map(|s| s.1.option.clone())
+                    .collect::<Vec<String>>(),
+            );
         }
         if field.field_mandatory.is_some() {
             fieldMandatory = field.field_mandatory.unwrap();
@@ -249,17 +259,20 @@ async fn InsertFields(
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
             match fieldEnumType {
                 KindOfFieldType::ENUM => {
-                    if let Some(enums) = enumValues.as_ref() {
-                        let mut enumPosition = 0;
+                    if let Some(enums) = enumOptions.as_ref() {
                         for enumOption in enums.into_iter() {
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
-                                &[fieldId, enumOption, &enumPosition, userId],
+                                &[
+                                    fieldId,
+                                    &enumOption.option,
+                                    enumOption.position.as_ref().unwrap(),
+                                    userId,
+                                ],
                                 transaction,
                             )
                             .await?;
                             *affectedRows += transactionResult.rows_affected();
-                            enumPosition += 1;
                         }
                     }
                 }
