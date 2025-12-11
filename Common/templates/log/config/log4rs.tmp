@@ -66,7 +66,7 @@ appenders:
         count: 10
         base: 1
 
-  # Appender for the logging strategy for macos
+  # Appender for the special logging strategy from ux
   userinterface_log:
     kind: rolling_file
     path: %PATH%/userinterface.log
@@ -81,29 +81,34 @@ appenders:
         pattern: %PATH%/userinterface_{}.gz
         count: 10
         base: 1
+
 root:
   level: %LOGLEVEL%
   appenders:
     - stdout
     - root_file
     
-loggers:      
+loggers:
   unix:
     level: %LOGLEVEL%
     appenders:
       - unix_log
+    additive: false
   
   macos:
     level: %LOGLEVEL%
     appenders:
       - macos_log
+    additive: false
 
   windows:
     level: %LOGLEVEL%
     appenders:
       - windows_log
+    additive: false
 
   userinterface:
     level: %LOGLEVEL%
     appenders:
       - userinterface_log
+    additive: false
