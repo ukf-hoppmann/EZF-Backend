@@ -4,6 +4,7 @@ use downcast_rs::{impl_downcast, DowncastSync};
 use Entities::Interfaces::IDataRepository::IDataRepository;
 
 pub trait IResponse: DowncastSync {
+    fn hasRepository(&self) -> bool;
     fn getRepository(&self) -> &dyn IDataRepository;
 }
 

@@ -45,7 +45,7 @@ use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FormCore::Form, PersistFormCore::PersistFormData},
+    Data::{FormCore::Form, PersistCore::PersistData},
     Interfaces::IDataRepository::IDataRepository,
     Repositories::{
         CoreDataRepository::CoreDataRepository, PersistDataRepository::PersistDataRepository,
@@ -151,8 +151,8 @@ pub(crate) async fn InsertOrUpdateForm(
                 if let Ok(json) = formRepository.to_json(true) {
                     let formsResult = serde_json::from_str::<Vec<Form>>(&json);
                     if let Ok(form) = formsResult.as_ref() {
-                        let persist = Box::new(PersistFormData {
-                            form: Some(form.first().unwrap().clone()),
+                        let persist = Box::new(PersistData {
+                            data: Some(Box::new(form.first().unwrap().clone())),
                             error: None,
                         });
                         repository.persistence = Some(persist);

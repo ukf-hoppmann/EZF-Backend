@@ -12,25 +12,17 @@ use Entities::{
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
-/*
- * This struct represents the database response
- */
 #[repr(C)]
 #[derive(Default)]
 pub struct ErrorResponse {
-    /*
-     * This field is used to store the repository
-     */
     pub repository: Option<Box<dyn IDataRepository>>,
 }
 
-/*
-* This implementation is used to implement the Load struct
-*/
 impl IResponse for ErrorResponse {
-    /*
-     * This function is used to get the repository
-     */
+    fn hasRepository(&self) -> bool {
+        self.repository.is_some()
+    }
+
     fn getRepository(&self) -> &dyn IDataRepository {
         let response = self.repository.as_ref().unwrap();
         response.as_ref()

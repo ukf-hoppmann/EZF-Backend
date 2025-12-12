@@ -1,6 +1,6 @@
-//! # Rest API Definitions for UserApi
+//! # Rest API Definitions
 //!
-//! This module defines the REST API endpoints for the UserApi service, including authentication, authorization, data retrieval, and data persistence operations. The endpoints are implemented using the Rocket web framework and are annotated for OpenAPI documentation generation via `rocket_okapi`.
+//! This module defines the REST API endpoints for the User API, including authentication, authorization, data retrieval, and persistence operations.
 //!
 //! ## Endpoints Overview
 //!
@@ -9,29 +9,29 @@
 //!   - `/authorize/<cookie>`: Handles user authorization and redirects after login.
 //!   - `/redirect`: Handles login redirection and session management.
 //!   - `/getLoginUrl`: Returns the login URL for authentication.
-//!   - `/getLogoutUrl`: Returns the logout URL for the current session.
-//!   - `/getlogout`: Logs out the current user and clears session cookies.
+//!   - `/getLogoutUrl`: Returns the logout URL for authentication.
+//!   - `/getlogout`: Logs out the user and clears session cookies.
 //!
 //! - **Data Retrieval**
 //!   - `/getTableRowCountTest` & `/getTableRowCount`: Retrieves the row count for a specified table.
-//!   - `/getPatientListTest` & `/getPatientList`: Retrieves a list of patients based on query parameters.
+//!   - `/getPatientListTest` & `/getPatientList`: Retrieves a list of patients from the specified table.
 //!   - `/getProcessListByIdTest` & `/getProcessListById`: Retrieves a list of processes by template or patient ID.
-//!   - `/getProcessByIdTest` & `/getProcessById`: Retrieves a process by its ID or template status.
-//!   - `/getFormByIdTest` & `/getFormById`: Retrieves a form by process and form ID.
+//!   - `/getProcessByIdTest` & `/getProcessById`: Retrieves a process by its ID or template flag.
+//!   - `/getFormByIdTest` & `/getFormById`: Retrieves a form by process and form ID, with template support.
 //!   - `/getViewByProcessIdRowCountTest` & `/getViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
 //!   - `/getViewByProcessIdTest` & `/getViewByProcessId`: Retrieves a view by process ID.
 //!
-//! - **Data Persistence**
-//!   - `/persistLogFromUi/<level>`: Persists log messages from the UI at a specified log level.
+//! - **Persistence**
+//!   - `/persistLogFromUi/<level>`: Persists log messages from the UI at the specified log level.
 //!   - `/persistProcessTemplate`: Persists a process template into the database.
 //!   - `/persistProcessForm`: Persists a process form into the database.
 //!   - `/persistPatient`: Persists patient data into the database.
 //!
 //! ## Internal Utilities
 //!
-//! - `verifyValidTable`: Ensures that only supported tables (e.g., "PATIENTS") are used in certain operations.
-//! - `extractFunctionNameFromTest`: Utility to strip "Test" suffix from function names for routing.
-//! - `redirectToApiCall`: Constructs a redirect URL for test endpoints.
+//! - `verifyValidTable`: Validates that the requested table is supported for certain operations.
+//! - `extractFunctionNameFromTest`: Utility to extract the base function name from test endpoints.
+//! - `redirectToApiCall`: Constructs a redirect to the appropriate API call based on function name and query.
 //!
 //! ## Structs
 //!
@@ -39,19 +39,15 @@
 //!
 //! ## Error Handling
 //!
-//! Most endpoints return a `Result<T, NetworkResponse>`, where `NetworkResponse` encapsulates error information for HTTP responses.
-//!
-//! ## Security
-//!
-//! Endpoints are protected using JWT tokens and API keys, with user identity and authorization checks performed before sensitive operations.
+//! All endpoints that require authentication return a `NetworkResponse` error if authentication fails or if required parameters are missing or invalid.
 //!
 //! ## OpenAPI Integration
 //!
-//! Endpoints are annotated with `#[openapi]` for automatic OpenAPI documentation generation. Some internal endpoints are skipped from documentation using `#[openapi(skip = true)]`.
+//! Endpoints are annotated with `#[openapi]` for automatic OpenAPI documentation generation, except for internal endpoints marked with `#[openapi(skip = true)]`.
 //!
 //! ## Logging
 //!
-//! User actions and API calls are logged using the application's logging infrastructure, with support for different log levels and structured log messages.
+//! User actions and API calls are logged using the application's logging infrastructure for auditing and debugging purposes.
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -93,8 +89,8 @@ use Common::{
     Net::getUrlQueryValueByKey,
 };
 use Entities::Data::{
-    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, PersistFormCore::PersistFormData,
-    PersistPatientCore::PersistPatientData, ProcessCore::Process, ViewByProcessCore::ViewByPatient,
+    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, PersistCore::PersistData,
+    ProcessCore::Process, ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
@@ -748,7 +744,7 @@ pub fn persistProcessTemplate(
 pub fn persistProcessForm(
     key: Result<JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
-) -> Result<Json<PersistFormData>, NetworkResponse> {
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     LogAuthorizedUser(function_name!(), &token);
 
@@ -765,15 +761,16 @@ pub fn persistProcessForm(
 
     let value;
     if result.is_err() {
-        value = PersistFormData {
-            form: None,
+        value = PersistData {
+            data: None,
             error: Some(result.err().unwrap()),
         };
     } else {
         value = result.ok().unwrap();
     }
 
-    Ok(Json(value))
+    let error = value.error;
+    Ok(Json(error))
 }
 
 #[named]
@@ -782,7 +779,7 @@ pub fn persistProcessForm(
 pub fn persistPatient(
     key: Result<JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
-) -> Result<Json<PersistPatientData>, NetworkResponse> {
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     LogAuthorizedUser(function_name!(), &token);
 
@@ -792,13 +789,14 @@ pub fn persistPatient(
 
     let value;
     if result.is_err() {
-        value = PersistPatientData {
-            patient: None,
+        value = PersistData {
+            data: None,
             error: Some(result.err().unwrap()),
         };
     } else {
         value = result.ok().unwrap();
     }
 
-    Ok(Json(value))
+    let error = value.error;
+    Ok(Json(error))
 }

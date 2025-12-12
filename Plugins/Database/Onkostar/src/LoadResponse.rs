@@ -11,27 +11,22 @@ use UseCases::{
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
 
-/*
- * This struct represents the database response
- */
 #[repr(C)]
 #[derive(Default)]
 pub(crate) struct LoadResponse {
-    /*
-     * This field is used to store the repository
-     */
     pub(crate) repository: Option<Box<dyn IDataRepository>>,
 }
 
-/*
-* This implementation is used to implement the Load struct
-*/
 impl IResponse for LoadResponse {
-    /*
-     * This function is used to get the repository
-     */
+    fn hasRepository(&self) -> bool {
+        self.repository.is_some()
+    }
+
     fn getRepository(&self) -> &dyn IDataRepository {
-        let response = self.repository.as_ref().unwrap();
+        let response = self
+            .repository
+            .as_ref()
+            .expect("Repository is not set in LoadResponse");
         response.as_ref()
     }
 }

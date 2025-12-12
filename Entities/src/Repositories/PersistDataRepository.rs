@@ -6,22 +6,17 @@
 ///
 /// # Safety
 ///
-/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and transferred across threads.
+/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and sent across threads.
 ///
 /// # Serialization
 ///
-/// This struct derives `Serialize` and `Deserialize` for (de)serialization support, and uses `typetag` for trait object serialization.
+/// This struct derives `Serialize` and `Deserialize` for JSON (de)serialization.
 ///
 /// # Trait Implementations
 ///
-/// Implements the `IDataRepository` trait, providing methods to get the repository type and serialize the repository or its inner persistence object to JSON.
-///
-/// # Example
-///
-/// ```rust
-/// let repo = PersistDataRepository::default();
-/// let json = repo.to_json(false).unwrap();
-/// ```
+/// Implements the `IDataRepository` trait, providing methods for:
+/// - Identifying the repository type (`getType`)
+/// - Serializing the repository or its inner persistence to JSON (`to_json`)
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
 use ::function_name::named;
 use serde::{Deserialize, Serialize};
@@ -54,10 +49,13 @@ impl IDataRepository for PersistDataRepository {
             &[&("PersistDataRepository::".to_string() + function_name!())],
         );
 
-        let result: String;
-
+        let result;
         if inner {
-            result = serde_json::to_string(&self.persistence)?;
+            if let Some(persistence) = self.persistence.as_ref() {
+                result = persistence.to_json()?;
+            } else {
+                result = serde_json::to_string(&self.persistence)?;
+            }
         } else {
             result = serde_json::to_string(&self)?;
         }

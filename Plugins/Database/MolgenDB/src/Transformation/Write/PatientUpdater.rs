@@ -17,7 +17,7 @@ use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::{
     Data::{
         PatientCore::{PatientCore, Sex},
-        PersistPatientCore::PersistPatientData,
+        PersistCore::PersistData,
     },
     Repositories::PersistDataRepository::PersistDataRepository,
 };
@@ -226,8 +226,8 @@ pub(crate) async fn InsertOrUpdatePatient(
                 .find(|p| p.id.eq(patient.id.as_ref().unwrap()));
 
             if foundPatient.is_some() {
-                let persist = Box::new(PersistPatientData {
-                    patient: Some(patient.clone()),
+                let persist = Box::new(PersistData {
+                    data: Some(Box::new(patient.clone())),
                     error: None,
                 });
                 repository.persistence = Some(persist);

@@ -79,15 +79,18 @@ mod tests {
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = processResult.as_ref() {
-                    if processes.len() > 0 {
-                        returnValue = processes[0].clone();
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = processResult.as_ref() {
+                        if processes.len() > 0 {
+                            returnValue = processes[0].clone();
+                        }
                     }
                 }
             }
         }
+
         println!("{:#?}", returnValue);
     }
 
