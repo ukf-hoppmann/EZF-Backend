@@ -6,7 +6,7 @@ IF (NOT EXISTS (SELECT * FROM users
         VALUES (@p1, @p2, @p3, @p4, @p5, @p6)
 ELSE
 BEGIN
-    UPDATE users SET first_name = @p3, last_name = @p4, api_key = @p5
+    UPDATE users SET first_name = @p3, last_name = @p4, api_key = @p5, changed_at = SYSDATETIME()
         WHERE
             id = @p1
             AND username = @p2

@@ -7,7 +7,7 @@ IF (NOT EXISTS (SELECT * FROM form_fields
         VALUES (@p1, @p2, @p3, @p4, @p5)
 ELSE
 BEGIN
-    UPDATE form_fields SET field_mandatory = @p3, field_position = @p4
+    UPDATE form_fields SET field_mandatory = @p3, field_position = @p4, changed_at = SYSDATETIME()
         WHERE
             form_id = @p1
             AND field_id = @p2
