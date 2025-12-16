@@ -1,24 +1,35 @@
-use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
-/// Represents the response from loading data from the database.
+/// Represents the response from a database load operation.
 ///
 /// # Fields
 ///
-/// * `repository` - An optional boxed trait object implementing `IDataRepository`, which holds the result of the database operation.
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, which stores the result of the database operation.
 ///
 /// # Implementation Details
 ///
-/// Implements the `IResponse` trait, providing access to the contained repository via `getRepository`.
+/// Implements the `IResponse` trait, providing access to the contained repository.
 ///
 /// The `build` function constructs a `LoadResponse` by executing the appropriate database queries and transformations
-/// based on the provided request. It handles different repository types and user functions, performing database transactions
-/// and error handling as needed. If an error occurs during the operation, an `ErrorRepository` is stored in the response.
+/// based on the type of repository and user function specified in the request. It handles transactions, commits or
+/// rolls back as needed, and logs errors using the provided logging utilities. If an error occurs during the database
+/// operation, an `ErrorRepository` is created and stored in the response.
 ///
-/// Logging is performed at the start of the build process for debugging purposes.
+/// Supported repository types include:
+/// - `CONFIGUSERGROUPREPO`
+/// - `COREDATAREPO`
+/// - `RESULTREPO`
+///
+/// Each repository type supports multiple user functions, such as loading patient lists, process lists, form lists,
+/// and counting table rows. The function uses `async_std::task::block_on` to synchronously execute asynchronous database
+/// operations within the build process.
+///
+/// # Errors
+///
+/// If a database operation fails, an `ErrorRepository` is created with details about the error, and the error is logged.
 ///
 /// # Usage
 ///
-/// Use `LoadResponse::build` to create a new response based on the request and database connection.
-/// Access the resulting repository via the `getRepository` method.
+/// Typically used as a response object for database load requests, encapsulating the result or error of the operation.
+use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 use function_name::named;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
@@ -35,25 +46,17 @@ use UseCases::{
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
 
-/*
- * This struct represents the database response
- */
 #[repr(C)]
 #[derive(Default)]
 pub(crate) struct LoadResponse {
-    /*
-     * This field is used to store the repository
-     */
     pub(crate) repository: Option<Box<dyn IDataRepository>>,
 }
 
-/*
-* This implementation is used to implement the Load struct
-*/
 impl IResponse for LoadResponse {
-    /*
-     * This function is used to get the repository
-     */
+    fn hasRepository(&self) -> bool {
+        self.repository.is_some()
+    }
+
     fn getRepository(&self) -> &dyn IDataRepository {
         let response = self.repository.as_ref().unwrap();
         response.as_ref()

@@ -1,0 +1,388 @@
+[
+    {
+        "process_id": null,
+        "process_name": "Modellvorhaben",
+        "active": true,
+        "created_at": null,
+        "forms": [
+        {
+            "form_id": null,
+            "form_name": "Koordination",
+            "form_position": 0,
+            "active": true,
+            "form_fields": [
+            {
+                "field_id": null,
+                "field_name": "Diagnose",
+                "field_type": "str",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 0,
+                "active": true
+            },
+            {
+                "field_id": null,
+                "field_name": "Einbestellung & MTB Ambulanz",
+                "field_type": "str",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 1
+            },
+            {
+                "field_id": null,
+                "field_name": "Teilnahmeerkl\u00e4rung MV\u00a764e",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 2
+            },
+            {
+                "field_id": null,
+                "field_name": "Keine Teilnahme am Modellvorhaben",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 3,
+                "active": false
+            },
+            {
+                "field_id": null,
+                "field_name": "Aufkl\u00e4rung MTB Registerstudie",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 4
+            },
+            {
+                "field_id": null,
+                "field_name": "MII Broad Consent",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 5
+            },
+            {
+                "field_id": null,
+                "field_name": "Freeze-O",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 6
+            },
+            {
+                "field_id": null,
+                "field_name": "Vorstellung MTB",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 7
+            },
+            {
+                "field_id": null,
+                "field_name": "Einschluss MV\u00a764e im MTB",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 8
+            },
+            {
+                "field_id": null,
+                "field_name": "Begr\u00fcndung bei Nicht-Teilnahme",
+                "field_type": "str",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 9
+            },
+            {
+                "field_id": null,
+                "field_name": "Nicht-Teilnahme MV",
+                "field_type": "enum",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 10,
+                "enum_options": [
+                    {
+                        "option": "Therapie nicht ausgesch\u00f6pft",
+                        "position": 0
+                    },
+                    {
+                        "option": "Dx in den letzten 2 Jahren",
+                        "position": 1
+                    },
+                    {
+                        "option": "Einwilligung verweigert",
+                        "position": 2
+                    },
+                    {
+                        "option": "Einwilligungsdokumente nicht zur\u00fcckgehalten",
+                        "position": 3
+                    },
+                    {
+                        "option": "Andere patientenbezogene Gr\u00fcnde",
+                        "position": 4
+                    }
+                ]
+            },
+            {
+                "field_id": null,
+                "field_name": "Sequenzierungsempfehlung",
+                "field_type": "enum",
+                "field_value": null,
+                "field_mandatory": false,
+                "active": true,
+                "field_order": 11,
+                "enum_options": [
+                    {
+                        "option": "TSO500",
+                        "position": 0
+                    },
+                    {
+                        "option": "WES",
+                        "position": 1
+                    },
+                    {
+                        "option": "WGS",
+                        "position": 2
+                    }
+                ]
+            },
+            {
+                "field_id": null,
+                "field_name": "Wieder-Vorstellung MTB",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 12
+            },
+            {
+                "field_id": null,
+                "field_name": "Kommentar Allgemein",
+                "field_type": "str",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 13,
+                "active": true
+            }
+            ]
+        },
+        {
+            "form_id": null,
+            "form_name": "Pathologie",
+            "form_position": 1,
+            "active": true,
+            "form_fields": [
+            {
+                "field_id": null,
+                "field_name": "Probeneingang Tumor",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 0
+            },
+            {
+                "field_id": null,
+                "field_name": "Typ Tumor-Probe",
+                "field_type": "enum",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 1,
+                "enum_options": [
+                    {
+                        "option": "Interne Biopsie",
+                        "position": 0
+                    },
+                    {
+                        "option": "Internes Resektat",
+                        "position": 1
+                    },
+                    {
+                        "option": "Externe Biopsie",
+                        "position": 2
+                    },
+                    {
+                        "option": "Externes Resektat",
+                        "position": 3
+                    },
+                    {
+                        "option": "Sonstiges (Liquid biopsy, Zytologie)",
+                        "position": 4
+                    },
+                    {
+                        "option": "Blut HemTumor",
+                        "position": 5
+                    }
+                ]
+            },
+            {
+                "field_id": null,
+                "field_name": "Probeneingang Keimbahn (falls WGS/WES)",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 2
+            },
+            {
+                "field_id": null,
+                "field_name": "Typ Keimbahn-Probe",
+                "field_type": "enum",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 3,
+                "enum_options": [
+                    {
+                        "option": "Blut",
+                        "position": 0
+                    },
+                    {
+                        "option": "Hautstanze",
+                        "position": 1
+                    },
+                    {
+                        "option": "Haare",
+                        "position": 2
+                    },
+                    {
+                        "option": "Entf\u00e4llt, da Panel",
+                        "position": 3
+                    }
+                ]
+            },
+            {
+                "field_id": null,
+                "field_name": "Sequenzierung (WGS/WES/Panel, inkl. Pr\u00e4-Analytik/Library)",
+                "field_type": "enum",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 4,
+                "enum_options": [
+                    {
+                        "option": "TSO500",
+                        "position": 0
+                    },
+                    {
+                        "option": "WES",
+                        "position": 1
+                    },
+                    {
+                        "option": "WGS",
+                        "position": 2
+                    }
+                ]
+            },
+            {
+                "field_id": null,
+                "field_name": "Befund (inkl. Auswertung, Plausibilit\u00e4tspr\u00fcfung)",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 5
+            },
+            {
+                "field_id": null,
+                "field_name": "Sequenzierungsdaten\u00fcbergabe mit Metadaten",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 6
+            },
+            {
+                "field_id": null,
+                "field_name": "Durchf\u00fchrung m\u00f6glich?",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 7
+            },
+            {
+                "field_id": null,
+                "field_name": "MV Nummer",
+                "field_type": "str",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 8
+            },
+            {
+                "field_id": null,
+                "field_name": "QC erfolgreich?",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 9
+            }
+            ]
+        },
+        {
+            "form_id": "1bda84f8-1005-45b6-bea9-0df3c6b4bbdd",
+            "form_name": "DIZ",
+            "form_position": 2,
+            "active": true,
+            "form_fields": [
+            {
+                "field_id": null,
+                "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 0
+            },
+            {
+                "field_id": null,
+                "field_name": "Daten an KDK",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 1
+            }
+            ]
+        },
+        {
+            "form_id": null,
+            "form_name": "IBSM",
+            "form_position": 3,
+            "active": true,
+            "form_fields": [
+            {
+                "field_id": null,
+                "field_name": "Vollst\u00e4ndigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 0
+            },
+            {
+                "field_id": null,
+                "field_name": "Daten an GRZ",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 1
+            }
+            ]
+        },
+        {
+            "form_id": null,
+            "form_name": "G2",
+            "form_position": 4,
+            "active": true,
+            "form_fields": [
+            {
+                "field_id": null,
+                "field_name": "Abrechnungssignal",
+                "field_type": "date",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 0
+            },
+            {
+                "field_id": null,
+                "field_name": "abgerechnet",
+                "field_type": "bool",
+                "field_value": null,
+                "field_mandatory": false,
+                "field_order": 1
+            }
+            ]
+        }
+        ]
+    }
+]

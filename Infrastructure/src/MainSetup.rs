@@ -72,12 +72,14 @@ fn writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error> {
 
     let response =
         UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
-    let repositoryRef = response.getRepository();
-    if let Some(repository) = repositoryRef.downcast_ref::<ResultDataRepository>() {
-        if let Some(data) = repository.result.as_ref() {
-            if let Some(result) = data.downcast_ref::<ResultData>() {
-                if result.result.parse::<usize>().unwrap() > 0 {
-                    return Ok(());
+    if response.hasRepository() {
+        let repositoryRef = response.getRepository();
+        if let Some(repository) = repositoryRef.downcast_ref::<ResultDataRepository>() {
+            if let Some(data) = repository.result.as_ref() {
+                if let Some(result) = data.downcast_ref::<ResultData>() {
+                    if result.result.parse::<usize>().unwrap() > 0 {
+                        return Ok(());
+                    }
                 }
             }
         }
@@ -97,20 +99,22 @@ pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
 
     let response =
         UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
-    let repositoryRef = response.getRepository();
-    if let Some(repository) = repositoryRef.downcast_ref::<ConfigUserGroupRepository>() {
-        for setting in repository.settingsMap.iter() {
-            match setting.0 {
-                KindOfDataType::UserGroupsConfigCore => {
-                    if let Some(configCore) = setting.1.downcast_ref::<UserGroupsConfigCore>() {
-                        ConfigUsergroupFactory::rebuildUserGroups(
-                            &configCore.userGroupsConfig,
-                            write,
-                        );
-                        return Ok(());
+    if response.hasRepository() {
+        let repositoryRef = response.getRepository();
+        if let Some(repository) = repositoryRef.downcast_ref::<ConfigUserGroupRepository>() {
+            for setting in repository.settingsMap.iter() {
+                match setting.0 {
+                    KindOfDataType::UserGroupsConfigCore => {
+                        if let Some(configCore) = setting.1.downcast_ref::<UserGroupsConfigCore>() {
+                            ConfigUsergroupFactory::rebuildUserGroups(
+                                &configCore.userGroupsConfig,
+                                write,
+                            );
+                            return Ok(());
+                        }
                     }
+                    _ => unreachable!(),
                 }
-                _ => unreachable!(),
             }
         }
     }
@@ -130,21 +134,23 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
 
     let response =
         UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
-    let repositoryRef = response.getRepository();
-    if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-        for setting in repository.settingsMap.iter() {
-            match setting.0 {
-                KindOfDataType::ConfigCore => {
-                    if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                        result = !configCore.mainConfig.function_modules.is_empty();
-                        if result {
-                            loglevel = configCore.mainConfig.loglevel.clone();
-                            usergroupSupport = configCore.mainConfig.usergroupsupport;
-                            MainConfigFactory::createInstance(&configCore.mainConfig);
+    if response.hasRepository() {
+        let repositoryRef = response.getRepository();
+        if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
+            for setting in repository.settingsMap.iter() {
+                match setting.0 {
+                    KindOfDataType::ConfigCore => {
+                        if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
+                            result = !configCore.mainConfig.function_modules.is_empty();
+                            if result {
+                                loglevel = configCore.mainConfig.loglevel.clone();
+                                usergroupSupport = configCore.mainConfig.usergroupsupport;
+                                MainConfigFactory::createInstance(&configCore.mainConfig);
+                            }
                         }
                     }
+                    _ => unreachable!(),
                 }
-                _ => unreachable!(),
             }
         }
     }

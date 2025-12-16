@@ -1,5 +1,5 @@
 {
-  "id": "817d2222-b6bc-464d-955c-03a546776539",
+  "id": "99170dbb-d6d8-4203-bee9-4de574b09937",
   "first_name": "Nutorious",
   "last_name": "BIG",
   "primary_hospital_id": "99999999",
@@ -103,12 +103,27 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 10,
-            "enum_values": [
-              "Therapie nicht ausgesch\u00f6pft",
-              "Dx in den letzten 2 Jahren",
-              "Einwilligung verweigert",
-              "Einwilligungsdokumente nicht zur\u00fcckgehalten",
-              "Andere patientenbezogene Gr\u00fcnde"
+            "enum_options": [
+              {
+                "option": "Therapie nicht ausgesch\u00f6pft",
+                "position": 0
+              },
+              {
+                "option": "Dx in den letzten 2 Jahren",
+                "position": 1
+              },
+              {
+                "option": "Einwilligung verweigert",
+                "position": 2
+              },
+              {
+                "option": "Einwilligungsdokumente nicht zur\u00fcckgehalten",
+                "position": 3
+              },
+              {
+                "option": "Andere patientenbezogene Gr\u00fcnde",
+                "position": 4
+              }
             ]
           },
           {
@@ -118,10 +133,19 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 11,
-            "enum_values": [
-              "TSO500",
-              "WES",
-              "WGS"
+            "enum_options": [
+              {
+                "option": "TSO500",
+                "position": 0
+              },
+              {
+                "option": "WES",
+                "position": 1
+              },
+              {
+                "option": "WGS",
+                "position": 2
+              }
             ]
           },
           {
@@ -162,13 +186,31 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 1,
-            "enum_values": [
-              "Interne Biopsie",
-              "Internes Resektat",
-              "Externe Biopsie",
-              "Externes Resektat",
-              "Sonstiges (Liquid biopsy, Zytologie)",
-              "Blut HemTumor"
+            "enum_options": [
+              {
+                "option": "Interne Biopsie",
+                "position": 0
+              },
+              {
+                "option": "Internes Resektat",
+                "position": 1
+              },
+              {
+                "option": "Externe Biopsie",
+                "position": 2
+              },
+              {
+                "option": "Externes Resektat",
+                "position": 3
+              },
+              {
+                "option": "Sonstiges (Liquid biopsy, Zytologie)",
+                "position": 4
+              },
+              {
+                "option": "Blut HemTumor",
+                "position": 5
+              }
             ]
           },
           {
@@ -186,11 +228,23 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 3,
-            "enum_values": [
-              "Blut",
-              "Hautstanze",
-              "Haare",
-              "Entf\u00e4llt, da Panel"
+            "enum_options": [
+              {
+                "option": "Blut",
+                "position": 0
+              },
+              {
+                "option": "Hautstanze",
+                "position": 1
+              },
+              {
+                "option": "Haare",
+                "position": 2
+              },
+              {
+                "option": "Entf\u00e4llt, da Panel",
+                "position": 3
+              }
             ]
           },
           {
@@ -200,10 +254,19 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 4,
-            "enum_values": [
-              "TSO500",
-              "WES",
-              "WGS"
+            "enum_options": [
+              {
+                "option": "TSO500",
+                "position": 0
+              },
+              {
+                "option": "WES",
+                "position": 1
+              },
+              {
+                "option": "WGS",
+                "position": 2
+              }
             ]
           },
           {
@@ -223,28 +286,28 @@
             "field_order": 6
           },
           {
-              "field_id": null,
-              "field_name": "Durchf\u00fchrung m\u00f6glich?",
-              "field_type": "bool",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 7
+            "field_id": null,
+            "field_name": "Durchf\u00fchrung m\u00f6glich?",
+            "field_type": "bool",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 7
           },
           {
-              "field_id": null,
-              "field_name": "MV Nummer",
-              "field_type": "str",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 8
+            "field_id": null,
+            "field_name": "MV Nummer",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 8
           },
           {
-              "field_id": null,
-              "field_name": "QC erfolgreich?",
-              "field_type": "bool",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 9
+            "field_id": null,
+            "field_name": "QC erfolgreich?",
+            "field_type": "bool",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 9
           }
         ]
       },

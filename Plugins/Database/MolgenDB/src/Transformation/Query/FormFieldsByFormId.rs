@@ -147,10 +147,23 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     // get options for enumerations
                     let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldEnumType {
-                        field.enum_values = super::Entities::EnumOptions::GetEnumOptions(
+                        field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
                             fieldId, &formId, connector,
                         )
                         .await?;
+                        if field.enum_options.is_some() {
+                            // GKO for compatbility fill enum_values as well
+                            field.enum_values = Some(
+                                field
+                                    .enum_options
+                                    .as_ref()
+                                    .unwrap()
+                                    .iter()
+                                    .enumerate()
+                                    .map(|s| s.1.option.clone())
+                                    .collect::<Vec<String>>(),
+                            );
+                        }
                     }
 
                     // get values from database

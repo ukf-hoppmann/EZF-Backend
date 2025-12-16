@@ -228,6 +228,7 @@ pub(crate) struct EnumOptionsResultData {
     pub id: String,
     pub enum_option: String,
     pub position: i32,
+    pub active: bool,
 }
 
 impl OdbcSupportedType for EnumOptionsResultData {
@@ -246,6 +247,9 @@ impl OdbcSupportedType for EnumOptionsResultData {
                 }
                 3 => {
                     this.position = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -786,40 +790,6 @@ impl OdbcSupportedType for FormValueIdResultData {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "enumValueResultData")]
-pub(crate) struct EnumValueResultData {
-    #[welds(primary_key)]
-    pub id: String,
-    pub enum_id: String,
-    pub option: String,
-}
-
-impl OdbcSupportedType for EnumValueResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..(cols + 1) {
-            match i {
-                1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                2 => {
-                    this.enum_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                3 => {
-                    this.option = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

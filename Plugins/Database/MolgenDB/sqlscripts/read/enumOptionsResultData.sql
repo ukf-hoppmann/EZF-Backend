@@ -3,6 +3,7 @@ SELECT DISTINCT
 	enumoptions.id AS id
 	,enumoptions.enum_option AS enum_option
 	,enumoptions.enum_position AS position
+	,enumoptions.active AS active
 FROM enum_options enumoptions
 INNER JOIN form_fields form_flds ON
 	enumoptions.field_id = form_flds.field_id

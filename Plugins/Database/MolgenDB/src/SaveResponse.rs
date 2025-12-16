@@ -26,10 +26,7 @@ use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
-    Data::{
-        PersistFormCore::PersistFormData, PersistPatientCore::PersistPatientData,
-        Result::ResultData,
-    },
+    Data::{PersistCore::PersistData, Result::ResultData},
     Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
     Repositories::{
         ErrorRepository::ErrorRepository, PersistDataRepository::PersistDataRepository,
@@ -49,19 +46,14 @@ use crate::logErrorMessage;
 #[repr(C)]
 #[derive(Default)]
 pub(crate) struct SaveResponse {
-    /*
-     * This field is used to store the repository
-     */
     pub(crate) repository: Option<Box<dyn IDataRepository>>,
 }
 
-/*
-* This implementation is used to implement the Load struct
-*/
 impl IResponse for SaveResponse {
-    /*
-     * This function is used to get the repository
-     */
+    fn hasRepository(&self) -> bool {
+        self.repository.is_some()
+    }
+
     fn getRepository(&self) -> &dyn IDataRepository {
         let response = self.repository.as_ref().unwrap();
         response.as_ref()
@@ -113,8 +105,8 @@ impl SaveResponse {
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
-                                        let persist = Box::new(PersistFormData {
-                                            form: None,
+                                        let persist = Box::new(PersistData {
+                                            data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
                                                 userMessage: "Insert or update form has failed."
                                                     .to_string(),
@@ -135,8 +127,8 @@ impl SaveResponse {
                                         this.repository = Some(repository);
                                     }
                                 } else {
-                                    let persist = Box::new(PersistFormData {
-                                        form: None,
+                                    let persist = Box::new(PersistData {
+                                        data: None,
                                         error: Some(Entities::Data::Error::ErrorData {
                                             userMessage: "Error while starting transaction."
                                                 .to_string(),
@@ -177,8 +169,8 @@ impl SaveResponse {
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
-                                        let persist = Box::new(PersistPatientData {
-                                            patient: None,
+                                        let persist = Box::new(PersistData {
+                                            data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
                                                 userMessage: "Insert or update patient has failed."
                                                     .to_string(),
@@ -199,8 +191,8 @@ impl SaveResponse {
                                         this.repository = Some(repository);
                                     }
                                 } else {
-                                    let persist = Box::new(PersistPatientData {
-                                        patient: None,
+                                    let persist = Box::new(PersistData {
+                                        data: None,
                                         error: Some(Entities::Data::Error::ErrorData {
                                             userMessage: "Error while starting transaction."
                                                 .to_string(),

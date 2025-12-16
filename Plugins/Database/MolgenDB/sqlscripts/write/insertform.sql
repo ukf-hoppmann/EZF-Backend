@@ -6,7 +6,7 @@ IF (NOT EXISTS (SELECT * FROM forms
         VALUES (@p1, @p2, @p3, @p4, 1)
 ELSE
 BEGIN
-    UPDATE forms SET form_label = @p3, active = @p5
+    UPDATE forms SET form_label = @p3, active = @p5, changed_at = SYSDATETIME()
         WHERE
             id = @p1
             AND form_name = @p2

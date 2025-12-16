@@ -1,5 +1,5 @@
 {
-  "id": "817d2222-b6bc-464d-955c-03a546776539",
+  "id": "c6864679-804e-4556-9148-19f3b77a2318",
   "first_name": "Santa",
   "last_name": "Claus",
   "primary_hospital_id": "24122412",
@@ -103,12 +103,27 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 10,
-            "enum_values": [
-              "Therapie nicht ausgesch\u00f6pft",
-              "Dx in den letzten 2 Jahren",
-              "Einwilligung verweigert",
-              "Einwilligungsdokumente nicht zur\u00fcckgehalten",
-              "Andere patientenbezogene Gr\u00fcnde"
+            "enum_options": [
+              {
+                "option": "Therapie nicht ausgesch\u00f6pft",
+                "position": 0
+              },
+              {
+                "option": "Dx in den letzten 2 Jahren",
+                "position": 1
+              },
+              {
+                "option": "Einwilligung verweigert",
+                "position": 2
+              },
+              {
+                "option": "Einwilligungsdokumente nicht zur\u00fcckgehalten",
+                "position": 3
+              },
+              {
+                "option": "Andere patientenbezogene Gr\u00fcnde",
+                "position": 4
+              }
            ]
           },
           {
@@ -118,10 +133,22 @@
             "field_value": "TSO500",
             "field_mandatory": false,
             "field_order": 11,
-            "enum_values": [
-              "TSO500",
-              "WES",
-              "WGS"
+            "enum_options": [
+              {
+                "option": "TSO500",
+                "position": 0,
+                "active": true
+              },
+              {
+                "option": "WES",
+                "position": 1,
+                "active": true
+              },
+              {
+                "option": "WGS",
+                "position": 2,
+                "active": true
+              }
             ]
           },
           {
@@ -162,13 +189,31 @@
             "field_value": "Externe Biopsie",
             "field_mandatory": false,
             "field_order": 1,
-            "enum_values": [
-              "Interne Biopsie",
-              "Internes Resektat",
-              "Externe Biopsie",
-              "Externes Resektat",
-              "Sonstiges (Liquid biopsy, Zytologie)",
-              "Blut HemTumor"
+            "enum_options": [
+              {
+                "option": "Interne Biopsie",
+                "position": 0
+              },
+              {
+                "option": "Internes Resektat",
+                "position": 1
+              },
+              {
+                "option": "Externe Biopsie",
+                "position": 2
+              },
+              {
+                "option": "Externes Resektat",
+                "position": 3
+              },
+              {
+                "option": "Sonstiges (Liquid biopsy, Zytologie)",
+                "position": 4
+              },
+              {
+                "option": "Blut HemTumor",
+                "position": 5
+              }
             ]
           },
           {
@@ -186,11 +231,23 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 3,
-            "enum_values": [
-              "Blut",
-              "Hautstanze",
-              "Haare",
-              "Entf\u00e4llt, da Panel"
+            "enum_options": [
+              {
+                "option": "Blut",
+                "position": 0
+              },
+              {
+                "option": "Hautstanze",
+                "position": 1
+              },
+              {
+                "option": "Haare",
+                "position": 2
+              },
+              {
+                "option": "Entf\u00e4llt, da Panel",
+                "position": 3
+              }
             ]
           },
           {
@@ -200,10 +257,19 @@
             "field_value": null,
             "field_mandatory": false,
             "field_order": 4,
-            "enum_values": [
-              "TSO500",
-              "WES",
-              "WGS"
+            "enum_options": [
+              {
+                "option": "TSO500",
+                "position": 0
+              },
+              {
+                "option": "WES",
+                "position": 1
+              },
+              {
+                "option": "WGS",
+                "position": 2
+              }
             ]
           },
           {

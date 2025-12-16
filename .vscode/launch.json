@@ -85,9 +85,15 @@
           "kind": "bin"
         }
       },
-      "args": ["-g"],
+      "args": [
+        "-u",
+        "-d",
+        "-l",
+        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases"
+      ],
       "cwd": "${workspaceFolder}"
     }
+
     // {
     //   "type": "lldb",
     //   "request": "launch",

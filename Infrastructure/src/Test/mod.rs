@@ -76,25 +76,27 @@ mod infrastructuretests {
         let response =
             UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            let repositoryRef = response.getRepository();
-            if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-                for setting in repository.settingsMap.iter() {
-                    match setting.0 {
-                        KindOfDataType::ConfigCore => {
-                            if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                                if let Ok(json) = configCore.mainConfig.to_json() {
-                                    let output = format!("** Imported data:\n{}", &json);
-                                    Common::Logging::Logger::Log::Dump(
-                                        "Testfunction '{}': {}",
-                                        Common::Logging::LogConstants::LOGGERDEF,
-                                        log::LevelFilter::Info,
-                                        &[function_name!(), &output],
-                                    );
+            if response.hasRepository() {
+                let repositoryRef = response.getRepository();
+                if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
+                    for setting in repository.settingsMap.iter() {
+                        match setting.0 {
+                            KindOfDataType::ConfigCore => {
+                                if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
+                                    if let Ok(json) = configCore.mainConfig.to_json() {
+                                        let output = format!("** Imported data:\n{}", &json);
+                                        Common::Logging::Logger::Log::Dump(
+                                            "Testfunction '{}': {}",
+                                            Common::Logging::LogConstants::LOGGERDEF,
+                                            log::LevelFilter::Info,
+                                            &[function_name!(), &output],
+                                        );
+                                    }
+                                    result = true;
                                 }
-                                result = true;
                             }
+                            _ => unimplemented!(),
                         }
-                        _ => unimplemented!(),
                     }
                 }
             }
@@ -144,13 +146,15 @@ mod infrastructuretests {
 
                     if responseRef.is_ok() {
                         if let Ok(response) = responseRef.as_ref() {
-                            if let Ok(json) = response.getRepository().to_json(false) {
-                                let s = format!(
-                                    "PLUGIN: {}\n** Imported data:\n{}\n",
-                                    plugin.name(),
-                                    &json
-                                );
-                                builder.append(s);
+                            if response.hasRepository() {
+                                if let Ok(json) = response.getRepository().to_json(false) {
+                                    let s = format!(
+                                        "PLUGIN: {}\n** Imported data:\n{}\n",
+                                        plugin.name(),
+                                        &json
+                                    );
+                                    builder.append(s);
+                                }
                             }
                         }
                     }
@@ -190,16 +194,19 @@ mod infrastructuretests {
         let response =
             UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(false) {
-                let output = format!("** Imported data:\n{}", &json);
-                Common::Logging::Logger::Log::Dump(
-                    "Testfunction '{}':\n{}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Info,
-                    &[function_name!(), &output],
-                );
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(false) {
+                    let output = format!("** Imported data:\n{}", &json);
+                    Common::Logging::Logger::Log::Dump(
+                        "Testfunction '{}':\n{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Info,
+                        &[function_name!(), &output],
+                    );
+
+                    result = true;
+                }
             }
-            result = true;
         }
 
         assert!(result);
@@ -222,38 +229,40 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = patientResult.as_ref() {
-                    let mut output = format!("** Patient(s):\n{}\n", processes.len());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = patientResult.as_ref() {
+                        let mut output = format!("** Patient(s):\n{}\n", processes.len());
 
-                    let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
+                        let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
 
-                    output = format!("{}** JSON result:\n{}\n", output, &o);
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output],
-                    );
+                        output = format!("{}** JSON result:\n{}\n", output, &o);
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[function_name!(), &output],
+                        );
 
-                    let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
+                        let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
 
-                    let _ = writefilefromstring(&format!("{}/processtemplate.json", "/tmp"), &o);
-                } else {
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[
-                            function_name!(),
-                            &patientResult.err().as_ref().unwrap().to_string(),
-                        ],
-                    );
+                        let _ =
+                            writefilefromstring(&format!("{}/processtemplate.json", "/tmp"), &o);
+                    } else {
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[
+                                function_name!(),
+                                &patientResult.err().as_ref().unwrap().to_string(),
+                            ],
+                        );
+                    }
+                    result = true;
                 }
             }
-
-            result = true;
         }
 
         assert!(result);
@@ -276,39 +285,43 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = patientResult.as_ref() {
-                    let mut output = format!("** Patient(s):\n{}\n", processes.len());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = patientResult.as_ref() {
+                        let mut output = format!("** Patient(s):\n{}\n", processes.len());
 
-                    let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
+                        let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
 
-                    output = format!("{}** JSON result:\n{}\n", output, &o);
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output],
-                    );
+                        output = format!("{}** JSON result:\n{}\n", output, &o);
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[function_name!(), &output],
+                        );
 
-                    let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
+                        let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
 
-                    let _ =
-                        writefilefromstring(&format!("{}/processlistbypatientid.json", "/tmp"), &o);
-                } else {
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[
-                            function_name!(),
-                            &patientResult.err().as_ref().unwrap().to_string(),
-                        ],
-                    );
+                        let _ = writefilefromstring(
+                            &format!("{}/processlistbypatientid.json", "/tmp"),
+                            &o,
+                        );
+                    } else {
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[
+                                function_name!(),
+                                &patientResult.err().as_ref().unwrap().to_string(),
+                            ],
+                        );
+                    }
+
+                    result = true;
                 }
             }
-
-            result = true;
         }
 
         assert!(result);
@@ -339,46 +352,48 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = processResult.as_ref() {
-                    let mut output = format!("** Process(es):\n{}\n", processes.len());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = processResult.as_ref() {
+                        let mut output = format!("** Process(es):\n{}\n", processes.len());
 
-                    if !processes.is_empty() {
-                        output = format!(
-                            "{}** JSON result:\n{}\n",
-                            output,
-                            processes[0].to_json().unwrap()
-                        );
+                        if !processes.is_empty() {
+                            output = format!(
+                                "{}** JSON result:\n{}\n",
+                                output,
+                                processes[0].to_json().unwrap()
+                            );
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[function_name!(), &output],
+                            );
+
+                            let s = serde_json::to_string_pretty(&processes[0]);
+                            if let Ok(data) = s {
+                                let _ = writefilefromstring(
+                                    &format!("{}/formlistbyprocessId.json", "/tmp"),
+                                    &data,
+                                );
+                            }
+                        }
+                    } else {
                         Common::Logging::Logger::Log::Dump(
                             "Testfunction '{}':\n{}",
                             Common::Logging::LogConstants::LOGGERDEF,
                             log::LevelFilter::Info,
-                            &[function_name!(), &output],
+                            &[
+                                function_name!(),
+                                &processResult.err().as_ref().unwrap().to_string(),
+                            ],
                         );
-
-                        let s = serde_json::to_string_pretty(&processes[0]);
-                        if let Ok(data) = s {
-                            let _ = writefilefromstring(
-                                &format!("{}/formlistbyprocessId.json", "/tmp"),
-                                &data,
-                            );
-                        }
                     }
-                } else {
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[
-                            function_name!(),
-                            &processResult.err().as_ref().unwrap().to_string(),
-                        ],
-                    );
+
+                    result = true;
                 }
             }
-
-            result = true;
         }
 
         assert!(result);
@@ -411,44 +426,45 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                if let Ok(forms) = formsResult.as_ref() {
-                    let mut output = format!("** Forms(s):\n{}\n", forms.len());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(forms) = formsResult.as_ref() {
+                        let mut output = format!("** Forms(s):\n{}\n", forms.len());
 
-                    output = format!(
-                        "{}** JSON result:\n{}\n",
-                        output,
-                        forms[0].to_json().unwrap()
-                    );
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output],
-                    );
+                        output = format!(
+                            "{}** JSON result:\n{}\n",
+                            output,
+                            forms[0].to_json().unwrap()
+                        );
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[function_name!(), &output],
+                        );
 
-                    let s = serde_json::to_string_pretty(&forms[0]);
-                    if let Ok(data) = s {
-                        let _ = writefilefromstring(
-                            &format!("{}/formfieldsbyformId.json", "/tmp"),
-                            &data,
+                        let s = serde_json::to_string_pretty(&forms[0]);
+                        if let Ok(data) = s {
+                            let _ = writefilefromstring(
+                                &format!("{}/formfieldsbyformId.json", "/tmp"),
+                                &data,
+                            );
+                        }
+                    } else {
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[
+                                function_name!(),
+                                &formsResult.err().as_ref().unwrap().to_string(),
+                            ],
                         );
                     }
-                } else {
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[
-                            function_name!(),
-                            &formsResult.err().as_ref().unwrap().to_string(),
-                        ],
-                    );
+                    result = true;
                 }
             }
-
-            result = true;
         }
 
         assert!(result);
@@ -491,38 +507,41 @@ mod infrastructuretests {
         let mut result = false;
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let resultData = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                if let Ok(result) = resultData.as_ref() {
-                    let output = format!("** JSON result:\n{}\n", result.to_json().unwrap());
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output],
-                    );
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let resultData =
+                        serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                    if let Ok(result) = resultData.as_ref() {
+                        let output = format!("** JSON result:\n{}\n", result.to_json().unwrap());
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[function_name!(), &output],
+                        );
 
-                    let s = serde_json::to_string_pretty(&result);
-                    if let Ok(data) = s {
-                        let _ = writefilefromstring(
-                            &format!("{}/saveformbypatient.json", "/tmp"),
-                            &data,
+                        let s = serde_json::to_string_pretty(&result);
+                        if let Ok(data) = s {
+                            let _ = writefilefromstring(
+                                &format!("{}/saveformbypatient.json", "/tmp"),
+                                &data,
+                            );
+                        }
+                    } else {
+                        Common::Logging::Logger::Log::Dump(
+                            "Testfunction '{}':\n{}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[
+                                function_name!(),
+                                &resultData.err().as_ref().unwrap().to_string(),
+                            ],
                         );
                     }
-                } else {
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[
-                            function_name!(),
-                            &resultData.err().as_ref().unwrap().to_string(),
-                        ],
-                    );
+
+                    result = true;
                 }
             }
-
-            result = true;
         }
 
         assert!(result);

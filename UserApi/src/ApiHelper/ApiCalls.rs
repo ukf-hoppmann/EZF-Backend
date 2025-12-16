@@ -24,8 +24,7 @@ use Entities::{
         Error::ErrorData,
         FormCore::Form,
         PatientCore::PatientCore,
-        PersistFormCore::PersistFormData,
-        PersistPatientCore::PersistPatientData,
+        PersistCore::PersistData,
         ProcessCore::Process,
         Result::ResultData,
         ViewByProcessCore::{ViewByPatient, ViewByProcess},
@@ -68,13 +67,15 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
 
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                if result.is_err() {
-                    if let Ok(error) =
-                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                    {
-                        return Some(error);
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                    if result.is_err() {
+                        if let Ok(error) =
+                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        {
+                            return Some(error);
+                        }
                     }
                 }
             }
@@ -105,13 +106,15 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> Option<Erro
 
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                if result.is_err() {
-                    if let Ok(error) =
-                        serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                    {
-                        return Some(error);
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                    if result.is_err() {
+                        if let Ok(error) =
+                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        {
+                            return Some(error);
+                        }
                     }
                 }
             }
@@ -193,12 +196,14 @@ pub(crate) fn processPersistUser(
         }
     };
 
-    if let Ok(json) = response.getRepository().to_json(true) {
-        let conversion = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-        if conversion.is_err() {
-            let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
-            if conversion.is_ok() {
-                return Err(format!("Database -> {}", conversion.unwrap().userMessage));
+    if response.hasRepository() {
+        if let Ok(json) = response.getRepository().to_json(true) {
+            let conversion = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+            if conversion.is_err() {
+                let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
+                if conversion.is_ok() {
+                    return Err(format!("Database -> {}", conversion.unwrap().userMessage));
+                }
             }
         }
     }
@@ -229,9 +234,11 @@ pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> R
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
     let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let resultData = serde_json::from_str::<ResultData>(&json)?;
-            returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+        if response.hasRepository() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let resultData = serde_json::from_str::<ResultData>(&json)?;
+                returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+            }
         }
     }
 
@@ -268,9 +275,11 @@ pub(crate) fn processGetPatientList(
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
     let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let patientsResult = serde_json::from_str::<Vec<PatientCore>>(&json)?;
-            returnValue = Ok(patientsResult);
+        if response.hasRepository() {
+            if let Ok(json) = response.getRepository().to_json(true) {
+                let patientsResult = serde_json::from_str::<Vec<PatientCore>>(&json)?;
+                returnValue = Ok(patientsResult);
+            }
         }
     }
 
@@ -293,10 +302,12 @@ pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
         let params = "*".to_string();
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = patientResult.as_ref() {
-                    returnValue = Ok(processes.clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = patientResult.as_ref() {
+                        returnValue = Ok(processes.clone());
+                    }
                 }
             }
         }
@@ -325,11 +336,13 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = processResult.as_ref() {
-                    if processes.len() > 0 {
-                        returnValue = Ok(processes[0].clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = processResult.as_ref() {
+                        if processes.len() > 0 {
+                            returnValue = Ok(processes[0].clone());
+                        }
                     }
                 }
             }
@@ -362,11 +375,13 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let formResult = serde_json::from_str::<Vec<Form>>(&json);
-                if let Ok(form) = formResult.as_ref() {
-                    if form.len() > 0 {
-                        returnValue = Ok(form[0].clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(form) = formResult.as_ref() {
+                        if !form.is_empty() {
+                            returnValue = Ok(form.first().unwrap().clone());
+                        }
                     }
                 }
             }
@@ -397,13 +412,14 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
         );
 
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
-
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let formResult = serde_json::from_str::<Vec<Form>>(&json);
-                if let Ok(form) = formResult.as_ref() {
-                    if form.len() > 0 {
-                        returnValue = Ok(form[0].clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(form) = formResult.as_ref() {
+                        if !form.is_empty() {
+                            returnValue = Ok(form.first().unwrap().clone());
+                        }
                     }
                 }
             }
@@ -433,11 +449,13 @@ pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = processResult.as_ref() {
-                    if processes.len() > 0 {
-                        returnValue = Ok(processes[0].clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = processResult.as_ref() {
+                        if processes.len() > 0 {
+                            returnValue = Ok(processes[0].clone());
+                        }
                     }
                 }
             }
@@ -464,10 +482,12 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                if let Ok(processes) = patientResult.as_ref() {
-                    returnValue = Ok(processes.clone());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
+                    if let Ok(processes) = patientResult.as_ref() {
+                        returnValue = Ok(processes.clone());
+                    }
                 }
             }
         }
@@ -502,9 +522,11 @@ pub(crate) fn processGetViewByProcessIdRowCount(
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let resultData = serde_json::from_str::<ResultData>(&json)?;
-                returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let resultData = serde_json::from_str::<ResultData>(&json)?;
+                    returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+                }
             }
         }
     }
@@ -538,13 +560,15 @@ pub(crate) fn processGetViewByProcessId(
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
-                returnValue = match resultValue {
-                    Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
-                    //Ok(value) => Ok(value),  GKO
-                    Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
-                };
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
+                    returnValue = match resultValue {
+                        Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
+                        //Ok(value) => Ok(value),  GKO
+                        Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
+                    };
+                }
             }
         }
     }
@@ -563,7 +587,7 @@ pub(crate) fn processPersistProcessForm(
     patientId: &str,
     processId: &str,
     form: Form,
-) -> anyhow::Result<PersistFormData, ErrorData> {
+) -> anyhow::Result<PersistData, ErrorData> {
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
@@ -587,16 +611,18 @@ pub(crate) fn processPersistProcessForm(
                 UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
 
             if let Ok(response) = response.as_ref() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let persistResult = serde_json::from_str::<PersistFormData>(&json);
-                    if let Ok(persistFormData) = persistResult.as_ref() {
-                        return Ok(persistFormData.clone());
-                    } else {
-                        if persistResult.is_err() {
-                            return Err(Entities::Data::Error::ErrorData {
-                                userMessage: "Failed to parse persisted data.".to_string(),
-                                detailedMessage: Some(persistResult.err().unwrap().to_string()),
-                            });
+                if response.hasRepository() {
+                    if let Ok(json) = response.getRepository().to_json(true) {
+                        let persistResult = serde_json::from_str::<PersistData>(&json);
+                        if let Ok(persistData) = persistResult {
+                            return Ok(persistData);
+                        } else {
+                            if persistResult.is_err() {
+                                return Err(Entities::Data::Error::ErrorData {
+                                    userMessage: "Failed to parse persisted data.".to_string(),
+                                    detailedMessage: Some(persistResult.err().unwrap().to_string()),
+                                });
+                            }
                         }
                     }
                 }
@@ -616,7 +642,7 @@ pub(crate) fn processPersistPatient(
     username: &str,
     isNew: bool,
     patient: PatientCore,
-) -> anyhow::Result<PersistPatientData, ErrorData> {
+) -> anyhow::Result<PersistData, ErrorData> {
     if let Ok(patientAsJson) = patient.to_json() {
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
@@ -638,16 +664,18 @@ pub(crate) fn processPersistPatient(
 
         let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let persistResult = serde_json::from_str::<PersistPatientData>(&json);
-                if let Ok(persistPatientData) = persistResult.as_ref() {
-                    return Ok(persistPatientData.clone());
-                } else {
-                    if persistResult.is_err() {
-                        return Err(Entities::Data::Error::ErrorData {
-                            userMessage: "Failed to parse persisted data.".to_string(),
-                            detailedMessage: Some(persistResult.err().unwrap().to_string()),
-                        });
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let persistResult = serde_json::from_str::<PersistData>(&json);
+                    if let Ok(persistData) = persistResult {
+                        return Ok(persistData);
+                    } else {
+                        if persistResult.is_err() {
+                            return Err(Entities::Data::Error::ErrorData {
+                                userMessage: "Failed to parse persisted data.".to_string(),
+                                detailedMessage: Some(persistResult.err().unwrap().to_string()),
+                            });
+                        }
                     }
                 }
             }

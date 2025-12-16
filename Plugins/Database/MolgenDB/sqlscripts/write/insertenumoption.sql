@@ -8,7 +8,7 @@ IF (NOT EXISTS (SELECT * FROM enum_options
         VALUES (@p1, @p2, @p3, @p4, 1)
 ELSE
 BEGIN
-    UPDATE enum_options SET enum_option = @p2
+    UPDATE enum_options SET enum_option = @p2, changed_at = SYSDATETIME()
         WHERE
             field_id = @p1
             AND enum_position = @p3

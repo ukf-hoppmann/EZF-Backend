@@ -172,7 +172,7 @@
               "field_value": null,
               "field_order": 10,
               "active": true,
-              "enum_values": [
+              "enum_options": [
                 "Therapie nicht ausgeschöpft",
                 "Dx in den letzten 2 Jahren",
                 "keine MV-EV",
@@ -188,7 +188,7 @@
               "field_value": null,
               "field_order": 11,
               "active": true,
-              "enum_values": [
+              "enum_options": [
                 "TSO500",
                 "WES",
                 "WGS"
@@ -235,7 +235,7 @@
               "field_value": null,
               "field_order": 1,
               "active": true,
-              "enum_values": [
+              "enum_options": [
                 "Interne Biopsie",
                 "Internes Resektat",
                 "Externe Biopsie",
@@ -263,7 +263,7 @@
               "field_value": null,
               "field_order": 3,
               "active": true,
-              "enum_values": [
+              "enum_options": [
                 "Blut",
                 "Hautstanze",
                 "Haare",
@@ -279,7 +279,7 @@
               "field_value": null,
               "field_order": 4,
               "active": true,
-              "enum_values": [
+              "enum_options": [
                 "TSO500",
                 "WES",
                 "WGS"

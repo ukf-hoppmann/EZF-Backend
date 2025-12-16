@@ -203,6 +203,8 @@ where
                         field_value: serde_json::Value::Null,
                         field_order: Some(x.field_order),
                         active: Some(x.active),
+                        enum_options: None,
+                        // GKO for compatbility fill enum_values as well
                         enum_values: None,
                     },
                 )

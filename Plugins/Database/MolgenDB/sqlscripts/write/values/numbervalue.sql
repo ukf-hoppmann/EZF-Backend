@@ -8,13 +8,24 @@ IF (NOT EXISTS (SELECT * FROM number_values
         VALUES (@p1, @p2, @p3, @p4, 1)
 ELSE
 BEGIN
-    INSERT INTO number_values (form_value_id, field_id, [value], created_by, active)
-        VALUES (@p1, @p2, @p3, @p4, 0)
-    
-    UPDATE number_values SET [value] = @p3
-        WHERE
-            form_value_id = @p1
-            AND field_id = @p2
-            AND [value] != @p3
-            AND active = 1
+    DECLARE @existingValue FLOAT
+    SET @existingValue =
+        (SELECT TOP 1 numbers.[value]
+        FROM number_values AS numbers
+            WHERE
+                form_value_id = @p1
+                AND field_id = @p2
+                AND active = 1)
+
+    IF (@existingValue != @p3)
+    BEGIN
+        UPDATE number_values SET active = 0, changed_at = SYSDATETIME()
+            WHERE
+                form_value_id = @p1
+                AND field_id = @p2
+                AND active = 1
+
+        INSERT INTO number_values (id, form_value_id, field_id, [value], created_by, active)
+            VALUES (NEWID(), @p1, @p2, @p3, @p4, 1)
+    END
 END
