@@ -1,8 +1,5 @@
 #!/bin/bash
 
-
-FLAG=true
-
 while getopts "c" opt; do
     case $opt in
         c)
@@ -26,6 +23,3 @@ else
     echo "Running docker exec to load data into the local backend..."
     docker exec ezf-local-backend-1 bash ./00-load_data.sh -c
 fi
-
-# docker exec ezf-local-backend-1 bash ./00-load_data.sh
-# /usr/local/cargo/bin/cargo run --release -q -- -u -d -l docs/TestCases

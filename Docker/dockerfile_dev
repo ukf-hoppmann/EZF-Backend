@@ -6,11 +6,14 @@ ENV EZFBACKEND_DOCKERIZED=1
 ENV EZFBACKEND_SHAREDLIBS=so
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
+RUN apt -y install vim && apt -y install less
 RUN apt -y install unixodbc unixodbc-dev
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cargo update
 RUN /bin/sh run_make_dev.sh
+# RUN /usr/local/cargo/bin/cargo run --release -q -- -u -d -l docs/TestCases
+# ENTRYPOINT [ "/bin/sh", "/ezf-backend/00-load_data.sh" ]
 CMD /bin/sh DTERMINAL start ; tail -f /dev/null
 
 
