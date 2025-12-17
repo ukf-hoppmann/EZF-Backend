@@ -13,7 +13,7 @@ COPY . .
 RUN cargo update
 RUN /bin/sh run_make.sh
 # RUN cargo run --release -q -- -u -d -l docs/TestCases
-CMD /bin/sh DTERMINAL start ; tail -f /dev/null
+CMD /bin/sh ../../ezf-backend/00-load_data.sh ; /bin/sh DTERMINAL start ; tail -f /dev/null
 
 
 # Docker commands to build and run the container:
