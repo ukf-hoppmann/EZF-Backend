@@ -1,7 +1,8 @@
 CREATE VIEW dbo.ProcessLabelView AS
 	WITH processValueIds AS (
 	SELECT
-		processvalues.process_id AS process_id
+		processvalues.created_by AS created_by
+		,processvalues.process_id AS process_id
 		,processvalues.id as process_value_id
 		,pat.id as patientId
 		,pat.primary_hospital_id AS piz
@@ -30,3 +31,5 @@ CREATE VIEW dbo.ProcessLabelView AS
 		processvalues.active = 1
 	)
     SELECT DISTINCT * FROM processValueIds
+    
+	

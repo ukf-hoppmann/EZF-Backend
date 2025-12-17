@@ -34,7 +34,8 @@ use crate::{
         users::DBUser,
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, FormIdByFormNameResultData, ProcessformByIdResultData,
+            EnumOptionsResultData, FieldIdByFieldNameResultData, FormIdByFormNameResultData,
+            ProcessformByIdResultData,
         },
     },
     Transformation::Write::DBLoader::ProcessDataset::InsertOrUpdateProcess,
@@ -97,6 +98,7 @@ async fn InsertForms(
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
+    let processId = process.process_id.as_mut().unwrap();
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref formName = form.form_name;
         if form.form_label.is_none() {
@@ -112,15 +114,20 @@ async fn InsertForms(
                 .await?;
 
         if forms.is_empty() {
-            form.form_id = Some(uuid::Uuid::new_v4().to_string());
+            if form.form_id.is_none() {
+                form.form_id = Some(uuid::Uuid::new_v4().to_string());
+            }
         } else {
             form.form_id = Some(forms.first().unwrap().id.clone());
         }
 
+        let formId = form.form_id.as_ref().unwrap();
+        let formPosition = form.form_position;
+
         let transactionResult = executeAsync(
             insertFormExpression,
             &[
-                form.form_id.as_ref().unwrap(),
+                formId,
                 formName,
                 form.form_label.as_ref().unwrap(),
                 userId,
@@ -135,31 +142,29 @@ async fn InsertForms(
             GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
         let processform = fetchDataAsync::<ProcessformByIdResultData>(
             &processformexpression,
-            &[&process.process_id, &form.form_id, &form.form_position],
+            &[processId, formId, &formPosition],
             transaction,
         )
         .await?;
 
-        let mut processformId = uuid::Uuid::new_v4().to_string();
-        if !processform.is_empty() {
-            processformId = processform.first().unwrap().id.clone();
+        if processform.is_empty() {
+            let transactionResult = executeAsync(
+                insertProcessFormsExpression,
+                &[processId, formId, &formPosition, userId],
+                transaction,
+            )
+            .await?;
+            *affectedRows += transactionResult.rows_affected();
         }
 
-        let formId = form.form_id.as_ref().unwrap();
-        let formPosition = form.form_position;
-        let transactionResult = executeAsync(
-            insertProcessFormsExpression,
-            &[
-                &processformId,
-                &process.process_id,
-                formId,
-                &formPosition,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+        // let transactionResult = executeAsync(
+        //     insertProcessFormsExpression,
+        //     &[processId, formId, &formPosition, userId],
+        //     transaction,
+        // )
+        // .await?;
+        // *affectedRows += transactionResult.rows_affected();
+
         InsertFields(
             form,
             userId,
@@ -233,7 +238,9 @@ async fn InsertFields(
         .await?;
 
         if fields.is_empty() {
-            field.field_id = Some(uuid::Uuid::new_v4().to_string());
+            if field.field_id.is_none() {
+                field.field_id = Some(uuid::Uuid::new_v4().to_string());
+            }
         } else {
             field.field_id = Some(fields.first().unwrap().id.clone());
         }
@@ -260,10 +267,31 @@ async fn InsertFields(
             match fieldEnumType {
                 KindOfFieldType::ENUM => {
                     if let Some(enums) = enumOptions.as_ref() {
+                        let expression =
+                            GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string())
+                                .unwrap();
+                        let optionResult = fetchDataAsync::<EnumOptionsResultData>(
+                            &expression,
+                            &[fieldId, formId],
+                            transaction,
+                        )
+                        .await?;
+
                         for enumOption in enums.into_iter() {
+                            let enumOptionId;
+                            let foundEnumOptionId = optionResult
+                                .iter()
+                                .find(|s| s.enum_option.eq(&enumOption.option));
+                            if foundEnumOptionId.is_none() {
+                                enumOptionId = uuid::Uuid::new_v4().to_string();
+                            } else {
+                                enumOptionId = foundEnumOptionId.unwrap().id.clone();
+                            }
+
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
                                 &[
+                                    &enumOptionId,
                                     fieldId,
                                     &enumOption.option,
                                     enumOption.position.as_ref().unwrap(),

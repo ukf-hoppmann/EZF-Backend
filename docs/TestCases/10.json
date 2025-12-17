@@ -289,28 +289,28 @@
             "field_order": 6
           },
           {
-              "field_id": null,
-              "field_name": "Durchf\u00fchrung m\u00f6glich?",
-              "field_type": "bool",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 7
+            "field_id": "e2c3485c-807e-418d-8687-4f06c3c138e1",
+            "field_name": "Durchf\u00fchrung m\u00f6glich?",
+            "field_type": "bool",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 7
           },
           {
-              "field_id": null,
-              "field_name": "MV Nummer",
-              "field_type": "str",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 8
+            "field_id": "318eb6eb-7e00-49c7-8d9f-cf3e167c1a3f",
+            "field_name": "MV Nummer",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 8
           },
           {
-              "field_id": null,
-              "field_name": "QC erfolgreich?",
-              "field_type": "bool",
-              "field_value": null,
-              "field_mandatory": false,
-              "field_order": 9
+            "field_id": "71cdeb11-2bb6-4fac-ae59-8acf8038cc0e",
+            "field_name": "QC erfolgreich?",
+            "field_type": "bool",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 9
           }
         ]
       },

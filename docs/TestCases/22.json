@@ -69,7 +69,7 @@
             ]
           },
           {
-            "field_id": "b4ddac87-c927-4fd6-9c0e-ecb8e8799000",
+            "field_id": "a1a9d262-8594-4ab5-9d11-a1c5be638c5c",
             "field_name": "Ambulanz/Einsender HumGen",
             "field_label": "Ambulanz/Einsender",
             "field_type": "enum",
@@ -109,7 +109,7 @@
             ]
           },
           {
-            "field_id": "b4ddac87-c927-4fd6-9c0e-ecb8e8799000",
+            "field_id": "7997fd25-02d0-44b8-a2db-fdf35be34b6c",
             "field_name": "Teilnahmeerkl\u00e4rung HumGen",
             "field_label": "Teilnahmeerkl\u00e4rung",
             "field_type": "bool",
