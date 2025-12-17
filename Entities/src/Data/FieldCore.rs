@@ -56,6 +56,8 @@ pub struct Field {
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct EnumOption {
+    #[serde(rename = "id")]
+    pub id: String,
     #[serde(rename = "option")]
     pub option: String,
     #[serde(rename = "position")]
