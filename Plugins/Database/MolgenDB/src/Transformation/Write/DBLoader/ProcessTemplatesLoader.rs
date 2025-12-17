@@ -283,7 +283,7 @@ async fn InsertFields(
                                 .iter()
                                 .find(|s| s.enum_option.eq(&enumOption.option));
                             if foundEnumOptionId.is_none() {
-                                enumOptionId = uuid::Uuid::new_v4().to_string();
+                                enumOptionId = enumOption.id.clone();
                             } else {
                                 enumOptionId = foundEnumOptionId.unwrap().id.clone();
                             }

@@ -401,7 +401,7 @@ async fn InsertFields(
                                 .iter()
                                 .find(|s| s.enum_option.eq(&enumOption.option));
                             if foundEnumOptionId.is_none() {
-                                enumOptionId = uuid::Uuid::new_v4().to_string();
+                                enumOptionId = enumOption.id.clone();
                             } else {
                                 enumOptionId = foundEnumOptionId.unwrap().id.clone();
                             }
@@ -616,6 +616,13 @@ async fn InsertFormFieldValues(
     }
 
     let formValueId = formValueIdResult.first().unwrap().id.clone();
+
+    Common::Logging::Logger::Log::Dump(
+        "Form value ID obtained: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Debug,
+        &[&formValueId],
+    );
 
     let fields = form.form_fields.as_ref().unwrap();
     for field in fields.iter() {
