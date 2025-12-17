@@ -47,7 +47,7 @@ pub(crate) async fn GetEnumOptions(
                 .iter()
                 .enumerate()
                 .map(|s| EnumOption {
-                    id: s.1.id.clone(),
+                    id: Some(s.1.id.clone()),
                     option: s.1.enum_option.clone(),
                     position: Some(s.1.position),
                     active: Some(s.1.active),
