@@ -70,13 +70,13 @@ pub(crate) async fn SetEnumValue(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    if let Some(enumOption) = value.as_str() {
+    if let Some(enumId) = value.as_str() {
         let expression =
             GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValue.to_string()).unwrap();
 
         let transactionResult = executeAsync(
             &expression,
-            &[formValueId, fieldId, &enumOption.to_string(), userId],
+            &[formValueId, fieldId, &enumId.to_string(), userId],
             transaction,
         )
         .await?;

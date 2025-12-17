@@ -130,19 +130,22 @@
             "field_id": "442f897e-8cd8-4b30-b37c-cf9908bec330",
             "field_name": "Sequenzierungsempfehlung",
             "field_type": "enum",
-            "field_value": "WES",
+            "field_value": "7170f335-a456-4c65-9f3b-e38e8cf700ee",
             "field_mandatory": false,
             "field_order": 11,
             "enum_options": [
               {
+                "id": "e8a54f00-0465-4cb3-a165-fe7fb5b62bef",
                 "option": "TSO500",
                 "position": 0
               },
               {
+                "id": "7170f335-a456-4c65-9f3b-e38e8cf700ee",
                 "option": "WES",
                 "position": 1
               },
               {
+                "id": "b65256c7-f558-47c3-815a-18761c622395",
                 "option": "WGS",
                 "position": 2
               }
@@ -183,31 +186,37 @@
             "field_id": "9ac1fae0-2748-43e8-abe8-924abc4143a3",
             "field_name": "Typ Tumor-Probe",
             "field_type": "enum",
-            "field_value": "Internes Resektat",
+            "field_value": "ed78c324-28dc-409a-9d6a-8ed2e28f8c12",
             "field_mandatory": false,
             "field_order": 1,
             "enum_options": [
               {
+                "id": "8e8793de-d515-4581-b141-dae27e8c8c83",
                 "option": "Interne Biopsie",
                 "position": 0
               },
               {
+                "id": "ed78c324-28dc-409a-9d6a-8ed2e28f8c12",
                 "option": "Internes Resektat",
                 "position": 1
               },
               {
+                "id": "91ebeff5-21ac-46f5-82c2-6fa5fff7277f",
                 "option": "Externe Biopsie",
                 "position": 2
               },
               {
+                "id": "e5e648a4-9789-4e91-bf17-c05bb6f22f6e",
                 "option": "Externes Resektat",
                 "position": 3
               },
               {
+                "id": "cc9bf0e1-d621-4dd6-a7a3-6d8e3840a3c6",
                 "option": "Sonstiges (Liquid biopsy, Zytologie)",
                 "position": 4
               },
               {
+                "id": "ef32ccfd-a156-4cee-9fdb-3689db7295c8",
                 "option": "Blut HemTumor",
                 "position": 5
               }
@@ -225,23 +234,27 @@
             "field_id": "3384023c-7443-4aa3-ae43-cea80540102b",
             "field_name": "Typ Keimbahn-Probe",
             "field_type": "enum",
-            "field_value": "Blut",
+            "field_value": "a9ddc06f-1578-4500-8708-f50e00478997",
             "field_mandatory": false,
             "field_order": 3,
             "enum_options": [
               {
+                "id": "a9ddc06f-1578-4500-8708-f50e00478997",
                 "option": "Blut",
                 "position": 0
               },
               {
+                "id": "7df4040a-3f4b-4425-bdf0-f2ddab46d2e3",
                 "option": "Hautstanze",
                 "position": 1
               },
               {
+                "id": "bbf3e6c0-d324-496b-841b-b86ad7b855b6",
                 "option": "Haare",
                 "position": 2
               },
               {
+                "id": "bfa25971-6dac-4e30-8405-2bf177801210",
                 "option": "Entf\u00e4llt, da Panel",
                 "position": 3
               }
