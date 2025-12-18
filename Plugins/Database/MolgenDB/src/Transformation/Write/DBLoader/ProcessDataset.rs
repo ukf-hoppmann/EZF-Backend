@@ -202,6 +202,7 @@ async fn InsertForms(
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
     let loading = true;
+    let mut hasErrors = false;
     let processId = process.process_id.as_mut().unwrap();
     let mut tmpProcessValueId = Uuid::new_v4().to_string();
 
@@ -281,6 +282,7 @@ async fn InsertForms(
         InsertValues(
             new,
             loading, // Indicates if value inserting based on loader
+            &mut hasErrors,
             form,
             userId,
             patientId,
@@ -294,6 +296,12 @@ async fn InsertForms(
             transaction,
         )
         .await?;
+    }
+
+    if hasErrors {
+        return Err(WeldsError::InsertFailed(
+            "- One or more field values could not be set due loading data".to_string(),
+        ));
     }
 
     Ok(*affectedRows)
@@ -402,18 +410,18 @@ async fn InsertFields(
                                 .find(|s| s.enum_option.eq(&enumOption.option));
                             if foundEnumOptionId.is_none() {
                                 if enumOption.id.is_none() {
-                                    enumOptionId = uuid::Uuid::new_v4().to_string();
+                                    enumOptionId = Some(uuid::Uuid::new_v4().to_string());
                                 } else {
-                                    enumOptionId = enumOption.id.as_ref().unwrap().clone();
+                                    enumOptionId = enumOption.id.clone();
                                 }
                             } else {
-                                enumOptionId = foundEnumOptionId.unwrap().id.clone();
+                                enumOptionId = Some(foundEnumOptionId.unwrap().id.clone());
                             }
 
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
                                 &[
-                                    &enumOptionId,
+                                    enumOptionId.as_ref().unwrap(),
                                     fieldId,
                                     &enumOption.option,
                                     enumOption.position.as_ref().unwrap(),
@@ -445,6 +453,7 @@ async fn InsertFields(
 pub(crate) async fn InsertValues(
     new: bool,
     loading: bool,
+    hasErrors: &mut bool,
     form: &Form,
     userId: &String,
     patientId: &mut String,
@@ -566,6 +575,7 @@ pub(crate) async fn InsertValues(
 
     InsertFormFieldValues(
         loading,
+        hasErrors,
         form,
         userId,
         processValueId,
@@ -582,6 +592,7 @@ pub(crate) async fn InsertValues(
 
 async fn InsertFormFieldValues(
     loading: bool,
+    hasErrors: &mut bool,
     form: &Form,
     userId: &String,
     processValueId: &String,
@@ -659,6 +670,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Enum id {} invalid and enum value was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateEnumValue(&formValueId, fieldId, userId, transaction)
@@ -692,6 +726,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::TextValue::GetTextValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Text value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateTextValue(&formValueId, fieldId, userId, transaction)
@@ -723,6 +780,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::DatetimeValue::GetDateValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Date value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
@@ -753,6 +833,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::DatetimeValue::GetDatetimeValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Datetime value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateDatetimeValue(&formValueId, fieldId, userId, transaction)
@@ -784,6 +887,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::BooleanValue::GetBoolValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Boolean value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateBooleanValue(&formValueId, fieldId, userId, transaction)
@@ -815,6 +941,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::NumberValue::GetIntValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Integer value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateNumberValue(&formValueId, fieldId, userId, transaction)
@@ -846,6 +995,29 @@ async fn InsertFormFieldValues(
                                 transaction,
                             )
                             .await?;
+                            if crate::Transformation::Query::Entities::NumberValue::GetFloatValue(
+                                fieldId,
+                                &patientId,
+                                &processValueId,
+                                &formId,
+                                transaction,
+                            )
+                            .await?
+                            .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Float value {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
                         } else {
                             *affectedRows +=
                                 InvalidateNumberValue(&formValueId, fieldId, userId, transaction)

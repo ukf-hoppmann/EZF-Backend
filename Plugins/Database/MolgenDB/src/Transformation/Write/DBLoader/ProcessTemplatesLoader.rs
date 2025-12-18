@@ -284,18 +284,18 @@ async fn InsertFields(
                                 .find(|s| s.enum_option.eq(&enumOption.option));
                             if foundEnumOptionId.is_none() {
                                 if enumOption.id.is_none() {
-                                    enumOptionId = uuid::Uuid::new_v4().to_string();
+                                    enumOptionId = Some(uuid::Uuid::new_v4().to_string());
                                 } else {
-                                    enumOptionId = enumOption.id.as_ref().unwrap().clone();
+                                    enumOptionId = enumOption.id.clone();
                                 }
                             } else {
-                                enumOptionId = foundEnumOptionId.unwrap().id.clone();
+                                enumOptionId = Some(foundEnumOptionId.unwrap().id.clone());
                             }
 
                             let transactionResult = executeAsync(
                                 insertEnumOptionExpression,
                                 &[
-                                    &enumOptionId,
+                                    enumOptionId.as_ref().unwrap(),
                                     fieldId,
                                     &enumOption.option,
                                     enumOption.position.as_ref().unwrap(),

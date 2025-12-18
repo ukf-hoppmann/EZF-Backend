@@ -46,23 +46,27 @@
             "field_label": "Versicherungsverh\u00e4ltnis",
             "field_type": "enum",
             "field_mandatory": false,
-            "field_value": "gesetzlich",
+            "field_value": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
             "field_order": 2,
             "active": true,
             "enum_options": [
               {
+                "id": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
                 "option": "gesetzlich",
                 "position": 0
               },
               {
+                "id": "4dd63ef5-e1fb-4c9c-aca2-6a30fbe4f0fd",
                 "option": "privat",
                 "position": 1
               },
               {
+                "id": "72b101e0-af13-4391-85bf-1cb35df3268b",
                 "option": "beihilfeberechtigt",
                 "position": 2
               },
               {
+                "id": "1c1adbe9-24e9-4d7a-bc94-136b5c0a4fa9",
                 "option": "anderes",
                 "position": 3
               }
@@ -74,35 +78,42 @@
             "field_label": "Ambulanz/Einsender",
             "field_type": "enum",
             "field_mandatory": false,
-            "field_value": "Neurozentrum",
+            "field_value": "03be0d53-723e-4fea-9a2d-2cae80d7ec22",
             "field_order": 3,
             "active": true,
             "enum_options": [
               {
+                "id": "fb8669a6-52e0-4e9f-a99c-1c230c9b48d2",
                 "option": "HG",
                 "position": 0
               },
               {
+                "id": "a5be7bdc-72d0-421a-ab3a-d0161ce99d4f",
                 "option": "FZSE",
                 "position": 1
               },
               {
+                "id": "96f74a3d-038a-4a7e-8ccd-4cd8ebcded28",
                 "option": "Psychiatrie",
                 "position": 2
               },
               {
+                "id": "92928a51-1382-4cd8-b539-5b997a08953f",
                 "option": "Kinderklinik",
                 "position": 3
               },
               {
+                "id": "03be0d53-723e-4fea-9a2d-2cae80d7ec22",
                 "option": "Neurozentrum",
                 "position": 4
               },
               {
+                "id": "b537e6e3-8980-415c-9bba-72df44cc881e",
                 "option": "Augenklinik",
                 "position": 5
               },
               {
+                "id": "1a1bcb5e-ba61-4b7b-971d-124f5ab94532",
                 "option": "Pneumologie",
                 "position": 6
               }

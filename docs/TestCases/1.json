@@ -105,22 +105,27 @@
             "field_order": 10,
             "enum_options": [
               {
+                "id": "fd893123-d1e4-4c3f-81c3-9c8d81955c02",
                 "option": "Therapie nicht ausgesch\u00f6pft",
                 "position": 0
               },
               {
+                "id": "03105bef-aab3-4bba-ab16-e441499ff990",
                 "option": "Dx in den letzten 2 Jahren",
                 "position": 1
               },
               {
+                "id": "5793e894-0c64-4955-9417-edd29972f86f",
                 "option": "Einwilligung verweigert",
                 "position": 2
               },
               {
+                "id": "f9e28c2e-d294-4abf-9ffe-2fc5a94d4cd5",
                 "option": "Einwilligungsdokumente nicht zur\u00fcckgehalten",
                 "position": 3
               },
               {
+                "id": "e4f4d132-c8aa-45bd-a778-67d9d0ce8108",
                 "option": "Andere patientenbezogene Gr\u00fcnde",
                 "position": 4
               }
@@ -269,14 +274,17 @@
             "field_order": 4,
             "enum_options": [
               {
+                "id": "fa963d81-600b-494f-9fd6-a46db62cff6d",
                 "option": "TSO500",
                 "position": 0
               },
               {
+                "id": "9059d726-a2da-47dc-a899-43effb118392",
                 "option": "WES",
                 "position": 1
               },
               {
+                "id": "2ce13b6e-9419-4929-a32a-9f40f737a046",
                 "option": "WGS",
                 "position": 2
               }

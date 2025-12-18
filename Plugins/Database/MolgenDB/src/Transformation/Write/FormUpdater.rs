@@ -103,10 +103,11 @@ pub(crate) async fn InsertOrUpdateForm(
         }
     }
 
+    let loading = false;
+    let mut hasErrors = false;
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 5 == params.len() {
-        let loading = false;
         let new = params[0].trim().to_lowercase().parse::<bool>().unwrap();
         let ref mut processValueId = params[1].trim().to_lowercase().to_string();
         let ref mut patientId = params[2].trim().to_lowercase().to_string();
@@ -119,6 +120,7 @@ pub(crate) async fn InsertOrUpdateForm(
                 InsertValues(
                     new,
                     loading, // Indicates if value inserting based on loader
+                    &mut hasErrors,
                     form,
                     userId,
                     patientId,
@@ -160,6 +162,12 @@ pub(crate) async fn InsertOrUpdateForm(
                 }
             }
         }
+    }
+
+    if hasErrors {
+        return Err(WeldsError::InsertFailed(
+            "- One or more field values could not be set due persisting data".to_string(),
+        ));
     }
 
     Ok(*affectedRows)
