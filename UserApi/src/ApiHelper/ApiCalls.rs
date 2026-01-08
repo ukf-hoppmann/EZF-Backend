@@ -1,19 +1,39 @@
 /// Helper functions for API calls related to user, patient, process, and form management.
 ///
-/// This module provides concrete implementations for various API endpoints, including:
-/// - Loading datasets and process templates
-/// - Persisting users and patients
-/// - Initializing user group configurations
-/// - Querying table row counts
-/// - Retrieving patient lists and process lists
-/// - Fetching processes and forms by ID
-/// - Getting view data by process ID
-/// - Persisting process forms and patient data
+/// This module provides functions to interact with plugins and database operations,
+/// including loading datasets, templates, persisting users and patients, retrieving lists,
+/// and handling process and form data.
 ///
-/// The functions interact with plugins and database handlers, encode data as needed,
-/// and handle serialization/deserialization of results and errors.
-/// Error handling is performed via `anyhow::Result` and custom error types.
+/// # Functions
 ///
+/// - `processDatasetLoader`: Loads a dataset for a user and returns an optional error.
+/// - `processProcessesTemplateLoader`: Loads a process template for a user and returns an optional error.
+/// - `processLoader`: Loads either a dataset or a template based on the `isTemplate` flag.
+/// - `processSystemtUser`: Persists a system user to the database.
+/// - `processInitUsergroupsConfiguration`: Initializes user group configuration in the database.
+/// - `processPersistUser`: Persists a user to the database, with support for system users.
+/// - `processGetTableCount`: Retrieves the row count for a specified table.
+/// - `processGetPatientList`: Retrieves a list of patients for a user.
+/// - `getProcessListByTemplate`: Retrieves a list of template processes.
+/// - `processGetTemplateProcess`: Retrieves a template process by its ID.
+/// - `processGetTemplateForm`: Retrieves a template form by process and form ID.
+/// - `processGetFormByFormId`: Retrieves a form by process value and form ID.
+/// - `processGetProcessById`: Retrieves a process by its value ID.
+/// - `processGetProcessListByPatientId`: Retrieves a list of processes for a patient ID.
+/// - `processGetViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
+/// - `processGetViewByProcessId`: Retrieves a view by process ID, returning a list of patients.
+/// - `processPersistProcessForm`: Persists a process form for a user, patient, and process.
+/// - `processPersistPatient`: Persists a patient for a user.
+///
+/// # Errors
+///
+/// Many functions return `Result` or `Option<ErrorData>` to indicate possible errors during
+/// serialization, plugin application, or database operations.
+///
+/// # Dependencies
+///
+/// Relies on entities, infrastructure, and use case modules for data structures and operations.
+/// Uses `serde_json` for serialization and `base64` for encoding data.
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
@@ -245,10 +265,6 @@ pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> R
     returnValue
 }
 
-/*
-    This function is used to process the get patient list from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetPatientList(
     userIdent: &str,
     query: Option<&String>,
@@ -286,10 +302,6 @@ pub(crate) fn processGetPatientList(
     returnValue
 }
 
-/*
-    This function is used to process the get process template list from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
@@ -316,10 +328,6 @@ pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
     returnValue
 }
 
-/*
-    This function is used to process the get process by process id from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -352,10 +360,6 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     returnValue
 }
 
-/*
-    This function is used to process the get form by form id from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -391,10 +395,6 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
     returnValue
 }
 
-/*
-    This function is used to process the get form by form id from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -429,10 +429,6 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
     returnValue
 }
 
-/*
-    This function is used to process the get process by process id from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -465,10 +461,6 @@ pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     returnValue
 }
 
-/*
-    This function is used to process the get process list by patient id from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
@@ -576,10 +568,6 @@ pub(crate) fn processGetViewByProcessId(
     returnValue
 }
 
-/*
-    This function is used to process the persist process form from the Api endpoint
-    It is the concrete implementation of the Api call
-*/
 pub(crate) fn processPersistProcessForm(
     username: &str,
     isNew: bool,

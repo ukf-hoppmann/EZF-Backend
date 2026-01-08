@@ -57,6 +57,9 @@ pub(crate) mod FunctionFactory {
                     super::Builder::BuildProcessTemplateLoader(params)
                 }
                 ProcessTrackerFuncton::DatasetLoader => super::Builder::BuildDatasetLoader(params),
+                UseCases::Protocol::ProcessTrackerFuncton::PersistAllPatientsForDebug => {
+                    super::Builder::BuildPersistAllPatientsForDebug(params)
+                }
             }
         } else {
             GeneralFunctionFactory::CreateProtocol(function, params)

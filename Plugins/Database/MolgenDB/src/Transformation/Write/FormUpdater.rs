@@ -1,34 +1,38 @@
-/// Inserts or updates a `Form` record in the database based on the provided expressions and user context.
+/// Inserts or updates a form and its associated values in the database.
 ///
 /// This asynchronous function performs the following steps:
-/// 1. Retrieves the user by `username` using a query expression.
-/// 2. If the user does not exist, returns a `WeldsError::InsertFailed`.
-/// 3. Parses the first expression to determine which SQL scripts to use for insert/update operations.
-/// 4. Extracts parameters from the expression, including flags and identifiers.
-/// 5. Decodes a base64-encoded JSON string representing a `Form`.
-/// 6. Deserializes the JSON into a `Form` struct.
-/// 7. Calls `InsertValues` to perform the actual insert or update operation in the database.
-/// 8. Returns the number of affected rows or an error.
+/// 1. Retrieves the user by username. Returns an error if the user is not found.
+/// 2. Parses the provided expressions to determine the required SQL write expressions for
+///    inserting or updating process and form values.
+/// 3. Decodes and deserializes the form data from a base64-encoded JSON string.
+/// 4. Fetches or creates the necessary form value data and IDs.
+/// 5. Inserts or updates the form values in the database.
+/// 6. Updates the repository with the persisted form data for further use.
 ///
 /// # Arguments
 /// * `username` - The name of the user performing the operation.
-/// * `expressions` - A vector of strings containing the operation parameters and SQL script identifiers.
+/// * `expressions` - A vector of strings containing encoded parameters and SQL expression types.
+/// * `repository` - A mutable reference to a `PersistDataRepository` for storing the result.
 /// * `transaction` - A reference to the database transaction client.
 ///
 /// # Returns
-/// * `Ok(u64)` - The number of affected rows if the operation is successful.
-/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
+/// Returns the number of affected rows on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 /// Returns an error if:
-/// - The user is not found in the database.
-/// - Any of the required parameters are missing or invalid.
-/// - The base64 decoding or JSON deserialization fails.
-/// - The database operation fails.
+/// - The user is not found.
+/// - The input parameters are invalid or cannot be parsed.
+/// - Any database operation fails.
+/// - One or more field values could not be persisted.
 ///
 /// # Example
 /// ```ignore
-/// let affected = InsertOrUpdateForm("alice", &expressions, &transaction).await?;
+/// let affected_rows = InsertOrUpdateForm(
+///     "username",
+///     &expressions,
+///     &mut repository,
+///     transaction
+/// ).await?;
 /// ```
 use crate::{
     DataAccess::{
@@ -38,7 +42,7 @@ use crate::{
     InternalData::users::DBUser,
     Transformation::{
         Query::FormFieldsByFormId::CreateFormFieldsByFormId,
-        Write::DBLoader::ProcessDataset::InsertValues,
+        Write::DBLoader::ProcessDataset::{FetchFormValueData, FetchFormValueId, InsertValues},
     },
 };
 use base64::{engine::general_purpose, Engine};
@@ -117,19 +121,36 @@ pub(crate) async fn InsertOrUpdateForm(
             let json = String::from_utf8(decodedJson).unwrap();
             let formResult = serde_json::from_str::<Form>(&json);
             if let Ok(form) = formResult.as_ref() {
-                InsertValues(
+                let ref formId = form.form_id.as_ref().unwrap().clone();
+                let formPosition = form.form_position;
+
+                let ref formValueData = FetchFormValueData(
                     new,
+                    loading,
+                    affectedRows,
+                    formId,
+                    formPosition,
+                    userId,
+                    processId,
+                    patientId,
+                    processValueId,
+                    insertFormValuesExpression,
+                    insertProcessValuesExpression,
+                    updateProcessValuesExpression,
+                    transaction,
+                )
+                .await?;
+
+                let ref formValueId = FetchFormValueId(formValueData);
+
+                InsertValues(
                     loading, // Indicates if value inserting based on loader
                     &mut hasErrors,
                     form,
                     userId,
                     patientId,
-                    processId,
                     processValueId,
-                    insertFormValuesExpression,
-                    updateFormValuesExpression,
-                    insertProcessValuesExpression,
-                    updateProcessValuesExpression,
+                    formValueId,
                     affectedRows,
                     transaction,
                 )

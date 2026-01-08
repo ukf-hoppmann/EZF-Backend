@@ -8,7 +8,8 @@
     [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
     [{ "key": "PersistProcessForm" }, "ProcessTracker"],
     [{ "key": "DatasetLoader" }, "ProcessTracker"],
-    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"]
+    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"],
+    [{ "key": "PersistAllPatientsForDebug" }, "ProcessTracker"]
   ],
   "loglevel": "info",
   "apikey": "1234",

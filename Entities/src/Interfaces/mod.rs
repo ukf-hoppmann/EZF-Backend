@@ -54,6 +54,8 @@ custom_derive! {
         // loader ---------------
         DATASETLOADER = 0x20,
         PROCSSTEMPLATELOADER = 0x21,
+        // for debugging ----------
+        PERSISTALLPATIENTSFORANALYSIS = 0x200,
     }
 }
 

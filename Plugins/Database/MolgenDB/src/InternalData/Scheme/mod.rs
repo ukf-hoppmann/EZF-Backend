@@ -892,6 +892,9 @@ impl OdbcSupportedType for ProcessFieldsByFormsResultData {
 pub(crate) struct FormValueIdResultData {
     #[welds(primary_key)]
     pub id: String,
+    pub createdAt: NaiveDateTime,
+    pub changedAt: NaiveDateTime,
+    pub createdBy: String,
 }
 
 impl OdbcSupportedType for FormValueIdResultData {
@@ -921,6 +924,7 @@ pub(crate) struct EnumOptionResultData {
     #[welds(primary_key)]
     pub id: String,
     pub option: String,
+    pub formValueId: String,
 }
 
 impl OdbcSupportedType for EnumOptionResultData {
@@ -937,6 +941,9 @@ impl OdbcSupportedType for EnumOptionResultData {
                 2 => {
                     this.option = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
                 _ => unreachable!(),
             }
         }
@@ -951,6 +958,7 @@ pub(crate) struct TextValueResultData {
     #[welds(primary_key)]
     pub id: String,
     pub value: Option<String>,
+    pub formValueId: String,
 }
 
 impl OdbcSupportedType for TextValueResultData {
@@ -967,6 +975,9 @@ impl OdbcSupportedType for TextValueResultData {
                 2 => {
                     this.value = Some(cursor.get_data::<String>(i as u16)?.unwrap());
                 }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
                 _ => unreachable!(),
             }
         }
@@ -981,6 +992,7 @@ pub(crate) struct NumberValueResultData {
     #[welds(primary_key)]
     pub id: String,
     pub value: Option<f64>,
+    pub formValueId: String,
 }
 
 impl OdbcSupportedType for NumberValueResultData {
@@ -997,6 +1009,9 @@ impl OdbcSupportedType for NumberValueResultData {
                 2 => {
                     this.value = Some(cursor.get_data::<f64>(i as u16)?.unwrap());
                 }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
                 _ => unreachable!(),
             }
         }
@@ -1011,6 +1026,7 @@ pub(crate) struct DatetimeValueResultData {
     #[welds(primary_key)]
     pub id: String,
     pub timestamp: Option<NaiveDateTime>,
+    pub formValueId: String,
 }
 
 impl OdbcSupportedType for DatetimeValueResultData {
@@ -1044,6 +1060,10 @@ impl OdbcSupportedType for DatetimeValueResultData {
                         .unwrap(),
                     );
                 }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+
                 _ => unreachable!(),
             }
         }
@@ -1058,6 +1078,7 @@ pub(crate) struct BooleanValueResultData {
     #[welds(primary_key)]
     pub id: String,
     pub value: Option<bool>,
+    pub formValueId: String,
 }
 
 impl OdbcSupportedType for BooleanValueResultData {
@@ -1073,6 +1094,9 @@ impl OdbcSupportedType for BooleanValueResultData {
                 }
                 2 => {
                     this.value = Some(cursor.get_data::<bool>(i as u16)?.unwrap());
+                }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

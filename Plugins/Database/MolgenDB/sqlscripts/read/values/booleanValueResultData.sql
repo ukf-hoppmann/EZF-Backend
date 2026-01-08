@@ -2,6 +2,7 @@ WITH booleanValueResultData AS (
 SELECT DISTINCT
 	booleanvalues.id AS id
 	,booleanvalues.value AS [value]
+	,booleanvalues.form_value_id AS formValueId
 FROM boolean_values booleanvalues
 INNER JOIN form_values fv ON
 	fv.id = booleanvalues.form_value_id

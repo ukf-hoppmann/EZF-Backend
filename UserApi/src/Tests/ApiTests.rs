@@ -1,21 +1,23 @@
 //! # ApiTests Module
 //!
 //! This module contains integration and unit tests for the UserApi REST API.
-//! It uses Rocket's local client to simulate HTTP requests and validate API endpoints.
+//! It uses Rocket's local client to simulate HTTP requests and test API endpoints, as well as
+//! directly invokes internal logic for protocol and process handling.
 //!
 //! ## Helper Functions
 //! - `getClient`: Initializes and returns a Rocket test client with the configured routes and settings.
 //! - `prepareHeader`: Adds standard headers (such as the API key) to a request for authentication.
 //!
 //! ## Tests
-//! - `misc`: Tests the protocol builder and patient manager logic by simulating a process data retrieval and printing the result.
-//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API helper function and prints the returned JSON data.
-//! - `test_getProcessListByPiz`: Sends a GET request to `/getProcessListByIdTest` with query parameters and prints the response status and body.
-//! - `test_getTest`: Checks if the `/test` endpoint is running and returns an OK status.
-//! - `test_loadPatientList`: Sends a GET request to `/getPatientListTest` with query parameters, asserts the response is OK, and prints the response body.
+//! - `misc`: Tests the protocol builder and patient manager logic for loading process data by process ID.
+//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API call and prints the returned JSON data.
+//! - `test_getProcessListByPiz`: Sends a GET request to `/getProcessListByIdTest` with query parameters and prints the response.
+//! - `test_getTest`: Checks if the `/test` endpoint is running and returns HTTP 200 OK.
+//! - `test_loadPatientList`: Sends a GET request to `/getPatientListTest` and asserts that the response is HTTP 200 OK.
 //!
 //! ## Usage
 //! These tests are intended to be run with `cargo test` and require the appropriate API and database setup.
+//! They provide coverage for both internal logic and external API endpoints.
 #[cfg(test)]
 mod tests {
     use crate::ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp};

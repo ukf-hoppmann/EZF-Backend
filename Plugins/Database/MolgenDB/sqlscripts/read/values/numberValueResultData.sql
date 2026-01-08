@@ -2,6 +2,7 @@ WITH numberValueResultData AS (
 SELECT DISTINCT
 	numbervalues.id AS id
 	,numbervalues.value AS [value]
+	,numbervalues.form_value_id AS formValueId
 FROM number_values numbervalues
 INNER JOIN form_values fv ON
 	fv.id = numbervalues.form_value_id

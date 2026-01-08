@@ -2,6 +2,7 @@ WITH enumOptionResultData AS (
 SELECT DISTINCT
 	enumoptions.id AS id
 	,enumoptions.enum_option AS [option]
+	,ev.form_value_id AS formValueId
 FROM enum_options enumoptions
 INNER JOIN enum_values ev ON
 	ev.enum_id = enumoptions.id

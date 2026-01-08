@@ -87,9 +87,9 @@
       },
       "args": [
         "-u",
-        "-d",
+        //"-d",
         "-l",
-        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases"
+        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases/1.json"
       ],
       "cwd": "${workspaceFolder}"
     }

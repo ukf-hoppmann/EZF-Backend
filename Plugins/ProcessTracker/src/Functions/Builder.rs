@@ -112,3 +112,14 @@ pub(crate) fn BuildDatasetLoader(params: &str) -> Protocol {
     )
     .build()
 }
+
+pub(crate) fn BuildPersistAllPatientsForDebug(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS,
+        KindOfRepoType::PERSISTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}

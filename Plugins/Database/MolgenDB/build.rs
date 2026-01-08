@@ -19,7 +19,7 @@ use std::fs;
 
 macro_rules! p {
     ($($tokens: tt)*) => {
-        println!("{}", format!($($tokens)*))
+        println!("cargo::warning={}", format!($($tokens)*))
     }
 }
 
@@ -30,7 +30,10 @@ fn main() {
         Err(_) => false,
     };
 
-    p!("-- build molgen database plugin");
+    #[cfg(feature = "analyse_db")]
+    p!("-- build molgen database plugin with analyse database feature",);
+    #[cfg(feature = "noanalyse_db")]
+    p!("-- build molgen database plugin without analyse database feature",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

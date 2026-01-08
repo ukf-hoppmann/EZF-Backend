@@ -3,6 +3,7 @@ SELECT DISTINCT
 	enumvalues.id AS id
 	,enumvalues.enum_id AS enum_id
 	,enumoptions.enum_option AS [option]
+	,enumvalues.form_value_id AS formValueId
 FROM enum_values enumvalues
 INNER JOIN enum_options enumoptions ON
 	enumoptions.id = enumvalues.enum_id
@@ -18,4 +19,4 @@ WHERE
 	AND enumvalues.form_value_id = @p5
 	AND enumvalues.active = 1
 )
-SELECT * FROM enumValueResultData
+SELECT DISTINCT * FROM enumValueResultData

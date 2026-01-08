@@ -1,12 +1,17 @@
 [package]
 name = "MolgenDB"
-version = "1.7.103"
+version = "1.7.105"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Molgen database access (MS SQL Server)"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
+
+[features]
+default = ["noanalyse_db"]
+analyse_db = []
+noanalyse_db = []
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
@@ -29,6 +34,7 @@ rust-embed = "8.2.0"
 enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 function_name = "0.3.0"
+string-builder = "0.2.0"
 tiberius = { version = "0.12.3", features = ["chrono"] }
 tokio = { version = "1", features = ["full"] }
 chrono = { version = "*", features = ["serde"] }

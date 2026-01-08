@@ -2,6 +2,7 @@ WITH datetimeValueResultData AS (
 SELECT DISTINCT
 	dattimevalues.id AS id
 	,dattimevalues.start AS [timestamp]
+	,dattimevalues.form_value_id AS formValueId
 FROM datetime_values dattimevalues
 INNER JOIN form_values fv ON
 	fv.id = dattimevalues.form_value_id

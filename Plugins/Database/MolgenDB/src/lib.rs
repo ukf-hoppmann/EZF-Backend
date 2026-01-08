@@ -93,7 +93,7 @@ pub(crate) fn logErrorMessage(
         .unwrap();
 
     Common::Logging::Logger::Log::Dump(
-        "Internal {} -> function ID: {}, detail: {}",
+        "Internal {} -> function ID: {}, error: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Error,
         &[
@@ -103,7 +103,7 @@ pub(crate) fn logErrorMessage(
                 .detailedMessage
                 .as_ref()
                 .map(|s| s.as_str())
-                .unwrap_or(""),
+                .unwrap_or(errorData.userMessage.as_str()),
         ],
     );
 }

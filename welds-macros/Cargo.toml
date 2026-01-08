@@ -1,7 +1,7 @@
 [package]
 name = "welds-macros"
 authors = ["Lex Childs <lexchilds@gmail.com>"]
-version = "1.7.103"
+version = "1.7.105"
 edition = "2021"
 license = "BSD-3-Clause"
 categories = ["database"]

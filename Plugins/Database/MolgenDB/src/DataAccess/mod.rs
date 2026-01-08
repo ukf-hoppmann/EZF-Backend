@@ -207,15 +207,6 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryEnumValueResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_ENUMVALUERESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
                 QueryType::QueryFormIdByFormNameResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMNAMERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -368,6 +359,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryBooleanValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_BOOLEANVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryEnumValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_ENUMVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

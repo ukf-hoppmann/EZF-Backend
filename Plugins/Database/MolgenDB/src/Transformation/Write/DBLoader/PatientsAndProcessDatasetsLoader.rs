@@ -153,7 +153,6 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
             insertEnumOptionExpression,
             insertFormFieldExpression,
             insertFormValuesExpression,
-            updateFormValuesExpression,
             insertProcessValuesExpression,
             updateProcessValuesExpression,
             affectedRows,
