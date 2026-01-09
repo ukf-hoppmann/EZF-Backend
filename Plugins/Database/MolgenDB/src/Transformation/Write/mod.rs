@@ -6,7 +6,7 @@
 //! - `FormUpdater`: Handles updates to form-related data in the database.
 //! - `PatientUpdater`: Manages updates to patient information in the database.
 //! - `UserUpdater`: Responsible for updating user data in the database.
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) mod Analysis;
 pub(crate) mod DBLoader;
 pub(crate) mod Entities;

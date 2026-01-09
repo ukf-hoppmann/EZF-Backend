@@ -25,11 +25,6 @@ use rocket_okapi::okapi::openapi3::{
 use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
 use Infrastructure::MainSetup::MainConfigFactory;
 
-/*
-    This struct is a request guard for rocket
-    It checks if the api key is valid
-*/
-
 #[derive(Debug)]
 pub struct ApiKey<'r>(pub &'r str);
 
@@ -66,9 +61,6 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
     }
 }
 
-/*
-    This function returns the open api request input for the api key
-*/
 impl<'r> OpenApiFromRequest<'r> for ApiKey<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::gen::OpenApiGenerator,

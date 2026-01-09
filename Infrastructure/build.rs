@@ -30,7 +30,7 @@ fn main() {
         Err(_) => false,
     };
 
-    p!("-- build infrastructure library");
+    p!("-- a infrastructure library was built");
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

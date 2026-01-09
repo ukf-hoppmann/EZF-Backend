@@ -30,7 +30,7 @@ fn main() {
         Err(_) => false,
     };
 
-    p!("-- build usecases library");
+    p!("-- a usecases library was built");
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

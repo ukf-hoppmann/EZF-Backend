@@ -1,34 +1,46 @@
-/// `JwTokenManager` is responsible for managing JWT-based authentication and authorization logic,
-/// including token decoding, user identification, user group validation, and session management.
-/// It implements the `IAuthorize` trait and provides methods for:
-/// - Extracting session IDs from JWT claims
-/// - Creating user objects from JWT claims
-/// - Generating user identifiers with optional user group simulation
-/// - Validating user group membership
-/// - Managing OIDC public key retrieval and caching
-/// - Handling login/logout flows, including cookie management and token persistence
-/// - Adding, removing, and retrieving tokens associated with session IDs
+/// `JwTokenManager` is responsible for managing JWT tokens, user authentication, and session cookies.
+/// It implements the `IAuthorize` trait, providing methods for extracting session IDs, creating user objects,
+/// generating user identifiers, validating user groups, and handling OpenID public key configuration.
+/// The struct also supports simulation of user groups for testing purposes.
 ///
-/// # Simulation Support
-/// The struct supports simulation of user and user group for testing purposes via the
-/// `simulateduser` and `simulatedusergroup` fields.
+/// # Fields
+/// - `oiconfig`: Stores OpenID configuration as a JSON value.
+/// - `oipublickey`: Holds the OpenID public key as a string.
+/// - `tokens`: Maps session IDs to JWT tokens.
+/// - `simulateduser`: Optionally stores a simulated user identifier (for testing).
+/// - `simulatedusergroup`: Optionally stores a simulated user group (for testing).
 ///
-/// # Thread Safety
-/// The `JwTokenFactory` module provides a singleton instance of `JwTokenManager` protected by a mutex
-/// for safe concurrent access across threads.
+/// # Key Methods
+/// - `GetSid`: Extracts the session ID from JWT claims.
+/// - `CreateUserObject`: Constructs a user object from JWT claims.
+/// - `CreateIdentifier`: Generates a unique user identifier, optionally supporting user groups.
+/// - `HasValidUserGroup`: Checks if the JWT contains a valid user group.
+/// - `saveOiPublicKey`: Reads and saves the OpenID public key from configuration.
+/// - `CreateUserFirstLastName`: Extracts first and last name from JWT claims.
+/// - `isSimulatedUserGroup`: Checks if user group simulation is active.
+/// - `readoiconfig`: Reads OpenID configuration from a remote endpoint.
+/// - `saveOiConfig`: Saves OpenID configuration.
+/// - `login`: Authenticates a user, sets session cookies, and persists user data.
+/// - `logout`: Logs out a user and removes session cookies.
+/// - `addToken`: Adds a JWT token to the session map.
+/// - `removeToken`: Removes a JWT token from the session map.
+/// - `getToken`: Retrieves a JWT token by session ID.
 ///
-/// # Example Usage
-/// Use the `JwTokenFactory` module functions to perform login, logout, and user group checks:
-/// - `JwTokenFactory::Login(token, cookies, audience_id)`
-/// - `JwTokenFactory::Logout(token, cookies, audience_id)`
-/// - `JwTokenFactory::HasValidUserGroup(jwt, usergroupkeys)`
+/// ---
 ///
-/// # Dependencies
-/// Relies on external crates such as `chrono`, `jsonwebtoken`, `rocket`, `serde_json`, and project-specific modules
-/// for configuration, logging, and HTTP requests.
+/// `JwTokenFactory` is a singleton wrapper around `JwTokenManager`, providing thread-safe access to JWT management functions.
 ///
-/// # Note
-/// Some methods are intended for simulation and testing only, as indicated in the comments.
+/// # Key Functions
+/// - `Login`: Authenticates a user and manages session cookies.
+/// - `Logout`: Logs out a user and removes session cookies.
+/// - `HasValidUserGroup`: Checks if a JWT contains a valid user group.
+/// - `CreateUserFirstLastName`: Extracts first and last name from JWT claims.
+/// - `GetUserIdentifier`: Generates a user identifier.
+/// - `GetToken`: Retrieves a JWT token by session ID.
+/// - `GetOiPublicKey`: Returns the stored OpenID public key.
+///
+/// # Usage
+/// Use `JwTokenFactory` for all JWT and session management operations to ensure singleton access and thread safety.
 use crate::ApiHelper::RequestGuards::UserGroupAuthentication::UserGroupAuthentication::CreateUserGroupConfiguration;
 use chrono::{Duration, Utc};
 use jsonwebtoken::TokenData;

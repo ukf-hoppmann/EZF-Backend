@@ -77,7 +77,7 @@ fn main() {
     }
 
     p!(
-        "## build {} service with following features -- dockerization: {}, swagger ui: {}",
+        "-- a {} backend service with following main features -- dockerization: {}, swagger ui: {} -- was built",
         profile,
         vars.get("FEATURE_DOCKER_HINT").unwrap(),
         vars.get("FEATURE_SWAGGER_HINT").unwrap()

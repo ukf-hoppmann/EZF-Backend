@@ -1,19 +1,26 @@
-/// Logs information about an authorized user for a specific API function.
+/// Represents a log entry sent from the UX (user experience) layer.
 ///
-/// This function logs two messages:
-/// 1. The user identifier and the API function being accessed, at the debug level.
-/// 2. The authorized user's details (including user name and additional info), at the info level.
-///
-/// # Arguments
-/// * `function` - The name of the API function being accessed.
-/// * `token` - A reference to the JWT token containing user identification information.
-///
-/// # Example
-/// ```ignore
-/// LogAuthorizedUser("get_user", &token);
-/// ```
+/// # Fields
+/// - `logObject`: An optional JSON value containing additional log data.
+/// - `logLevel`: The severity level of the log (e.g., "info", "error").
+/// - `element`: An optional string identifying the UI element involved.
+/// - `action`: An optional string describing the action taken.
+/// - `message`: An optional log message.
 pub mod ApiDef;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LogFromUx {
+    pub logObject: Option<serde_json::Value>,
+    pub logLevel: String,
+    pub element: Option<String>,
+    pub action: Option<String>,
+    pub message: Option<String>,
+}
+
+#[cfg(feature = "no_ux_testing")]
 pub(crate) fn LogAuthorizedUser<'r>(
     function: &'r str,
     token: &crate::ApiHelper::RequestGuards::JWToken::JwToken<'r>,

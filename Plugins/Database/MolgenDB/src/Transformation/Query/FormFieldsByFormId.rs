@@ -33,7 +33,7 @@ use crate::{
         Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 use serde_json::Value;
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -43,7 +43,7 @@ use Entities::{
 };
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) async fn CreateFormFieldsByFormId(
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
@@ -310,7 +310,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
     Err(WeldsError::RowNowFound)
 }
 
-#[cfg(feature = "noanalyse_db")]
+#[cfg(feature = "no_analysis_db")]
 pub(crate) async fn CreateFormFieldsByFormId(
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,

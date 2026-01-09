@@ -19,7 +19,7 @@ use std::fs;
 
 macro_rules! p {
     ($($tokens: tt)*) => {
-        println!("{}", format!($($tokens)*))
+        println!("cargo::warning={}", format!($($tokens)*))
     }
 }
 
@@ -30,7 +30,10 @@ fn main() {
         Err(_) => false,
     };
 
-    p!("-- build user api library");
+    #[cfg(feature = "no_ux_testing")]
+    p!("-- a user API library with a feature to secure login was built for normal use",);
+    #[cfg(feature = "ux_testing")]
+    p!("-- a user API library without a feature to secure login was built for UX testing purposes",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

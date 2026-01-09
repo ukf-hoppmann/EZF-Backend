@@ -219,7 +219,7 @@ impl SaveResponse {
                                 this
                             });
                         }
-                        #[cfg(feature = "analyse_db")]
+                        #[cfg(feature = "analysis_db")]
                         KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
                             this = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
@@ -290,7 +290,7 @@ impl SaveResponse {
                                 this
                             });
                         }
-                        #[cfg(feature = "noanalyse_db")]
+                        #[cfg(feature = "no_analysis_db")]
                         KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
                             let errorRepo = Box::new(ErrorRepository::new(
                                 "Analyse database feature has not been activated",

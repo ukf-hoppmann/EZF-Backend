@@ -1,53 +1,44 @@
-//! # Rest API Definitions
+//! # Rest API Definitions for UserApi
 //!
-//! This module defines the REST API endpoints for the User API, including authentication, authorization, data retrieval, and persistence operations.
+//! This module defines the REST API endpoints for the UserApi service, using the Rocket framework.
+//! It provides endpoints for authentication, authorization, data retrieval, and persistence operations
+//! related to patients, processes, forms, and logging. The API supports both normal and UX testing modes
+//! via conditional compilation using the `no_ux_testing` and `ux_testing` features.
 //!
-//! ## Endpoints Overview
+//! ## Features
+//! - **Authentication & Authorization:** Endpoints for login, logout, and redirection after authentication.
+//! - **Data Retrieval:** Endpoints to fetch version info, patient lists, process lists, forms, and view data.
+//! - **Data Persistence:** Endpoints to persist logs, process templates, process forms, and patient data.
+//! - **Testing Support:** Special endpoints and behaviors for UX testing, enabled via feature flags.
+//! - **OpenAPI Integration:** Many endpoints are annotated for OpenAPI documentation generation.
 //!
-//! - **Authentication & Authorization**
-//!   - `/version`: Returns the backend service version.
-//!   - `/authorize/<cookie>`: Handles user authorization and redirects after login.
-//!   - `/redirect`: Handles login redirection and session management.
-//!   - `/getLoginUrl`: Returns the login URL for authentication.
-//!   - `/getLogoutUrl`: Returns the logout URL for authentication.
-//!   - `/getlogout`: Logs out the user and clears session cookies.
+//! ## Key Types and Structures
+//! - `QuerySearch`: Struct for query parameters in test endpoints (enabled with `no_ux_testing`).
+//! - `LogMessageFromUi`: Struct for logging messages from the UI.
 //!
-//! - **Data Retrieval**
-//!   - `/getTableRowCountTest` & `/getTableRowCount`: Retrieves the row count for a specified table.
-//!   - `/getPatientListTest` & `/getPatientList`: Retrieves a list of patients from the specified table.
-//!   - `/getProcessListByIdTest` & `/getProcessListById`: Retrieves a list of processes by template or patient ID.
-//!   - `/getProcessByIdTest` & `/getProcessById`: Retrieves a process by its ID or template flag.
-//!   - `/getFormByIdTest` & `/getFormById`: Retrieves a form by process and form ID, with template support.
-//!   - `/getViewByProcessIdRowCountTest` & `/getViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
-//!   - `/getViewByProcessIdTest` & `/getViewByProcessId`: Retrieves a view by process ID.
+//! ## Conditional Compilation
+//! - Endpoints and logic are conditionally compiled based on the `no_ux_testing` and `ux_testing` features
+//!   to support different behaviors in production and testing environments.
 //!
-//! - **Persistence**
-//!   - `/persistLogFromUi/<level>`: Persists log messages from the UI at the specified log level.
-//!   - `/persistProcessTemplate`: Persists a process template into the database.
-//!   - `/persistProcessForm`: Persists a process form into the database.
-//!   - `/persistPatient`: Persists patient data into the database.
+//! ## Endpoint Overview
+//! - `GET /version`: Returns backend version information.
+//! - `GET /authorize/<cookie>`: Handles user authorization and redirection.
+//! - `POST /redirect`: Handles login redirection and session management.
+//! - `GET /getLoginUrl`, `GET /getLogoutUrl`, `GET /getlogout`: Authentication-related endpoints.
+//! - `GET /getTableRowCount`, `GET /getPatientList`, `GET /getProcessListById`, etc.: Data retrieval endpoints.
+//! - `POST /persistLogFromUi`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistPatient`: Data persistence endpoints.
 //!
-//! ## Internal Utilities
+//! ## Helper Functions
+//! - `verifyValidTable`: Validates table names in queries.
+//! - `redirectToApiCall`: Redirects test endpoints to their corresponding API calls.
 //!
-//! - `verifyValidTable`: Validates that the requested table is supported for certain operations.
-//! - `extractFunctionNameFromTest`: Utility to extract the base function name from test endpoints.
-//! - `redirectToApiCall`: Constructs a redirect to the appropriate API call based on function name and query.
+//! ## Usage
+//! This module is intended to be mounted as part of a Rocket application and relies on several
+//! internal modules for business logic, authentication, and configuration.
 //!
-//! ## Structs
-//!
-//! - `QuerySearch`: Represents query parameters for search endpoints.
-//!
-//! ## Error Handling
-//!
-//! All endpoints that require authentication return a `NetworkResponse` error if authentication fails or if required parameters are missing or invalid.
-//!
-//! ## OpenAPI Integration
-//!
-//! Endpoints are annotated with `#[openapi]` for automatic OpenAPI documentation generation, except for internal endpoints marked with `#[openapi(skip = true)]`.
-//!
-//! ## Logging
-//!
-//! User actions and API calls are logged using the application's logging infrastructure for auditing and debugging purposes.
+//! ## Note
+//! - Many endpoints have both normal and UX testing variants, controlled by feature flags.
+//! - Some endpoints are excluded from OpenAPI documentation as they are used internally.
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -58,27 +49,11 @@ use crate::{
             processPersistProcessForm,
         },
         EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
-        RequestGuards::{
-            ApiKey::ApiKey,
-            JWToken::{JwToken, NetworkResponse},
-            JwTokenManager::JwTokenFactory,
-            Redirector::Redirector,
-            UserAuthorization::UserAuthorization,
-        },
+        RequestGuards::{NetworkResponse::NetworkResponse, Redirector::Redirector},
     },
-    RestApi::LogAuthorizedUser,
+    RestApi::LogFromUx,
 };
-use function_name::named;
-use rocket::{
-    form::FromForm,
-    get,
-    http::{
-        uri::{Origin, Uri},
-        CookieJar,
-    },
-    options, post,
-    serde::json::Json,
-};
+use rocket::{get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use std::process::Command;
@@ -94,7 +69,7 @@ use Entities::Data::{
 };
 use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
-#[derive(Default, FromForm, JsonSchema)]
+#[derive(Default, rocket::form::FromForm, JsonSchema)]
 pub struct QuerySearch {
     pub(crate) testparams: String,
 }
@@ -160,9 +135,12 @@ fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::
 #[options("/<_..>")]
 pub fn all_options() {}
 
-#[named]
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[get("/version")]
-pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, NetworkResponse> {
+pub fn getVersion(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+) -> Result<String, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
@@ -184,14 +162,28 @@ pub fn getVersion(key: Result<JwToken<'_>, NetworkResponse>) -> Result<String, N
     Ok(version)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[get("/version")]
+pub fn getVersion() -> String {
+    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let output = Command::new(backendService)
+        .arg("-V")
+        .output()
+        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
+
+    let version = String::from_utf8(output.stdout).unwrap();
+    version
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[get("/authorize/<cookie>")]
 pub fn getAuthorize(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     cookie: &str,
 ) -> Result<Redirector, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
@@ -206,13 +198,18 @@ pub fn getAuthorize(
     Ok(Redirector::to(url))
 }
 
+#[cfg(feature = "no_ux_testing")]
 #[post("/redirect", format = "form", data = "<id_token>")]
-pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
+pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
     let mut redirectUri = mainConfig.redirectafterlogin;
     redirectUri = format!("{}?firstName=undefined&lastName=undefined", redirectUri);
 
-    let cookie = JwTokenFactory::Login(id_token, cookies, &mainConfig.oiaudienceid);
+    let cookie = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Login(
+        id_token,
+        cookies,
+        &mainConfig.oiaudienceid,
+    );
 
     if cookie.is_some() {
         let regex = r"(S-\d(?:-\d+)+)(?:(?:;|%3B)([^;]*?))?(?:;|$)";
@@ -232,7 +229,7 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
             if !id.is_empty() {
                 encodedSessionId = urlencoding::encode(id).to_string();
             }
-            Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "Some other ID is found in cookie",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Warn,
@@ -255,10 +252,9 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
         }
 
         if !encodedSessionId.is_empty() {
-            let uri = Uri::parse::<Origin>(Common::Helper::Functions::to_static_str(format!(
-                "/{}",
-                encodedSessionId
-            )));
+            let uri = rocket::http::uri::Uri::parse::<rocket::http::uri::Origin>(
+                Common::Helper::Functions::to_static_str(format!("/{}", encodedSessionId)),
+            );
 
             if uri.is_ok() {
                 redirectUri = format!("{}{}", mainConfig.authorize, uri.as_ref().unwrap());
@@ -269,59 +265,98 @@ pub fn getRedirect(id_token: &str, cookies: &CookieJar<'_>) -> Redirector {
     Redirector::to(redirectUri)
 }
 
+#[cfg(feature = "no_ux_testing")]
 #[openapi]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl(_key: ApiKey<'_>) -> Json<String> {
-    Json(UserAuthorization::loginurl().to_string())
+pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) -> Json<String> {
+    Json(
+        crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization::loginurl()
+            .to_string(),
+    )
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)]
+#[get("/getLoginUrl")]
+pub fn getLoginUrl() -> Redirector {
+    let mainConfig = MainConfigFactory::getConfig();
+    let firstname = "UX";
+    let lastname = "TESTING";
+
+    let url = format!(
+        "{}?firstName={}&lastName={}",
+        mainConfig.redirectafterlogin, &firstname, &lastname
+    );
+
+    Redirector::to(url)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
 ) -> Result<Json<String>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    Ok(Json(UserAuthorization::logouturl().to_string()))
+    Ok(Json(
+        crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization::logouturl()
+            .to_string(),
+    ))
 }
 
-#[named]
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
 #[get("/getlogout")]
 pub fn getLogout(
-    key: Result<JwToken<'_>, NetworkResponse>,
-    cookies: &CookieJar<'_>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    cookies: &rocket::http::CookieJar<'_>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     let mainConfig = MainConfigFactory::getConfig();
-    JwTokenFactory::Logout(token.0 .0 .1, cookies, &mainConfig.oiaudienceid);
+    crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Logout(
+        token.0 .0 .1,
+        cookies,
+        &mainConfig.oiaudienceid,
+    );
     Ok(())
 }
 
-#[named]
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
 pub fn getTableRowCountTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getTableRowCountTest?<query..>")]
+pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -343,26 +378,62 @@ pub fn getTableRowCount(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getTableRowCount?<query..>")]
+pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
+    if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        Common::Logging::Logger::Log::Dump(
+            "Table row count parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+
+    let result = processGetTableCount(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getPatientListTest?<query..>")]
 pub fn getPatientListTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getPatientListTest?<query..>")]
+pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -384,26 +455,63 @@ pub fn getPatientList(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
+#[get("/getPatientList?<query>")]
+pub fn getPatientList(
+    query: Option<String>,
+) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+    if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        Common::Logging::Logger::Log::Dump(
+            "Patient list parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let result = processGetPatientList(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/getProcessListByIdTest?<query..>")]
 pub fn getProcessListByIdTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getProcessListByIdTest?<query..>")]
+pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -451,26 +559,88 @@ pub fn getProcessListById(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getProcessListById?<query..>")]
+pub fn getProcessListById(
+    query: Option<String>,
+) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Process list parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
+
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
+            })?;
+
+        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
+            Err(NetworkResponse::BadRequest(
+                "Wrong template flag value ".to_string(),
+            ))
+        })?;
+
+        let result;
+        if isTemplate {
+            result = getProcessListByTemplate();
+        } else {
+            let ref id =
+                getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
+                    NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
+                })?;
+
+            result = processGetProcessListByPatientId(id);
+        }
+
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
 #[get("/getProcessByIdTest?<query..>")]
 pub fn getProcessByIdTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getProcessByIdTest?<query..>")]
+pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -516,26 +686,84 @@ pub fn getProcessById(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getProcessById?<query..>")]
+pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, NetworkResponse> {
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Process parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
+
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
+            })?;
+
+        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
+            Err(NetworkResponse::BadRequest(
+                "Wrong template flag value ".to_string(),
+            ))
+        })?;
+
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+
+        let result;
+        if isTemplate {
+            result = processGetTemplateProcess(id); // processId is meant
+        } else {
+            result = processGetProcessById(id); // processValueId is meant
+        }
+
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
 #[get("/getFormByIdTest?<query..>")]
 pub fn getFormByIdTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getFormByIdTest?<query..>")]
+pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getFormById?<query..>")]
 pub fn getFormById(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -585,26 +813,88 @@ pub fn getFormById(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getFormById?<query..>")]
+pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkResponse> {
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter);
+
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
+            })?;
+
+        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
+            Err(NetworkResponse::BadRequest(
+                "Wrong template flag value ".to_string(),
+            ))
+        })?;
+
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+
+        let result;
+
+        if isTemplate {
+            result = processGetTemplateForm(id, formId); // processId is meant
+        } else {
+            result = processGetFormByFormId(id, formId); // processValueId is meant
+        }
+
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
 pub fn getViewByProcessIdRowCountTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getViewByProcessIdRowCountTest?<query..>")]
+pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -626,27 +916,64 @@ pub fn getViewByProcessIdRowCount(
     Ok(returnData)
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getViewByProcessIdRowCount?<query..>")]
+pub fn getViewByProcessIdRowCount(
+    query: Option<String>,
+) -> Result<Json<Option<u32>>, NetworkResponse> {
+    if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        Common::Logging::Logger::Log::Dump(
+            "Table row count parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdTest?<query..>")]
 pub fn getViewByProcessIdTest(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getViewByProcessIdTest?<query..>")]
+pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -669,60 +996,226 @@ pub fn getViewByProcessId(
     Ok(returnData)
 }
 
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getViewByProcessId?<query..>")]
+pub fn getViewByProcessId(
+    query: Option<String>,
+) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
+    //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
+
+    if query.is_some() {
+        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let result = processGetViewByProcessId(&userIdent, query.as_ref());
+    let returnData = match result {
+        Ok(data) => Json(Some(data)),
+        //Ok(data) => Json(Some(data.first().unwrap().clone())), GKO
+        Err(_) => Json(None),
+    };
+
+    Ok(returnData)
+}
+
 //////////////////////
 //// persist endpoints
 ///
 
-#[named]
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
-#[post("/persistLogFromUi/<level>", format = "json", data = "<message>")]
+#[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
-    key: Result<JwToken<'_>, NetworkResponse>,
-    level: &str,
-    message: Json<String>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    message: Json<LogFromUx>,
 ) -> Result<(), NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let mut levelFilter = match Log::GetLevel(&level.to_lowercase()) {
+    let logObjects = &message.0;
+
+    let mut levelFilter = match Log::GetLevel(&logObjects.logLevel.to_lowercase()) {
         Some(levelFilter) => levelFilter,
         None => log::LevelFilter::Off,
     };
 
-    let mut logMessage = format!(
-        "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - {}",
-        token.0 .1 .0, token.0 .1 .1 .0, token.0 .1 .1 .1, message.0
-    );
-
     if levelFilter == log::LevelFilter::Off {
         levelFilter = log::LevelFilter::Error;
-        logMessage = format!("Wrong log level: {}", level);
-    }
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+            levelFilter,
+            &[&format!("Wrong log level: {}", &logObjects.logLevel)],
+        );
+    } else {
+        if logObjects.action.is_some() {
+            let logMessage = format!(
+                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Action: \x1b[33m{}\x1b[0m",
+                token.0 .1 .0,
+                token.0 .1 .1 .0,
+                token.0 .1 .1 .1,
+                logObjects.action.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
 
-    Common::Logging::Logger::Log::Dump(
-        "{}",
-        Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-        levelFilter,
-        &[&logMessage],
-    );
+        if logObjects.element.is_some() {
+            let logMessage = format!(
+                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Element: \x1b[33m{}\x1b[0m",
+                token.0 .1 .0,
+                token.0 .1 .1 .0,
+                token.0 .1 .1 .1,
+                logObjects.element.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+
+        if logObjects.message.is_some() {
+            let logMessage = format!(
+                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Message: \x1b[33m{}\x1b[0m",
+                token.0 .1 .0,
+                token.0 .1 .1 .0,
+                token.0 .1 .1 .1,
+                logObjects.message.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+
+        if logObjects.logObject.is_some() {
+            let logMessage = format!(
+                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Object: \x1b[33m{}\x1b[0m",
+                token.0 .1 .0,
+                token.0 .1 .1 .0,
+                token.0 .1 .1 .1,
+                logObjects.logObject.as_ref().unwrap().to_string()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+    }
 
     Ok(())
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)]
+#[post("/persistLogFromUi", format = "json", data = "<message>")]
+pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
+    let logObjects = &message.0;
+
+    let mut levelFilter = match Log::GetLevel(&logObjects.logLevel.to_lowercase()) {
+        Some(levelFilter) => levelFilter,
+        None => log::LevelFilter::Off,
+    };
+
+    if levelFilter == log::LevelFilter::Off {
+        levelFilter = log::LevelFilter::Error;
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+            levelFilter,
+            &[&format!("Wrong log level: {}", &logObjects.logLevel)],
+        );
+    } else {
+        if logObjects.action.is_some() {
+            let logMessage = format!(
+                "Action: \x1b[33m{}\x1b[0m",
+                logObjects.action.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+
+        if logObjects.element.is_some() {
+            let logMessage = format!(
+                "Element: \x1b[33m{}\x1b[0m",
+                logObjects.element.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+
+        if logObjects.message.is_some() {
+            let logMessage = format!(
+                "Message: \x1b[33m{}\x1b[0m",
+                logObjects.message.as_ref().unwrap()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+
+        if logObjects.logObject.is_some() {
+            let logMessage = format!(
+                "Object: \x1b[33m{}\x1b[0m",
+                logObjects.logObject.as_ref().unwrap().to_string()
+            );
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+                levelFilter,
+                &[&logMessage],
+            );
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     template: Json<serde_json::Value>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let username = token.0 .0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
-        Ok(value) => processLoader(&username, &value, true), // loads the template into database
+        Ok(value) => processLoader(&userIdent, &value, true), // loads the template into database
         Err(e) => Some(ErrorData::new(
             &format!(
                 "{} on {}.",
@@ -738,20 +1231,47 @@ pub fn persistProcessTemplate(
     Ok(Json(result))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)]
+#[post("/persistProcessTemplate", format = "json", data = "<template>")]
+pub fn persistProcessTemplate(
+    template: Json<serde_json::Value>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let valueResult = serde_json::from_str(&template.to_string());
+    let result = match valueResult {
+        Ok(value) => processLoader(&userIdent, &value, true), // loads the template into database
+        Err(e) => Some(ErrorData::new(
+            &format!(
+                "{} on {}.",
+                "Failed to load file into database",
+                chrono::Utc::now()
+                    .format("%Y-%m-%dT%H:%M:%S UTC")
+                    .to_string()
+            ),
+            Some(&e.to_string()),
+        )),
+    };
+
+    Ok(Json(result))
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let username = token.0 .0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let data: WrapupProcess = process.into_inner();
     let result = processPersistProcessForm(
-        &username,
+        &userIdent,
         data.isNew,
         &data.processValueId,
         &data.patientId,
@@ -773,19 +1293,77 @@ pub fn persistProcessForm(
     Ok(Json(error))
 }
 
-#[named]
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)]
+#[post("/persistProcessForm", format = "json", data = "<process>")]
+pub fn persistProcessForm(
+    process: Json<WrapupProcess>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let data: WrapupProcess = process.into_inner();
+    let result = processPersistProcessForm(
+        &userIdent,
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        data.processForm,
+    );
+
+    let value;
+    if result.is_err() {
+        value = PersistData {
+            data: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
+    }
+
+    let error = value.error;
+    Ok(Json(error))
+}
+
+#[cfg(feature = "no_ux_testing")]
+#[function_name::named]
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
-    key: Result<JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
-    LogAuthorizedUser(function_name!(), &token);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let username = token.0 .0 .0.to_string();
+    let userIdent = token.0 .0 .0.to_string();
     let data: WrapupPatient = patient.into_inner();
-    let result = processPersistPatient(&username, data.isNew, data.patient);
+    let result = processPersistPatient(&userIdent, data.isNew, data.patient);
+
+    let value;
+    if result.is_err() {
+        value = PersistData {
+            data: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
+    }
+
+    let error = value.error;
+    Ok(Json(error))
+}
+
+#[cfg(feature = "ux_testing")]
+#[openapi(skip = true)]
+#[post("/persistPatient", format = "json", data = "<patient>")]
+pub fn persistPatient(
+    patient: Json<WrapupPatient>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let data: WrapupPatient = patient.into_inner();
+    let result = processPersistPatient(&userIdent, data.isNew, data.patient);
 
     let value;
     if result.is_err() {

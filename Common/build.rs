@@ -5,5 +5,5 @@ macro_rules! p {
 }
 
 fn main() {
-    p!("-- build common library");
+    p!("-- a common library was built");
 }

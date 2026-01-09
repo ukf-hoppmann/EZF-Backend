@@ -1,6 +1,6 @@
 [package]
 name = "MolgenDB"
-version = "1.7.105"
+version = "1.7.107"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
@@ -9,9 +9,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = ["noanalyse_db"]
-analyse_db = []
-noanalyse_db = []
+default = ["no_analysis_db"]
+analysis_db = []
+no_analysis_db = []
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}

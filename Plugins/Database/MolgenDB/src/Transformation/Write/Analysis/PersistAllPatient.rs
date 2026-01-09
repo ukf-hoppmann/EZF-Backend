@@ -245,6 +245,19 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                                 let form = forms.first().unwrap();
 
                                 for (field, readFormValueOptions) in readResults.iter() {
+                                    let mut correctedFormValue = readFormValueOptions
+                                        .1
+                                         .1
+                                        .to_string()
+                                        .trim_matches('\"')
+                                        .to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.trim_matches('\\').to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.replace("\"", "").to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.replace("\\", "").to_string();
+
                                     normalOutput.append(format!(
                                         "\n{:<6}{:<7}{:<6}{:<10}{:<24}{:<48}{:<40}{:70}{:<40}{:<40}{:<20}{:<128}{:<40}{:<40}{:<32}{:<32}",
                                         line,
@@ -278,7 +291,7 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                                         field.0,
                                         readFormValueOptions.0.as_ref().unwrap_or(&"NULL".to_string()),
                                         readFormValueOptions.1.0,
-                                        readFormValueOptions.1.1.to_string(),
+                                        correctedFormValue,
                                         processValueId,
                                         formValueCreatedBy,
                                         formValueCreatedAt,
@@ -300,6 +313,19 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                                 .await?;
 
                                 for (field, writeFormValueOptions) in writeResults.iter() {
+                                    let mut correctedFormValue = writeFormValueOptions
+                                        .1
+                                         .1
+                                        .to_string()
+                                        .trim_matches('\"')
+                                        .to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.trim_matches('\\').to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.replace("\"", "").to_string();
+                                    correctedFormValue =
+                                        correctedFormValue.replace("\\", "").to_string();
+
                                     normalOutput.append(format!(
                                         "\n{:<6}{:<7}{:<6}{:<10}{:<24}{:<48}{:<40}{:<70}{:<40}{:<40}{:<20}{:<128}{:<40}{:<40}{:<32}{:<32}",
                                         line,
@@ -333,7 +359,7 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                                         field.0,
                                         writeFormValueOptions.0.as_ref().unwrap_or(&"NULL".to_string()),
                                         writeFormValueOptions.1.0,
-                                        writeFormValueOptions.1.1.to_string(),
+                                        correctedFormValue,
                                         processValueId,
                                         formValueCreatedBy,
                                         formValueCreatedAt,

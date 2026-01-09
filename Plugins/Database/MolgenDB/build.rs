@@ -30,10 +30,10 @@ fn main() {
         Err(_) => false,
     };
 
-    #[cfg(feature = "analyse_db")]
-    p!("-- build molgen database plugin with analyse database feature",);
-    #[cfg(feature = "noanalyse_db")]
-    p!("-- build molgen database plugin without analyse database feature",);
+    #[cfg(feature = "analysis_db")]
+    p!("-- a molgen database plugin with analysis database feature(s) was built",);
+    #[cfg(feature = "no_analysis_db")]
+    p!("-- a molgen database plugin without analysis database feature(s) was built",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

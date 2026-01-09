@@ -35,7 +35,7 @@ use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetEnumValue(
     fieldId: &String,
     patientId: &String,
@@ -61,7 +61,7 @@ pub(crate) async fn GetEnumValue(
     Ok(serde_json::Value::Null)
 }
 
-#[cfg(feature = "noanalyse_db")]
+#[cfg(feature = "no_analysis_db")]
 pub(crate) async fn GetEnumValue(
     fieldId: &String,
     patientId: &String,

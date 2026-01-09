@@ -30,7 +30,7 @@ fn main() {
         Err(_) => false,
     };
 
-    p!("-- build process tracker plugin");
+    p!("-- a process tracker plugin was built");
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

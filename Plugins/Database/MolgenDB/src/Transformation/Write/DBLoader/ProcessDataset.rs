@@ -77,7 +77,7 @@ use crate::{
 };
 use chrono::{NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 use serde_json::Value;
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
@@ -107,21 +107,21 @@ pub(crate) fn FetchFormValueId(
     data.0.clone()
 }
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) fn FetchFormValueCreatedBy(
     data: &(String, (String, (NaiveDateTime, NaiveDateTime))),
 ) -> String {
     data.1 .0.clone()
 }
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) fn FetchFormValueCreatedAt(
     data: &(String, (String, (NaiveDateTime, NaiveDateTime))),
 ) -> NaiveDateTime {
     data.1 .1 .0
 }
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) fn FetchFormValueChangedAt(
     data: &(String, (String, (NaiveDateTime, NaiveDateTime))),
 ) -> NaiveDateTime {
@@ -667,7 +667,7 @@ async fn InsertFields(
     Ok(*affectedRows)
 }
 
-#[cfg(feature = "analyse_db")]
+#[cfg(feature = "analysis_db")]
 pub(crate) async fn InsertValues(
     loading: bool,
     hasErrors: &mut bool,
@@ -1145,7 +1145,7 @@ pub(crate) async fn InsertValues(
     Ok(formIds)
 }
 
-#[cfg(feature = "noanalyse_db")]
+#[cfg(feature = "no_analysis_db")]
 pub(crate) async fn InsertValues(
     loading: bool,
     hasErrors: &mut bool,

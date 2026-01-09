@@ -1,29 +1,44 @@
-/// A factory responsible for creating and managing JSON Web Tokens (JWT) within the API.
+/// Request guard for validating JWT tokens in Rocket requests.
 ///
-/// The `JwTokenFactory` provides methods to generate, validate, and decode JWTs,
-/// which are used for authenticating and authorizing users in the application.
-/// It typically encapsulates the logic for handling token secrets, expiration,
-/// and claims management.
+/// This module provides the `JwToken` request guard, which is responsible for extracting and validating
+/// JWT tokens from incoming requests. It supports user group validation and handles various error cases,
+/// such as expired or invalid tokens. The guard relies on configuration provided by `MainConfig` and
+/// interacts with the `JwTokenFactory` and `UserAuthManager` for token decoding and validation.
 ///
-/// # Examples
+/// # Features
+/// - Only available when the `no_ux_testing` feature is enabled.
+/// - Validates JWT tokens from session cookies.
+/// - Checks user group membership if enabled in configuration.
+/// - Logs validation attempts and errors.
+/// - Handles token expiration and invalid tokens by logging out the user and returning appropriate error responses.
 ///
+/// # Types
+/// - `JwToken<'r>`: Holds validated user and token information extracted from the JWT.
+/// - `ResponseBody` and `Response`: Used for error responses in case of validation failures.
+///
+/// # Errors
+/// Returns a `NetworkResponse` error outcome if:
+/// - The session is expired or missing.
+/// - The JWT token is expired, invalid, or fails user group validation.
+/// - The database is not running or the user is not signed in.
+///
+/// # Example
 /// ```rust
-/// let factory = JwTokenFactory::new(secret_key);
-/// let token = factory.create_token(user_id)?;
-/// let claims = factory.validate_token(&token)?;
+/// #[get("/protected")]
+/// async fn protected_route(token: JwToken<'_>) -> String {
+///     // Access user info from token
+///     format!("Welcome, {}", (token.0).1 .0)
+/// }
 /// ```
 use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
+use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::TokenData;
 use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome};
-use rocket::response::Responder;
 use rocket::serde::Serialize;
 use rocket::Request;
-use rocket_okapi::okapi::openapi3::Responses;
-use rocket_okapi::r#gen::OpenApiGenerator;
 use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
-use rocket_okapi::response::OpenApiResponderInner;
 use serde_json::Value;
 use std::collections::HashMap;
 use Common::Helper::Functions::to_static_str;
@@ -31,43 +46,24 @@ use Common::User::UserAuthManager::UserAuthManager;
 use Entities::Data::ConfigCore::MainConfig;
 use Infrastructure::MainSetup::MainConfigFactory;
 
-#[derive(Responder, Debug)]
-pub enum NetworkResponse {
-    #[response(status = 201)]
-    Created(String),
-    #[response(status = 400)]
-    BadRequest(String),
-    #[response(status = 401)]
-    Unauthorized(String),
-    #[response(status = 404)]
-    NotFound(String),
-    #[response(status = 407)]
-    ProxyRequired(String),
-    #[response(status = 409)]
-    Conflict(String),
-}
-
-impl OpenApiResponderInner for NetworkResponse {
-    fn responses(_gen: &mut OpenApiGenerator) -> rocket_okapi::Result<Responses> {
-        Ok(Responses::default())
-    }
-}
-
+#[cfg(feature = "no_ux_testing")]
 #[derive(Serialize)]
 pub enum ResponseBody {
     Message(String),
-    //AuthToken(String),
 }
 
+#[cfg(feature = "no_ux_testing")]
 #[derive(Serialize)]
 #[serde(crate = "rocket::serde")]
 pub struct Response {
     pub body: ResponseBody,
 }
 
+#[cfg(feature = "no_ux_testing")]
 #[derive(Debug)]
 pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, (&'r str, &'r str))));
 
+#[cfg(feature = "no_ux_testing")]
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::r#gen::OpenApiGenerator,
@@ -78,6 +74,7 @@ impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     }
 }
 
+#[cfg(feature = "no_ux_testing")]
 #[rocket::async_trait]
 impl<'r> FromRequest<'r> for JwToken<'r> {
     type Error = NetworkResponse;

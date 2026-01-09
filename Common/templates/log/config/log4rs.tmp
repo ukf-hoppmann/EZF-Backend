@@ -107,5 +107,6 @@ loggers:
   userinterface:
     level: %LOGLEVEL%
     appenders:
+      - stdout
       - userinterface_log
     additive: false
