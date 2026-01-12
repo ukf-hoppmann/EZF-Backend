@@ -29,12 +29,12 @@ macro_rules! p {
 }
 
 fn main() {
-    let profile = std::env::var("PROFILE").unwrap();
-    match profile.as_str() {
-        "debug" => (),
-        "release" => (),
-        _ => (),
-    }
+    let mut profile = std::env::var("PROFILE").unwrap();
+    profile = match profile.as_str() {
+        "debug" => "Debug".to_string(),
+        "release" => "Release".to_string(),
+        _ => String::default(),
+    };
 
     let feature_enabled_swagger_result = env::var("EZFBACKEND_SWAGGERUI");
     let feature_enabled_swagger = match feature_enabled_swagger_result {
@@ -78,7 +78,7 @@ fn main() {
     }
 
     p!(
-        "-- a {} backend service with following main features -- dockerization: {}, swagger ui: {} -- was built",
+        "** {} backend service with following main features -- dockerization: {}, swagger ui: {} -- was built",
         profile,
         vars.get("FEATURE_DOCKER_HINT").unwrap(),
         vars.get("FEATURE_SWAGGER_HINT").unwrap()

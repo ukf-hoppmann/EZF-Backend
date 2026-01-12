@@ -37,12 +37,26 @@ fn main() {
         Err(_) => false,
     };
 
-    #[cfg(feature = "analysis_db")]
-    p!("-- a molgen database plugin with analysis database feature(s) was built",);
-    #[cfg(feature = "no_analysis_db")]
-    p!("-- a molgen database plugin without analysis database feature(s) was built",);
-
     let mut vars: HashMap<String, String> = HashMap::new();
+
+    #[cfg(target_os = "windows")]
+    vars.insert("PLUGIN_EXTENSION".to_string(), "Windows".to_string());
+    #[cfg(target_os = "linux")]
+    vars.insert("PLUGIN_EXTENSION".to_string(), "Linux".to_string());
+    #[cfg(target_os = "macos")]
+    vars.insert("PLUGIN_EXTENSION".to_string(), "MACOS".to_string());
+
+    #[cfg(feature = "analysis_db")]
+    p!(
+        "** Molgen database plugin for {} with analysis database feature(s) was built",
+        vars.get("PLUGIN_EXTENSION").unwrap()
+    );
+    #[cfg(feature = "no_analysis_db")]
+    p!(
+        "** Molgen database plugin for {} without analysis database feature(s) was built",
+        vars.get("PLUGIN_EXTENSION").unwrap()
+    );
+
     let cargo_vec = fs::read("Cargo_template.toml")
         .expect("Konnte Cargo_template.toml nicht lesen")
         .to_vec();

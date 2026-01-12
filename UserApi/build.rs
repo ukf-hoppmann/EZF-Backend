@@ -52,9 +52,9 @@ fn main() {
     };
 
     #[cfg(feature = "no_ux_testing")]
-    p!("-- a user API library with a feature to secure login was built for normal use",);
+    p!("** User API library with secure login for normal use was built",);
     #[cfg(feature = "ux_testing")]
-    p!("-- a user API library without a feature to secure login was built for UX testing purposes",);
+    p!("** User API library without secure login for UX testing purposes was built",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")
