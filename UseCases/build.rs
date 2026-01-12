@@ -1,18 +1,19 @@
-/// This build script reads a template Cargo.toml file (`Cargo_template.toml`), replaces a placeholder
-/// string ("docker") with either "docker" or "without_docker" depending on the `EZFBACKEND_DOCKERIZED`
-/// environment variable, and writes the result to `Cargo.toml`.
-///
-/// - If `EZFBACKEND_DOCKERIZED` is set to "1", the placeholder is replaced with "docker".
-/// - Otherwise, it is replaced with "without_docker".
-///
-/// # Panics
-/// Panics if:
-/// - The template file cannot be read.
-/// - The template file cannot be converted to a UTF-8 string.
-/// - The resulting `Cargo.toml` cannot be written.
+/// This build script customizes the `Cargo.toml` file based on the `EZFBACKEND_DOCKERIZED`
+/// environment variable. It reads a template file (`Cargo_template.toml`), replaces the
+/// `"DOCKER_PLACEHOLDER"` with either `"docker"` or `"without_docker"` depending on whether
+/// the environment variable is set to `1`, and writes the result to `Cargo.toml`.
 ///
 /// # Environment Variables
-/// - `EZFBACKEND_DOCKERIZED`: Controls whether the build is considered "dockerized".
+/// - `EZFBACKEND_DOCKERIZED`: If set to `1`, enables Docker-specific configuration.
+///
+/// # Panics
+/// - If `Cargo_template.toml` cannot be read or converted to a string.
+/// - If `Cargo.toml` cannot be written.
+///
+/// # Example
+/// ```sh
+/// EZFBACKEND_DOCKERIZED=1 cargo build
+/// ```
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -40,15 +41,15 @@ fn main() {
         String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
 
     if feature_enabled_docker {
-        vars.insert("DOCKER_PLACEHOLDER".to_string(), "docker".to_string());
+        vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());
     } else {
         vars.insert(
             "DOCKER_PLACEHOLDER".to_string(),
-            "without_docker".to_string(),
+            "\"without_docker\"".to_string(),
         );
     }
 
-    cargo_str = cargo_str.replace("docker", vars.get("DOCKER_PLACEHOLDER").unwrap());
+    cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
 
     fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

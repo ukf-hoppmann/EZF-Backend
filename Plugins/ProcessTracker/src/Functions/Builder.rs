@@ -113,7 +113,7 @@ pub(crate) fn BuildDatasetLoader(params: &str) -> Protocol {
     .build()
 }
 
-pub(crate) fn BuildPersistAllPatientsForDebug(params: &str) -> Protocol {
+pub(crate) fn BuildPersistAllPatientsForAnalysis(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS,
         KindOfRepoType::PERSISTREPO,

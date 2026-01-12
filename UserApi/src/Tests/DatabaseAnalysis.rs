@@ -28,7 +28,7 @@ use Infrastructure::{Datasource::WriteToDBType, MainSetup::MainConfigFactory};
 fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData, ErrorData> {
     let mainConfig = MainConfigFactory::getConfig();
     let function =
-        UseCases::Protocol::ProcessTrackerFuncton::PersistAllPatientsForDebug.to_string();
+        UseCases::Protocol::ProcessTrackerFuncton::PersistAllPatientsForAnalysis.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {

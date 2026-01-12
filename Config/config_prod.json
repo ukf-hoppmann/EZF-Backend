@@ -9,7 +9,7 @@
     [{ "key": "PersistProcessForm" }, "ProcessTracker"],
     [{ "key": "DatasetLoader" }, "ProcessTracker"],
     [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"],
-    [{ "key": "PersistAllPatientsForDebug" }, "ProcessTracker"]
+    [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
   "loglevel": "info",
   "apikey": "1234",

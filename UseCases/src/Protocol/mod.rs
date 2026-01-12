@@ -61,7 +61,7 @@ custom_derive! {
         PersistProcessForm = 0x100,
         ProcessTemplateLoader = 0x110,
         DatasetLoader = 0x120,
-        // for debugging
-        PersistAllPatientsForDebug = 0x200,
+        // for analysis database and error debugging
+        PersistAllPatientsForAnalysis = 0x200,
     }
 }

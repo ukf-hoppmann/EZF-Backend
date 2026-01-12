@@ -2,8 +2,9 @@ FROM rust:latest
 EXPOSE 8081
 ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=1
+ENV EZFBACKEND_UX_TESTING=1
 ENV EZFBACKEND_DOCKERIZED=1
-ENV EZFBACKEND_SHAREDLIBS=so
+ENV EZFBACKEND_SHAREDLIBS=dylib
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install vim && apt -y install less
