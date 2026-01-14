@@ -1,44 +1,37 @@
-//! # Rest API Definitions for UserApi
+//! # Rest API Definitions
 //!
-//! This module defines the REST API endpoints for the UserApi service, using the Rocket framework.
-//! It provides endpoints for authentication, authorization, data retrieval, and persistence operations
-//! related to patients, processes, forms, and logging. The API supports both normal and UX testing modes
-//! via conditional compilation using the `no_ux_testing` and `ux_testing` features.
+//! This module defines the REST API endpoints for the EZF-Backend User API using the Rocket framework.
+//! It provides endpoints for authentication, authorization, data retrieval, and data persistence.
 //!
 //! ## Features
-//! - **Authentication & Authorization:** Endpoints for login, logout, and redirection after authentication.
-//! - **Data Retrieval:** Endpoints to fetch version info, patient lists, process lists, forms, and view data.
-//! - **Data Persistence:** Endpoints to persist logs, process templates, process forms, and patient data.
-//! - **Testing Support:** Special endpoints and behaviors for UX testing, enabled via feature flags.
-//! - **OpenAPI Integration:** Many endpoints are annotated for OpenAPI documentation generation.
+//! - Conditional compilation for login-required and no-login-required modes
+//! - Endpoints for versioning, login/logout, authorization, and redirection
+//! - Endpoints for querying and retrieving patient, process, form, and view data
+//! - Endpoints for persisting logs, process templates, process forms, and patient data
+//! - Internal utility functions for query validation and function name extraction
+//! - OpenAPI documentation integration for selected endpoints
 //!
-//! ## Key Types and Structures
-//! - `QuerySearch`: Struct for query parameters in test endpoints (enabled with `no_ux_testing`).
-//! - `LogMessageFromUi`: Struct for logging messages from the UI.
+//! ## Key Endpoints
+//! - `/version`: Returns the backend service version
+//! - `/authorize/<cookie>`: Handles user authorization and redirection
+//! - `/getLoginUrl`, `/getLogoutUrl`, `/getlogout`: Login and logout URL management
+//! - `/getTableRowCount`, `/getPatientList`, `/getProcessListById`, `/getProcessById`, `/getFormById`, `/getViewByProcessId`: Data retrieval endpoints
+//! - `/persistLogFromUi`, `/persistProcessTemplate`, `/persistProcessForm`, `/persistPatient`: Data persistence endpoints
+//!
+//! ## Internal Utilities
+//! - `verifyValidTable`: Ensures only supported tables are accessed
+//! - `extractFunctionNameFromTest`: Extracts base function names from test endpoints
+//! - `redirectToApiCall`: Constructs redirect URLs for test endpoints
 //!
 //! ## Conditional Compilation
-//! - Endpoints and logic are conditionally compiled based on the `no_ux_testing` and `ux_testing` features
-//!   to support different behaviors in production and testing environments.
+//! - Endpoints are conditionally compiled based on the `login_required` or `no_login_required` feature flags to support both authenticated and unauthenticated modes.
 //!
-//! ## Endpoint Overview
-//! - `GET /version`: Returns backend version information.
-//! - `GET /authorize/<cookie>`: Handles user authorization and redirection.
-//! - `POST /redirect`: Handles login redirection and session management.
-//! - `GET /getLoginUrl`, `GET /getLogoutUrl`, `GET /getlogout`: Authentication-related endpoints.
-//! - `GET /getTableRowCount`, `GET /getPatientList`, `GET /getProcessListById`, etc.: Data retrieval endpoints.
-//! - `POST /persistLogFromUi`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistPatient`: Data persistence endpoints.
-//!
-//! ## Helper Functions
-//! - `verifyValidTable`: Validates table names in queries.
-//! - `redirectToApiCall`: Redirects test endpoints to their corresponding API calls.
+//! ## Dependencies
+//! - Relies on various internal modules for database access, logging, request guards, and entity definitions.
+//! - Integrates with Rocket, Rocket Okapi (OpenAPI), and Schemars for API and schema definitions.
 //!
 //! ## Usage
-//! This module is intended to be mounted as part of a Rocket application and relies on several
-//! internal modules for business logic, authentication, and configuration.
-//!
-//! ## Note
-//! - Many endpoints have both normal and UX testing variants, controlled by feature flags.
-//! - Some endpoints are excluded from OpenAPI documentation as they are used internally.
+//! This module is intended to be mounted as part of the Rocket application and provides the main REST API surface for the EZF-Backend User API.
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -135,7 +128,7 @@ fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::
 #[options("/<_..>")]
 pub fn all_options() {}
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/version")]
 pub fn getVersion(
@@ -162,7 +155,7 @@ pub fn getVersion(
     Ok(version)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[get("/version")]
 pub fn getVersion() -> String {
     let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
@@ -175,7 +168,7 @@ pub fn getVersion() -> String {
     version
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/authorize/<cookie>")]
 pub fn getAuthorize(
@@ -198,7 +191,7 @@ pub fn getAuthorize(
     Ok(Redirector::to(url))
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[post("/redirect", format = "form", data = "<id_token>")]
 pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
@@ -265,7 +258,7 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
     Redirector::to(redirectUri)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[openapi]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) -> Json<String> {
@@ -275,13 +268,13 @@ pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) ->
     )
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
     let firstname = "UX";
-    let lastname = "TESTING";
+    let lastname = "HAS NO LOGIN";
 
     let url = format!(
         "{}?firstName={}&lastName={}",
@@ -291,7 +284,7 @@ pub fn getLoginUrl() -> Redirector {
     Redirector::to(url)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[get("/getLogoutUrl")]
@@ -307,7 +300,7 @@ pub fn getLogoutUrl(
     ))
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[get("/getlogout")]
@@ -327,7 +320,7 @@ pub fn getLogout(
     Ok(())
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
@@ -339,7 +332,7 @@ pub fn getTableRowCountTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getTableRowCountTest?<query..>")]
@@ -347,7 +340,7 @@ pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Red
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getTableRowCount?<query..>")]
@@ -378,7 +371,7 @@ pub fn getTableRowCount(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
@@ -404,7 +397,7 @@ pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, Netw
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getPatientListTest?<query..>")]
@@ -416,7 +409,7 @@ pub fn getPatientListTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getPatientListTest?<query..>")]
@@ -424,7 +417,7 @@ pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redir
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
 #[get("/getPatientList?<query>")]
@@ -455,7 +448,7 @@ pub fn getPatientList(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
@@ -482,7 +475,7 @@ pub fn getPatientList(
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/getProcessListByIdTest?<query..>")]
@@ -494,7 +487,7 @@ pub fn getProcessListByIdTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getProcessListByIdTest?<query..>")]
@@ -502,7 +495,7 @@ pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::R
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessListById?<query..>")]
@@ -559,7 +552,7 @@ pub fn getProcessListById(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
@@ -611,7 +604,7 @@ pub fn getProcessListById(
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
 #[get("/getProcessByIdTest?<query..>")]
@@ -623,7 +616,7 @@ pub fn getProcessByIdTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessByIdTest?<query..>")]
@@ -631,7 +624,7 @@ pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redir
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessById?<query..>")]
@@ -686,7 +679,7 @@ pub fn getProcessById(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, NetworkResponse> {
@@ -734,7 +727,7 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
 #[get("/getFormByIdTest?<query..>")]
@@ -746,7 +739,7 @@ pub fn getFormByIdTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getFormByIdTest?<query..>")]
@@ -754,7 +747,7 @@ pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getFormById?<query..>")]
@@ -813,7 +806,7 @@ pub fn getFormById(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getFormById?<query..>")]
 pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkResponse> {
@@ -865,7 +858,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
@@ -877,7 +870,7 @@ pub fn getViewByProcessIdRowCountTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
@@ -885,7 +878,7 @@ pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::res
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessIdRowCount?<query..>")]
@@ -916,7 +909,7 @@ pub fn getViewByProcessIdRowCount(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
@@ -943,7 +936,7 @@ pub fn getViewByProcessIdRowCount(
     Ok(returnData)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdTest?<query..>")]
@@ -955,7 +948,7 @@ pub fn getViewByProcessIdTest(
     Ok(redirectToApiCall(function_name!(), query))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessIdTest?<query..>")]
@@ -963,7 +956,7 @@ pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::R
     redirectToApiCall(function_name!(), query)
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessId?<query..>")]
@@ -996,7 +989,7 @@ pub fn getViewByProcessId(
     Ok(returnData)
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
@@ -1030,7 +1023,7 @@ pub fn getViewByProcessId(
 //// persist endpoints
 ///
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
@@ -1125,7 +1118,7 @@ pub fn persistLogFromUi(
     Ok(())
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
@@ -1201,7 +1194,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
     Ok(())
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
@@ -1231,7 +1224,7 @@ pub fn persistProcessTemplate(
     Ok(Json(result))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
@@ -1257,7 +1250,7 @@ pub fn persistProcessTemplate(
     Ok(Json(result))
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
@@ -1293,7 +1286,7 @@ pub fn persistProcessForm(
     Ok(Json(error))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
@@ -1325,7 +1318,7 @@ pub fn persistProcessForm(
     Ok(Json(error))
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
@@ -1354,7 +1347,7 @@ pub fn persistPatient(
     Ok(Json(error))
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(

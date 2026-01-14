@@ -1,33 +1,18 @@
-/// Build script for the UserApi crate.
-///
-/// This script customizes the generated `Cargo.toml` file based on environment variables
-/// to enable or disable certain features, such as Docker support and UX testing mode.
-///
-/// # Environment Variables
-///
-/// - `EZFBACKEND_DOCKERIZED`:
-///     - If set to `"1"`, enables Docker-related features.
-///     - Any other value or unset disables Docker features.
-/// - `EZFBACKEND_UX_TESTING`:
-///     - If set to `"1"`, enables UX testing mode (disables secure login).
-///     - Any other value or unset disables UX testing mode (enables secure login).
-///
-/// # Behavior
-///
-/// - Reads `Cargo_template.toml` and replaces placeholders:
-///     - `"DOCKER_PLACEHOLDER"`: replaced with `"docker"` or `"without_docker"`
-///     - `"UX_TESTING_PLACEHOLDER"`: replaced with `"ux_testing"` or `"no_ux_testing"`
-/// - Writes the modified content to `Cargo.toml`.
-///
-/// # Build Output
-///
-/// - Emits a cargo warning indicating which feature set is being built, depending on the
-///   enabled features.
-///
-/// # Panics
-///
-/// - Panics if `Cargo_template.toml` cannot be read or converted to a string.
-/// - Panics if `Cargo.toml` cannot be written.
+//! This build script (`build.rs`) customizes the build process for the User API library by dynamically generating the `Cargo.toml` file from a template (`Cargo_template.toml`).
+//!
+//! # Environment Variables
+//! - `EZFBACKEND_DOCKERIZED`: If set to `"1"`, enables Docker-specific features in the build.
+//! - `EZFBACKEND_LOGIN_REQUIRED`: If set to `"1"`, requires secure login for the API (default is enabled if the variable is not set).
+//!
+//! # Features
+//! - Emits cargo build warnings indicating whether the build is with or without secure login, based on the enabled feature.
+//!
+//! # Template Processing
+//! - Reads `Cargo_template.toml` and replaces the placeholders `"docker"` and `"login_required"` with values reflecting the current build configuration.
+//! - Writes the processed content to `Cargo.toml` for use in the build.
+//!
+//! # Usage
+//! This script is automatically invoked by Cargo during the build process. It should not be run manually.
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -45,16 +30,16 @@ fn main() {
         Err(_) => false,
     };
 
-    let feature_enabled_ux_testing_result = env::var("EZFBACKEND_UX_TESTING");
-    let feature_enabled_ux_testing = match feature_enabled_ux_testing_result {
+    let feature_enabled_login_required_result = env::var("EZFBACKEND_LOGIN_REQUIRED");
+    let feature_enabled_login_required = match feature_enabled_login_required_result {
         Ok(feature) => 1 == feature.parse::<i32>().unwrap(),
-        Err(_) => false,
+        Err(_) => true,
     };
 
-    #[cfg(feature = "no_ux_testing")]
-    p!("** User API library with secure login for normal use was built",);
-    #[cfg(feature = "ux_testing")]
-    p!("** User API library without secure login for UX testing purposes was built",);
+    #[cfg(feature = "login_required")]
+    p!("** User API library with secure login for test or productive use was built",);
+    #[cfg(feature = "no_login_required")]
+    p!("** User API library without secure login for development purposes was built",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")
@@ -63,15 +48,15 @@ fn main() {
     let mut cargo_str =
         String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
 
-    if feature_enabled_ux_testing {
+    if feature_enabled_login_required {
         vars.insert(
-            "UX_TESTING_PLACEHOLDER".to_string(),
-            "\"ux_testing\"".to_string(),
+            "LOGIN_PLACEHOLDER".to_string(),
+            "\"login_required\"".to_string(),
         );
     } else {
         vars.insert(
-            "UX_TESTING_PLACEHOLDER".to_string(),
-            "\"no_ux_testing\"".to_string(),
+            "LOGIN_PLACEHOLDER".to_string(),
+            "\"no_login_required\"".to_string(),
         );
     }
 
@@ -85,10 +70,7 @@ fn main() {
     }
 
     cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
-    cargo_str = cargo_str.replace(
-        "\"no_ux_testing\"",
-        vars.get("UX_TESTING_PLACEHOLDER").unwrap(),
-    );
+    cargo_str = cargo_str.replace("\"login_required\"", vars.get("LOGIN_PLACEHOLDER").unwrap());
 
     fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

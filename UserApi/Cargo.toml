@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "1.7.109"
+version = "1.7.110"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
@@ -9,11 +9,11 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = ["no_ux_testing"]
+default = ["login_required"]
 swagger = []
 noswagger = []
-ux_testing = []
-no_ux_testing = []
+login_required = []
+no_login_required = []
 
 [dependencies]
 Common = {path = "../Common", features = ["without_docker"]}

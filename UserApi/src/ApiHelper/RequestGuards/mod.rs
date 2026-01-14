@@ -1,30 +1,32 @@
-//! This module contains various request guards and helpers for API handling.
+//! This module contains various request guards and helpers for API request handling.
 //!
-//! The following submodules are conditionally compiled with the `no_ux_testing` feature:
-//! - `ApiKey`: Handles API key authentication.
-//! - `JWToken`: Handles JWT token authentication.
-//! - `JwTokenManager`: Manages JWT tokens.
-//! - `UserAuthorization`: Handles user authorization logic.
-//! - `UserGroupAuthentication`: Handles user group authentication.
+//! The following submodules are included, some of which are conditionally compiled with the `login_required` feature:
+//! - `ApiKey`: Handles API key authentication (requires `login_required`).
+//! - `JWToken`: Handles JWT token authentication (requires `login_required`).
+//! - `JwTokenManager`: Manages JWT tokens (requires `login_required`).
+//! - `NetworkResponse`: Provides utilities for network responses.
+//! - `Redirector`: Handles HTTP redirects.
+//! - `UserAuthorization`: Manages user authorization logic (requires `login_required`).
+//! - `UserGroupAuthentication`: Handles user group authentication (requires `login_required`).
 //!
-//! The following submodules are always included:
-//! - `NetworkResponse`: Handles network responses.
-//! - `Redirector`: Handles request redirection.
+//! The `Urls` submodule defines enums for various URL types and API function callers used within the application.
 //!
-//! The `Urls` submodule defines enums for URL types and API function callers:
-//! - `OIUrlType`: Represents different operational interface URLs (e.g., login, logout).
-//! - `ApiUrlFunctionCaller`: Represents API function callers (e.g., version endpoint).
-#[cfg(feature = "no_ux_testing")]
+//! # Enums
+//! - `OIUrlType`: Represents different operational interface URL types, such as login and logout URLs.
+//! - `ApiUrlFunctionCaller`: Represents different API function callers, such as version information.
+//!
+//! Both enums derive common traits for ease of use and are annotated for custom derive macros.
+#[cfg(feature = "login_required")]
 pub(crate) mod ApiKey;
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub(crate) mod JWToken;
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub(crate) mod JwTokenManager;
 pub(crate) mod NetworkResponse;
 pub(crate) mod Redirector;
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub(crate) mod UserAuthorization;
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub(crate) mod UserGroupAuthentication;
 
 pub(crate) mod Urls {

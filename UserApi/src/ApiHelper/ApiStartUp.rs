@@ -1,22 +1,30 @@
-//! This module provides helper functions for starting and configuring the Rocket-based REST API.
+//! This module provides helper functions for setting up and starting the Rocket-based REST API server,
+//! including route preparation, configuration, and integration with Swagger UI and CORS fairings.
 //!
 //! # Features
-//! - Conditional compilation for `ux_testing`, `no_ux_testing`, `swagger`, and `noswagger` features.
-//! - Route preparation based on feature flags, including test and regular API endpoints.
-//! - Rocket configuration setup using figment.
-//! - API startup in a separate thread with logging for Swagger UI status.
-//! - Mounting of API routes and Swagger UI (if enabled).
-//! - Addition of CORS fairings to the Rocket instance.
+//! - Conditional compilation for login-required and no-login-required modes
+//! - Dynamic route mounting based on API definitions
+//! - Optional Swagger UI integration for API documentation
+//! - Threaded API server startup
+//! - Logging for different backend modes (secure, development, Swagger UI presence)
+//! - CORS fairing integration
 //!
 //! # Main Functions
-//! - `prepareRocketRoutes`: Prepares a map of API routes depending on the enabled features.
+//! - `prepareRocketRoutes`: Prepares the API routes based on enabled features.
 //! - `prepareRocketConfig`: Loads and returns the Rocket configuration.
-//! - `startApi`: Starts the API server in a new thread and logs the Swagger UI status.
-//! - `preapreRocketRestApi`: Mounts routes, Swagger UI, and fairings to the Rocket instance.
-//! - `addFairings`: Adds CORS headers to the Rocket server.
+//! - `startApi`: Starts the API server in a separate thread, with logging and feature-based configuration.
+//! - `preapreRocketRestApi`: Builds and configures the Rocket instance, mounts routes, and adds Swagger UI if enabled.
+//! - `addFairings`: Adds CORS fairings to the Rocket instance.
+//!
+//! # Conditional Compilation
+//! - `login_required`: Enables routes and logic for secure login.
+//! - `no_login_required`: Enables routes and logic for development mode without login.
+//! - `swagger`: Enables Swagger UI integration for API documentation.
+//! - `noswagger`: Disables Swagger UI integration.
 //!
 //! # Usage
-//! Use `startApi()` to launch the REST API server. The configuration and routes are prepared automatically based on the enabled features.
+//! This module is intended to be used as part of the API server startup process, abstracting away
+//! the details of route registration, configuration, and middleware integration.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef;
 use rocket::{routes, Build, Config, Rocket, Route};
@@ -26,7 +34,7 @@ use rocket_okapi::swagger_ui::{make_swagger_ui, SwaggerUIConfig};
 use std::{collections::HashMap, thread};
 use Infrastructure::MainSetup::MainConfigFactory;
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
         // regulary API functions
@@ -61,7 +69,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     return openApiRouteMap;
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
         // regulary API functions
@@ -118,7 +126,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             });
     }));
 
-    #[cfg(feature = "no_ux_testing")]
+    #[cfg(feature = "login_required")]
     {
         Common::Logging::Logger::Log::Dump(
             "BACKEND IS RUNNING WITH SECURE LOGIN FOR NORMAL USE !!!",
@@ -127,10 +135,10 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             &[],
         );
     }
-    #[cfg(feature = "ux_testing")]
+    #[cfg(feature = "no_login_required")]
     {
         Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITHOUT SECURE LOGIN FOR UX TESTING PURPOSES !!!",
+            "BACKEND IS RUNNING WITHOUT SECURE LOGIN FOR DEVELOPMENT PURPOSES !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
             &[],
@@ -159,7 +167,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     return apiThread;
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub fn preapreRocketRestApi(
     config: Config,
     routesMap: HashMap<String, Vec<Route>>,
@@ -219,7 +227,7 @@ pub fn preapreRocketRestApi(
     return api;
 }
 
-#[cfg(feature = "ux_testing")]
+#[cfg(feature = "no_login_required")]
 pub fn preapreRocketRestApi(
     config: Config,
     routesMap: HashMap<String, Vec<Route>>,

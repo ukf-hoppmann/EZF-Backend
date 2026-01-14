@@ -1,11 +1,11 @@
 /// Represents a log entry sent from the UX (user experience) layer.
 ///
 /// # Fields
-/// - `logObject`: An optional JSON value containing additional log data.
+/// - `logObject`: An optional JSON value containing additional log details.
 /// - `logLevel`: The severity level of the log (e.g., "info", "error").
 /// - `element`: An optional string identifying the UI element involved.
-/// - `action`: An optional string describing the action taken.
-/// - `message`: An optional log message.
+/// - `action`: An optional string describing the action performed.
+/// - `message`: An optional message providing further context.
 pub mod ApiDef;
 
 use schemars::JsonSchema;
@@ -20,7 +20,7 @@ pub struct LogFromUx {
     pub message: Option<String>,
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 pub(crate) fn LogAuthorizedUser<'r>(
     function: &'r str,
     token: &crate::ApiHelper::RequestGuards::JWToken::JwToken<'r>,

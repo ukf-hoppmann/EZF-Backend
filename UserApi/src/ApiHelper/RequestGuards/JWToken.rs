@@ -1,35 +1,44 @@
-/// Request guard for validating JWT tokens in Rocket requests.
+/// Request guard for validating JWT tokens in Rocket routes.
 ///
-/// This module provides the `JwToken` request guard, which is responsible for extracting and validating
-/// JWT tokens from incoming requests. It supports user group validation and handles various error cases,
-/// such as expired or invalid tokens. The guard relies on configuration provided by `MainConfig` and
-/// interacts with the `JwTokenFactory` and `UserAuthManager` for token decoding and validation.
+/// This module provides the `JwToken` request guard, which is enabled with the `login_required` feature.
+/// It validates JWT tokens from session cookies, checks user group membership, and handles token expiration or invalidity.
+/// If validation succeeds, it extracts user information and makes it available to the route handler.
+/// If validation fails, it returns an appropriate `NetworkResponse` error with a descriptive message.
 ///
 /// # Features
-/// - Only available when the `no_ux_testing` feature is enabled.
-/// - Validates JWT tokens from session cookies.
-/// - Checks user group membership if enabled in configuration.
-/// - Logs validation attempts and errors.
-/// - Handles token expiration and invalid tokens by logging out the user and returning appropriate error responses.
+/// - Enabled only when the `login_required` feature is active.
+/// - Integrates with Rocket's request guard system.
+/// - Supports OpenAPI documentation via `OpenApiFromRequest`.
 ///
-/// # Types
-/// - `JwToken<'r>`: Holds validated user and token information extracted from the JWT.
-/// - `ResponseBody` and `Response`: Used for error responses in case of validation failures.
+/// # Token Validation
+/// - Extracts the session ID from cookies.
+/// - Retrieves the JWT token associated with the session.
+/// - Decodes and validates the JWT token using the configured public key and audience.
+/// - Checks user group membership if required by configuration.
+/// - Handles expired or invalid tokens by logging out the user and returning an error response.
 ///
-/// # Errors
-/// Returns a `NetworkResponse` error outcome if:
-/// - The session is expired or missing.
-/// - The JWT token is expired, invalid, or fails user group validation.
-/// - The database is not running or the user is not signed in.
+/// # Logging
+/// - Logs validation attempts, successes, and failures for auditing and debugging purposes.
 ///
-/// # Example
+/// # Error Handling
+/// - Returns `NetworkResponse::Unauthorized` for expired or invalid tokens.
+/// - Returns `NetworkResponse::ProxyRequired` if the session or token is missing or the database is unavailable.
+///
+/// # Usage
+/// Add `JwToken<'_>` as a parameter to your Rocket route to require JWT authentication:
 /// ```rust
 /// #[get("/protected")]
-/// async fn protected_route(token: JwToken<'_>) -> String {
+/// fn protected_route(token: JwToken<'_>) -> String {
 ///     // Access user info from token
-///     format!("Welcome, {}", (token.0).1 .0)
 /// }
 /// ```
+///
+/// # Types
+/// - `JwToken<'r>`: Holds extracted user and token information for the request lifetime.
+/// - `ResponseBody`, `Response`: Used for structured error responses.
+///
+/// # Dependencies
+/// - Relies on `jsonwebtoken`, `rocket`, `rocket_okapi`, and project-specific modules for configuration and logging.
 use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use jsonwebtoken::errors::ErrorKind;
@@ -46,24 +55,24 @@ use Common::User::UserAuthManager::UserAuthManager;
 use Entities::Data::ConfigCore::MainConfig;
 use Infrastructure::MainSetup::MainConfigFactory;
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[derive(Serialize)]
 pub enum ResponseBody {
     Message(String),
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[derive(Serialize)]
 #[serde(crate = "rocket::serde")]
 pub struct Response {
     pub body: ResponseBody,
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[derive(Debug)]
 pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, (&'r str, &'r str))));
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::r#gen::OpenApiGenerator,
@@ -74,7 +83,7 @@ impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     }
 }
 
-#[cfg(feature = "no_ux_testing")]
+#[cfg(feature = "login_required")]
 #[rocket::async_trait]
 impl<'r> FromRequest<'r> for JwToken<'r> {
     type Error = NetworkResponse;

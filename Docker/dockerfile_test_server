@@ -2,7 +2,7 @@ FROM rust:latest
 EXPOSE 8081
 ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=0
-ENV EZFBACKEND_UX_TESTING=0
+ENV EZFBACKEND_LOGIN_REQUIRED=1
 ENV EZFBACKEND_DOCKERIZED=1
 ENV EZFBACKEND_SHAREDLIBS=so
 RUN apt -y update && apt -y upgrade
@@ -11,6 +11,7 @@ RUN apt -y install vim && apt -y install less
 RUN apt -y install unixodbc unixodbc-dev
 WORKDIR /opt/ezf-backend
 COPY . .
+RUN cp Config/config_test_server.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make0.sh
 CMD /bin/sh DTERMINAL start ; tail -f /dev/null
