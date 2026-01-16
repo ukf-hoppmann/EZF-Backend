@@ -14,7 +14,7 @@ COPY . .
 RUN cp Config/config_test_server.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make0.sh
-CMD /bin/sh DTERMINAL start ; tail -f /dev/null
+CMD ["/bin/sh", "-c", "DTERMINAL start ; tail -f /dev/null"]
 
 
 # Docker commands to build and run the container:
