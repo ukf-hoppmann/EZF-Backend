@@ -44,4 +44,4 @@ jobs:
           context: .
           file: ./Docker/dockerfile_dev
           push: true
-          tags: ukf-hoppmann/ezf-backend_dev:latest
+          tags: ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
