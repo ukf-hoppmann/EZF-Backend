@@ -1,6 +1,30 @@
+/// Represents a row from the `ProcessLabelView` table, containing process label information
+/// associated with a patient and form field.
+///
+/// # Fields
+/// - `process_value_id`: The unique identifier for the process value (primary key).
+/// - `created_by`: The user who created the process value.
+/// - `process_id`: The identifier of the process.
+/// - `patientId`: The identifier of the patient.
+/// - `piz`: The patient identification number.
+/// - `firstname`: The patient's first name.
+/// - `lastname`: The patient's last name.
+/// - `date_of_birth`: The patient's date of birth.
+/// - `sex`: The patient's sex.
+/// - `formPos`: The position of the form.
+/// - `formId`: The identifier of the form.
+/// - `fieldPos`: The position of the field within the form.
+/// - `fieldId`: The identifier of the field.
+/// - `label`: The label associated with the process value.
+use chrono::{NaiveDate, NaiveDateTime};
+use odbc::safe::AutocommitMode;
+use std::error::Error;
+use welds::WeldsModel;
+use Common::Database::Odbc::OdbcSupportedType;
+
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "ProcessLabelView")]
-pub(crate) struct ProcessLabelViewResultData {
+pub(crate) struct _ProcessLabelViewResultData {
     #[welds(primary_key)]
     pub process_value_id: String,
     pub created_by: String,
@@ -104,7 +128,7 @@ pub(crate) struct ProcessValueViewResultData {
     pub enumValue: Option<String>,
 }
 
-impl OdbcSupportedType for _ProcessValueViewResultData {
+impl OdbcSupportedType for ProcessValueViewResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,

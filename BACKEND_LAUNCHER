@@ -28,6 +28,7 @@ case "$1" in
       echo "#########################################################################"
 
 		  cargo run --release -q&
+      #$BASE_DIR/target/release/BackendSrv&
 		  _pid=$!
 
 	    echo "$_pid" > $PID_FILE

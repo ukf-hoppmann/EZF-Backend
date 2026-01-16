@@ -140,7 +140,6 @@ custom_derive! {
 pub mod MsSqlWorker {
     use crate::Database::Filter::FilterQuery::FilterRoot;
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery;
     use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
     use crate::Helper::Functions::to_static_str;
     use welds::state::DbState;
@@ -388,14 +387,15 @@ pub mod MsSqlWorker {
         T: TryFrom<Row>,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        let ref filterExpression = buildSqlTableFilterQuery(
-            expressionEnvelope,
-            sqlSelectionHeader,
-            sqlExtension,
-            sortJoinigQuery,
-            filterQuery,
-            blankConditions,
-        )?;
+        let ref filterExpression =
+            crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery(
+                expressionEnvelope,
+                sqlSelectionHeader,
+                sqlExtension,
+                sortJoinigQuery,
+                filterQuery,
+                blankConditions,
+            )?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated filter sql script: {}",
@@ -406,6 +406,31 @@ pub mod MsSqlWorker {
 
         fetchDataAsync::<T>(filterExpression, &[], connector).await
     }
+
+    // pub async fn executeProcessViewFilterQuery<T>(
+    //     sqlQuery: &mut String,
+    //     filterQuery: Option<&FilterRoot>,
+    //     connector: &dyn Client,
+    // ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    // where
+    //     T: TryFrom<Row>,
+    //     WeldsError: From<<T as TryFrom<Row>>::Error>,
+    // {
+    //     let ref filterExpression =
+    //         crate::Database::MsSql::ViewEngine::MsSqlQueryFactory::buildSqlTableFilterQuery(
+    //             sqlQuery,
+    //             filterQuery,
+    //         )?;
+
+    //     crate::Logging::Logger::Log::Dump(
+    //         "Generated view filter sql script: {}",
+    //         crate::Logging::LogConstants::LOGGERDEF,
+    //         log::LevelFilter::Debug,
+    //         &[&filterExpression],
+    //     );
+
+    //     fetchDataAsync::<T>(filterExpression, &[], connector).await
+    // }
 }
 
 #[cfg(feature = "db_mysql")]

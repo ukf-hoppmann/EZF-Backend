@@ -1,16 +1,24 @@
 /// This module contains submodules for various database query transformations,
-/// including entities, form fields, patient and process lists, table row counts,
-/// user groups, and views. Each submodule encapsulates logic for a specific
-/// query or transformation related to the MolgenDB plugin.
+/// including entities, form fields, form lists, patient lists, process lists,
+/// table row counts, user groups, and views.
 ///
-/// The `UriFilterTableKey` enum defines keys used for filtering and sorting
-/// table data via URI parameters. The keys include:
-/// - `SORTCOLS`: Specifies columns to sort by.
-/// - `FILTERCOLS`: Specifies columns to filter by.
-/// - `STARTROW`: Specifies the starting row for pagination.
-/// - `ENDROW`: Specifies the ending row for pagination.
+/// # Submodules
+/// - `Entities`: Handles entity-related queries.
+/// - `FormFieldsByFormId`: Retrieves form fields by form ID.
+/// - `FormListByProcessId`: Retrieves form lists by process ID.
+/// - `Patientlist`: Handles patient list queries.
+/// - `ProcessListByPatientId`: Retrieves process lists by patient ID.
+/// - `ProcessListTemplate`: Handles process list templates.
+/// - `TableRowCount`: Retrieves row counts for tables.
+/// - `UserGroups`: Handles user group queries.
+/// - `ViewByProcessId`: Retrieves views by process ID.
+/// - `ViewProcessValuesByProcessId`: Retrieves process values for views by process ID.
+/// - `ViewProcessValuesByProcessIdRowCount`: Retrieves row counts for process values by process ID.
+/// - `ViewbyProcessIdRowCount`: Retrieves row counts for views by process ID.
 ///
-/// Some modules are commented out and may be under development or deprecated.
+/// # Enums
+/// - `UriFilterTableKey`: Enum representing keys used for filtering and sorting
+///   in URI queries, such as sort columns, filter columns, and row ranges.
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
 pub(crate) mod FormListByProcessId;
@@ -20,9 +28,9 @@ pub(crate) mod ProcessListTemplate;
 pub(crate) mod TableRowCount;
 pub(crate) mod UserGroups;
 pub(crate) mod ViewByProcessId;
-pub(crate) mod ViewbyProcessIdRowCount;
 //pub(crate) mod ViewProcessValuesByProcessId;
 //pub(crate) mod ViewProcessValuesByProcessIdRowCount;
+pub(crate) mod ViewbyProcessIdRowCount;
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]

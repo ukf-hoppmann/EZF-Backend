@@ -42,12 +42,6 @@
 //!
 //! ## Usage
 //! This module is intended for use in scenarios where filtered database queries and result caching are required, such as in backend data access layers for applications with complex filtering and sorting requirements.
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::{
-        ProcessFieldsByFormsResultData, ProcessLabelViewResultData, ProcessValueViewResultData,
-    },
-};
 use base64::{engine::general_purpose, Engine};
 use std::collections::{HashMap, HashSet};
 use strfmt::strfmt;
@@ -99,7 +93,7 @@ pub(crate) const PROCESSVALUEVIEW_WHERECLAUSE_BEGIN: &'static str =
 // }
 
 #[derive(Default)]
-pub(crate) struct NewFilterManager<T>
+pub(crate) struct ViewFilterManager<T>
 where
     T: TryFrom<Row> + Default + 'static,
     WeldsError: From<<T as TryFrom<Row>>::Error>,
@@ -109,7 +103,7 @@ where
     _cachedData: HashMap<String, Vec<Box<T>>>, // Cache for data objects indexed by row
 }
 
-impl<T> NewFilterManager<T>
+impl<T> ViewFilterManager<T>
 where
     T: TryFrom<Row> + Default + 'static,
     WeldsError: From<<T as TryFrom<Row>>::Error>,
@@ -121,7 +115,7 @@ where
     }
 
     fn build(filter: &str) -> Self {
-        let mut this = NewFilterManager::<T>::default();
+        let mut this = ViewFilterManager::<T>::default();
         this.rebuild(filter);
         this
     }
@@ -160,144 +154,144 @@ where
         tablename.is_some() || self.filterQuery.is_some()
     }
 
-    async fn createHeaderByProcess(
-        &self,
-        processId: &String,
-        patientView: &mut ViewByPatient,
-        whereClause: &mut String,
-        connector: &dyn Client,
-    ) -> anyhow::Result<(), WeldsError> {
-        let ref sqlExpression = format!("{} {}", SELECT_PROCESS_LABEL_VIEW, whereClause);
-        let processLableViewResultData =
-            fetchDataAsync::<ProcessLabelViewResultData>(sqlExpression, &[], connector).await?;
+    // async fn createHeaderByProcess(
+    //     &self,
+    //     processId: &String,
+    //     patientView: &mut ViewByPatient,
+    //     whereClause: &mut String,
+    //     connector: &dyn Client,
+    // ) -> anyhow::Result<(), WeldsError> {
+    //     let ref sqlExpression = format!("{} {}", SELECT_PROCESS_LABEL_VIEW, whereClause);
+    //     let processLableViewResultData =
+    //         fetchDataAsync::<ProcessLabelViewResultData>(sqlExpression, &[], connector).await?;
 
-        let fields = processLableViewResultData
-            .iter()
-            .map(|x| {
-                (
-                    String::from(x.form_id.as_str()),
-                    Field {
-                        field_id: Some(x.field_id.clone()),
-                        field_name: x.field_name.clone(),
-                        field_abbreviation: Some(x.field_abbreviation.clone()),
-                        field_label: Some(x.field_label.clone()),
-                        field_type: x.field_type.clone(),
-                        field_mandatory: Some(x.field_mandatory),
-                        field_value: serde_json::Value::Null,
-                        field_order: Some(x.field_order),
-                        active: Some(x.active),
-                        enum_options: None,
-                        // GKO for compatbility fill enum_values as well
-                        enum_values: None,
-                    },
-                )
-            })
-            .collect::<HashSet<(String, Field)>>();
+    //     let fields = processLableViewResultData
+    //         .iter()
+    //         .map(|x| {
+    //             (
+    //                 String::from(x.form_id.as_str()),
+    //                 Field {
+    //                     field_id: Some(x.field_id.clone()),
+    //                     field_name: x.field_name.clone(),
+    //                     field_abbreviation: Some(x.field_abbreviation.clone()),
+    //                     field_label: Some(x.field_label.clone()),
+    //                     field_type: x.field_type.clone(),
+    //                     field_mandatory: Some(x.field_mandatory),
+    //                     field_value: serde_json::Value::Null,
+    //                     field_order: Some(x.field_order),
+    //                     active: Some(x.active),
+    //                     enum_options: None,
+    //                     // GKO for compatbility fill enum_values as well
+    //                     enum_values: None,
+    //                 },
+    //             )
+    //         })
+    //         .collect::<HashSet<(String, Field)>>();
 
-        let hashedFields: HashMap<String, Vec<Field>> =
-            fields
-                .iter()
-                .cloned()
-                .fold(HashMap::new(), |mut acc, (form_id, field)| {
-                    acc.entry(form_id).or_insert_with(Vec::new).push(field);
-                    acc
-                });
+    //     let hashedFields: HashMap<String, Vec<Field>> =
+    //         fields
+    //             .iter()
+    //             .cloned()
+    //             .fold(HashMap::new(), |mut acc, (form_id, field)| {
+    //                 acc.entry(form_id).or_insert_with(Vec::new).push(field);
+    //                 acc
+    //             });
 
-        for tableView in processViewTableResultData.iter() {
-            if !formHash.contains_key(&tableView.processValueId) {
-                formHash.insert(tableView.processValueId.clone(), HashMap::default());
-            }
+    //     for tableView in processViewTableResultData.iter() {
+    //         if !formHash.contains_key(&tableView.processValueId) {
+    //             formHash.insert(tableView.processValueId.clone(), HashMap::default());
+    //         }
 
-            let mapKey = (tableView.patientId.clone(), tableView.formId.clone());
-            let map = formHash.get_mut(&tableView.processValueId).unwrap();
-            if !map.contains_key(&mapKey) {
-                let form_id = tableView.formId.clone();
-                let fields = hashedFields.get(&form_id).unwrap().clone();
-                map.insert(mapKey.clone(), ViewByForm { form_id, fields });
-            }
+    //         let mapKey = (tableView.patientId.clone(), tableView.formId.clone());
+    //         let map = formHash.get_mut(&tableView.processValueId).unwrap();
+    //         if !map.contains_key(&mapKey) {
+    //             let form_id = tableView.formId.clone();
+    //             let fields = hashedFields.get(&form_id).unwrap().clone();
+    //             map.insert(mapKey.clone(), ViewByForm { form_id, fields });
+    //         }
 
-            let fieldOption = map.iter_mut().find(|s| s.0.eq(&mapKey));
-            if let Some(fieldTuple) = fieldOption {
-                if !tableView.text_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.text_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value =
-                            serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
-                    }
-                }
-                if !tableView.date_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.date_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(
-                            tableView.date_value.as_ref().unwrap().date().to_string(),
-                        );
-                    }
-                }
-                if !tableView.bool_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.bool_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(tableView.bool_value);
-                    }
-                }
-                if !tableView.number_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.number_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value = serde_json::Value::from(tableView.number_value);
-                    }
-                }
-                if !tableView.enum_field_id.is_empty() {
-                    let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-                        (**s)
-                            .field_id
-                            .as_ref()
-                            .unwrap()
-                            .eq(&tableView.enum_field_id)
-                    });
-                    if let Some(field) = fieldOption {
-                        field.field_value =
-                            serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
-                    }
-                }
-            }
-        }
+    //         let fieldOption = map.iter_mut().find(|s| s.0.eq(&mapKey));
+    //         if let Some(fieldTuple) = fieldOption {
+    //             if !tableView.text_field_id.is_empty() {
+    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+    //                     (**s)
+    //                         .field_id
+    //                         .as_ref()
+    //                         .unwrap()
+    //                         .eq(&tableView.text_field_id)
+    //                 });
+    //                 if let Some(field) = fieldOption {
+    //                     field.field_value =
+    //                         serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
+    //                 }
+    //             }
+    //             if !tableView.date_field_id.is_empty() {
+    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+    //                     (**s)
+    //                         .field_id
+    //                         .as_ref()
+    //                         .unwrap()
+    //                         .eq(&tableView.date_field_id)
+    //                 });
+    //                 if let Some(field) = fieldOption {
+    //                     field.field_value = serde_json::Value::from(
+    //                         tableView.date_value.as_ref().unwrap().date().to_string(),
+    //                     );
+    //                 }
+    //             }
+    //             if !tableView.bool_field_id.is_empty() {
+    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+    //                     (**s)
+    //                         .field_id
+    //                         .as_ref()
+    //                         .unwrap()
+    //                         .eq(&tableView.bool_field_id)
+    //                 });
+    //                 if let Some(field) = fieldOption {
+    //                     field.field_value = serde_json::Value::from(tableView.bool_value);
+    //                 }
+    //             }
+    //             if !tableView.number_field_id.is_empty() {
+    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+    //                     (**s)
+    //                         .field_id
+    //                         .as_ref()
+    //                         .unwrap()
+    //                         .eq(&tableView.number_field_id)
+    //                 });
+    //                 if let Some(field) = fieldOption {
+    //                     field.field_value = serde_json::Value::from(tableView.number_value);
+    //                 }
+    //             }
+    //             if !tableView.enum_field_id.is_empty() {
+    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
+    //                     (**s)
+    //                         .field_id
+    //                         .as_ref()
+    //                         .unwrap()
+    //                         .eq(&tableView.enum_field_id)
+    //                 });
+    //                 if let Some(field) = fieldOption {
+    //                     field.field_value =
+    //                         serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
+    //                 }
+    //             }
+    //         }
+    //     }
 
-        Ok(())
-    }
+    //     Ok(())
+    // }
 }
 
-pub(crate) mod NewCacheFactory {
-    use crate::Filtering::CachedNewFilterManager::{NewFilterManager, JOIN_SORTING};
+pub(crate) mod ViewCacheFactory {
+    use crate::Filtering::CachedViewFilterManager::{ViewFilterManager, JOIN_SORTING};
     use std::{
         collections::HashMap,
         sync::{Mutex, OnceLock},
     };
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
-        Database::{FilterFunctionKey, MsSqlWorker::executeTableFilterQuery, UriQueryKey},
+        Database::{FilterFunctionKey, MsSqlWorker::executeProcessViewFilterQuery, UriQueryKey},
         Net::getUrlQueryValueByKey,
     };
     use Entities::Data::ViewByProcessCore::{ViewByForm, ViewByPatient};
@@ -310,7 +304,7 @@ pub(crate) mod NewCacheFactory {
         /*
          * This field represents the inner
          */
-        pub inner: Mutex<NewFilterManager<T>>,
+        pub inner: Mutex<ViewFilterManager<T>>,
     }
 
     /*
@@ -325,7 +319,7 @@ pub(crate) mod NewCacheFactory {
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         instance.get_or_init(|| SingletonReader::<T> {
-            inner: Mutex::new(NewFilterManager::<T>::build(uri.unwrap_or_default())),
+            inner: Mutex::new(ViewFilterManager::<T>::build(uri.unwrap_or_default())),
         })
     }
 
@@ -357,7 +351,7 @@ pub(crate) mod NewCacheFactory {
 
     pub(crate) async fn getTableFilterResults<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
-        whereClause: &mut String,
+        sqlQuery: &mut String,
         filterUri: &'static str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
@@ -374,7 +368,7 @@ pub(crate) mod NewCacheFactory {
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
         if pId.is_some() || manager.mustFilterd(tablename) {
             let results =
-                executeTableFilterQuery(whereClause, manager.filterQuery.as_ref(), connector)
+                executeProcessViewFilterQuery(sqlQuery, manager.filterQuery.as_ref(), connector)
                     .await?;
 
             return Ok(results);
@@ -383,23 +377,5 @@ pub(crate) mod NewCacheFactory {
         Err(WeldsError::Other(anyhow::anyhow!(
             "No correct sort/filter rules defined for the query."
         )))
-    }
-
-    pub(crate) async fn createHeaderByProcess<T>(
-        instance: &'static OnceLock<SingletonReader<T>>,
-        processId: &String,
-        whereClause: &mut String,
-        patientView: &mut ViewByPatient,
-        connector: &dyn Client,
-    ) -> anyhow::Result<(), WeldsError>
-    where
-        T: TryFrom<Row> + Default + 'static,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
-    {
-        let s = getInstance(instance, None);
-        let manager = s.inner.lock().unwrap();
-        manager
-            .createHeaderByProcess(processId, patientView, whereClause, connector)
-            .await
     }
 }

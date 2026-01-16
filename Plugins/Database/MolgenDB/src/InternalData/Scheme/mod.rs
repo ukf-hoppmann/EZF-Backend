@@ -1,54 +1,30 @@
-//! This module defines a set of data structures representing the result rows of various database queries,
-//! along with implementations for extracting these structures from ODBC query results.
+//! This module defines a collection of data structures representing various result sets
+//! returned from database queries, primarily for use with ODBC and the Welds ORM.
 //!
-//! # Overview
+//! Each struct corresponds to a specific query result and is annotated with `#[welds(table = "...")]`
+//! to map it to the appropriate database table or view. The structs derive `Default`, `Debug`,
+//! and `WeldsModel` for convenience and ORM integration.
 //!
-//! Each struct corresponds to a specific result set returned by the database, typically representing a row
-//! from a query or view. The structs are annotated with `#[derive(WeldsModel)]` and `#[welds(table = "...")]`
-//! to integrate with the Welds ORM, and implement the `OdbcSupportedType` trait to enable extraction from
-//! ODBC cursors.
+//! For each result data struct, an implementation of the `OdbcSupportedType` trait is provided,
+//! allowing for extraction of struct instances from ODBC cursor rows. The extraction logic
+//! matches column indices to struct fields, handling various data types including `String`,
+//! `i32`, `bool`, `f64`, `Option<T>`, `NaiveDate`, and `NaiveDateTime`.
 //!
-//! ## Structs
+//! Special handling is included for date and timestamp fields, converting ODBC timestamp
+//! structures into `chrono` types. Optional fields are handled using `Option<T>`, and
+//! parsing is performed where necessary (e.g., for date strings).
 //!
-//! - `TableRowCountResultData`: Represents a row containing a single counter value.
-//! - `PatientResultData`: Contains patient ID and hospital ID.
-//! - `PatientIdentifierListResultData`: Contains patient identifier information.
-//! - `FormListResultData`: Contains form metadata such as ID, name, label, position, and active status.
-//! - `FieldListResultData`: Contains field metadata including name, label, type, order, and active status.
-//! - `EnumOptionsResultData`: Contains enumeration option data.
-//! - `ProcessformByIdResultData`: Contains process form ID and position.
-//! - `ProcessIdByProcessNameResultData`: Contains process ID by name.
-//! - `_ProcessNameByProcessIdResultData`: Contains process name by ID.
-//! - `FormIdByFormNameResultData`: Contains form ID by name.
-//! - `FieldIdByFieldNameResultData`: Contains field ID by name.
-//! - `ProcessValueIdResultData`, `ProcessValueIdByPatientIdResultData`, `ProcessValueIdByPatientIdAndProcessIdResultData`:
-//!   Contain process value information including patient, process, step, active status, and creation timestamp.
-//! - `ProcessValueIdsByProcessIdResultData`: Contains process value IDs and related patient information.
-//! - `ProcessViewTableResultData`: Contains detailed process view information for forms and fields.
-//! - `ProcessFieldsByFormsResultData`: Contains form and field metadata for process forms.
-//! - `FormValueIdResultData`: Contains form value ID.
-//! - `EnumValueResultData`: Contains enumeration value data.
-//! - `EnumOptionResultData`: Contains enumeration option data.
-//! - `TextValueResultData`, `NumberValueResultData`, `DatetimeValueResultData`, `BooleanValueResultData`:
-//!   Contain value data for text, number, datetime, and boolean fields respectively.
+//! The module covers a wide range of result types, including but not limited to:
+//! - Patient and process identifiers
+//! - Form and field metadata
+//! - Enum options and value types (text, number, datetime, boolean)
+//! - Process and form value associations
 //!
-//! ## ODBC Extraction
-//!
-//! Each struct implements the `OdbcSupportedType` trait, providing an `extract_from_row` method that
-//! extracts the struct's fields from an ODBC cursor row. This enables seamless mapping from database
-//! query results to strongly-typed Rust structures.
-//!
-//! ## Dependencies
-//!
-//! - `chrono`: For date and datetime types.
-//! - `odbc`: For ODBC database access and cursor handling.
-//! - `welds`: For ORM integration.
-//! - `Common::Database::Odbc::OdbcSupportedType`: Custom trait for ODBC row extraction.
-//!
-//! # Usage
-//!
-//! These structs are intended to be used as result types for database queries, enabling type-safe
-//! access to query results and integration with the Welds ORM for further data manipulation.
+//! This module is intended for internal use within the database plugin and is not exposed
+//! publicly. It provides a strongly-typed interface for working with database query results
+//! in a type-safe and ergonomic manner.
+//pub(crate) mod ProcessViewModels;
+
 use chrono::{NaiveDate, NaiveDateTime};
 use odbc::safe::AutocommitMode;
 use std::error::Error;

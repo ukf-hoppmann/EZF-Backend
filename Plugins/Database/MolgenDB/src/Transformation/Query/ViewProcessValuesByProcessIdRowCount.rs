@@ -27,11 +27,12 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedNewFilterManager::{
-        NewCacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+    Filtering::CachedViewFilterManager::{
+        ViewCacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
         CREATEDBY_COLUMN, PROCESSID_COLUMN, PROCESSVALUEVIEW_WHERECLAUSE_BEGIN,
+        SELECT_PROCESS_VALUE_VIEW,
     },
-    InternalData::{process::DBProcess, Scheme::ProcessValueViewResultData},
+    InternalData::{process::DBProcess, Scheme::ProcessViewModels::ProcessValueViewResultData},
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
@@ -76,18 +77,17 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
 
     let mut rowCount = 0;
 
-    let ref mut whereClause = PROCESSVALUEVIEW_WHERECLAUSE_BEGIN.format(&[
+    let ref whereClause = PROCESSVALUEVIEW_WHERECLAUSE_BEGIN.format(&[
         PROCESSID_COLUMN,
         &format!("'{}'", processId),
         CREATEDBY_COLUMN,
         elements,
     ]);
 
+    let ref mut sqlQuery = format!("{} {}", SELECT_PROCESS_VALUE_VIEW, whereClause);
+
     let processValues = getTableFilterResults::<ProcessValueViewResultData>(
-        &INSTANCE,
-        whereClause,
-        filterUri,
-        connector,
+        &INSTANCE, sqlQuery, filterUri, connector,
     )
     .await?;
 
