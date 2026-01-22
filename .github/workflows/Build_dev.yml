@@ -12,7 +12,7 @@ on:
   #  branches: [ "main" ]
 
   # Allows you to run this workflow manually from the Actions tab
-  # workflow_dispatch:
+  workflow_dispatch:
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -31,6 +31,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Prepare Docker Buildx this will help to speed up the build process by caching layers
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+        # Cache Docker layers (disabled due to GHCR rate limits)
+
+      # Login to GHCR to be able to push the built image
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -38,10 +45,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build an push to dockerhub
+      # Build and push the Docker image to GHCR
+      - name: Build an push to GHCR Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Docker/dockerfile_dev
           push: true
-          tags: ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
+          file: ./Docker/dockerfile_dev
+          tags: |
+            ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
+            ghcr.io/ukf-hoppmann/ezf-backend_dev:${{ github.sha }}
+
+          # Enable Docker layer caching
+          cache-from: type=registry,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-to: type=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          # cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
+          # cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
+
+      # # Move the new cache to the correct location for future builds
+      # - name: Move build cache
+      #   run: |
+      #     rm -rf /tmp/.buildx-cache
+      #     mv /tmp/.buildx-cache-new /tmp/.buildx-cache
