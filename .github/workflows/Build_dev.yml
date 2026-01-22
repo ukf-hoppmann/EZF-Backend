@@ -52,6 +52,7 @@ jobs:
           context: .
           push: true
           file: ./Docker/dockerfile_dev
+          platforms: linux/amd64,linux/arm64
           tags: |
             ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
             ghcr.io/ukf-hoppmann/ezf-backend_dev:${{ github.sha }}
