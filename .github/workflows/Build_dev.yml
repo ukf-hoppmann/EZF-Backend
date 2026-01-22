@@ -37,14 +37,6 @@ jobs:
 
         # Cache Docker layers (disabled due to GHCR rate limits)
 
-      # - name: Cache Docker layers
-      #   uses: actions/cache@v4
-      #   with:
-      #     path: /tmp/.buildx-cache
-      #     key: ${{ runner.os }}-buildx-dev-${{ hashFiles('Docker/dockerfile_dev', '**/package-lock.json', '**/pnpm-lock.yaml', '**/yarn.lock', '**/poetry.lock', '**/requirements*.txt') }}
-      #     restore-keys: |
-      #       ${{ runner.os }}-buildx-dev-
-
       # Login to GHCR to be able to push the built image
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -58,15 +50,17 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Docker/dockerfile_dev
           push: true
+          file: ./Docker/dockerfile_dev
           tags: |
             ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
             ghcr.io/ukf-hoppmann/ezf-backend_dev:${{ github.sha }}
-          # cache-from: type=local,src=/tmp/.buildx-cache
-          # cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
-          cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
-          cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
+
+          # Enable Docker layer caching
+          cache-from: type=registry,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-to: ype=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          # cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
+          # cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
 
       # # Move the new cache to the correct location for future builds
       # - name: Move build cache
