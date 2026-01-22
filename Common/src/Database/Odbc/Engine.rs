@@ -78,23 +78,25 @@ pub(crate) mod OdbcQueryFacotry {
             }
             ffi::SqlDataType::SQL_CHAR | ffi::SqlDataType::SQL_VARCHAR => {
                 let ref data = unsafe {
-                    std::ffi::CString
-                        ::from_raw(value.value_ptr() as *mut i8)
-                        .to_string_lossy()
-                        .to_string()
-                    // #[cfg(feature = "without_docker")]
-                    // {
-                    //     std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
-                    //         .to_string_lossy()
-                    //         .to_string()
-                    // }
-                    // #[cfg(feature = "docker")]
-                    // {
-                    //     // Fallback for other platforms, assuming UTF-8 string
-                    //     std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
-                    //         .to_string_lossy()
-                    //         .to_string()
-                    // }
+                    // std::ffi::CString
+                    //     ::from_raw(value.value_ptr() as *mut i8)
+                    //     .to_string_lossy()
+                    //     .to_string();
+                    #[cfg(feature = "without_docker")]
+                    {
+                        std::ffi::CString
+                            ::from_raw(value.value_ptr() as *mut i8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
+                    #[cfg(feature = "docker")]
+                    {
+                        // Fallback for other platforms, assuming UTF-8 string
+                        std::ffi::CString
+                            ::from_raw(value.value_ptr() as *mut u8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
                 };
                 newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
             }
@@ -102,23 +104,25 @@ pub(crate) mod OdbcQueryFacotry {
             | ffi::SqlDataType::SQL_TIME
             | ffi::SqlDataType::SQL_TIMESTAMP => {
                 let ref data = unsafe {
-                    std::ffi::CString
-                        ::from_raw(value.value_ptr() as *mut i8)
-                        .to_string_lossy()
-                        .to_string()
-                    // #[cfg(feature = "without_docker")]
-                    // {
-                    //     std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
-                    //         .to_string_lossy()
-                    //         .to_string()
-                    // }
-                    // #[cfg(feature = "docker")]
-                    // {
-                    //     // Fallback for other platforms, assuming UTF-8 string
-                    //     std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
-                    //         .to_string_lossy()
-                    //         .to_string()
-                    // }
+                    // std::ffi::CString
+                    //     ::from_raw(value.value_ptr() as *mut i8)
+                    //     .to_string_lossy()
+                    //     .to_string();
+                    #[cfg(feature = "without_docker")]
+                    {
+                        std::ffi::CString
+                            ::from_raw(value.value_ptr() as *mut i8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
+                    #[cfg(feature = "docker")]
+                    {
+                        // Fallback for other platforms, assuming UTF-8 string
+                        std::ffi::CString
+                            ::from_raw(value.value_ptr() as *mut u8)
+                            .to_string_lossy()
+                            .to_string()
+                    }
                 };
                 newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
             }
