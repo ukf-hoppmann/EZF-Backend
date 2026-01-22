@@ -5,9 +5,9 @@ name: CI EZF-Backend DEV
 # Controls when the workflow will run
 on:
   # Triggers the workflow on push or pull request events but only for the "main" branch
-  push:
-    branches: ['Development']
-    # branches: [ "main" ]
+  # push:
+  #   branches: ['Development']
+  # branches: [ "main" ]
   # pull_request:
   #  branches: [ "main" ]
 
@@ -52,18 +52,13 @@ jobs:
           context: .
           push: true
           file: ./Docker/dockerfile_dev
+          platforms: linux/amd64,linux/arm64
           tags: |
             ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
             ghcr.io/ukf-hoppmann/ezf-backend_dev:${{ github.sha }}
 
           # Enable Docker layer caching
-          cache-from: type=registry,ref=ukf-hoppmann/ezf-backend_dev:buildcache
-          cache-to: type=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-to: type=registry,mode=max,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
-
-      # # Move the new cache to the correct location for future builds
-      # - name: Move build cache
-      #   run: |
-      #     rm -rf /tmp/.buildx-cache
-      #     mv /tmp/.buildx-cache-new /tmp/.buildx-cache
