@@ -58,7 +58,7 @@ jobs:
 
           # Enable Docker layer caching
           cache-from: type=registry,ref=ukf-hoppmann/ezf-backend_dev:buildcache
-          cache-to: ype=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-to: type=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
 
