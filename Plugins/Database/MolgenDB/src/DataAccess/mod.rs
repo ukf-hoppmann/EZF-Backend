@@ -82,6 +82,12 @@ pub(crate) mod SqlScripts {
     const QUERY_PROCESSVIEWTABLERESULTDATA: &'static str = "processViewTableResultData.sql";
     const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
 
+    // new filter queries for new db views
+    //**************************************
+    const QUERY_PROCESSVIEW_COUNT_FILTER: &'static str = "processViewCountfilter.sql";
+    const QUERY_PROCESSVIEW_VALUE_FILTER: &'static str = "processViewValuefilter.sql";
+    //**************************************
+
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
     const QUERY_NUMBERVALUERESULTDATA: &'static str = "numberValueResultData.sql";
@@ -305,6 +311,24 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryProcessViewTableResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEWTABLERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewCountFilterResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_COUNT_FILTER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewValueFilterResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_VALUE_FILTER);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

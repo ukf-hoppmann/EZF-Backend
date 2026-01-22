@@ -508,7 +508,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
         let params = format!(
             "{};{}{}",
             userIdent,
-            QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
+            QueryType::QueryProcessViewCountFilterResultData.to_string(),
             filter
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
@@ -546,7 +546,7 @@ pub(crate) fn processGetViewByProcessId(
         let params = format!(
             "{};{}{}",
             userIdent,
-            QueryType::QueryProcessValueIdsByProcessIdResultData.to_string(),
+            QueryType::QueryProcessViewValueFilterResultData.to_string(),
             filter
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);

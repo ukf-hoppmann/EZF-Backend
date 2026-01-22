@@ -1,3 +1,4 @@
+
 CREATE VIEW dbo.ProcessLabelView AS
 	WITH processValueIds AS (
 	SELECT
@@ -12,9 +13,15 @@ CREATE VIEW dbo.ProcessLabelView AS
 		,pat.sex
 		,procfrms.form_position as formPos
 		,frmfields.form_id as formId
-		,frmfields.field_position as fieldPos
+		,frms.form_label as formLabel
 		,frmfields.field_id as fieldId
-		,flds.field_label as label
+		,flds.field_name as fieldName
+		,flds.field_abbreviation as fieldAbbreviation
+		,flds.field_label as fieldLabel
+		,flds.field_type as fieldType
+		,frmfields.field_mandatory as fieldMandatory
+		,frmfields.field_position as fieldPos
+		,flds.active as fieldActive
 	FROM process_values processvalues
 	INNER JOIN patients pat ON 
 		pat.id = processvalues.patient_id
@@ -22,6 +29,9 @@ CREATE VIEW dbo.ProcessLabelView AS
 		procfrms.process_id = processvalues.process_id
 		AND procfrms.active = 1
 		AND processvalues.active = 1
+	INNER JOIN forms frms ON 
+		frms.id = procfrms.form_id
+		AND frms.active = 1
 	INNER JOIN fields flds ON
 		flds.active = 1
 	INNER JOIN form_fields frmfields ON
@@ -31,5 +41,6 @@ CREATE VIEW dbo.ProcessLabelView AS
 		processvalues.active = 1
 	)
     SELECT DISTINCT * FROM processValueIds
+	ORDER BY process_value_id, formPos, fieldPos
     
 	

@@ -43,55 +43,23 @@
 //! ## Usage
 //! This module is intended for use in scenarios where filtered database queries and result caching are required, such as in backend data access layers for applications with complex filtering and sorting requirements.
 use base64::{engine::general_purpose, Engine};
-use std::collections::{HashMap, HashSet};
-use strfmt::strfmt;
-use welds::{Client, Row, WeldsError};
+use std::collections::HashMap;
+use welds::{Row, WeldsError};
 use Common::{
-    Database::{Filter::FilterQuery::FilterRoot, MsSqlWorker::fetchDataAsync, UriQueryKey},
+    Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
 };
-use Entities::Data::{
-    FieldCore::Field,
-    ViewByProcessCore::{ViewByForm, ViewByPatient},
-};
 
-pub(crate) const JOIN_SORTING: &'static str = "INNER JOIN @sortedvalues sortedvalues ON 
-    sortedvalues.patId = pat.id
-    AND sortedvalues.form_value_id = formvalues.id";
-pub(crate) const USER_TABLENAME: &'static str = "users";
-pub(crate) const PROCESSID_COLUMN: &'static str = "process_id";
-pub(crate) const USERNAME_COLUMN: &'static str = "username";
-pub(crate) const CREATEDBY_COLUMN: &'static str = "created_by";
-// pub(crate) const IN_SELECT_PART: &'static str = "SELECT {} FROM {}";
-// pub(crate) const SELECT_TABLE_PART: &'static str = "SELECT DISTINCT * FROM {} WHERE {} IN ({})";
-// pub(crate) const SELECT_WITH_TABLE_PART: &'static str = "WITH foundItems AS (
-// 	{}
-//     {{filtered_table_conditions}}
-// )";
-// pub(crate) const SELECT_EXTENSION_VIEWTABLE_PART: &'static str =
-//     "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})";
-// pub(crate) const SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART: &'static str =
-//     "SELECT DISTINCT * FROM processValueIdsByProcessIdResultData WHERE {} IN ({}) AND {} IN ({})\n{{filteredwhereclause}}";
-// pub(crate) const SELECT_EXTENSION_TABLE_PART: &'static str =
-//     "SELECT DISTINCT * FROM foundItems {where_command}\n{filteredwhereclause}";
-
-pub(crate) const SELECT_PROCESS_LABEL_VIEW: &'static str = "SELECT * FROM ProcessLabelView";
-pub(crate) const SELECT_PROCESS_VALUE_VIEW: &'static str = "SELECT * FROM ProcessValueView";
-pub(crate) const PROCESSVALUEVIEW_WHERECLAUSE_BEGIN: &'static str =
-    "WHERE {} IN ({}) AND {} IN ({})";
-
-// #[derive(Default, Clone, Hash, Eq, PartialEq)]
-// pub struct HashedOrderedProcessValueIds {
-//     pub patient_id: String,
-//     pub id: String,
-//     pub first_name: Option<String>,
-//     pub last_name: Option<String>,
-//     pub primary_hospital_id: Option<String>,
-//     pub date_of_birth: Option<chrono::NaiveDate>,
-//     pub sex: Option<String>,
-// }
-
+#[derive(Default, Clone, Hash, Eq, PartialEq)]
+pub struct HashedOrderedProcessViewValues {
+    pub patient_id: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub primary_hospital_id: Option<String>,
+    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub sex: Option<String>,
+}
 #[derive(Default)]
 pub(crate) struct ViewFilterManager<T>
 where
@@ -284,17 +252,13 @@ where
 }
 
 pub(crate) mod ViewCacheFactory {
-    use crate::Filtering::CachedViewFilterManager::{ViewFilterManager, JOIN_SORTING};
-    use std::{
-        collections::HashMap,
-        sync::{Mutex, OnceLock},
-    };
+    use crate::Filtering::CachedViewFilterManager::ViewFilterManager;
+    use std::sync::{Mutex, OnceLock};
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
-        Database::{FilterFunctionKey, MsSqlWorker::executeProcessViewFilterQuery, UriQueryKey},
+        Database::{MsSqlWorker::executeProcessViewFilterQuery, UriQueryKey},
         Net::getUrlQueryValueByKey,
     };
-    use Entities::Data::ViewByProcessCore::{ViewByForm, ViewByPatient};
 
     pub(crate) struct SingletonReader<T>
     where
@@ -352,6 +316,7 @@ pub(crate) mod ViewCacheFactory {
     pub(crate) async fn getTableFilterResults<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         sqlQuery: &mut String,
+        runFilters: bool,
         filterUri: &'static str,
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
@@ -367,9 +332,13 @@ pub(crate) mod ViewCacheFactory {
         let pId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string());
         let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string());
         if pId.is_some() || manager.mustFilterd(tablename) {
-            let results =
-                executeProcessViewFilterQuery(sqlQuery, manager.filterQuery.as_ref(), connector)
-                    .await?;
+            let results = executeProcessViewFilterQuery(
+                sqlQuery,
+                runFilters,
+                manager.filterQuery.as_ref(),
+                connector,
+            )
+            .await?;
 
             return Ok(results);
         }

@@ -1,59 +1,65 @@
-/// Retrieves the row count of process values for the given processes and expressions.
-///
-/// This asynchronous function processes a list of `DBProcess` states and query expressions,
-/// applies optional filtering, and interacts with the provided `ResultDataRepository` and database connector.
-/// It supports user group filtering if enabled in the configuration. If no rows are found,
-/// it returns a `WeldsError::Other` error.
+/// Retrieves the row count of process values for a given process ID, applying optional filters and user group support.
 ///
 /// # Arguments
 ///
-/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the processes to query.
-/// * `expressions` - A reference to a vector of `String` containing query expressions and options.
-/// * `repository` - A mutable reference to a boxed `ResultDataRepository` for data access.
-/// * `connector` - A reference to a type implementing the `Client` trait for database operations.
+/// * `expressions` - A vector of strings containing query options:
+///     - The first element is the working user.
+///     - The second element is the SQL expression template.
+///     - The third element (optional) is the filter URI.
+/// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// * `anyhow::Result<(), WeldsError>` - Returns `Ok(())` on success, or a `WeldsError` if no rows are found or an error occurs.
+/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
+/// * `Err(WeldsError)` if an error occurred, such as missing process ID or no rows found.
 ///
 /// # Errors
 ///
-/// Returns a `WeldsError::Other` if no rows are found for the specified table or if any error occurs during processing.
+/// Returns an error if:
+/// - The process ID cannot be extracted from the filter URI.
+/// - No rows are found for the specified table.
+/// - Any underlying database or formatting error occurs.
+///
+/// # Side Effects
+///
+/// - May reorganize user groups if user group support is enabled.
+/// - Updates the provided `repository` with the result data.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let result = GetViewProcessValuesByProcessIdRowCount(&processes, &expressions, &mut repository, &connector).await;
+/// let result = GetViewProcessValuesByProcessIdRowCount(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedViewFilterManager::{
-        ViewCacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, PROCESSID_COLUMN, PROCESSVALUEVIEW_WHERECLAUSE_BEGIN,
-        SELECT_PROCESS_VALUE_VIEW,
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        createFilterManager, getTableFilterResults, SingletonReader,
     },
-    InternalData::{process::DBProcess, Scheme::ProcessViewModels::ProcessValueViewResultData},
+    InternalData::Scheme::ProcessViewModels::ProcessViewTableCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
-use welds::{state::DbState, Client, WeldsError};
+use uuid::Uuid;
+use welds::{Client, WeldsError};
 use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
-use Entities::Repositories::ResultDataRepository::ResultDataRepository;
+use Entities::{
+    Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
+};
 
 pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
-    processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<ProcessValueViewResultData>> = OnceLock::new();
+    static INSTANCE: OnceLock<SingletonReader<ProcessViewTableCountResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
-    let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let ref sqlExpression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let filter = options.into_iter().nth(2);
 
     let usergroupSupport =
@@ -69,29 +75,30 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
-    let ref filter = getUrlQueryValueByKey(filterUri, &UriQueryKey::Filter.to_string());
     let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
         .ok_or_else(|| {
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let mut rowCount = 0;
+    let ref mut sqlQuery = sqlExpression.format(&[&format!("'{}'", processId), elements]);
 
-    let ref whereClause = PROCESSVALUEVIEW_WHERECLAUSE_BEGIN.format(&[
-        PROCESSID_COLUMN,
-        &format!("'{}'", processId),
-        CREATEDBY_COLUMN,
-        elements,
-    ]);
-
-    let ref mut sqlQuery = format!("{} {}", SELECT_PROCESS_VALUE_VIEW, whereClause);
-
-    let processValues = getTableFilterResults::<ProcessValueViewResultData>(
-        &INSTANCE, sqlQuery, filterUri, connector,
+    let processValueCount = getTableFilterResults::<ProcessViewTableCountResultData>(
+        &INSTANCE, sqlQuery, runFilters, filterUri, connector,
     )
     .await?;
 
-    Err(WeldsError::Other(anyhow::anyhow!(
-        "No rows found for the specified table"
-    )))
+    if processValueCount.is_empty() {
+        Err(WeldsError::Other(anyhow::anyhow!(
+            "No rows found for the specified table"
+        )))
+    } else {
+        let result = processValueCount.first().unwrap().tableCount.to_string();
+        let resultData = Box::new(ResultData {
+            id: Uuid::default(),
+            result,
+        });
+
+        repository.result = Some(resultData);
+        Ok(())
+    }
 }

@@ -407,30 +407,32 @@ pub mod MsSqlWorker {
         fetchDataAsync::<T>(filterExpression, &[], connector).await
     }
 
-    // pub async fn executeProcessViewFilterQuery<T>(
-    //     sqlQuery: &mut String,
-    //     filterQuery: Option<&FilterRoot>,
-    //     connector: &dyn Client,
-    // ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    // where
-    //     T: TryFrom<Row>,
-    //     WeldsError: From<<T as TryFrom<Row>>::Error>,
-    // {
-    //     let ref filterExpression =
-    //         crate::Database::MsSql::ViewEngine::MsSqlQueryFactory::buildSqlTableFilterQuery(
-    //             sqlQuery,
-    //             filterQuery,
-    //         )?;
+    pub async fn executeProcessViewFilterQuery<T>(
+        sqlQuery: &mut String,
+        runFilters: bool,
+        filterQuery: Option<&FilterRoot>,
+        connector: &dyn Client,
+    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    where
+        T: TryFrom<Row>,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let ref filterExpression =
+            crate::Database::MsSql::ViewEngine::MsSqlQueryFactory::buildSqlTableFilterQuery(
+                sqlQuery,
+                runFilters,
+                filterQuery,
+            )?;
 
-    //     crate::Logging::Logger::Log::Dump(
-    //         "Generated view filter sql script: {}",
-    //         crate::Logging::LogConstants::LOGGERDEF,
-    //         log::LevelFilter::Debug,
-    //         &[&filterExpression],
-    //     );
+        crate::Logging::Logger::Log::Dump(
+            "Generated filter sql script for process view: {}",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&filterExpression],
+        );
 
-    //     fetchDataAsync::<T>(filterExpression, &[], connector).await
-    // }
+        fetchDataAsync::<T>(filterExpression, &[], connector).await
+    }
 }
 
 #[cfg(feature = "db_mysql")]

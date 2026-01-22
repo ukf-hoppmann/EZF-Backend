@@ -52,7 +52,7 @@ use crate::combine;
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
-//pub(crate) mod ViewEngine;
+pub(crate) mod ViewEngine;
 
 pub(crate) const VIEW_FIELD_ID_PART: &'static str = "f.id = '{}'";
 pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
@@ -71,7 +71,7 @@ pub(crate) const FILTER_LESS_PART: &'static str = "< '{}'";
 pub(crate) const FILTER_LESS_OR_EQUAL_PART: &'static str = "<= '{}'";
 pub(crate) const FILTER_GREATER_PART: &'static str = "> '{}'";
 pub(crate) const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">= '{}'";
-pub(crate) const _FILTER_BLANK_PART: &'static str = "IS NULL";
+pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL";
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";
 pub(crate) const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";

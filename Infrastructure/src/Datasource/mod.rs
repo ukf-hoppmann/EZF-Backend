@@ -70,6 +70,8 @@ custom_derive! {
         QueryFormIdByFormNameResultData = 0x113,
         QueryFieldIdByFieldNameResultData = 0x114,
         QueryViewResultData = 0x115,
+        QueryProcessViewCountFilterResultData = 0x116,
+        QueryProcessViewValueFilterResultData = 0x117,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,

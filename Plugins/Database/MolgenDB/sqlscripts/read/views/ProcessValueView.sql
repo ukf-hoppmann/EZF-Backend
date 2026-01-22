@@ -2,9 +2,11 @@ CREATE VIEW dbo.ProcessValueView AS
 	WITH processValueIds AS (
 	SELECT DISTINCT
 		processLabelView.*
+		,fv.id as formValueId
 		,bv.value as boolValue
 		,dtv.start as datetimeValue
 		,tv.value as textValue
+		,nv.value as numberValue
 		,pvEnumValues.enumValue as enumValue
 	FROM ProcessLabelView processLabelView
 	LEFT JOIN form_values fv ON
@@ -24,13 +26,17 @@ CREATE VIEW dbo.ProcessValueView AS
 		tv.form_value_id = fv.id
 		AND tv.field_id = processLabelView.fieldId
 		AND tv.active = 1
+	LEFT JOIN number_values nv ON
+		nv.form_value_id = fv.id
+		AND nv.field_id = processLabelView.fieldId
+		AND nv.active = 1
 	LEFT JOIN ProcessValueViewForEnums pvEnumValues ON
 		pvEnumValues.process_value_id = processLabelView.process_value_id
 		AND pvEnumValues.formPos = processLabelView.formPos
 		AND pvEnumValues.formId = processLabelView.formId
 		AND pvEnumValues.fieldPos = processLabelView.fieldPos
 		AND pvEnumValues.fieldId = processLabelView.fieldId
-		AND pvEnumValues.label = processLabelView.label
+		AND pvEnumValues.fieldLabel = processLabelView.fieldLabel
 		AND pvEnumValues.enumValue IS NOT NULL
 	)
 	SELECT DISTINCT * FROM processValueIds

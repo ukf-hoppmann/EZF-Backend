@@ -6,7 +6,7 @@ CREATE VIEW dbo.ProcessValueViewForEnums AS
 		,processLabelView.formId
 		,processLabelView.fieldPos
 		,processLabelView.fieldId
-		,processLabelView.label
+		,processLabelView.fieldLabel
 		,eo.enum_option as enumValue
 	FROM ProcessLabelView processLabelView
 	LEFT JOIN form_values fv ON

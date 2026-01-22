@@ -28,6 +28,12 @@ pub(crate) mod SqlScripts {
     #[folder = "templates/viewfilter/"]
     struct ViewFilterAssets;
 
+    pub(crate) const TEXT_VALUE: &'static str = "textValue";
+    pub(crate) const BOOL_VALUE: &'static str = "boolValue";
+    pub(crate) const NUMBER_VALUE: &'static str = "numValue";
+    pub(crate) const ENUM_VALUE: &'static str = "enumValue";
+    pub(crate) const DATETIME_VALUE: &'static str = "datetimeValue";
+
     pub(crate) const VALUEIDLIST_VALUE: &'static str = "fv.value";
     pub(crate) const VALUEIDLIST_DATE_VALUE: &'static str = "fv.[start]";
     pub(crate) const VALUEENUMERATION_VALUE: &'static str = "eo.enum_option";
