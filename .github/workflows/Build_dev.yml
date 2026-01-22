@@ -57,13 +57,7 @@ jobs:
             ghcr.io/ukf-hoppmann/ezf-backend_dev:${{ github.sha }}
 
           # Enable Docker layer caching
-          cache-from: type=registry,ref=ukf-hoppmann/ezf-backend_dev:buildcache
-          cache-to: type=registry,mode=max,ref=ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
+          cache-to: type=registry,mode=max,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           # cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
-
-      # # Move the new cache to the correct location for future builds
-      # - name: Move build cache
-      #   run: |
-      #     rm -rf /tmp/.buildx-cache
-      #     mv /tmp/.buildx-cache-new /tmp/.buildx-cache
