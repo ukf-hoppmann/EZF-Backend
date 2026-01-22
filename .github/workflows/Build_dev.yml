@@ -35,13 +35,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Cache Docker layers
-        uses: actions/cache@v4
-        with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-dev-${{ hashFiles('Docker/dockerfile_dev', '**/package-lock.json', '**/pnpm-lock.yaml', '**/yarn.lock', '**/poetry.lock', '**/requirements*.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-dev-
+      # - name: Cache Docker layers
+      #   uses: actions/cache@v4
+      #   with:
+      #     path: /tmp/.buildx-cache
+      #     key: ${{ runner.os }}-buildx-dev-${{ hashFiles('Docker/dockerfile_dev', '**/package-lock.json', '**/pnpm-lock.yaml', '**/yarn.lock', '**/poetry.lock', '**/requirements*.txt') }}
+      #     restore-keys: |
+      #       ${{ runner.os }}-buildx-dev-
 
       # Login to GHCR to be able to push the built image
       - name: Login to GHCR
@@ -66,8 +66,8 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache
           cache-to: type=registry,ref=ghcr.io/ukf-hoppmann/ezf-backend_dev:buildcache,mode=max
 
-      # Move the new cache to the correct location for future builds
-      - name: Move build cache
-        run: |
-          rm -rf /tmp/.buildx-cache
-          mv /tmp/.buildx-cache-new /tmp/.buildx-cache
+      # # Move the new cache to the correct location for future builds
+      # - name: Move build cache
+      #   run: |
+      #     rm -rf /tmp/.buildx-cache
+      #     mv /tmp/.buildx-cache-new /tmp/.buildx-cache
