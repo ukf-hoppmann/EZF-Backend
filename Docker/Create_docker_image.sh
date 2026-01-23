@@ -16,6 +16,7 @@ usage() {
     echo ""
     echo "Options:"
 
+    echo "  -b    Do not build the image. Assume it is already built."
     echo "  -n    Do not tag the image as 'latest'"
     echo "  -u    GitHub username for GHCR login (required)"
     echo "  -t    GitHub token for GHCR login (required)"
@@ -27,11 +28,13 @@ usage() {
 
 
 LATEST=true
+BUILD=true
 LOGIN_FILE="Docker/ghcr.login"
 
 
-while getopts "nu:t:f" opt; do
+while getopts "bnu:t:f" opt; do
     case $opt in
+        b)  BUILD=false ;;
         n)  LATEST=false ;;
         u)  USERNAME="$OPTARG" ;;
         t)  GITHUB_TOKEN="$OPTARG" ;;
@@ -80,9 +83,12 @@ get_cur_version() {
 }
 
 push_to_ghcr() {
-    echo "Pushing images with the tags: ['$1', '$2'] to GitHub Container Registry "
-    # run_and_check docker push ghcr.io/ukf-hoppmann/ezf-backend_dev:"$1"
-    # run_and_check docker push ghcr.io/ukf-hoppmann/ezf-backend_dev:"$2"
+    echo "Pushing image with the tag: '$1' to GitHub Container Registry."
+    run_and_check docker push ghcr.io/ukf-hoppmann/ezf-backend_dev:$1
+    if [ "$LATEST" = true ]; then
+        echo "Pushing image with the tag: 'latest' to GitHub Container Registry."
+        run_and_check docker push ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
+    fi
     return 0
 }
 
@@ -138,18 +144,14 @@ login_to_ghcr() {
 
 
 #### The main script starts here ####
-build_image
+if [ "$BUILD" = true ]; then
+    echo "🚧 Building Docker image..."
+    build_image
+else
+    echo "🚧 Skipping Docker image build as per user request."
+fi
 retag_image $(get_cur_version)
 login_to_ghcr
-push_to_ghcr $(get_cur_version) latest
+push_to_ghcr $(get_cur_version)
 
-
-
-# docker build . -f Docker/dockerfile_dev -t ezf-backend_dev:latest
-# docker run -d --name ezf-backend ezf-backend_dev
-# docker exec -it ezf-backend bash
-
-# echo "<DEIN_PAT>" | docker login ghcr.io -u <dein-github-user> --password-stdin
-# docker build . -f Docker/dockerfile_dev -t ezf-backend_dev:local
-# docker tag ezf-backend_dev:local ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
-# docker tag ezf-backend_dev:local ghcr.io/ukf-hoppmann/ezf-backend_dev:1.4.2
+echo "✅ Docker image creation and push completed successfully."
