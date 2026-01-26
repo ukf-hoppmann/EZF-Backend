@@ -1,47 +1,42 @@
-//! # CachedFilterManager
-//!
-//! This module provides filtering and caching utilities for managing filtered database queries and results.
-//!
-//! ## Constants
-//! - `JOIN_SORTING`: SQL join clause for sorting values.
-//! - `USER_TABLENAME`, `PROCESSID_COLUMN`, `USERNAME_COLUMN`, `CREATEDBY_COLUMN`: Common table/column names.
-//! - `IN_SELECT_PART`, `SELECT_TABLE_PART`, `SELECT_WITH_TABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_PART`, `SELECT_EXTENSION_VIEWTABLE_WITH_FILTER_PART`, `SELECT_EXTENSION_TABLE_PART`: SQL query templates for various filtering scenarios.
-//!
-//! ## Structs
-//!
-//! ### `HashedProcessValueIds`
-//! Represents a unique identifier for process value IDs, including patient and demographic information.
-//!
-//! ### `FilterManager<T>`
-//! Generic filter manager for handling filter URIs, deserialized filter queries, and cached data objects.
-//! - `filterUri`: The filter URI string.
-//! - `filterQuery`: The deserialized filter query object.
-//! - `_cachedData`: Cached data objects indexed by row.
-//!
-//! #### Methods
-//! - `reset`: Resets the filter manager state.
-//! - `build`: Constructs a new filter manager from a filter string.
-//! - `rebuild`: Rebuilds the filter manager state from a filter string.
-//! - `mustFilterd`: Determines if filtering is required based on table name or filter query.
-//! - `createFilteredViewByProcess`: Asynchronously creates a filtered view by process, populating a form hash with filtered data.
-//!
-//! ## Module: `CacheFactory`
-//! Provides singleton-based caching and management for filter managers.
-//!
-//! ### Structs
-//!
-//! #### `SingletonReader<T>`
-//! Thread-safe wrapper around a `FilterManager<T>` instance.
-//!
-//! ### Functions
-//! - `getInstance`: Returns a singleton instance of `SingletonReader<T>` for a given filter URI.
-//! - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
-//! - `_rebuild`: Rebuilds the filter manager with a new filter string.
-//! - `getTableFilterResults`: Asynchronously retrieves filtered table results based on filter and query parameters.
-//! - `createFilteredViewByProcess`: Asynchronously creates a filtered view by process using the singleton filter manager.
-//!
-//! ## Usage
-//! This module is intended for use in scenarios where filtered database queries and result caching are required, such as in backend data access layers for applications with complex filtering and sorting requirements.
+/// Manages cached view filters for database queries, supporting filter parsing,
+/// caching, and singleton access patterns.
+///
+/// # Structs
+///
+/// - `HashedOrderedProcessViewValues`: Represents a unique set of patient-related fields
+///   used for hashing and ordering process view values.
+/// - `ViewFilterManager<T>`: Handles filter URI parsing, filter query deserialization,
+///   and caching of filtered data objects for a generic type `T`.
+///
+/// # Modules
+///
+/// - `ViewCacheFactory`: Provides singleton management for `ViewFilterManager` instances,
+///   including creation, rebuilding, and asynchronous retrieval of filtered query results.
+///
+/// # Key Features
+///
+/// - Decodes and deserializes filter queries from URI parameters.
+/// - Maintains a cache of filtered data for efficient repeated access.
+/// - Ensures thread-safe singleton access to filter managers using `Mutex` and `OnceLock`.
+/// - Integrates with database query execution to apply filters dynamically.
+///
+/// # Usage
+///
+/// Use `ViewFilterManager` to manage filter state and cache for a specific data type.
+/// Use functions in `ViewCacheFactory` to create or retrieve singleton filter managers,
+/// rebuild filters, and fetch filtered query results asynchronously.
+///
+/// # Example
+///
+/// ```rust
+/// // Creating or updating a filter manager singleton
+/// ViewCacheFactory::createFilterManager::<MyType>(&INSTANCE, filter_uri);
+///
+/// // Fetching filtered results asynchronously
+/// let results = ViewCacheFactory::getTableFilterResults::<MyType>(
+///     &INSTANCE, &mut sql_query, true, filter_uri, &connector
+/// ).await?;
+/// ```
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use welds::{Row, WeldsError};
@@ -121,134 +116,6 @@ where
     fn mustFilterd(&self, tablename: Option<String>) -> bool {
         tablename.is_some() || self.filterQuery.is_some()
     }
-
-    // async fn createHeaderByProcess(
-    //     &self,
-    //     processId: &String,
-    //     patientView: &mut ViewByPatient,
-    //     whereClause: &mut String,
-    //     connector: &dyn Client,
-    // ) -> anyhow::Result<(), WeldsError> {
-    //     let ref sqlExpression = format!("{} {}", SELECT_PROCESS_LABEL_VIEW, whereClause);
-    //     let processLableViewResultData =
-    //         fetchDataAsync::<ProcessLabelViewResultData>(sqlExpression, &[], connector).await?;
-
-    //     let fields = processLableViewResultData
-    //         .iter()
-    //         .map(|x| {
-    //             (
-    //                 String::from(x.form_id.as_str()),
-    //                 Field {
-    //                     field_id: Some(x.field_id.clone()),
-    //                     field_name: x.field_name.clone(),
-    //                     field_abbreviation: Some(x.field_abbreviation.clone()),
-    //                     field_label: Some(x.field_label.clone()),
-    //                     field_type: x.field_type.clone(),
-    //                     field_mandatory: Some(x.field_mandatory),
-    //                     field_value: serde_json::Value::Null,
-    //                     field_order: Some(x.field_order),
-    //                     active: Some(x.active),
-    //                     enum_options: None,
-    //                     // GKO for compatbility fill enum_values as well
-    //                     enum_values: None,
-    //                 },
-    //             )
-    //         })
-    //         .collect::<HashSet<(String, Field)>>();
-
-    //     let hashedFields: HashMap<String, Vec<Field>> =
-    //         fields
-    //             .iter()
-    //             .cloned()
-    //             .fold(HashMap::new(), |mut acc, (form_id, field)| {
-    //                 acc.entry(form_id).or_insert_with(Vec::new).push(field);
-    //                 acc
-    //             });
-
-    //     for tableView in processViewTableResultData.iter() {
-    //         if !formHash.contains_key(&tableView.processValueId) {
-    //             formHash.insert(tableView.processValueId.clone(), HashMap::default());
-    //         }
-
-    //         let mapKey = (tableView.patientId.clone(), tableView.formId.clone());
-    //         let map = formHash.get_mut(&tableView.processValueId).unwrap();
-    //         if !map.contains_key(&mapKey) {
-    //             let form_id = tableView.formId.clone();
-    //             let fields = hashedFields.get(&form_id).unwrap().clone();
-    //             map.insert(mapKey.clone(), ViewByForm { form_id, fields });
-    //         }
-
-    //         let fieldOption = map.iter_mut().find(|s| s.0.eq(&mapKey));
-    //         if let Some(fieldTuple) = fieldOption {
-    //             if !tableView.text_field_id.is_empty() {
-    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-    //                     (**s)
-    //                         .field_id
-    //                         .as_ref()
-    //                         .unwrap()
-    //                         .eq(&tableView.text_field_id)
-    //                 });
-    //                 if let Some(field) = fieldOption {
-    //                     field.field_value =
-    //                         serde_json::Value::from(tableView.text_value.as_ref().unwrap().clone());
-    //                 }
-    //             }
-    //             if !tableView.date_field_id.is_empty() {
-    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-    //                     (**s)
-    //                         .field_id
-    //                         .as_ref()
-    //                         .unwrap()
-    //                         .eq(&tableView.date_field_id)
-    //                 });
-    //                 if let Some(field) = fieldOption {
-    //                     field.field_value = serde_json::Value::from(
-    //                         tableView.date_value.as_ref().unwrap().date().to_string(),
-    //                     );
-    //                 }
-    //             }
-    //             if !tableView.bool_field_id.is_empty() {
-    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-    //                     (**s)
-    //                         .field_id
-    //                         .as_ref()
-    //                         .unwrap()
-    //                         .eq(&tableView.bool_field_id)
-    //                 });
-    //                 if let Some(field) = fieldOption {
-    //                     field.field_value = serde_json::Value::from(tableView.bool_value);
-    //                 }
-    //             }
-    //             if !tableView.number_field_id.is_empty() {
-    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-    //                     (**s)
-    //                         .field_id
-    //                         .as_ref()
-    //                         .unwrap()
-    //                         .eq(&tableView.number_field_id)
-    //                 });
-    //                 if let Some(field) = fieldOption {
-    //                     field.field_value = serde_json::Value::from(tableView.number_value);
-    //                 }
-    //             }
-    //             if !tableView.enum_field_id.is_empty() {
-    //                 let fieldOption = fieldTuple.1.fields.iter_mut().find(|s| {
-    //                     (**s)
-    //                         .field_id
-    //                         .as_ref()
-    //                         .unwrap()
-    //                         .eq(&tableView.enum_field_id)
-    //                 });
-    //                 if let Some(field) = fieldOption {
-    //                     field.field_value =
-    //                         serde_json::Value::from(tableView.enum_value.as_ref().unwrap().clone());
-    //                 }
-    //             }
-    //         }
-    //     }
-
-    //     Ok(())
-    // }
 }
 
 pub(crate) mod ViewCacheFactory {
@@ -265,15 +132,9 @@ pub(crate) mod ViewCacheFactory {
         T: TryFrom<Row> + Default + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        /*
-         * This field represents the inner
-         */
         pub inner: Mutex<ViewFilterManager<T>>,
     }
 
-    /*
-     * This function returns the instance
-     */
     fn getInstance<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         uri: Option<&str>,

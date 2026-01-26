@@ -6,9 +6,9 @@ CREATE VIEW dbo.ProcessLabelView AS
 		,processvalues.process_id AS process_id
 		,processvalues.id as process_value_id
 		,pat.id as patientId
-		,pat.primary_hospital_id AS piz
-		,pat.first_name as firstname
-		,pat.last_name as lastname
+		,pat.primary_hospital_id
+		,pat.first_name
+		,pat.last_name
 		,pat.date_of_birth
 		,pat.sex
 		,procfrms.form_position as formPos
@@ -41,6 +41,3 @@ CREATE VIEW dbo.ProcessLabelView AS
 		processvalues.active = 1
 	)
     SELECT DISTINCT * FROM processValueIds
-	ORDER BY process_value_id, formPos, fieldPos
-    
-	

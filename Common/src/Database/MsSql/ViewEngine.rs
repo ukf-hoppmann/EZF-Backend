@@ -154,12 +154,18 @@ pub(crate) mod MsSqlQueryFactory {
                 for (_, filter) in foundFilterRules.iter() {
                     let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
                     let valueType = match tableCode {
-                        Ok(FilterTableKey::STR) => format!("{}.{}", VALUE_PREFIX, TEXT_VALUE),
-                        Ok(FilterTableKey::DATE) => format!("{}.{}", VALUE_PREFIX, DATETIME_VALUE),
-                        Ok(FilterTableKey::BOOL) => format!("{}.{}", VALUE_PREFIX, BOOL_VALUE),
-                        Ok(FilterTableKey::INTEGER) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
-                        Ok(FilterTableKey::FLOAT) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
-                        Ok(FilterTableKey::ENUM) => format!("{}.{}", VALUE_PREFIX, ENUM_VALUE),
+                        Ok(FilterTableKey::STR) => TEXT_VALUE,
+                        Ok(FilterTableKey::DATE) => DATETIME_VALUE,
+                        Ok(FilterTableKey::BOOL) => BOOL_VALUE,
+                        Ok(FilterTableKey::INTEGER) => NUMBER_VALUE,
+                        Ok(FilterTableKey::FLOAT) => NUMBER_VALUE,
+                        Ok(FilterTableKey::ENUM) => ENUM_VALUE,
+                        // Ok(FilterTableKey::STR) => format!("{}.{}", VALUE_PREFIX, TEXT_VALUE),
+                        // Ok(FilterTableKey::DATE) => format!("{}.{}", VALUE_PREFIX, DATETIME_VALUE),
+                        // Ok(FilterTableKey::BOOL) => format!("{}.{}", VALUE_PREFIX, BOOL_VALUE),
+                        // Ok(FilterTableKey::INTEGER) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
+                        // Ok(FilterTableKey::FLOAT) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
+                        // Ok(FilterTableKey::ENUM) => format!("{}.{}", VALUE_PREFIX, ENUM_VALUE),
                         _ => {
                             return Err(WeldsError::Other(anyhow::anyhow!(
                                 "Filter table key is invalid: {:?}",
@@ -258,7 +264,7 @@ pub(crate) mod MsSqlQueryFactory {
         if runFilters {
             if let Some(filterRoot) = filterQuery {
                 let mut filterBuilder = string_builder::Builder::default();
-                let mut hasBuildFilterrulesQuery = false;
+                let mut hasBuildFilterrulesQuery = 0;
                 if let Some(filterRules) = filterrules.as_ref() {
                     let mut sqlFilterPartForIds = string_builder::Builder::default();
                     let hasFilterById = buildSqlTableFilterQueryById(
@@ -267,8 +273,8 @@ pub(crate) mod MsSqlQueryFactory {
                         filterConjunctions.as_ref(),
                     )?;
 
-                    hasBuildFilterrulesQuery = hasFilterById;
-                    if hasBuildFilterrulesQuery {
+                    hasBuildFilterrulesQuery += hasFilterById as usize;
+                    if hasFilterById {
                         filterBuilder.append(sqlFilterPartForIds.string().unwrap_or_default());
                     }
 
@@ -279,14 +285,14 @@ pub(crate) mod MsSqlQueryFactory {
                         filterConjunctions.as_ref(),
                     )?;
 
-                    hasBuildFilterrulesQuery = hasFilterByName;
-                    if hasBuildFilterrulesQuery {
+                    hasBuildFilterrulesQuery += hasFilterByName as usize;
+                    if hasFilterByName {
                         filterBuilder
                             .append(sqlFilterPartForCalumnNames.string().unwrap_or_default());
                     }
                 }
 
-                if hasBuildFilterrulesQuery {
+                if hasBuildFilterrulesQuery > 0 {
                     buildFilterQuerySequence(
                         sqlQuery,
                         VALUE_FILTER_KEY,

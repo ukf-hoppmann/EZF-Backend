@@ -239,9 +239,9 @@ pub(crate) struct _ProcessLabelViewResultData {
     pub created_by: String,
     pub process_id: String,
     pub patientId: String,
-    pub piz: String,
-    pub firstname: String,
-    pub lastname: String,
+    pub primary_hospital_id: String,
+    pub first_name: String,
+    pub last_name: String,
     pub date_of_birth: NaiveDate,
     pub sex: String,
     pub formPos: i32,
@@ -272,13 +272,13 @@ impl OdbcSupportedType for _ProcessLabelViewResultData {
                     this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 5 => {
-                    this.piz = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.primary_hospital_id = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 6 => {
-                    this.firstname = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.first_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 7 => {
-                    this.lastname = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.last_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 8 => {
                     this.date_of_birth = NaiveDate::parse_from_str(

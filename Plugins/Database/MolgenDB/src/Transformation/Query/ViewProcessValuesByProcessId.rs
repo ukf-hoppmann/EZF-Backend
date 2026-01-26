@@ -147,6 +147,11 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
         })
         .collect::<OrderSet<(String, Field)>>();
 
+    let ref formIds = hashedFormFields
+        .iter()
+        .map(|ff| ff.0.clone())
+        .collect::<OrderSet<_>>();
+
     let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();
     for patient in hashedOrderedPatients.iter() {
         let ref processValueId = patient.0;
@@ -185,11 +190,6 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
         if !identifiers.is_empty() {
             patientCore.identifiers = Some(identifiers.clone());
         }
-
-        let ref formIds = hashedFormFields
-            .iter()
-            .map(|ff| ff.0.clone())
-            .collect::<OrderSet<_>>();
 
         for formId in formIds.iter() {
             let ref mut fields = hashedFormFields
