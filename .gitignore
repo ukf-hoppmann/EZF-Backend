@@ -12,3 +12,4 @@ srvlog*.yml
 deployment
 log
 RUNNING_BACKEND_PID
+Docker/ghcr.login
