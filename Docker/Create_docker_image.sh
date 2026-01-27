@@ -84,6 +84,8 @@ get_cur_version() {
     echo "$version"
 }
 
+
+
 push_to_ghcr() {
     echo "Pushing image with the tag: '$1' to GitHub Container Registry."
     run_and_check docker push ghcr.io/ukf-hoppmann/ezf-backend_dev:$1

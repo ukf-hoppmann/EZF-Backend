@@ -15,10 +15,12 @@ COPY . .
 RUN cp Config/config_dev.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
+# RUN rm -r Docker
 # RUN /usr/local/cargo/bin/cargo run --release -q -- -u -d -l docs/TestCases
 # ENTRYPOINT [ "/bin/sh", "/ezf-backend/00-load_data.sh" ]
 # CMD /bin/sh DTERMINAL start ; tail -f /dev/null
-CMD ["/bin/sh", "-c", "DTERMINAL start ; tail -f /dev/null"]
+# CMD ["/bin/sh", "-c", "./DTERMINAL start && tail -f /dev/null"]
+CMD ["tail", "-f",  "/dev/null"]
 
 # Docker commands to build and run the container:
 #--------------------------------------------------------------
