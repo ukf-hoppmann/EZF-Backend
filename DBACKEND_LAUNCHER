@@ -37,7 +37,8 @@ case "$1" in
       echo " Starting backend"
       echo "#########################################################################"
 
-      ${BASE_DIR}/target/release/BackendSrv &
+      # ${BASE_DIR}/target/release/BackendSrv &
+      ${BASE_DIR}/BackendSrv &
 		  # $CARGO_PATH/cargo run --release -q&
 		  _pid=$!
 
