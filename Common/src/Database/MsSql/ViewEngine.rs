@@ -1,85 +1,89 @@
-//! This module provides functions for building dynamic SQL queries for filtering and sorting data in Microsoft SQL Server (MsSql) views.
+//! MsSqlQueryFactory module provides utilities for building SQL queries with filtering, sorting, and pagination
+//! for Microsoft SQL Server databases. It is enabled with the "db_mssql" feature flag.
 //!
 //! # Features
-//! - Constructs SQL filter conditions based on various filter rules and logical conjunctions.
-//! - Supports filtering by both column IDs and column names, with type-specific handling (e.g., string, date, boolean, number, enum).
-//! - Generates SQL for sorting, including custom sort declarations and joining sorted values.
-//! - Handles pagination via start row and end row limitations.
-//! - Integrates with application-specific filter and sort rule types.
+//! - Constructs SQL filter conditions based on user-defined rules and conjunctions.
+//! - Supports various filter operators (e.g., contains, equals, less than, blank, etc.).
+//! - Serializes filter conditions into JSON for query composition.
+//! - Handles sorting and pagination (start row, end row) for SQL queries.
+//! - Provides error handling for invalid filter and sort configurations.
 //!
-//! # Key Functions
-//! - `buildSqlTableFilterQuery`: Main entry point to build a SQL query string with filters, sorting, and pagination.
-//! - `buildSqlTableFilterQueryById`: Builds filter conditions for columns identified by ID.
-//! - `buildSqlTableFilterQueryByName`: Builds filter conditions for columns identified by name.
-//! - `buildFilterFunctionConditions`: Constructs SQL fragments for filter functions (e.g., equals, contains, greater than).
-//! - `buildFilterQuerySequence`: Utility to replace placeholders in the SQL template with generated query parts.
-//!
-//! # Errors
-//! Returns `WeldsError` if filter or sort rules are invalid, or if there is a mismatch in the number of filter rules and conjunctions.
+//! # Main Components
+//! - `FilterStruct`: Represents a single filter condition for a column.
+//! - `buildSqlTableFilterQuery`: Main entry point to build a SQL query with filters, sorting, and row limitations.
+//! - Internal helpers for building filter conditions and serializing them.
 //!
 //! # Usage
-//! This module is intended for internal use within the database abstraction layer and is only compiled when the `db_mssql` feature is enabled.
+//! This module is intended for internal use within the database abstraction layer to dynamically generate
+//! SQL queries based on user input or API parameters.
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
-    use std::collections::HashMap;
-
     use crate::Database::{
         Filter::{
             FilterQuery::FilterRoot,
-            SqlScripts::{
-                getViewFilterPartQuery, BOOL_VALUE, DATETIME_VALUE, ENUM_VALUE, NUMBER_VALUE,
-                QUERY_VIEWFILTERPART_SORTING, TEXT_VALUE,
-            },
+            SqlScripts::{BOOL_VALUE, DATETIME_VALUE, ENUM_VALUE, NUMBER_VALUE, TEXT_VALUE},
         },
         FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
-        MsSql::{
-            ENDROW_PART, FILTER_BLANK_PART, FILTER_CONTAINS_PART, FILTER_ENDSWITH_PART,
-            FILTER_EQUALS_PART, FILTER_GREATER_OR_EQUAL_PART, FILTER_GREATER_PART,
-            FILTER_LESS_OR_EQUAL_PART, FILTER_LESS_PART, FILTER_NOTBLANK_PART,
-            FILTER_NOTCONTAINS_PART, FILTER_NOTEQUAL_PART, FILTER_STARTSWITH_PART, ORDER_BY_PART,
-            SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART,
-        },
+        MsSql::{ENDROW_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART},
         MsSqlWorker::{getFilterruleQueryValueByColumn, ColumnFilter, ColumnSort},
         PivotColumnType, SortRule,
     };
     use dyn_fmt::AsStrFormatExt;
-    use strfmt::strfmt;
+    use serde::{Deserialize, Serialize};
     use welds::WeldsError;
 
-    const SORT_DECLERATIONS_KEY: &'static str = "sort_declarations";
-    const ROW_LIMITATION_KEY: &'static str = "row_limitation";
-    const VALUE_FILTER_KEY: &'static str = "valuefilter";
+    const DEFAULT_ORDER_COLUMN: &'static str = "processValueId";
+    const ROW_LIMITATION_KEY: &'static str = "rowlimitation";
+    const FILTER_CONDITION_KEY: &'static str = "filterconditions";
     const ORDERING_KEY: &'static str = "ordering";
-    const SORT_JOINING_KEY: &'static str = "sort_joining";
-    const SELECT_SORTING_VALUE_KEY: &'static str = "select_sorting_value";
+    const VALUE_PREFIX: &'static str = "final";
 
-    const VALUE_PREFIX: &'static str = "pvv";
-    const SORT_VALUE_ORDER: &'static str = "sorting.value";
+    const FILTER_CONTAINS_PART: &'static str = "LIKE|'%{}%'";
+    const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE|'%{}%'";
+    const FILTER_EQUALS_PART: &'static str = "=|'{}'";
+    const FILTER_NOTEQUAL_PART: &'static str = "!=|'{}'";
+    const FILTER_STARTSWITH_PART: &'static str = "LIKE|'{}%'";
+    const FILTER_ENDSWITH_PART: &'static str = "LIKE|'%{}'";
+    const FILTER_LESS_PART: &'static str = "< |{}'";
+    const FILTER_LESS_OR_EQUAL_PART: &'static str = "<=|'{}'";
+    const FILTER_GREATER_PART: &'static str = ">|'{}'";
+    const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">=|'{}'";
+    const FILTER_BLANK_PART: &'static str = "IS NULL|";
+    const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL|";
 
-    const SORT_JOINING_STATEMENT: &'static str = r"LEFT JOIN @sortedvalues sorting ON sorting.patId = {}.patientId 
-        AND sorting.process_value_id = {}.process_value_id";
-    const DEFAULT_ORDER_STATEMENT: &'static str = "formPos, fieldPos";
+    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub(crate) struct FilterStruct {
+        pub column_label: String,
+        pub logic: Option<String>,
+        pub conditions: Vec<Condition>,
+    }
+
+    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub(crate) struct Condition {
+        pub json_key: String,
+        pub operator: String,
+        pub value: Option<String>,
+    }
 
     fn buildFilterQuerySequence(sqlQuery: &mut String, key: &'static str, value: Option<&str>) {
         if value.is_none() {
-            *sqlQuery = sqlQuery.replace(&format!("{{{}}}\n", key), "\n");
+            *sqlQuery = sqlQuery.replace(&format!("{{{}}}", key), "");
         } else {
-            *sqlQuery = sqlQuery.replace(
-                &format!("{{{}}}\n", key),
-                &format!("{}\n", value.as_ref().unwrap()),
-            );
+            *sqlQuery = sqlQuery.replace(&format!("{{{}}}", key), &value.as_ref().unwrap());
         }
     }
 
     fn buildFilterFunctionConditions(
-        valueType: &str,
         filterrules: &Vec<(
             (String, Option<FilterFunctionKey>),
             Option<LogicalConjunctionKey>,
         )>,
-        conditionBuilder: &mut string_builder::Builder,
+        valueType: &str,
+        filterStruct: &mut FilterStruct,
     ) -> anyhow::Result<(), WeldsError> {
-        conditionBuilder.append("(");
+        let mut index = 0;
         for (key, logical) in filterrules.iter() {
             let filterPart = match key.1 {
                 Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
@@ -102,27 +106,42 @@ pub(crate) mod MsSqlQueryFactory {
                 } // fire an error if the key is not recognized
             };
 
-            let filterComplete = filterPart.format(&[&key.0]);
-            if logical.is_none() {
-                conditionBuilder.append(format!("{} {}", valueType, filterComplete));
-            } else {
-                conditionBuilder.append(format!(
-                    " {} {} {}",
-                    logical.unwrap().to_string().to_uppercase(),
-                    valueType,
-                    filterComplete
-                ));
+            let partoptions = filterPart.split_once('|');
+            if let Some(parts) = partoptions.as_ref() {
+                let mut condition = Condition::default();
+                condition.json_key = valueType.to_string();
+                condition.operator = parts.0.to_string();
+                if parts.1.is_empty() {
+                    condition.value = None;
+                } else {
+                    condition.value = Some(parts.1.to_string());
+                }
+                filterStruct.conditions.push(condition);
             }
+            if index > 0 {
+                if let Some(logicalConjunction) = logical.as_ref() {
+                    filterStruct.logic = Some(match logicalConjunction {
+                        LogicalConjunctionKey::AND => "AND".to_string(),
+                        LogicalConjunctionKey::OR => "OR".to_string(),
+                        _ => {
+                            return Err(WeldsError::Other(anyhow::anyhow!(
+                                "Logical conjunction key is invalid: {:?}",
+                                logicalConjunction
+                            )))
+                        }
+                    });
+                }
+            }
+            index += 1;
         }
-        conditionBuilder.append(")");
 
         Ok(())
     }
 
     fn buildSqlTableFilterQueryById(
-        sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
         filterConjunctions: Option<&Vec<String>>,
+        filters: &mut Vec<String>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -141,17 +160,10 @@ pub(crate) mod MsSqlQueryFactory {
                 )));
             }
 
-            let fieldIds = foundFilterRules
-                .iter()
-                .map(|x| format!("'{}'", x.0))
-                .collect::<Vec<_>>()
-                .join(",");
-            sqlBuilder.append(format!("AND fieldId IN ({})\n", fieldIds));
-
             if !foundFilterRules.is_empty() {
-                sqlBuilder.append("\t\tAND (");
-                let mut filterRuleIndex = 0;
-                for (_, filter) in foundFilterRules.iter() {
+                for (columnLabel, filter) in foundFilterRules.iter() {
+                    let ref mut filterStruct = FilterStruct::default();
+                    filterStruct.column_label = columnLabel.clone();
                     let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
                     let valueType = match tableCode {
                         Ok(FilterTableKey::STR) => TEXT_VALUE,
@@ -160,12 +172,6 @@ pub(crate) mod MsSqlQueryFactory {
                         Ok(FilterTableKey::INTEGER) => NUMBER_VALUE,
                         Ok(FilterTableKey::FLOAT) => NUMBER_VALUE,
                         Ok(FilterTableKey::ENUM) => ENUM_VALUE,
-                        // Ok(FilterTableKey::STR) => format!("{}.{}", VALUE_PREFIX, TEXT_VALUE),
-                        // Ok(FilterTableKey::DATE) => format!("{}.{}", VALUE_PREFIX, DATETIME_VALUE),
-                        // Ok(FilterTableKey::BOOL) => format!("{}.{}", VALUE_PREFIX, BOOL_VALUE),
-                        // Ok(FilterTableKey::INTEGER) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
-                        // Ok(FilterTableKey::FLOAT) => format!("{}.{}", VALUE_PREFIX, NUMBER_VALUE),
-                        // Ok(FilterTableKey::ENUM) => format!("{}.{}", VALUE_PREFIX, ENUM_VALUE),
                         _ => {
                             return Err(WeldsError::Other(anyhow::anyhow!(
                                 "Filter table key is invalid: {:?}",
@@ -174,23 +180,12 @@ pub(crate) mod MsSqlQueryFactory {
                         }
                     };
 
-                    let mut conditionBuilder = string_builder::Builder::default();
-                    buildFilterFunctionConditions(&valueType, &filter.rule, &mut conditionBuilder)?;
-
-                    if 0 == filterRuleIndex {
-                        sqlBuilder.append(format!(
-                            "{}\n",
-                            conditionBuilder.string().unwrap_or_default()
-                        ));
-                    } else {
-                        sqlBuilder.append(format!(
-                            "\t\tOR {}\n",
-                            conditionBuilder.string().unwrap_or_default()
-                        ));
+                    buildFilterFunctionConditions(&filter.rule, valueType, filterStruct)?;
+                    let strRepresentation = serde_json::to_string(filterStruct);
+                    if let Ok(representation) = strRepresentation.as_ref() {
+                        filters.push(representation.clone());
                     }
-                    filterRuleIndex += 1;
                 }
-                sqlBuilder.append(")");
             }
         }
 
@@ -198,9 +193,9 @@ pub(crate) mod MsSqlQueryFactory {
     }
 
     fn buildSqlTableFilterQueryByName(
-        sqlBuilder: &mut string_builder::Builder,
         rootRules: &Vec<(String, ColumnFilter)>,
         filterConjunctions: Option<&Vec<String>>,
+        filters: &mut Vec<String>,
     ) -> anyhow::Result<bool, WeldsError> {
         let foundFilterRules = rootRules
             .iter()
@@ -220,28 +215,15 @@ pub(crate) mod MsSqlQueryFactory {
             }
 
             if !foundFilterRules.is_empty() {
-                sqlBuilder.append("\t\tAND (");
-                let mut filterRuleIndex = 0;
-                for (column, filter) in foundFilterRules.iter() {
-                    let valueType = format!("{}.{}", VALUE_PREFIX, column);
-                    let mut conditionBuilder = string_builder::Builder::default();
-
-                    buildFilterFunctionConditions(&valueType, &filter.rule, &mut conditionBuilder)?;
-
-                    if 0 == filterRuleIndex {
-                        sqlBuilder.append(format!(
-                            "{}\n",
-                            conditionBuilder.string().unwrap_or_default()
-                        ));
-                    } else {
-                        sqlBuilder.append(format!(
-                            "\t\tOR {}\n",
-                            conditionBuilder.string().unwrap_or_default()
-                        ));
+                for (columnLabel, filter) in foundFilterRules.iter() {
+                    let valueType = columnLabel.to_string();
+                    let ref mut filterStruct = FilterStruct::default();
+                    buildFilterFunctionConditions(&filter.rule, &valueType, filterStruct)?;
+                    let strRepresentation = serde_json::to_string(filterStruct);
+                    if let Ok(representation) = strRepresentation.as_ref() {
+                        filters.push(representation.clone());
                     }
-                    filterRuleIndex += 1;
                 }
-                sqlBuilder.append(")");
             }
         }
 
@@ -263,47 +245,43 @@ pub(crate) mod MsSqlQueryFactory {
 
         if runFilters {
             if let Some(filterRoot) = filterQuery {
-                let mut filterBuilder = string_builder::Builder::default();
+                let ref mut filters = Vec::new();
                 let mut hasBuildFilterrulesQuery = 0;
                 if let Some(filterRules) = filterrules.as_ref() {
-                    let mut sqlFilterPartForIds = string_builder::Builder::default();
                     let hasFilterById = buildSqlTableFilterQueryById(
-                        &mut sqlFilterPartForIds,
                         &filterRules,
                         filterConjunctions.as_ref(),
+                        filters,
                     )?;
 
                     hasBuildFilterrulesQuery += hasFilterById as usize;
-                    if hasFilterById {
-                        filterBuilder.append(sqlFilterPartForIds.string().unwrap_or_default());
-                    }
 
-                    let mut sqlFilterPartForCalumnNames = string_builder::Builder::default();
                     let hasFilterByName = buildSqlTableFilterQueryByName(
-                        &mut sqlFilterPartForCalumnNames,
                         &filterRules,
                         filterConjunctions.as_ref(),
+                        filters,
                     )?;
 
                     hasBuildFilterrulesQuery += hasFilterByName as usize;
-                    if hasFilterByName {
-                        filterBuilder
-                            .append(sqlFilterPartForCalumnNames.string().unwrap_or_default());
-                    }
                 }
 
                 if hasBuildFilterrulesQuery > 0 {
+                    let filterConditions = filters
+                        .iter()
+                        .map(|x| x.clone())
+                        .collect::<Vec<_>>()
+                        .join(",");
                     buildFilterQuerySequence(
                         sqlQuery,
-                        VALUE_FILTER_KEY,
-                        Some(&filterBuilder.string().unwrap_or_default()),
+                        FILTER_CONDITION_KEY,
+                        Some(&filterConditions),
                     );
                 } else {
-                    buildFilterQuerySequence(sqlQuery, VALUE_FILTER_KEY, None);
+                    buildFilterQuerySequence(sqlQuery, FILTER_CONDITION_KEY, None);
                 }
 
                 let mut sortColumn: Option<ColumnSort> = None;
-                let ref mut sortComplete = String::default();
+                let ref mut orderingBy = String::default();
                 if let Some(sorting) = filterRoot.tablefilterquery.properties.sorting.as_ref() {
                     sortColumn = ColumnSort::build(
                         &sorting.type_field,
@@ -320,43 +298,14 @@ pub(crate) mod MsSqlQueryFactory {
                                 )));
                             }
                         };
-                        let sortDirection = sort.rule.to_string().to_uppercase();
-                        *sortComplete = sortRule.format(&[sort.columnName.clone()]);
+                        *orderingBy =
+                            sortRule.format(&[format!("{}.{}", VALUE_PREFIX, &sort.columnName)]);
                         if sort
                             .type_field
                             .eq(&PivotColumnType::Id.to_string().to_lowercase())
                         {
-                            *sortComplete = sortRule.format(&[SORT_VALUE_ORDER]);
-                            let ref sortDeclaration =
-                                getViewFilterPartQuery(QUERY_VIEWFILTERPART_SORTING).unwrap();
-
-                            let mut vars: HashMap<String, String> = HashMap::new();
-                            vars.insert(
-                                "FIELDID".to_string(),
-                                format!("'{}'", sort.columnName.clone()),
-                            );
-                            vars.insert("DIRECTION".to_string(), format!("'{}'", sortDirection));
-                            let ref declaration =
-                                strfmt(&sortDeclaration, &vars).unwrap_or_default();
-                            buildFilterQuerySequence(
-                                sqlQuery,
-                                SORT_DECLERATIONS_KEY,
-                                Some(declaration),
-                            );
-                            buildFilterQuerySequence(
-                                sqlQuery,
-                                SELECT_SORTING_VALUE_KEY,
-                                Some(&format!(",{}", SORT_VALUE_ORDER)),
-                            );
-                            buildFilterQuerySequence(
-                                sqlQuery,
-                                SORT_JOINING_KEY,
-                                Some(&SORT_JOINING_STATEMENT.format(&[VALUE_PREFIX, VALUE_PREFIX])),
-                            );
-                        } else {
-                            buildFilterQuerySequence(sqlQuery, SELECT_SORTING_VALUE_KEY, None);
-                            buildFilterQuerySequence(sqlQuery, SORT_DECLERATIONS_KEY, None);
-                            buildFilterQuerySequence(sqlQuery, SORT_JOINING_KEY, None);
+                            *orderingBy = sortRule
+                                .format(&[format!("{}.[{}]", VALUE_PREFIX, &sort.columnName)]);
                         }
                     }
                 }
@@ -394,12 +343,10 @@ pub(crate) mod MsSqlQueryFactory {
                 }
 
                 if sortColumn.is_some() {
-                    buildFilterQuerySequence(sqlQuery, ORDERING_KEY, Some(sortComplete));
+                    buildFilterQuerySequence(sqlQuery, ORDERING_KEY, Some(orderingBy));
                 } else {
-                    let ref orderBy = ORDER_BY_PART.format(&[DEFAULT_ORDER_STATEMENT]);
-                    buildFilterQuerySequence(sqlQuery, SELECT_SORTING_VALUE_KEY, None);
-                    buildFilterQuerySequence(sqlQuery, SORT_DECLERATIONS_KEY, None);
-                    buildFilterQuerySequence(sqlQuery, SORT_JOINING_KEY, None);
+                    let ref orderBy = ORDER_BY_PART
+                        .format(&[format!("{}.{}", VALUE_PREFIX, &DEFAULT_ORDER_COLUMN)]);
                     buildFilterQuerySequence(sqlQuery, ORDERING_KEY, Some(orderBy));
                 }
 

@@ -1,53 +1,45 @@
 //! # MsSql Module
 //!
-//! This module provides the core functionality for interacting with a Microsoft SQL Server database.
-//! It includes configuration management, connection handling, query execution, and utility constants
-//! for building SQL queries. The module is organized into several submodules and exposes a set of
-//! constants and functions for use throughout the application.
+//! This module provides the core functionality for interacting with a Microsoft SQL Server database
+//! within the application. It includes configuration management, connection handling, query execution,
+//! and utility constants for building SQL statements.
 //!
 //! ## Modules
-//!
-//! - `Config`: Handles configuration for the MsSql connection.
-//! - `Connector`: Manages the database connection logic.
-//! - `Engine`: Provides query building and execution utilities.
+//! - `Config`: Handles configuration structures and logic for MsSql connections.
+//! - `Connector`: Contains the implementation for establishing and managing database connections.
+//! - `Engine`: Provides query execution and transaction management.
+//! - `ViewEngine`: Handles view-specific database logic.
 //!
 //! ## Constants
-//!
-//! A set of SQL query fragments and filter patterns used for dynamic query construction, such as
-//! `FILTER_CONTAINS_PART`, `ORDER_BY_PART`, and others.
+//! Provides a set of SQL string fragments and patterns used for constructing queries, filters, sorting, and pagination.
 //!
 //! ## MsSqlConfigFactory
+//! Implements a singleton pattern for reading and storing MsSql configuration. Provides a thread-safe way to access and initialize configuration from a file or string.
 //!
-//! Provides a singleton pattern for reading and storing MsSql configuration. Includes functions to
-//! create and retrieve the configuration instance in a thread-safe manner.
+//! ### Functions
+//! - `create`: Initializes the configuration singleton from a given path and JSON content.
 //!
-//! ## MsSqlConnectionFactory (feature = "db_mssql")
+//! ## MsSqlConnectionFactory (enabled with `db_mssql` feature)
+//! Implements a singleton pattern for managing the database connection. Provides methods for establishing, removing, and checking the connection, as well as executing queries and transactions.
 //!
-//! Handles the creation and management of MsSql database connections using a singleton pattern.
-//! Provides synchronous and asynchronous methods for executing queries and fetching data, as well as
-//! transaction management. Includes utility functions to check connection status and remove connectors.
+//! ### Functions
+//! - `getInstance`: Returns the singleton instance of the connection handler.
+//! - `establishConnector`: Attempts to establish a connection to the database, retrying as configured.
+//! - `removeConnector`: Closes the database connection if open.
+//! - `fetchData`: Synchronously fetches data from the database using a transaction.
+//! - `fetchDataAsync`: Asynchronously fetches data from the database.
+//! - `execute`: Synchronously executes a SQL statement within a transaction.
+//! - `executeAsync`: Asynchronously executes a SQL statement.
+//! - `isConnected`: Checks if the database connection is currently established.
 //!
 //! ## Usage
-//!
-//! Import the required submodules and use the provided functions to configure, connect, and interact
-//! with a Microsoft SQL Server database in a thread-safe and efficient manner.
+//! This module is intended to be used internally by the database abstraction layer. It is not intended for direct use in application code.
 //!
 //! ## Safety & Concurrency
-//!
-//! The module uses `Mutex` and `OnceLock` to ensure thread-safe access to configuration and connection
-//! singletons. All database operations are protected by mutexes to prevent concurrent access issues.
-//!
-//! ## Features
-//!
-//! - Thread-safe singleton configuration and connection management
-//! - Synchronous and asynchronous query execution
-//! - Transaction support for data operations
-//! - Utility constants for dynamic SQL query construction
+//! All singleton access is protected by `Mutex` to ensure thread safety. Blocking and async operations are handled appropriately to avoid deadlocks.
 //!
 //! ## Errors
-//!
-//! Functions return `Result` types to handle errors gracefully, including connection failures and
-//! configuration issues.
+//! Functions return `Result` types with appropriate error handling for configuration, connection, and query execution failures.
 use crate::combine;
 pub mod Config;
 pub(crate) mod Connector;
@@ -71,7 +63,7 @@ pub(crate) const FILTER_LESS_PART: &'static str = "< '{}'";
 pub(crate) const FILTER_LESS_OR_EQUAL_PART: &'static str = "<= '{}'";
 pub(crate) const FILTER_GREATER_PART: &'static str = "> '{}'";
 pub(crate) const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">= '{}'";
-pub(crate) const FILTER_BLANK_PART: &'static str = "IS NULL";
+pub(crate) const _FILTER_BLANK_PART: &'static str = "IS NULL";
 pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL";
 pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";
 pub(crate) const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";

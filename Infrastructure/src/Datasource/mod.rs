@@ -72,6 +72,9 @@ custom_derive! {
         QueryViewResultData = 0x115,
         QueryProcessViewCountFilterResultData = 0x116,
         QueryProcessViewValueFilterResultData = 0x117,
+        QueryProcessViewPivotTable = 0x118,
+        QueryProcessViewPivotTableCount = 0x119,
+        QueryProcessViewPivotColumns = 0x11A,
         // Values ----------------
         QueryEnumOptionResultData = 0x200,
         QueryTextValueResultData = 0x201,

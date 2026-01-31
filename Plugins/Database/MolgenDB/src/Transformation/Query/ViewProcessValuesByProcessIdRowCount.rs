@@ -36,14 +36,20 @@ use crate::{
     Filtering::CachedViewFilterManager::ViewCacheFactory::{
         createFilterManager, getTableFilterResults, SingletonReader,
     },
-    InternalData::Scheme::ProcessViewModels::ProcessViewTableCountResultData,
+    InternalData::Scheme::ProcessViewModels::{
+        AggregatedPatientCountResultData, AggregatedPivotColumns,
+    },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{Client, WeldsError};
-use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
+use Common::{
+    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
+    Helper::Functions::to_static_str,
+    Net::getUrlQueryValueByKey,
+};
 use Entities::{
     Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -53,14 +59,17 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<ProcessViewTableCountResultData>> = OnceLock::new();
+    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientCountResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
-    let ref sqlExpression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let filter = options.into_iter().nth(2);
+    let ref sqlPivotColumnsExpression =
+        GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let ref sqlCountExpression =
+        GetQueryExpression(*options.iter().nth(2).as_ref().unwrap()).unwrap();
+    let filter = options.into_iter().nth(3);
 
     let usergroupSupport =
         Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
@@ -80,19 +89,40 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let ref mut sqlQuery = sqlExpression.format(&[&format!("'{}'", processId), elements]);
+    let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
+        sqlPivotColumnsExpression,
+        &[processId],
+        connector,
+    )
+    .await?;
 
-    let processValueCount = getTableFilterResults::<ProcessViewTableCountResultData>(
+    let ref mut pivotColumns = String::default();
+    if !processViewPivotColumns.is_empty() {
+        *pivotColumns = processViewPivotColumns
+            .first()
+            .unwrap()
+            .pivotColumns
+            .clone();
+    } else {
+        Err(WeldsError::Other(anyhow::anyhow!(
+            "No correct pivot columns found for the process view."
+        )))?;
+    };
+
+    let ref mut sqlQuery =
+        sqlCountExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+
+    let patientCountResult = getTableFilterResults::<AggregatedPatientCountResultData>(
         &INSTANCE, sqlQuery, runFilters, filterUri, connector,
     )
     .await?;
 
-    if processValueCount.is_empty() {
+    if patientCountResult.is_empty() {
         Err(WeldsError::Other(anyhow::anyhow!(
             "No rows found for the specified table"
         )))
     } else {
-        let result = processValueCount.first().unwrap().tableCount.to_string();
+        let result = patientCountResult.first().unwrap().totalCount.to_string();
         let resultData = Box::new(ResultData {
             id: Uuid::default(),
             result,

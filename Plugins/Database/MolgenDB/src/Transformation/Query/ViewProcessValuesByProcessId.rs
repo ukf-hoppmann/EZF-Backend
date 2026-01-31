@@ -42,12 +42,16 @@ use crate::{
         createFilterManager, getTableFilterResults, SingletonReader,
     },
     InternalData::Scheme::{
-        PatientIdentifierListResultData, ProcessViewModels::ProcessValueViewResultData,
+        PatientIdentifierListResultData,
+        ProcessViewModels::{
+            stripslashes, AggregatedPatientsResultData, AggregatedPivotColumns, FieldValue,
+            PatientRow,
+        },
     },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use ordermap::OrderSet;
+use ordermap::OrderMap;
 use std::sync::OnceLock;
 use welds::{Client, WeldsError};
 use Common::{
@@ -69,14 +73,17 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<ProcessValueViewResultData>> = OnceLock::new();
+    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref workingUser = options.iter().nth(0).unwrap().to_string();
-    let ref sqlExpression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let filter = options.into_iter().nth(2);
+    let ref sqlPivotColumnsExpression =
+        GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let ref sqlTableExpression =
+        GetQueryExpression(*options.iter().nth(2).as_ref().unwrap()).unwrap();
+    let filter = options.into_iter().nth(3);
 
     let usergroupSupport =
         Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
@@ -96,151 +103,186 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let ref processIdStatement = format!("'{}'", processId);
-    let ref mut sqlQuery =
-        sqlExpression.format(&[processIdStatement, elements, processIdStatement, elements]);
+    let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
+        sqlPivotColumnsExpression,
+        &[processId],
+        connector,
+    )
+    .await?;
 
-    let processValues = getTableFilterResults::<ProcessValueViewResultData>(
+    let ref mut pivotColumns = String::default();
+    if !processViewPivotColumns.is_empty() {
+        *pivotColumns = processViewPivotColumns
+            .first()
+            .unwrap()
+            .pivotColumns
+            .clone();
+    } else {
+        Err(WeldsError::Other(anyhow::anyhow!(
+            "No correct pivot columns found for the process view."
+        )))?;
+    };
+
+    let ref mut sqlQuery =
+        sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+
+    let patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
         &INSTANCE, sqlQuery, runFilters, filterUri, connector,
     )
     .await?;
 
-    let hashedOrderedPatients = processValues
-        .iter()
-        .map(|x| {
-            (
-                String::from(&x.process_value_id),
-                crate::Filtering::CachedViewFilterManager::HashedOrderedProcessViewValues {
-                    patient_id: x.patientId.clone(),
-                    date_of_birth: x.date_of_birth,
-                    first_name: x.first_name.clone(),
-                    last_name: x.last_name.clone(),
-                    primary_hospital_id: x.primary_hospital_id.clone(),
-                    sex: x.sex.clone(),
-                },
-            )
-        })
-        .collect::<OrderSet<(
-            String,
-            crate::Filtering::CachedViewFilterManager::HashedOrderedProcessViewValues,
-        )>>();
+    if !patientResult.is_empty() {
+        let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();
+        let patientsResult = serde_json::from_str::<Vec<PatientRow>>(
+            &patientResult.first().as_ref().unwrap().resultJson,
+        );
+        if let Ok(patients) = patientsResult.as_ref() {
+            for patient in patients.iter() {
+                let mut viewByPatient = Entities::Data::ViewByProcessCore::ViewByPatient::default();
+                let mut patientCore = PatientCore::default();
 
-    let hashedFormFields = processValues
-        .iter()
-        .map(|x| {
-            (
-                String::from(x.formId.as_str()),
-                Field {
-                    field_id: Some(x.fieldId.clone()),
-                    field_name: x.fieldName.clone(),
-                    field_abbreviation: Some(x.fieldAbbreviation.clone()),
-                    field_label: Some(x.fieldLabel.clone()),
-                    field_type: x.fieldType.clone(),
-                    field_mandatory: Some(x.fieldMandatory),
-                    field_value: serde_json::Value::Null,
-                    field_order: Some(x.fieldPos),
-                    active: Some(x.fieldActive),
-                    enum_options: None,
-                    enum_values: None,
-                },
-            )
-        })
-        .collect::<OrderSet<(String, Field)>>();
+                // let hashedFormFields = patient
+                //     .fields
+                //     .iter()
+                //     .map(|x| {
+                //         let s = stripslashes(&x.1.to_string().trim_matches(&['\"']))
+                //             .unwrap_or_default();
+                //         let fieldResult = serde_json::from_str::<FieldValue>(&s).unwrap();
+                //         (
+                //             fieldResult.formId.unwrap(),
+                //             Field {
+                //                 field_id: fieldResult.fieldId.clone(),
+                //                 field_name: fieldResult.fieldName.unwrap(),
+                //                 field_abbreviation: fieldResult.fieldAbbreviation.clone(),
+                //                 field_label: fieldResult.fieldLabel.clone(),
+                //                 field_type: fieldResult.fieldType.unwrap(),
+                //                 field_mandatory: fieldResult.fieldMandatory,
+                //                 field_value: serde_json::Value::Null,
+                //                 field_order: fieldResult.fieldPos,
+                //                 active: fieldResult.fieldActive,
+                //                 enum_options: None,
+                //                 enum_values: None,
+                //             },
+                //         )
+                //     })
+                //     .collect::<OrderSet<(String, Field)>>();
 
-    let ref formIds = hashedFormFields
-        .iter()
-        .map(|ff| ff.0.clone())
-        .collect::<OrderSet<_>>();
-
-    let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();
-    for patient in hashedOrderedPatients.iter() {
-        let ref processValueId = patient.0;
-        let mut viewByPatient = Entities::Data::ViewByProcessCore::ViewByPatient::default();
-        let mut patientCore = PatientCore::default();
-        patientCore.id = Some(patient.1.patient_id.clone());
-        patientCore.first_name = patient.1.first_name.as_ref().unwrap().clone();
-        patientCore.last_name = patient.1.last_name.as_ref().unwrap().clone();
-        patientCore.primary_hospital_id = patient.1.primary_hospital_id.as_ref().unwrap().clone();
-        if patient.1.date_of_birth.is_some() {
-            patientCore.date_of_birth =
-                serde_json::Value::from(patient.1.date_of_birth.as_ref().unwrap().to_string());
-        }
-        match patient.1.sex.as_ref().unwrap().as_str() {
-            "f" => patientCore.sex = Sex::Female,
-            "m" => patientCore.sex = Sex::Male,
-            _ => patientCore.sex = Sex::Unknown,
-        }
-        let mut identifiers = Vec::new();
-        let ref expression =
-            GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string())
+                patientCore.id = Some(patient.patient_id.to_string());
+                patientCore.first_name = patient.first_name.clone();
+                patientCore.last_name = patient.last_name.clone();
+                patientCore.primary_hospital_id = patient.primary_hospital_id.clone();
+                patientCore.date_of_birth = serde_json::Value::from(patient.date_of_birth.clone());
+                match patient.sex.as_str() {
+                    "f" => patientCore.sex = Sex::Female,
+                    "m" => patientCore.sex = Sex::Male,
+                    _ => patientCore.sex = Sex::Unknown,
+                }
+                let mut identifiers = Vec::new();
+                let ref expression = GetQueryExpression(
+                    &QueryType::QueryPatientIdentifierListResultData.to_string(),
+                )
                 .unwrap();
-        let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-            expression,
-            &[&patientCore.id], // is patient id
-            connector,
-        )
-        .await?;
-        for patientIdentifier in patientIdentifiers.iter() {
-            identifiers.push(Identifier {
-                identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-            });
-        }
+                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+                    expression,
+                    &[&patientCore.id], // is patient id
+                    connector,
+                )
+                .await?;
+                for patientIdentifier in patientIdentifiers.iter() {
+                    identifiers.push(Identifier {
+                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
+                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
+                    });
+                }
 
-        if !identifiers.is_empty() {
-            patientCore.identifiers = Some(identifiers.clone());
-        }
+                if !identifiers.is_empty() {
+                    patientCore.identifiers = Some(identifiers.clone());
+                }
 
-        for formId in formIds.iter() {
-            let ref mut fields = hashedFormFields
-                .iter()
-                .filter(|fv| fv.0.eq(formId))
-                .map(|fv| fv.1.clone())
-                .collect::<Vec<_>>();
+                let mut parseOk = true;
+                let mut viewByFormHash = OrderMap::new();
+                for field in patient.fields.iter() {
+                    let s = stripslashes(&field.1.to_string().trim_matches(&['\"']))
+                        .unwrap_or_default();
+                    let ref fieldParseResult = serde_json::from_str::<FieldValue>(&s);
+                    parseOk = parseOk && fieldParseResult.is_ok();
+                    if !parseOk {
+                        break;
+                    }
 
-            for field in fields.iter_mut() {
-                let foundValue = processValues.iter().find(|pv| {
-                    pv.process_value_id.eq(processValueId)
-                        && pv.formId.eq(formId.as_str())
-                        && pv.fieldId.eq(field.field_id.as_ref().unwrap())
-                });
+                    let fieldResult = fieldParseResult.as_ref().unwrap();
+                    let formId = fieldResult.formId.clone();
+                    let formPos = fieldResult.formPos.as_ref().unwrap().clone();
+                    if !viewByFormHash.contains_key(&formId) {
+                        viewByFormHash.insert(formId.clone(), (formPos, Vec::default()));
+                    }
 
-                if let Some(found) = foundValue {
+                    let mut field = Field {
+                        field_id: Some(fieldResult.fieldId.clone()),
+                        field_name: fieldResult.fieldName.as_ref().unwrap().clone(),
+                        field_abbreviation: fieldResult.fieldAbbreviation.clone(),
+                        field_label: fieldResult.fieldLabel.clone(),
+                        field_type: fieldResult.fieldType.as_ref().unwrap().clone(),
+                        field_mandatory: fieldResult.fieldMandatory,
+                        field_value: serde_json::Value::Null,
+                        field_order: fieldResult.fieldPos,
+                        active: fieldResult.fieldActive,
+                        enum_options: None,
+                        enum_values: None,
+                    };
+
                     let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();
                     let fieldValue = match tableCode {
                         Ok(FilterTableKey::STR) => {
-                            if found.textValue.is_some() {
-                                serde_json::Value::String(found.textValue.as_ref().unwrap().clone())
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::BOOL) => {
-                            if found.boolValue.is_some() {
-                                serde_json::Value::Bool(found.boolValue.unwrap())
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::DATE) => {
-                            if found.datetimeValue.is_some() {
-                                serde_json::Value::from(
-                                    found.datetimeValue.as_ref().unwrap().date().to_string(),
+                            if fieldResult.textvalue.is_some() {
+                                serde_json::Value::String(
+                                    fieldResult.textvalue.as_ref().unwrap().clone(),
                                 )
                             } else {
                                 serde_json::Value::Null
                             }
                         }
+                        Ok(FilterTableKey::BOOL) => {
+                            if fieldResult.boolvalue.is_some() {
+                                serde_json::Value::Bool(fieldResult.boolvalue.unwrap())
+                            } else {
+                                serde_json::Value::Null
+                            }
+                        }
+                        Ok(FilterTableKey::DATE) => {
+                            if fieldResult.datevalue.is_some() {
+                                let ref dateStr =
+                                    fieldResult.datevalue.as_ref().unwrap().to_string();
+                                let date = match chrono::NaiveDateTime::parse_from_str(
+                                    dateStr,
+                                    "%Y-%m-%dT%H:%M:%S",
+                                ) {
+                                    Ok(date) => date.date(),
+                                    Err(_) => {
+                                        chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d")
+                                            .unwrap_or_default()
+                                    }
+                                };
+
+                                serde_json::Value::from(date.to_string())
+                            } else {
+                                serde_json::Value::Null
+                            }
+                        }
                         Ok(FilterTableKey::FLOAT) | Ok(FilterTableKey::INTEGER) => {
-                            if found.numberValue.is_some() {
-                                serde_json::Value::from(found.numberValue.as_ref().unwrap().clone())
+                            if fieldResult.numbervalue.is_some() {
+                                serde_json::Value::from(
+                                    fieldResult.numbervalue.as_ref().unwrap().clone(),
+                                )
                             } else {
                                 serde_json::Value::Null
                             }
                         }
                         Ok(FilterTableKey::ENUM) => {
-                            if found.enumValue.is_some() {
-                                serde_json::Value::from(found.enumValue.as_ref().unwrap().clone())
+                            if fieldResult.enumvalue.is_some() {
+                                serde_json::Value::from(
+                                    fieldResult.enumvalue.as_ref().unwrap().clone(),
+                                )
                             } else {
                                 serde_json::Value::Null
                             }
@@ -249,26 +291,47 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                     };
 
                     field.field_value = fieldValue;
+                    viewByFormHash.get_mut(&formId).unwrap().1.push(field);
                 }
-            }
 
-            let viewByForm = Entities::Data::ViewByProcessCore::ViewByForm {
-                form_id: formId.clone(),
-                fields: fields.clone(),
-            };
-            viewByPatient.fieldsByForms.push(viewByForm);
+                // if !parseOk {
+                //     continue;
+                // }
+
+                // Convert to Vec, sort by form position, then build the result
+                let mut form_vec: Vec<_> = viewByFormHash.into_iter().collect();
+                form_vec.sort_by_key(|f| f.1 .0.clone());
+
+                let viewByForms = form_vec
+                    .iter_mut()
+                    .map(|fv| {
+                        fv.1 .1.sort_by_key(|f| f.field_order);
+                        Entities::Data::ViewByProcessCore::ViewByForm {
+                            form_id: fv.0.clone(),
+                            fields: fv.1 .1.clone(),
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                viewByPatient.fieldsByForms = viewByForms.clone();
+                viewByPatient.patient = patientCore.clone();
+                viewByProcess.patientsByProcess.push(viewByPatient);
+            }
+        } else {
+            println!("{}", patientsResult.as_ref().err().unwrap().to_string());
+            return Err(WeldsError::Other(anyhow::anyhow!(patientsResult
+                .as_ref()
+                .err()
+                .unwrap()
+                .to_string())));
         }
 
-        viewByPatient.patient = patientCore.clone();
-        viewByProcess.patientsByProcess.push(viewByPatient);
-    }
+        if !viewByProcess.patientsByProcess.is_empty() {
+            repository
+                .molgenDbData
+                .push(Box::new(viewByProcess.clone()));
 
-    if !viewByProcess.patientsByProcess.is_empty() {
-        repository
-            .molgenDbData
-            .push(Box::new(viewByProcess.clone()));
-
-        return Ok(());
+            return Ok(());
+        }
     }
 
     Err(WeldsError::RowNowFound)

@@ -12,7 +12,7 @@ cli_colors = true
 secret_key = "52tMlfcLLQ8qGunsj4XU1zfIOxVnbnJDzEKuzxiK6wJAW7PaKsfnQfC/1lNgBc9VusyTFW3Vswq3OOJbKh/CSA=="
 
 [default.limits]
-string = "5 MiB"
+string = "10 MiB"
 
 #[global.tls]
 #certs = "/tmp/cert.pem"

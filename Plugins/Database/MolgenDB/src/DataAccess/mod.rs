@@ -86,6 +86,9 @@ pub(crate) mod SqlScripts {
     //**************************************
     const QUERY_PROCESSVIEW_COUNT_FILTER: &'static str = "processViewCountfilter.sql";
     const QUERY_PROCESSVIEW_VALUE_FILTER: &'static str = "processViewValuefilter.sql";
+    const QUERY_PROCESSVIEW_PIVOT_TABLE: &'static str = "ProcessViewPivotTable.sql";
+    const QUERY_PROCESSVIEW_PIVOT_COLUMNS: &'static str = "ProcessViewPivotColumns.sql";
+    const QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT: &'static str = "ProcessViewPivotTableCount.sql";
     //**************************************
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
@@ -329,6 +332,33 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryProcessViewValueFilterResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_VALUE_FILTER);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewPivotTable => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_TABLE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewPivotColumns => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_COLUMNS);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryProcessViewPivotTableCount => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

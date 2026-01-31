@@ -20,7 +20,6 @@ usage() {
     echo "  -n    Do not tag the image as 'latest'"
     echo "  -u    GitHub username for GHCR login (required)"
     echo "  -t    GitHub token for GHCR login (required)"
-    echo "  -g    Use the UKF-kohnke GitHub username for GHCR login"
     
     echo -e "\n"
     exit 1
@@ -118,8 +117,6 @@ login_to_ghcr() {
         source ${LOGIN_FILE}
     fi
 
-
-
     #### check for username and token ####
     if [ -z "$USERNAME" ]; then
         echo "❌ Error: GitHub username is required for GHCR login."
@@ -129,7 +126,6 @@ login_to_ghcr() {
         echo "✅ Using GitHub username: $USERNAME"
     fi
 
-
     if [ -z "$GITHUB_TOKEN" ]; then
         echo "❌ GITHUB_TOKEN not provided."
         usage
@@ -137,7 +133,6 @@ login_to_ghcr() {
     else 
         echo "✅ GITHUB_TOKEN is provided."
     fi
-
 
     echo "🔐 Login bei GHCR als $USERNAME"
     echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$USERNAME" --password-stdin

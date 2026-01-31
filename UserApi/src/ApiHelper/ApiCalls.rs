@@ -506,9 +506,10 @@ pub(crate) fn processGetViewByProcessIdRowCount(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}{}",
+            "{};{};{}{}",
             userIdent,
-            QueryType::QueryProcessViewCountFilterResultData.to_string(),
+            QueryType::QueryProcessViewPivotColumns.to_string(),
+            QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
@@ -544,9 +545,10 @@ pub(crate) fn processGetViewByProcessId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}{}",
+            "{};{};{}{}",
             userIdent,
-            QueryType::QueryProcessViewValueFilterResultData.to_string(),
+            QueryType::QueryProcessViewPivotColumns.to_string(),
+            QueryType::QueryProcessViewPivotTable.to_string(),
             filter
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);

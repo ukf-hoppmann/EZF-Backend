@@ -1,42 +1,35 @@
-/// Manages cached view filters for database queries, supporting filter parsing,
-/// caching, and singleton access patterns.
+/// Manages cached view filters for database queries, supporting deserialization of filter queries,
+/// caching of filtered data, and rebuilding of filter state from URI strings.
 ///
-/// # Structs
+/// # Type Parameters
+/// - `T`: The data type to be managed, which must implement `TryFrom<Row>`, `Default`, and `'static`.
 ///
-/// - `HashedOrderedProcessViewValues`: Represents a unique set of patient-related fields
-///   used for hashing and ordering process view values.
-/// - `ViewFilterManager<T>`: Handles filter URI parsing, filter query deserialization,
-///   and caching of filtered data objects for a generic type `T`.
+/// # Fields
+/// - `filterUri`: The URI string representing the current filter.
+/// - `filterQuery`: The deserialized filter query, if available.
+/// - `_cachedData`: A cache mapping string keys to vectors of boxed data objects.
 ///
-/// # Modules
+/// # Methods
+/// - `reset`: Resets the filter manager to its default state.
+/// - `build`: Constructs a new filter manager from a filter string.
+/// - `rebuild`: Rebuilds the filter manager's state from a filter string, deserializing the filter query if present.
+/// - `mustFilterd`: Determines if filtering is required based on the presence of a table name or filter query.
 ///
-/// - `ViewCacheFactory`: Provides singleton management for `ViewFilterManager` instances,
-///   including creation, rebuilding, and asynchronous retrieval of filtered query results.
+/// # Module: `ViewCacheFactory`
+/// Provides singleton management and utility functions for `ViewFilterManager` instances.
 ///
-/// # Key Features
+/// ## Types
+/// - `SingletonReader<T>`: A thread-safe wrapper around a `ViewFilterManager<T>`.
 ///
-/// - Decodes and deserializes filter queries from URI parameters.
-/// - Maintains a cache of filtered data for efficient repeated access.
-/// - Ensures thread-safe singleton access to filter managers using `Mutex` and `OnceLock`.
-/// - Integrates with database query execution to apply filters dynamically.
+/// ## Functions
+/// - `getInstance`: Retrieves or initializes a singleton instance of `SingletonReader<T>`.
+/// - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
+/// - `_rebuild`: Rebuilds the filter manager's state with a new filter string.
+/// - `getTableFilterResults`: Asynchronously executes a filtered database query and returns the results, or an error if no valid filter is defined.
 ///
 /// # Usage
-///
-/// Use `ViewFilterManager` to manage filter state and cache for a specific data type.
-/// Use functions in `ViewCacheFactory` to create or retrieve singleton filter managers,
-/// rebuild filters, and fetch filtered query results asynchronously.
-///
-/// # Example
-///
-/// ```rust
-/// // Creating or updating a filter manager singleton
-/// ViewCacheFactory::createFilterManager::<MyType>(&INSTANCE, filter_uri);
-///
-/// // Fetching filtered results asynchronously
-/// let results = ViewCacheFactory::getTableFilterResults::<MyType>(
-///     &INSTANCE, &mut sql_query, true, filter_uri, &connector
-/// ).await?;
-/// ```
+/// This module is intended for managing and caching filtered database views, particularly in scenarios
+/// where filter definitions are passed via URI strings and may be reused across multiple queries.
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use welds::{Row, WeldsError};
@@ -46,15 +39,6 @@ use Common::{
     Net::getUrlQueryValueByKey,
 };
 
-#[derive(Default, Clone, Hash, Eq, PartialEq)]
-pub struct HashedOrderedProcessViewValues {
-    pub patient_id: String,
-    pub first_name: Option<String>,
-    pub last_name: Option<String>,
-    pub primary_hospital_id: Option<String>,
-    pub date_of_birth: Option<chrono::NaiveDate>,
-    pub sex: Option<String>,
-}
 #[derive(Default)]
 pub(crate) struct ViewFilterManager<T>
 where
