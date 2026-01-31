@@ -15,39 +15,12 @@ COPY . .
 RUN cp Config/config_dev.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
-# RUN /usr/local/cargo/bin/cargo run --release -q -- -u -d -l docs/TestCases
-# ENTRYPOINT [ "/bin/sh", "/ezf-backend/00-load_data.sh" ]
-# CMD /bin/sh DTERMINAL start ; tail -f /dev/null
-CMD ["/bin/sh", "-c", "DTERMINAL start ; tail -f /dev/null"]
+# RUN /bin/sh Docker/Clean_container.sh
+# CMD ["/bin/sh", "-c", "./DTERMINAL start && tail -f /dev/null"]
+CMD ["tail", "-f",  "/dev/null"]
 
 # Docker commands to build and run the container:
 #--------------------------------------------------------------
 #docker exec -it --user root ezf-backend bash
 #docker build . -f Docker/dockerfile -t backend
 #docker run -d -p 127.0.0.1:8081:8081 --expose 8081 --name ezf-backend backend
-
-
-
-
-
-# docker build . -f Docker/dockerfile_dev -t ezf-backend_dev:latest
-# docker run -d --name ezf-backend ezf-backend_dev
-# docker exec -it ezf-backend bash
-
-# echo "<DEIN_PAT>" | docker login ghcr.io -u <dein-github-user> --password-stdin
-# docker build . -f Docker/dockerfile_dev -t ezf-backend_dev:local
-# docker tag ezf-backend_dev:local ghcr.io/ukf-hoppmann/ezf-backend_dev:latest
-# docker tag ezf-backend_dev:local ghcr.io/ukf-hoppmann/ezf-backend_dev:1.4.2
-
-## push all tags
-
-# docker push ghcr.io/ukf-hoppmann/ezf-backend_dev --all-tags
-
-
-## all in one
-# docker buildx build \
-#     --platform linux/amd64,linux/arm64 \
-#     -t ghcr.io/ukf-hoppmann/ezf-backend_dev:1.4.2 \
-#     -t ghcr.io/ukf-hoppmann/ezf-backend_dev:latest \
-#     --push \
-#     .

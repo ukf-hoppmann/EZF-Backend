@@ -14,12 +14,6 @@ COPY . .
 RUN cp Config/config_prod.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
-# RUN cargo run --release -q -- -u -d -l docs/TestCases
-CMD /bin/sh ../../ezf-backend/00-load_data.sh ; /bin/sh DTERMINAL start ; tail -f /dev/null
-
-
-# Docker commands to build and run the container:
-#--------------------------------------------------------------
-#docker exec -it --user root ezf-backend bash
-#docker build . -f Docker/dockerfile -t backend
-#docker run -d -p 127.0.0.1:8081:8081 --expose 8081 --name ezf-backend backend
+# RUN /bin/sh Docker/Clean_container.sh
+# CMD /bin/sh ../../ezf-backend/00-load_data.sh ; /bin/sh DTERMINAL start ; tail -f /dev/null
+CMD ["tail", "-f",  "/dev/null"]
