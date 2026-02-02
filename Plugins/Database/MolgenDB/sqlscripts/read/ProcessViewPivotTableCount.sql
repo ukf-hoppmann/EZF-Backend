@@ -16,7 +16,7 @@ WITH baseValues AS (
         pat.date_of_birth,
         pat.sex,
         CAST(flds.id AS NVARCHAR(36)) AS columnLabel,
-        COALESCE(tv.value, ev.enumValue, CONVERT(NVARCHAR(50), nv.value), CONVERT(NVARCHAR(50), bv.value), CONVERT(NVARCHAR(50), dtv.start, 120)) AS compareValue,
+        COALESCE(tv.value, ev.enumValue, CONVERT(NVARCHAR(50), nv.value), CONVERT(NVARCHAR(50), bv.value), CONVERT(NVARCHAR(10), dtv.start, 120)) AS compareValue,
         (
             SELECT
                 pf.form_id AS formId,
@@ -89,6 +89,15 @@ allValues AS (
         v.processId, v.createdBy, v.processValueId, v.patientId, v.primary_hospital_id,
         v.first_name, v.last_name, v.date_of_birth, v.sex, v.columnLabel,
         v.compareValue,
+
+        TRY_CONVERT(DATE,
+            CASE
+                WHEN v.columnLabel = 'STATIC' AND fc.jsonKey = 'date_of_birth'
+                    THEN CONVERT(NVARCHAR(10), v.date_of_birth, 120)
+                ELSE v.compareValue
+            END
+        ) AS effectiveCompareDate,
+
         CASE
             WHEN v.columnLabel = 'STATIC' THEN
                 CASE fc.jsonKey
@@ -100,6 +109,7 @@ allValues AS (
                 END
             ELSE v.compareValue
         END AS effectiveCompareValue,
+
         v.fieldJson,
         fc.jsonKey, fc.operator, fc.value, fc.logic
     FROM (
@@ -116,7 +126,32 @@ allValues AS (
 evaluatedConditions AS (
     SELECT *,
         CASE
-            WHEN jsonKey IS NULL THEN 1              -- kein Filter → Bedingung erfüllt
+            WHEN jsonKey IS NULL THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '='
+                 AND effectiveCompareDate = TRY_CONVERT(DATE, value) THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '!='
+                 AND effectiveCompareDate <> TRY_CONVERT(DATE, value) THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '>'
+                 AND effectiveCompareDate > TRY_CONVERT(DATE, value) THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '>='
+                 AND effectiveCompareDate >= TRY_CONVERT(DATE, value) THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '<'
+                 AND effectiveCompareDate < TRY_CONVERT(DATE, value) THEN 1
+
+            WHEN jsonKey = 'dateValue'
+                 AND operator = '<='
+                 AND effectiveCompareDate <= TRY_CONVERT(DATE, value) THEN 1
+
             WHEN operator = 'LIKE' AND effectiveCompareValue LIKE value THEN 1
             WHEN operator = 'NOT LIKE' AND effectiveCompareValue NOT LIKE value THEN 1
             WHEN operator = '=' AND effectiveCompareValue = value THEN 1
@@ -127,6 +162,7 @@ evaluatedConditions AS (
             WHEN operator = '<=' AND TRY_CONVERT(FLOAT,effectiveCompareValue) <= TRY_CONVERT(FLOAT,value) THEN 1
             WHEN operator = 'IS NULL' AND effectiveCompareValue IS NULL THEN 1
             WHEN operator = 'IS NOT NULL' AND effectiveCompareValue IS NOT NULL THEN 1
+
             ELSE 0
         END AS conditionMatch
     FROM allValues

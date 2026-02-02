@@ -77,15 +77,10 @@ pub(crate) mod SqlScripts {
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &'static str =
         "processValueIdByPatientAndProcessIdResultData.sql";
 
-    const QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA: &'static str =
-        "processValueIdsByProcessIdResultData.sql";
-    const QUERY_PROCESSVIEWTABLERESULTDATA: &'static str = "processViewTableResultData.sql";
     const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
 
     // new filter queries for new db views
     //**************************************
-    const QUERY_PROCESSVIEW_COUNT_FILTER: &'static str = "processViewCountfilter.sql";
-    const QUERY_PROCESSVIEW_VALUE_FILTER: &'static str = "processViewValuefilter.sql";
     const QUERY_PROCESSVIEW_PIVOT_TABLE: &'static str = "ProcessViewPivotTable.sql";
     const QUERY_PROCESSVIEW_PIVOT_COLUMNS: &'static str = "ProcessViewPivotColumns.sql";
     const QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT: &'static str = "ProcessViewPivotTableCount.sql";
@@ -295,43 +290,6 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData => {
                     let ref resourceOption =
                         QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryProcessValueIdsByProcessIdResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_PROCESSVALUEIDSBYPROCESSIDRESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryProcessViewTableResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEWTABLERESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryProcessViewCountFilterResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_COUNT_FILTER);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-                QueryType::QueryProcessViewValueFilterResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_VALUE_FILTER);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

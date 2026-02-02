@@ -211,14 +211,14 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                     }
 
                     let fieldResult = fieldParseResult.as_ref().unwrap();
-                    let formId = fieldResult.formId.clone();
+                    let formId = fieldResult.formId.to_lowercase();
                     let formPos = fieldResult.formPos.as_ref().unwrap().clone();
                     if !viewByFormHash.contains_key(&formId) {
                         viewByFormHash.insert(formId.clone(), (formPos, Vec::default()));
                     }
 
                     let mut field = Field {
-                        field_id: Some(fieldResult.fieldId.clone()),
+                        field_id: Some(fieldResult.fieldId.to_lowercase()),
                         field_name: fieldResult.fieldName.as_ref().unwrap().clone(),
                         field_abbreviation: fieldResult.fieldAbbreviation.clone(),
                         field_label: fieldResult.fieldLabel.clone(),

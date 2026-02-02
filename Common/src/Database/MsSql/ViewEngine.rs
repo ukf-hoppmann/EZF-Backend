@@ -38,16 +38,16 @@ pub(crate) mod MsSqlQueryFactory {
     const ORDERING_KEY: &'static str = "ordering";
     const VALUE_PREFIX: &'static str = "final";
 
-    const FILTER_CONTAINS_PART: &'static str = "LIKE|'%{}%'";
-    const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE|'%{}%'";
-    const FILTER_EQUALS_PART: &'static str = "=|'{}'";
-    const FILTER_NOTEQUAL_PART: &'static str = "!=|'{}'";
-    const FILTER_STARTSWITH_PART: &'static str = "LIKE|'{}%'";
-    const FILTER_ENDSWITH_PART: &'static str = "LIKE|'%{}'";
-    const FILTER_LESS_PART: &'static str = "< |{}'";
-    const FILTER_LESS_OR_EQUAL_PART: &'static str = "<=|'{}'";
-    const FILTER_GREATER_PART: &'static str = ">|'{}'";
-    const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">=|'{}'";
+    const FILTER_CONTAINS_PART: &'static str = "LIKE|%{}%";
+    const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE|%{}%";
+    const FILTER_EQUALS_PART: &'static str = "=|{}";
+    const FILTER_NOTEQUAL_PART: &'static str = "!=|{}";
+    const FILTER_STARTSWITH_PART: &'static str = "LIKE|{}%";
+    const FILTER_ENDSWITH_PART: &'static str = "LIKE|%{}";
+    const FILTER_LESS_PART: &'static str = "<|{}";
+    const FILTER_LESS_OR_EQUAL_PART: &'static str = "<=|{}";
+    const FILTER_GREATER_PART: &'static str = ">|{}";
+    const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">=|{}";
     const FILTER_BLANK_PART: &'static str = "IS NULL|";
     const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL|";
 
@@ -110,11 +110,33 @@ pub(crate) mod MsSqlQueryFactory {
             if let Some(parts) = partoptions.as_ref() {
                 let mut condition = Condition::default();
                 condition.json_key = valueType.to_string();
+                let substituteValue = match condition.json_key.as_str() {
+                    TEXT_VALUE => &key.0,
+                    DATETIME_VALUE => &key.0,
+                    BOOL_VALUE => match &key.0[..] {
+                        "true" => "1",
+                        "false" => "0",
+                        _ => {
+                            return Err(WeldsError::Other(anyhow::anyhow!(
+                                "Boolean value is invalid: {}",
+                                key.0
+                            )))
+                        }
+                    },
+                    NUMBER_VALUE => &key.0,
+                    ENUM_VALUE => &key.0,
+                    _ => {
+                        return Err(WeldsError::Other(anyhow::anyhow!(
+                            "Value type is invalid: {}",
+                            condition.json_key
+                        )))
+                    }
+                };
                 condition.operator = parts.0.to_string();
                 if parts.1.is_empty() {
                     condition.value = None;
                 } else {
-                    condition.value = Some(parts.1.to_string());
+                    condition.value = Some(parts.1.format(&[substituteValue]));
                 }
                 filterStruct.conditions.push(condition);
             }

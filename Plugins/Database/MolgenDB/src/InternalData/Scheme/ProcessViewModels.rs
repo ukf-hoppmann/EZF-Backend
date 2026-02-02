@@ -40,7 +40,6 @@ pub(crate) fn stripslashes(s: &str) -> Option<String> {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct FieldValue {
     // ───────── Metadaten ─────────
     pub formId: String,
