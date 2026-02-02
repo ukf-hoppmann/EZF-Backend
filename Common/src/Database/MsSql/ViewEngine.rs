@@ -110,28 +110,25 @@ pub(crate) mod MsSqlQueryFactory {
             if let Some(parts) = partoptions.as_ref() {
                 let mut condition = Condition::default();
                 condition.json_key = valueType.to_string();
-                let substituteValue = match condition.json_key.as_str() {
-                    TEXT_VALUE => &key.0,
-                    DATETIME_VALUE => &key.0,
-                    BOOL_VALUE => match &key.0[..] {
-                        "true" => "1",
-                        "false" => "0",
-                        _ => {
-                            return Err(WeldsError::Other(anyhow::anyhow!(
-                                "Boolean value is invalid: {}",
-                                key.0
-                            )))
-                        }
-                    },
-                    NUMBER_VALUE => &key.0,
-                    ENUM_VALUE => &key.0,
-                    _ => {
-                        return Err(WeldsError::Other(anyhow::anyhow!(
-                            "Value type is invalid: {}",
-                            condition.json_key
-                        )))
-                    }
-                };
+                let substituteValue;
+                if filterStruct.column_label.eq("STATIC") {
+                    substituteValue = key.0.as_str();
+                } else {
+                    substituteValue = match condition.json_key.as_str() {
+                        BOOL_VALUE => match &key.0[..] {
+                            "true" => "1",
+                            "false" => "0",
+                            _ => {
+                                return Err(WeldsError::Other(anyhow::anyhow!(
+                                    "Boolean value is invalid: {}",
+                                    key.0
+                                )))
+                            }
+                        },
+                        TEXT_VALUE | DATETIME_VALUE | NUMBER_VALUE | ENUM_VALUE => &key.0,
+                        _ => &key.0,
+                    };
+                }
                 condition.operator = parts.0.to_string();
                 if parts.1.is_empty() {
                     condition.value = None;
@@ -240,6 +237,7 @@ pub(crate) mod MsSqlQueryFactory {
                 for (columnLabel, filter) in foundFilterRules.iter() {
                     let valueType = columnLabel.to_string();
                     let ref mut filterStruct = FilterStruct::default();
+                    filterStruct.column_label = "STATIC".to_string();
                     buildFilterFunctionConditions(&filter.rule, &valueType, filterStruct)?;
                     let strRepresentation = serde_json::to_string(filterStruct);
                     if let Ok(representation) = strRepresentation.as_ref() {
