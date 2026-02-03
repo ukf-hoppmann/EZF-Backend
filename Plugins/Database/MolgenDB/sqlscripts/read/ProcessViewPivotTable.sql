@@ -1,28 +1,6 @@
 DECLARE @processId uniqueidentifier = {};
 DECLARE @filterJson NVARCHAR(MAX) = N'[{{filterconditions}}]';
 
--- DECLARE @filterJson NVARCHAR(MAX) = N'[]';
--- DECLARE @filterJson NVARCHAR(MAX) = N'
--- [
---   {
---     "columnLabel": "STATIC",
---     "logic": "OR",
---     "conditions": [
---       { "jsonKey": "first_name", "operator": "LIKE", "value": "%Jam%" },
---       { "jsonKey": "last_name", "operator": "=", "value": "bon" }
---     ]
---   },
---   {
---     "columnLabel": "4EB34BBC-750C-4F55-B7AD-860D2D6B205F",
---     "logic": "OR",
---     "conditions": [
---       { "jsonKey": "textvalue", "operator": "LIKE", "value": "%li%" },
---       { "jsonKey": "textvalue", "operator": "LIKE", "value": "%tö%" }
---     ]
---   }
--- ]
--- ';
-
 --------------------------------------------------------
 -- 1. Basiswerte
 --------------------------------------------------------
@@ -81,10 +59,10 @@ staticValues AS (
     SELECT
         processId, createdBy, processValueId, patientId, primary_hospital_id,
         first_name, last_name, date_of_birth, sex,
-        CAST('STATIC' AS NVARCHAR(50)) AS columnLabel,
+        'STATIC' AS columnLabel,
         NULL AS compareValue,
-        CAST(NULL AS NVARCHAR(50)) AS fieldType,
-        CAST(NULL AS DATE) AS dateCompareValue,
+        NULL AS fieldType,
+        NULL AS dateCompareValue,
         (
             SELECT first_name, last_name, primary_hospital_id, sex, CONVERT(VARCHAR(10), date_of_birth, 120) AS date_of_birth
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
@@ -112,17 +90,11 @@ filterConditions AS (
 --------------------------------------------------------
 allValues AS (
     SELECT
-        v.processId, v.createdBy, v.processValueId, v.patientId, v.primary_hospital_id,
-        v.first_name, v.last_name, v.date_of_birth, v.sex, v.columnLabel,
-        v.compareValue,
-
-		CASE
-		    WHEN v.fieldType = 'date' THEN v.dateCompareValue
-		    WHEN v.columnLabel = 'STATIC' AND fc.jsonKey = 'date_of_birth'
-		        THEN CAST(v.date_of_birth AS DATE)
-		    ELSE NULL
-		END AS effectiveCompareDate,
-
+        v.*,
+        CASE
+            WHEN v.fieldType = 'date' THEN v.dateCompareValue
+            WHEN v.columnLabel = 'STATIC' AND fc.jsonKey = 'date_of_birth' THEN CAST(v.date_of_birth AS DATE)
+        END AS effectiveCompareDate,
         CASE
             WHEN v.columnLabel = 'STATIC' THEN
                 CASE fc.jsonKey
@@ -134,8 +106,6 @@ allValues AS (
                 END
             ELSE v.compareValue
         END AS effectiveCompareValue,
-
-        v.fieldJson,
         fc.jsonKey, fc.operator, fc.value, fc.logic
     FROM (
         SELECT * FROM baseValues
@@ -152,20 +122,15 @@ evaluatedConditions AS (
     SELECT *,
         CASE
             WHEN jsonKey IS NULL THEN 1
-
-			WHEN operator IN ('=','!=','>','>=','<','<=')
-			     AND effectiveCompareDate IS NOT NULL
-			     AND TRY_CONVERT(DATE, value) IS NOT NULL
-			     AND (
-			         (operator = '='  AND effectiveCompareDate =  TRY_CONVERT(DATE, value)) OR
-			         (operator = '!=' AND effectiveCompareDate <> TRY_CONVERT(DATE, value)) OR
-			         (operator = '>'  AND effectiveCompareDate >  TRY_CONVERT(DATE, value)) OR
-			         (operator = '>=' AND effectiveCompareDate >= TRY_CONVERT(DATE, value)) OR
-			         (operator = '<'  AND effectiveCompareDate <  TRY_CONVERT(DATE, value)) OR
-			         (operator = '<=' AND effectiveCompareDate <= TRY_CONVERT(DATE, value))
-			     )
-			THEN 1
-
+            WHEN operator IN ('=','!=','>','>=','<','<=') AND effectiveCompareDate IS NOT NULL AND TRY_CONVERT(DATE, value) IS NOT NULL THEN
+                CASE operator
+                    WHEN '=' THEN CASE WHEN effectiveCompareDate = TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '!=' THEN CASE WHEN effectiveCompareDate <> TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '>' THEN CASE WHEN effectiveCompareDate > TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '>=' THEN CASE WHEN effectiveCompareDate >= TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '<' THEN CASE WHEN effectiveCompareDate < TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '<=' THEN CASE WHEN effectiveCompareDate <= TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                END
             WHEN operator = 'LIKE' AND effectiveCompareValue LIKE value THEN 1
             WHEN operator = 'NOT LIKE' AND effectiveCompareValue NOT LIKE value THEN 1
             WHEN operator = '=' AND effectiveCompareValue = value THEN 1
@@ -176,7 +141,6 @@ evaluatedConditions AS (
             WHEN operator = '<=' AND TRY_CONVERT(FLOAT,effectiveCompareValue) <= TRY_CONVERT(FLOAT,value) THEN 1
             WHEN operator = 'IS NULL' AND effectiveCompareValue IS NULL THEN 1
             WHEN operator = 'IS NOT NULL' AND effectiveCompareValue IS NOT NULL THEN 1
-
             ELSE 0
         END AS conditionMatch
     FROM allValues
@@ -190,7 +154,7 @@ labelMatches AS (
         COUNT(jsonKey) AS totalConditions,
         SUM(conditionMatch) AS matchedConditions,
         CASE
-            WHEN COUNT(jsonKey)=0 THEN 1                          -- kein Filter → Match
+            WHEN COUNT(jsonKey)=0 THEN 1
             WHEN logic='AND' AND SUM(conditionMatch)=COUNT(jsonKey) THEN 1
             WHEN logic='OR' AND SUM(conditionMatch)>0 THEN 1
             ELSE 0
