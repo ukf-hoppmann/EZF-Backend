@@ -18,7 +18,6 @@
 /// - Identifying the repository type (`getType`)
 /// - Serializing the repository or its inner persistence to JSON (`to_json`)
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
-use ::function_name::named;
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 
@@ -40,15 +39,7 @@ impl IDataRepository for PersistDataRepository {
         KindOfRepoType::PERSISTREPO
     }
 
-    #[named]
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("PersistDataRepository::".to_string() + function_name!())],
-        );
-
         let result;
         if inner {
             if let Some(persistence) = self.persistence.as_ref() {

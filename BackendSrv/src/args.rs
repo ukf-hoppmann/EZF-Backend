@@ -26,7 +26,7 @@ pub(crate) struct Args {
         short = 'd',
         long = "dir",
         action=ArgAction::SetTrue,
-        help = "Indicates a directory containing JSON file(s) to load into DB."
+        help = "Indicates a directory containing JSON file(s) to import into DB."
     )]
     pub dir: bool,
 
@@ -34,17 +34,25 @@ pub(crate) struct Args {
         short = 't',
         long = "template",
         action=ArgAction::SetTrue,
-        help = "Indicates that JSON file(s) has template(s) to load into DB."
+        help = "Indicates that JSON file(s) has template(s) to import/export into/from DB."
     )]
     pub template: bool,
 
     #[arg(
-        short = 'l',
-        long = "load",
+        short = 'i',
+        long = "import",
         value_name = "(<directory>) | (<file>[,<file>...])",
-        help = "Directory or list of JSON file(s) to load into DB."
+        help = "Directory or list of JSON file(s) to import into DB."
     )]
-    pub path: Option<PathBuf>,
+    pub importPath: Option<PathBuf>,
+
+    #[arg(
+        short = 'e',
+        long = "export",
+        value_name = "<directory>",
+        help = "Directory for JSON file(s) to export from DB."
+    )]
+    pub exportPath: Option<PathBuf>,
 
     #[arg(
         short = 'c',

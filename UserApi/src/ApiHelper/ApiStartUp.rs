@@ -129,7 +129,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     #[cfg(feature = "login_required")]
     {
         Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITH SECURE LOGIN FOR NORMAL USE !!!",
+            "BACKEND IS RUNNING WITH SECURE LOGIN FOR TEST AND PRODUCTIVE USE !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
             &[],

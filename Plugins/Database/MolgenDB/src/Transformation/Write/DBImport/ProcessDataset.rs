@@ -163,7 +163,7 @@ pub(crate) async fn FetchFormValueData(
     }
 
     let ref mut created_at = None;
-    let isNew = new || processValueIdResults.is_empty();
+    let isNew = new || foundProcessValueIdOption.is_none();
     if isNew {
         let utc = chrono::Utc::now();
         let t = chrono::NaiveTime::from_hms_milli_opt(
@@ -694,7 +694,7 @@ pub(crate) async fn InsertValues(
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
-                            crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -716,7 +716,7 @@ pub(crate) async fn InsertValues(
                                 transaction,
                             )
                             .await?;
-                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1170,7 +1170,7 @@ pub(crate) async fn InsertValues(
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
-                            crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1191,7 +1191,7 @@ pub(crate) async fn InsertValues(
                                 transaction,
                             )
                             .await?;
-                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1554,7 +1554,7 @@ pub(crate) async fn InsertValues(
     Ok(())
 }
 
-pub(crate) async fn LoadProcessDataset(
+pub(crate) async fn ImportProcessDataset(
     json: &str,
     patientId: &mut String,
     userId: &String,
@@ -1590,10 +1590,7 @@ pub(crate) async fn LoadProcessDataset(
             transaction,
         )
         .await?;
-        return Ok(*affectedRows);
-    } else if let Err(e) = datasetResult {
-        return Err(WeldsError::InsertFailed(format!("- {}", e)));
     }
 
-    Err(WeldsError::InsertFailed("- Fatal error".to_string()))
+    return Ok(*affectedRows);
 }

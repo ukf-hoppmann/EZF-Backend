@@ -5,7 +5,6 @@
 ///
 /// These imports are used to define and implement repository functionality for Core Data operations.
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
-use ::function_name::named;
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 
@@ -27,15 +26,7 @@ impl IDataRepository for CoreDataRepository {
         KindOfRepoType::COREDATAREPO
     }
 
-    #[named]
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("CoreDataRepository::".to_string() + function_name!())],
-        );
-
         let result: String;
 
         if inner {

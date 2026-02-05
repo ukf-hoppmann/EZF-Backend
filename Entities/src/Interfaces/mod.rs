@@ -51,9 +51,11 @@ custom_derive! {
         FORMBYPATIENTID = 0x10,
         VIEWBYPROCESSIDROWCOUNT = 0x11,
         VIEWBYPROCESSID = 0x12,
-        // loader ---------------
-        DATASETLOADER = 0x20,
-        PROCSSTEMPLATELOADER = 0x21,
+        // Export ---------------
+        DATASETEXPORTER = 0x13,
+        // Import ---------------
+        DATASETIMPORTER = 0x20,
+        PROCSSTEMPLATEIMPORTER = 0x21,
         // for debugging ----------
         PERSISTALLPATIENTSFORANALYSIS = 0x200,
     }

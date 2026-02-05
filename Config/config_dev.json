@@ -7,8 +7,9 @@
     [{ "key": "GetViewByProcessIdRowCount" }, "ProcessTracker"],
     [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
     [{ "key": "PersistProcessForm" }, "ProcessTracker"],
-    [{ "key": "DatasetLoader" }, "ProcessTracker"],
-    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"],
+    [{ "key": "DatasetExporter" }, "ProcessTracker"],
+    [{ "key": "DatasetImporter" }, "ProcessTracker"],
+    [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
   "loglevel": "debug",

@@ -57,10 +57,11 @@ custom_derive! {
         GetProcessListByPatientId = 0x4,
         GetViewByProcessIdRowCount = 0x5,
         GetViewByProcessId = 0x6,
+        DatasetExporter = 0x7,
         // writing to database
         PersistProcessForm = 0x100,
-        ProcessTemplateLoader = 0x110,
-        DatasetLoader = 0x120,
+        ProcessTemplateImporter = 0x110,
+        DatasetImporter = 0x120,
         // for analysis database and error debugging
         PersistAllPatientsForAnalysis = 0x200,
     }

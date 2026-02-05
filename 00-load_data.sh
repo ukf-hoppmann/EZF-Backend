@@ -18,7 +18,7 @@ shift $((OPTIND -1))
 
 if [ -n "$cargo" ]; then
     echo "Loading data into the remote backend..."
-    /usr/local/cargo/bin/cargo run --release -q -- -u -d -l docs/TestCases
+    /usr/local/cargo/bin/cargo run --release -q -- -u -d -i docs/TestCases
 else
     echo "Running docker exec to load data into the local backend..."
     docker exec ezf-dev-backend-1 bash ./00-load_data.sh -c

@@ -38,7 +38,7 @@ use crate::{
             ProcessformByIdResultData,
         },
     },
-    Transformation::Write::DBLoader::ProcessDataset::InsertOrUpdateProcess,
+    Transformation::Write::DBImport::ProcessDataset::InsertOrUpdateProcess,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};

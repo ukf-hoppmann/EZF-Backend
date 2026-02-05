@@ -35,16 +35,18 @@
 ///     transaction,
 /// ).await?;
 /// ```
-use serde::{Deserialize, Serialize};
-use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::PatientCore::PatientCore;
-use Infrastructure::Datasource::QueryType;
-
+use crate::DataAccess::SqlScripts::GetWriteExpression;
+use crate::InternalData::users::DBUser;
+use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientResultData,
     Transformation::Write::PatientUpdater::SavePatient,
 };
+use serde::{Deserialize, Serialize};
+use welds::{Client, WeldsError};
+use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
+use Entities::Data::PatientCore::PatientCore;
+use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,9 +55,17 @@ struct Patient {
     pub dataassoc: PatientCore,
 }
 
-pub(crate) async fn LoadPatient(
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PatientCreatorCombined {
+    #[serde(flatten)]
+    pub patient: Patient,
+    pub createdBy: Option<Creator>,
+}
+
+pub(crate) async fn ImportPatient(
     json: &str,
-    userId: &String,
+    userId: &mut String,
     insertPatientExpression: &str,
     updatePatientExpression: &str,
     insertPatientIdentifierExpression: &str,
@@ -63,9 +73,9 @@ pub(crate) async fn LoadPatient(
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<String, WeldsError> {
-    let mut patientResult = serde_json::from_str::<Patient>(json);
+    let mut patientResult = serde_json::from_str::<PatientCreatorCombined>(json);
     if let Ok(patientRef) = patientResult.as_mut() {
-        let ref mut patient = patientRef.dataassoc;
+        let ref mut patient = patientRef.patient.dataassoc;
         let expression =
             GetQueryExpression(&QueryType::QueryPatientResultData.to_string()).unwrap();
         let patients = fetchDataAsync::<PatientResultData>(
@@ -77,10 +87,42 @@ pub(crate) async fn LoadPatient(
 
         let isNew = patients.is_empty();
         if isNew {
-            patient.id = Some(uuid::Uuid::new_v4().to_string());
+            let patientId = match patient.id.as_ref() {
+                Some(id) => Some(id.clone()),
+                None => Some(uuid::Uuid::new_v4().to_string()),
+            };
+            patient.id = patientId;
         } else {
             patient.id = Some(patients.first().unwrap().id.clone());
         }
+
+        *userId = match &patientRef.createdBy {
+            Some(creator) => {
+                let userExpression =
+                    GetQueryExpression(&QueryType::QueryUserById.to_string()).unwrap();
+                let foundUser =
+                    fetchDataAsync::<DBUser>(&userExpression, &[&creator.id], transaction).await?;
+                if foundUser.is_empty() {
+                    let insertuserExpression =
+                        GetWriteExpression(&WriteToDBType::InsertUser.to_string()).unwrap();
+                    executeAsync(
+                        &insertuserExpression,
+                        &[
+                            &creator.id,
+                            &creator.username,
+                            &creator.first_name,
+                            &creator.last_name,
+                            &creator.api_key,
+                            userId,
+                        ],
+                        transaction,
+                    )
+                    .await?;
+                }
+                creator.id.clone()
+            }
+            None => userId.clone(),
+        };
 
         SavePatient(
             isNew,

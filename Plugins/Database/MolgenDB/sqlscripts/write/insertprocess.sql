@@ -25,7 +25,7 @@ BEGIN
                 AND process_name = @existingProcessName
                 AND active = 1
 
-        INSERT INTO processes (id, process_name, created_by, active)
-            VALUES (NEWID(), @p2, @p3, 1)
+        INSERT INTO processes (id, process_name, created_by, active, created_at, changed_at)
+            VALUES (NEWID(), @p2, @p3, 1, SYSDATETIME(), SYSDATETIME())
     END
 END

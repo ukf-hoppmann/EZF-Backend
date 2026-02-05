@@ -26,7 +26,7 @@ BEGIN
                 AND form_position = @existingformPosition
                 AND active = 1
 
-        INSERT INTO process_forms (id, process_id, form_id, form_position, created_by, active)
-            VALUES (NEWID(), @p1, @p2, @p3, @p4, 1)
+        INSERT INTO process_forms (id, process_id, form_id, form_position, created_by, active, created_at, changed_at)
+            VALUES (NEWID(), @p1, @p2, @p3, @p4, 1, SYSDATETIME(), SYSDATETIME())
     END
 END

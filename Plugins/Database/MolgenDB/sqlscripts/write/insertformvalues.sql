@@ -16,6 +16,6 @@ BEGIN
             AND patient_id = @p3
             AND active = 1
 
-    INSERT INTO form_values (id, process_value_id, form_id, patient_id, created_by, active)
-        VALUES (NEWID(), @p1, @p2, @p3, @p4, 1)
+    INSERT INTO form_values (id, process_value_id, form_id, patient_id, created_by, active, created_at, changed_at)
+        VALUES (NEWID(), @p1, @p2, @p3, @p4, 1, SYSDATETIME(), SYSDATETIME())
 END

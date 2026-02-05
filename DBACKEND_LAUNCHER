@@ -31,7 +31,7 @@ case "$1" in
       echo "-------------------------------------------------------------------------"
 
       echo "
-      $CARGO_PATH/cargo run --release -q -- -u -d -l docs/TestCases
+      $CARGO_PATH/cargo run --release -q -- -u -d -i docs/TestCases
       "
       echo "#########################################################################"
       echo " Starting backend"

@@ -29,14 +29,38 @@
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,
-    Transformation::Write::DBLoader::{Patient::LoadPatient, ProcessDataset::LoadProcessDataset},
+    Transformation::Write::DBImport::{
+        Patient::ImportPatient, ProcessDataset::ImportProcessDataset,
+    },
 };
 use base64::{engine::general_purpose, Engine};
+use chrono::NaiveDateTime;
+use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
-pub(crate) async fn LoadPatientAndProcessDatasets(
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Creator {
+    pub id: String,
+    #[serde(rename = "username")]
+    pub username: String,
+    #[serde(rename = "first_name")]
+    pub first_name: String,
+    #[serde(rename = "last_name")]
+    pub last_name: String,
+    #[serde(rename = "api_key")]
+    pub api_key: Option<String>,
+    #[serde(rename = "created_by")]
+    pub created_by: String,
+    #[serde(rename = "created_at")]
+    pub created_at: NaiveDateTime,
+    #[serde(rename = "changed_at")]
+    pub changed_at: NaiveDateTime,
+}
+
+pub(crate) async fn DatasetImport(
     username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
@@ -68,7 +92,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
 
-    let ref userId = user.first().unwrap().id;
+    let ref mut userId = user.first().unwrap().id.clone();
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let sqlScripts: Vec<_> = first.1.split(':').collect();
@@ -130,7 +154,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
 
-        let ref mut patientId = LoadPatient(
+        let ref mut patientId = ImportPatient(
             &json,
             userId,
             insertPatientExpression,
@@ -142,7 +166,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
         )
         .await?;
 
-        LoadProcessDataset(
+        ImportProcessDataset(
             &json,
             patientId,
             userId,
