@@ -1,15 +1,65 @@
 {
-    "function_modules": [
-    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
-    [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
-    [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
-    [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
-    [{ "key": "GetViewByProcessIdRowCount" }, "ProcessTracker"],
-    [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
-    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
-    [{ "key": "DatasetLoader" }, "ProcessTracker"],
-    [{ "key": "ProcessTemplateLoader" }, "ProcessTracker"],
-    [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
+  "function_modules": [
+    [
+      {
+        "key": "GetTemplateProcessList"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "GetFormListByProcessId"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "GetFormFieldsByFormId"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "GetProcessListByPatientId"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "GetViewByProcessIdRowCount"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "GetViewByProcessId"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "PersistProcessForm"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "DatasetLoader"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "ProcessTemplateLoader"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "PersistAllPatientsForAnalysis"
+      },
+      "ProcessTracker"
+    ]
   ],
   "loglevel": "debug",
   "apikey": "1234",
@@ -30,6 +80,6 @@
   "oiloginaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id={}&response_type=id_token&redirect_uri={}&response_mode=form_post&scope=openid&nonce={}",
   "oiconfiguration": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "systemuser": "test_generator",
-  "usergroupsupport" : false,
+  "usergroupsupport": false,
   "usergroupsimulation": null
 }

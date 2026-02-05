@@ -16,7 +16,7 @@ login_required = []
 no_login_required = []
 
 [dependencies]
-Common = {path = "../Common", features = ["without_docker"]}
+Common = {path = "../Common", features = ["docker"]}
 Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
 Infrastructure = {path = "../Infrastructure"}
