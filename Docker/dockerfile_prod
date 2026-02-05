@@ -14,6 +14,6 @@ COPY . .
 RUN cp Config/config_prod.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
-# RUN /bin/sh Docker/Clean_container.sh
+RUN /bin/sh Docker/Clean_container.sh
 # CMD /bin/sh ../../ezf-backend/00-load_data.sh ; /bin/sh DTERMINAL start ; tail -f /dev/null
 CMD ["tail", "-f",  "/dev/null"]
