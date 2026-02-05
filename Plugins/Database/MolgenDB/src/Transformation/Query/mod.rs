@@ -27,10 +27,8 @@ pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod TableRowCount;
 pub(crate) mod UserGroups;
-pub(crate) mod ViewByProcessId;
-//pub(crate) mod ViewProcessValuesByProcessId;
-//pub(crate) mod ViewProcessValuesByProcessIdRowCount;
-pub(crate) mod ViewbyProcessIdRowCount;
+pub(crate) mod ViewProcessValuesByProcessId;
+pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]

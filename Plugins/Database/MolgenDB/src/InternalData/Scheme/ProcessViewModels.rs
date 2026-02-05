@@ -1,48 +1,112 @@
-/// Represents a row from the `ProcessLabelView` table, containing process label information
-/// associated with a patient and form field.
+/// Represents the value of a field, including metadata and various possible value types.
 ///
 /// # Fields
-/// - `process_value_id`: The unique identifier for the process value (primary key).
-/// - `created_by`: The user who created the process value.
-/// - `process_id`: The identifier of the process.
-/// - `patientId`: The identifier of the patient.
-/// - `piz`: The patient identification number.
-/// - `firstname`: The patient's first name.
-/// - `lastname`: The patient's last name.
-/// - `date_of_birth`: The patient's date of birth.
-/// - `sex`: The patient's sex.
-/// - `formPos`: The position of the form.
-/// - `formId`: The identifier of the form.
-/// - `fieldPos`: The position of the field within the form.
-/// - `fieldId`: The identifier of the field.
-/// - `label`: The label associated with the process value.
-use chrono::{NaiveDate, NaiveDateTime};
+/// - `formId`: Optional identifier for the form.
+/// - `fieldId`: Optional identifier for the field.
+/// - `fieldLabel`: Optional label for the field.
+/// - `fieldName`: Optional name for the field.
+/// - `fieldAbbreviation`: Optional abbreviation for the field.
+/// - `fieldType`: Optional type of the field.
+/// - `fieldMandatory`: Optional flag indicating if the field is mandatory.
+/// - `fieldPos`: Optional position of the field.
+/// - `fieldActive`: Optional flag indicating if the field is active.
+/// - `textvalue`: Optional text value.
+/// - `numbervalue`: Optional numeric value.
+/// - `boolvalue`: Optional boolean value.
+/// - `datevalue`: Optional date value as a string.
+/// - `enumvalue`: Optional enum value as a string.
+/// - `extra`: Additional dynamic fields, flattened from the JSON object.
 use odbc::safe::AutocommitMode;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
 use std::error::Error;
 use welds::WeldsModel;
 use Common::Database::Odbc::OdbcSupportedType;
 
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "ProcessLabelView")]
-pub(crate) struct _ProcessLabelViewResultData {
-    #[welds(primary_key)]
-    pub process_value_id: String,
-    pub created_by: String,
-    pub process_id: String,
-    pub patientId: String,
-    pub piz: String,
-    pub firstname: String,
-    pub lastname: String,
-    pub date_of_birth: NaiveDate,
-    pub sex: String,
-    pub formPos: i32,
-    pub formId: String,
-    pub fieldPos: i32,
-    pub fieldId: String,
-    pub label: String,
+pub(crate) fn stripslashes(s: &str) -> Option<String> {
+    let mut n = String::new();
+
+    let mut chars = s.chars();
+
+    while let Some(c) = chars.next() {
+        n.push(match c {
+            '\\' => chars.next()?,
+            c => c,
+        });
+    }
+
+    Some(n)
 }
 
-impl OdbcSupportedType for _ProcessLabelViewResultData {
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct FieldValue {
+    // ───────── Metadaten ─────────
+    pub formId: String,
+    pub formPos: Option<i32>,
+    pub fieldId: String,
+    pub fieldLabel: Option<String>,
+    pub fieldName: Option<String>,
+    pub fieldAbbreviation: Option<String>,
+    pub fieldType: Option<String>,
+    pub fieldMandatory: Option<bool>,
+    pub fieldPos: Option<i32>,
+    pub fieldActive: Option<bool>,
+
+    // ───────── Werte ─────────
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub textvalue: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub numbervalue: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boolvalue: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datevalue: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enumvalue: Option<String>,
+    // ───────── STATIC / Zukunft ─────────
+    // #[serde(flatten)]
+    // pub extra: HashMap<String, Value>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PatientRow {
+    // ─────────────────────────
+    // Statische Metadaten
+    // ─────────────────────────
+    #[serde(rename = "processId")]
+    pub process_id: String,
+    #[serde(rename = "createdBy")]
+    pub created_by: String,
+    #[serde(rename = "processValueId")]
+    pub process_value_id: String,
+    #[serde(rename = "patientId")]
+    pub patient_id: String,
+    #[serde(rename = "primary_hospital_id")]
+    pub primary_hospital_id: String,
+    #[serde(rename = "first_name")]
+    pub first_name: String,
+    #[serde(rename = "last_name")]
+    pub last_name: String,
+    #[serde(rename = "date_of_birth")]
+    pub date_of_birth: String,
+    #[serde(rename = "sex")]
+    pub sex: String,
+    // ─────────────────────────
+    // Dynamische PIVOT-Spalten
+    // ─────────────────────────
+    #[serde(flatten)]
+    pub fields: HashMap<String, Value>,
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "aggregatedPivotColumns")]
+pub(crate) struct AggregatedPivotColumns {
+    #[welds(primary_key)]
+    pub pivotColumns: String,
+}
+
+impl OdbcSupportedType for AggregatedPivotColumns {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -51,50 +115,7 @@ impl OdbcSupportedType for _ProcessLabelViewResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.process_value_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                2 => {
-                    this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                3 => {
-                    this.process_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                4 => {
-                    this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                5 => {
-                    this.piz = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                6 => {
-                    this.firstname = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                7 => {
-                    this.lastname = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                8 => {
-                    this.date_of_birth = NaiveDate::parse_from_str(
-                        &cursor.get_data::<String>(i as u16)?.unwrap(),
-                        "%Y-%m-%d",
-                    )
-                    .unwrap_or_default();
-                }
-                9 => {
-                    this.sex = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                10 => {
-                    this.formPos = cursor.get_data::<i32>(i as u16)?.unwrap();
-                }
-                11 => {
-                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                12 => {
-                    this.fieldPos = cursor.get_data::<i32>(i as u16)?.unwrap();
-                }
-                13 => {
-                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                14 => {
-                    this.label = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.pivotColumns = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -105,30 +126,13 @@ impl OdbcSupportedType for _ProcessLabelViewResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
-#[welds(table = "ProcessValueView")]
-pub(crate) struct ProcessValueViewResultData {
+#[welds(table = "aggregatedPatientCount")]
+pub(crate) struct AggregatedPatientCountResultData {
     #[welds(primary_key)]
-    pub process_value_id: String,
-    pub created_by: String,
-    pub process_id: String,
-    pub patientId: String,
-    pub piz: String,
-    pub firstname: String,
-    pub lastname: String,
-    pub date_of_birth: NaiveDate,
-    pub sex: String,
-    pub formPos: i32,
-    pub formId: String,
-    pub fieldPos: i32,
-    pub fieldId: String,
-    pub label: String,
-    pub boolValue: Option<bool>,
-    pub datetimeValue: Option<NaiveDateTime>,
-    pub textValue: Option<String>,
-    pub enumValue: Option<String>,
+    pub totalCount: i32,
 }
 
-impl OdbcSupportedType for ProcessValueViewResultData {
+impl OdbcSupportedType for AggregatedPatientCountResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -137,68 +141,33 @@ impl OdbcSupportedType for ProcessValueViewResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.process_value_id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.totalCount = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
-                2 => {
-                    this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                3 => {
-                    this.process_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                4 => {
-                    this.patientId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                5 => {
-                    this.piz = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                6 => {
-                    this.firstname = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                7 => {
-                    this.lastname = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                8 => {
-                    this.date_of_birth = NaiveDate::parse_from_str(
-                        &cursor.get_data::<String>(i as u16)?.unwrap(),
-                        "%Y-%m-%d",
-                    )
-                    .unwrap_or_default();
-                }
-                9 => {
-                    this.sex = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                10 => {
-                    this.formPos = cursor.get_data::<i32>(i as u16)?.unwrap();
-                }
-                11 => {
-                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                12 => {
-                    this.fieldPos = cursor.get_data::<i32>(i as u16)?.unwrap();
-                }
-                13 => {
-                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                14 => {
-                    this.label = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                15 => {
-                    this.boolValue = Some(cursor.get_data::<bool>(i as u16)?.unwrap());
-                }
-                16 => {
-                    this.datetimeValue = Some(
-                        NaiveDateTime::parse_from_str(
-                            &cursor.get_data::<String>(i as u16)?.unwrap(),
-                            "%Y-%m-%d:%H:%M:%S%.f",
-                        )
-                        .unwrap_or_default(),
-                    );
-                }
-                17 => {
-                    this.textValue = Some(cursor.get_data::<String>(i as u16)?.unwrap());
-                }
-                18 => {
-                    this.enumValue = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "aggregatedPatients")]
+pub(crate) struct AggregatedPatientsResultData {
+    #[welds(primary_key)]
+    pub resultJson: String,
+}
+
+impl OdbcSupportedType for AggregatedPatientsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.resultJson = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

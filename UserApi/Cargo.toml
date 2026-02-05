@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "1.7.111"
+version = "1.8.122"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
@@ -16,7 +16,7 @@ login_required = []
 no_login_required = []
 
 [dependencies]
-Common = {path = "../Common", features = ["docker"]}
+Common = {path = "../Common", features = ["without_docker"]}
 Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
 Infrastructure = {path = "../Infrastructure"}
