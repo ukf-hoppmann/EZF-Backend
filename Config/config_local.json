@@ -16,6 +16,7 @@
       "https://localhost",
       "http://localhost:5173"
   ],
+  "servicelocation": "/target/release/",
   "loglevel": "info",
   "apikey": "1234",
   "domain": "localhost",

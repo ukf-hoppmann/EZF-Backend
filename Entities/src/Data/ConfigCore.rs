@@ -41,6 +41,7 @@ pub struct MainConfig {
     #[serde(with = "vectorize")]
     pub function_modules: HashMap<MappingKey, String>,
     pub allowedOrigins: Vec<String>,
+    pub servicelocation: String,
     pub loglevel: String,
     pub apikey: String,
     pub domain: Option<String>,

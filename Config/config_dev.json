@@ -16,6 +16,7 @@
       "https://localhost",
       "http://localhost:5173"
   ],
+  "servicelocation": "/",
   "loglevel": "debug",
   "apikey": "1234",
   "domain": "localhost",

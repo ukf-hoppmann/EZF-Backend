@@ -145,7 +145,8 @@ pub fn getVersion(
         ],
     );
 
-    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let mainConfig = MainConfigFactory::getConfig();
+    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
     let output = Command::new(backendService)
         .arg("-V")
         .output()
@@ -158,7 +159,8 @@ pub fn getVersion(
 #[cfg(feature = "no_login_required")]
 #[get("/version")]
 pub fn getVersion() -> String {
-    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let mainConfig = MainConfigFactory::getConfig();
+    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
     let output = Command::new(backendService)
         .arg("-V")
         .output()
