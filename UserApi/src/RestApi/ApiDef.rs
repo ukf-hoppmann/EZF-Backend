@@ -1234,7 +1234,7 @@ pub fn persistProcessTemplate(
     let userIdent = mainConfig.systemuser;
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
-        Ok(value) => processLoader(&userIdent, &value, true), // loads the template into database
+        Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
         Err(e) => Some(ErrorData::new(
             &format!(
                 "{} on {}.",
