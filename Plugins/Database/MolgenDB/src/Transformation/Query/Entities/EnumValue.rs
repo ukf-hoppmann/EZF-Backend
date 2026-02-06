@@ -1,22 +1,32 @@
-/// Retrieves the enum value as an ID for a given set of identifiers asynchronously.
+/// Retrieves the enum value as an ID for a given set of identifiers.
+///
+/// This function queries the database for an enum option result based on the provided
+/// `fieldId`, `patientId`, `processValueId`, and `formId`. If a matching enum option is found,
+/// it returns the `id` as a JSON value. If no match is found, it returns `serde_json::Value::Null`.
 ///
 /// # Parameters
-/// - `fieldId`: Reference to the field identifier.
-/// - `patientId`: Reference to the patient identifier.
-/// - `processValueId`: Reference to the process value identifier.
-/// - `formId`: Reference to the form identifier.
-/// - `formValueId`: (Only with `analysis_db` feature) Mutable reference to an optional form value identifier, which will be set if a result is found.
-/// - `connector`: Reference to the database client.
+/// - `fieldId`: The identifier for the field.
+/// - `patientId`: The identifier for the patient.
+/// - `processValueId`: The identifier for the process value.
+/// - `formId`: The identifier for the form.
+/// - `formValueId`: (Only for `analysis_db` feature) A mutable reference to an optional string to store the form value ID.
+/// - `connector`: A reference to the database client.
 ///
 /// # Returns
-/// Returns a `Result` containing the enum value ID as a `serde_json::Value` if found, or `serde_json::Value::Null` if not found. Returns a `WeldsError` on failure.
+/// - `Ok(Value)`: The ID of the enum option as a JSON value if found, otherwise `Null`.
+/// - `Err(WeldsError)`: If an error occurs during the database operation.
 ///
 /// # Feature Flags
-/// - With `analysis_db` feature: Updates `formValueId` if a result is found.
-/// - With `no_analysis_db` feature: Does not update `formValueId`.
+/// - `analysis_db`: Includes `formValueId` parameter and updates it with the found form value ID.
+/// - `no_analysis_db`: Omits the `formValueId` parameter.
 ///
 /// # Errors
-/// Returns an error if the query expression cannot be retrieved or if the database query fails.
+/// Returns an error if the database query fails.
+///
+/// # Example
+/// ```ignore
+/// let result = GetEnumValueAsId(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
+/// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionResultData,
 };
@@ -73,31 +83,4 @@ pub(crate) async fn GetEnumValueAsId(
     }
 
     Ok(serde_json::Value::Null)
-}
-
-pub(crate) fn GetEnumValueAsNameSync(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let transActionResult = async_std::task::block_on(async {
-        let expression =
-            GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
-        let enumOptions = fetchDataAsync::<EnumOptionResultData>(
-            &expression,
-            &[fieldId, patientId, processValueId, formId],
-            connector,
-        )
-        .await?;
-        if !enumOptions.is_empty() {
-            if let Some(option) = enumOptions.first() {
-                return Ok(serde_json::Value::from(option.option.clone()));
-            }
-        }
-        Ok(serde_json::Value::Null)
-    });
-
-    transActionResult
 }

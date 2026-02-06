@@ -1,3 +1,41 @@
+/// Exports patient datasets to JSON files based on the provided user and query expressions.
+///
+/// This asynchronous function retrieves patient data, associated processes, and forms from the database,
+/// then serializes each patient's dataset (including process and form data) into a JSON file. The export
+/// is performed for each patient matching the user group criteria, and the resulting files are written
+/// to the specified file path. The function also logs the outcome of each file export operation.
+///
+/// # Arguments
+///
+/// * `username` - The name of the user requesting the export. Used to determine access and ownership.
+/// * `expressions` - A vector of string expressions containing export parameters (e.g., file path).
+/// * `repository` - A mutable reference to a `ResultDataRepository` for storing the export result.
+/// * `transaction` - A reference to the database client/transaction context.
+///
+/// # Returns
+///
+/// Returns a `Result` containing the number of exported datasets (`u64`) on success, or a `WeldsError` on failure.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - The user is not found in the database.
+/// - The export parameters are invalid.
+/// - Any database operation fails.
+/// - Writing the JSON file fails (error is logged, but the function continues).
+///
+/// # Side Effects
+///
+/// - Writes JSON files to the filesystem for each exported patient dataset.
+/// - Logs success or failure for each file export.
+/// - Updates the provided `repository` with the export result.
+///
+/// # Example
+///
+/// ```ignore
+/// let count = DatasetExport("alice", &vec!["false:/tmp/export".to_string()], &mut repo, &transaction).await?;
+/// println!("Exported {} datasets", count);
+/// ```
 use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
 use crate::{
     DataAccess::{
@@ -140,7 +178,7 @@ pub(crate) async fn DatasetExport(
 
     let ref mut datasetResult = 0;
     let ref filePath = parameters.as_ref().unwrap().1.to_string();
-    let isTemplate = parameters.as_ref().unwrap().0.parse::<bool>().unwrap();
+    let isTemplate = false; //parameters.as_ref().unwrap().0.parse::<bool>().unwrap();
 
     let ref elements = CreateUserGroupIds(false, username, transaction).await?;
     let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
@@ -174,7 +212,7 @@ pub(crate) async fn DatasetExport(
                 changed_at: creator.changed_at,
             }),
         };
-       
+
         let mut dataset = Dataset {
             id: patient.id.to_string(),
             first_name: patient.first_name.as_ref().unwrap().clone(),
@@ -186,10 +224,9 @@ pub(crate) async fn DatasetExport(
             process: None,
         };
 
-        let expression = GetQueryExpression(
-            &QueryType::QueryProcessValueIdByPatientIdResultData.to_string(),
-        )
-        .unwrap();
+        let expression =
+            GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
+                .unwrap();
         let processValues = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
             &expression,
             &[patientId],
@@ -242,13 +279,8 @@ pub(crate) async fn DatasetExport(
                 let ref expressions = vec![params];
 
                 let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateFormFieldsByFormId(
-                    processes,
-                    expressions,
-                    &mut formRepository,
-                    transaction,
-                )
-                .await?;
+                CreateFormFieldsByFormId(processes, expressions, &mut formRepository, transaction)
+                    .await?;
 
                 if let Ok(json) = formRepository.to_json(true) {
                     let formsResult = serde_json::from_str::<Vec<Form>>(&json);
@@ -273,12 +305,12 @@ pub(crate) async fn DatasetExport(
                                     .unwrap()
                                     .iter()
                                     .map(|field| {
-                                        let mut newFieldValue = field.field_value.clone();
+                                        let newFieldValue = field.field_value.clone();
                                         let assignedFieldId = match isTemplate {
                                             true => None,
                                             false => field.field_id.clone(),
                                         };
-                                        let mut formField = FormField {
+                                        let formField = FormField {
                                             field_id: assignedFieldId,
                                             field_name: field.field_name.clone(),
                                             field_label: field.field_label.clone(),
@@ -291,27 +323,11 @@ pub(crate) async fn DatasetExport(
                                                     options
                                                         .iter()
                                                         .map(|opt| {
-                                                            let hasEnumValue = isTemplate && !newFieldValue.is_null();
-                                                            if hasEnumValue {
-                                                                let enumValue = crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsNameSync(
-                                                                    &field.field_id.as_ref().unwrap(),
-                                                                    &patient.id,
-                                                                    &processValueId,
-                                                                    &formId,
-                                                                    transaction,
-                                                                );
-                                                                if enumValue.is_ok() {
-                                                                    let value = enumValue.unwrap();
-                                                                    if !value.is_null() {
-                                                                        newFieldValue = value.clone();
-                                                                    }
-                                                                }
-                                                            }
-                                                            let assignedOptionId =
-                                                                match isTemplate {
-                                                                    true => None,
-                                                                    false => opt.id.clone(),
-                                                                };
+                                                            let assignedOptionId = match isTemplate
+                                                            {
+                                                                true => None,
+                                                                false => opt.id.clone(),
+                                                            };
                                                             EnumOption {
                                                                 id: assignedOptionId,
                                                                 option: opt.option.clone(),
@@ -319,10 +335,9 @@ pub(crate) async fn DatasetExport(
                                                             }
                                                         })
                                                         .collect()
-                                                }, 
+                                                },
                                             ),
                                         };
-                                        formField.field_value = newFieldValue.clone();
                                         formField
                                     })
                                     .collect(),
@@ -337,7 +352,7 @@ pub(crate) async fn DatasetExport(
 
         *datasetResult += 1;
         let serializedDataset = serde_json::to_string_pretty(&dataset).unwrap();
-            match std::fs::write(&filename, serializedDataset) {
+        match std::fs::write(&filename, serializedDataset) {
             Err(e) => {
                 let fmt = format!(
                     "{:>6}. Export to file '{}' has failed - error: {}.",
@@ -364,7 +379,7 @@ pub(crate) async fn DatasetExport(
                     &[&fmt],
                 );
             }
-        }        
+        }
     }
 
     let resultData = Box::new(ResultData {

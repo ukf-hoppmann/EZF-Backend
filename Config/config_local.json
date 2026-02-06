@@ -12,6 +12,10 @@
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
+  "allowedOrigins": [
+      "https://localhost",
+      "http://localhost:5173"
+  ],
   "loglevel": "info",
   "apikey": "1234",
   "domain": "localhost",

@@ -1,39 +1,34 @@
-//! # EZF-Backend Main Entry Point
-//!
-//! This is the main entry point for the EZF-Backend server application.
-//!
-//! ## Overview
-//! The application performs the following high-level tasks based on command-line arguments:
-//! - Prepares the startup environment (configuration, services, etc.).
-//! - Optionally creates or updates a system user if the `--sysuser` flag is set.
-//! - Optionally initializes user group configurations if the `--usergroups` flag is set.
-//! - Optionally loads files for a user if a path is specified via the `--path` argument.
-//! - Optionally tests the database connection if the `--dbtest` flag is set.
-//! - If no specific action is requested, starts the API server.
-//!
-//! ## Command-Line Arguments
-//! Arguments are parsed using the `clap` crate and defined in the `args` module.
-//!
-//! ## Exit Codes
-//! - `0`: Success
-//! - `1`: System user or user group configuration error
-//! - `2`: File loading error
-//! - `3`: Database connection test failed
-//! - `4`: Startup preparation failed
-//!
-//! ## Modules Used
-//! - `args`: Command-line argument parsing
-//! - `functions`: Helper functions for user, group, file, and database operations
-//! - `Infrastructure::MainSetup`: Startup preparation and configuration
-//! - `UserApi::ApiHelper`: API server startup
-//!
-//! ## Asynchronous Runtime
-//! The application uses the Tokio async runtime (`#[tokio::main]`).
-//!
-//! ## Error Handling
-//! Errors are printed to the console and the process exits with the appropriate exit code.
 #![allow(non_snake_case)]
 
+/// The main entry point for the EZF-Backend server application.
+///
+/// This function performs the following steps:
+/// 1. Parses command-line arguments using `clap`.
+/// 2. Prepares the application startup by initializing configuration and infrastructure.
+/// 3. Handles system user creation or update if the `--sysuser` flag is provided.
+/// 4. Initializes user group configuration if user group support is enabled and the `--usergroups` flag is set.
+/// 5. Imports files for a user if the `--importPath` argument is provided.
+/// 6. Exports files for a user if the `--exportPath` argument is provided.
+/// 7. Tests the database connection if the `--dbtest` flag is set.
+/// 8. Starts the API server if no other operation is requested.
+/// 9. Sets an appropriate exit code based on the success or failure of each operation.
+///
+/// # Exit Codes
+/// * `0` - Success
+/// * `1` - System user or user group configuration error
+/// * `2` - Import error
+/// * `3` - Export error
+/// * `4` - Database connection test failed
+/// * `5` - Startup preparation failed
+///
+/// # Arguments
+/// None directly. Command-line arguments are parsed via `clap`.
+///
+/// # Async
+/// This function is asynchronous and uses the Tokio runtime.
+///
+/// # Panics
+/// The function will exit the process with the corresponding exit code on error.
 use clap::Parser;
 use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
 use UserApi::ApiHelper::ApiStartUp;

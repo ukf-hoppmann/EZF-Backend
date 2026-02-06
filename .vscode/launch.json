@@ -88,8 +88,8 @@
       "args": [
         //"-u",
         //"-t",
-        "-i",
-        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/export/PATIENT<45184900>_df32b2a8-47c6-472c-94a7-3677ec0786f7.json"
+        "-e",
+        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/export"
       ],
       "cwd": "${workspaceFolder}"
     }

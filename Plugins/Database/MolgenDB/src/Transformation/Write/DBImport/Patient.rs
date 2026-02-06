@@ -1,40 +1,38 @@
-/// Loads a patient from a JSON string, updates or inserts the patient record in the database,
-/// and returns the patient's ID as a `String`.
+/// Imports a patient record into the database, handling both new and existing patients.
 ///
 /// # Arguments
 ///
-/// * `json` - A JSON string representing the patient data.
-/// * `userId` - The ID of the user performing the operation.
+/// * `json` - A JSON string representing the patient data and optional creator information.
+/// * `userId` - A mutable reference to a string representing the user ID performing the import. This may be updated if a new creator is provided.
 /// * `insertPatientExpression` - SQL expression for inserting a new patient.
 /// * `updatePatientExpression` - SQL expression for updating an existing patient.
 /// * `insertPatientIdentifierExpression` - SQL expression for inserting a new patient identifier.
 /// * `updatePatientIdentifierExpression` - SQL expression for updating an existing patient identifier.
-/// * `affectedRows` - A mutable reference to a counter for the number of affected rows.
-/// * `transaction` - A reference to the database transaction client.
+/// * `affectedRows` - A mutable reference to a u64 tracking the number of affected rows.
+/// * `transaction` - A reference to the database client/transaction context.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing the patient's ID as a `String` on success, or a `WeldsError` on failure.
+/// Returns a `Result` containing the patient ID as a `String` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 ///
-/// Returns a `WeldsError` if deserialization fails, if the database operation fails,
-/// or if a fatal error occurs during the process.
+/// Returns an error if:
+/// - The input JSON cannot be deserialized.
+/// - Database queries or commands fail.
+/// - Any other fatal error occurs during the import process.
 ///
-/// # Example
+/// # Behavior
 ///
-/// ```ignore
-/// let patient_id = LoadPatient(
-///     json_str,
-///     &user_id,
-///     insert_expr,
-///     update_expr,
-///     insert_id_expr,
-///     update_id_expr,
-///     &mut affected_rows,
-///     transaction,
-/// ).await?;
-/// ```
+/// - Deserializes the input JSON into a `PatientCreatorCombined` struct.
+/// - Checks if the patient already exists in the database.
+///   - If new, generates a new UUID for the patient ID.
+///   - If existing, uses the existing patient ID.
+/// - Handles the creator (user) information:
+///   - If a creator is provided and does not exist in the database, inserts the new user.
+///   - Updates the `userId` accordingly.
+/// - Calls `SavePatient` to persist the patient data.
+/// - Returns the patient ID on success.
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use crate::InternalData::users::DBUser;
 use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
