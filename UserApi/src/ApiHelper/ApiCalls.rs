@@ -544,9 +544,8 @@ pub(crate) fn processGetViewByProcessIdRowCount(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};{}{}",
+            "{};{}{}",
             userIdent,
-            QueryType::QueryProcessViewPivotColumns.to_string(),
             QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );

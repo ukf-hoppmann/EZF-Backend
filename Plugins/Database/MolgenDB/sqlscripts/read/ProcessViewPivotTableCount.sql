@@ -1,4 +1,4 @@
-DECLARE @processId uniqueidentifier = {};
+DECLARE @processId UNIQUEIDENTIFIER = {};
 DECLARE @filterJson NVARCHAR(MAX) = N'[{{filterconditions}}]';
 
 --------------------------------------------------------
@@ -16,63 +16,81 @@ WITH baseValues AS (
         pat.date_of_birth,
         pat.sex,
         CAST(flds.id AS NVARCHAR(36)) AS columnLabel,
-        COALESCE(tv.value, ev.enumValue, CONVERT(NVARCHAR(50), nv.value), CONVERT(NVARCHAR(50), bv.value), CONVERT(NVARCHAR(10), dtv.start, 120)) AS compareValue,
+        COALESCE(
+            tv.value,
+            ev.enumValue,
+            CONVERT(NVARCHAR(50), nv.value),
+            CONVERT(NVARCHAR(50), bv.value),
+            CONVERT(NVARCHAR(10), dtv.start, 120)
+        ) AS compareValue,
         flds.field_type AS fieldType,
-        CAST(dtv.start AS DATE) AS dateCompareValue,
-        (
-            SELECT
-                pf.form_id AS formId,
-                pf.form_position AS formPos,
-                flds.id AS fieldId,
-                flds.field_label AS fieldLabel,
-                flds.field_name AS fieldName,
-                flds.field_abbreviation AS fieldAbbreviation,
-                flds.field_type AS fieldType,
-                ff.field_mandatory AS fieldMandatory,
-                ff.field_position AS fieldPos,
-                flds.active AS fieldActive,
-                tv.value AS textvalue,
-                bv.value AS boolvalue,
-                dtv.start AS datevalue,
-                nv.value AS numbervalue,
-                ev.enumValue AS enumvalue
-            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
-        ) AS fieldJson
+        CAST(dtv.start AS DATE) AS dateCompareValue
     FROM process_values pv
     JOIN patients pat ON pat.id = pv.patient_id
     JOIN process_forms pf ON pf.process_id = pv.process_id AND pf.active = 1
     JOIN form_fields ff ON ff.form_id = pf.form_id
     JOIN fields flds ON flds.id = ff.field_id AND flds.active = 1
-    LEFT JOIN ProcessValueViewForEnums ev ON ev.process_value_id = pv.id AND ev.fieldId = flds.id
-    LEFT JOIN form_values fv ON fv.process_value_id = pv.id AND fv.form_id = pf.form_id AND fv.patient_id = pat.id AND fv.active = 1
-    LEFT JOIN text_values tv ON tv.form_value_id = fv.id AND tv.field_id = flds.id AND tv.active = 1
-    LEFT JOIN number_values nv ON nv.form_value_id = fv.id AND nv.field_id = flds.id AND nv.active = 1
-    LEFT JOIN boolean_values bv ON bv.form_value_id = fv.id AND bv.field_id = flds.id AND bv.active = 1
-    LEFT JOIN datetime_values dtv ON dtv.form_value_id = fv.id AND dtv.field_id = flds.id AND dtv.active = 1
-    WHERE pv.active = 1 AND pv.process_id = @processId
+    LEFT JOIN ProcessValueViewForEnums ev
+        ON ev.process_value_id = pv.id
+       AND ev.fieldId = flds.id
+    LEFT JOIN form_values fv
+        ON fv.process_value_id = pv.id
+       AND fv.form_id = pf.form_id
+       AND fv.patient_id = pat.id
+       AND fv.active = 1
+    LEFT JOIN text_values tv
+        ON tv.form_value_id = fv.id
+       AND tv.field_id = flds.id
+       AND tv.active = 1
+    LEFT JOIN number_values nv
+        ON nv.form_value_id = fv.id
+       AND nv.field_id = flds.id
+       AND nv.active = 1
+    LEFT JOIN boolean_values bv
+        ON bv.form_value_id = fv.id
+       AND bv.field_id = flds.id
+       AND bv.active = 1
+    LEFT JOIN datetime_values dtv
+        ON dtv.form_value_id = fv.id
+       AND dtv.field_id = flds.id
+       AND dtv.active = 1
+    WHERE pv.active = 1
+      AND pv.process_id = @processId
 ),
 
 --------------------------------------------------------
--- 2. STATIC-Feld
+-- 2. STATIC-Felder
 --------------------------------------------------------
 staticValues AS (
     SELECT
-        processId, createdBy, processValueId, patientId, primary_hospital_id,
-        first_name, last_name, date_of_birth, sex,
+        processId,
+        createdBy,
+        processValueId,
+        patientId,
+        primary_hospital_id,
+        first_name,
+        last_name,
+        date_of_birth,
+        sex,
         'STATIC' AS columnLabel,
         NULL AS compareValue,
         NULL AS fieldType,
-        NULL AS dateCompareValue,
-        (
-            SELECT first_name, last_name, primary_hospital_id, sex, CONVERT(VARCHAR(10), date_of_birth, 120) AS date_of_birth
-            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
-        ) AS fieldJson
+        NULL AS dateCompareValue
     FROM baseValues
-    GROUP BY processId, createdBy, processValueId, patientId, primary_hospital_id, first_name, last_name, date_of_birth, sex
+    GROUP BY
+        processId,
+        createdBy,
+        processValueId,
+        patientId,
+        primary_hospital_id,
+        first_name,
+        last_name,
+        date_of_birth,
+        sex
 ),
 
 --------------------------------------------------------
--- 3. Filter normalisieren
+-- 3. Filter normalisieren & typisieren
 --------------------------------------------------------
 filterConditions AS (
     SELECT
@@ -80,21 +98,33 @@ filterConditions AS (
         ISNULL(JSON_VALUE(f.value,'$.logic'),'AND') AS logic,
         JSON_VALUE(c.value,'$.jsonKey') AS jsonKey,
         JSON_VALUE(c.value,'$.operator') AS operator,
-        JSON_VALUE(c.value,'$.value') AS value
+        JSON_VALUE(c.value,'$.value') AS rawValue,
+        TRY_CONVERT(DATE, JSON_VALUE(c.value,'$.value')) AS valueDate,
+        TRY_CONVERT(FLOAT, JSON_VALUE(c.value,'$.value')) AS valueNumber
     FROM OPENJSON(ISNULL(@filterJson,'[]')) f
     CROSS APPLY OPENJSON(f.value,'$.conditions') c
 ),
 
 --------------------------------------------------------
--- 4. Alle Werte mit Filter matchen (LEFT JOIN → leerer Filter möglich)
+-- 4. Alle Werte + Vergleichswerte
 --------------------------------------------------------
 allValues AS (
     SELECT
         v.*,
+        fc.jsonKey,
+        fc.operator,
+        fc.logic,
+        fc.rawValue,
+        fc.valueDate,
+        fc.valueNumber,
+
         CASE
             WHEN v.fieldType = 'date' THEN v.dateCompareValue
-            WHEN v.columnLabel = 'STATIC' AND fc.jsonKey = 'date_of_birth' THEN CAST(v.date_of_birth AS DATE)
-        END AS effectiveCompareDate,
+            WHEN v.columnLabel = 'STATIC'
+                 AND fc.jsonKey = 'date_of_birth'
+                THEN CAST(v.date_of_birth AS DATE)
+        END AS cmpDate,
+
         CASE
             WHEN v.columnLabel = 'STATIC' THEN
                 CASE fc.jsonKey
@@ -105,14 +135,14 @@ allValues AS (
                     WHEN 'date_of_birth' THEN CONVERT(NVARCHAR(10), v.date_of_birth, 120)
                 END
             ELSE v.compareValue
-        END AS effectiveCompareValue,
-        fc.jsonKey, fc.operator, fc.value, fc.logic
+        END AS cmpValue
     FROM (
         SELECT * FROM baseValues
         UNION ALL
         SELECT * FROM staticValues
     ) v
-    LEFT JOIN filterConditions fc ON v.columnLabel = fc.columnLabel
+    LEFT JOIN filterConditions fc
+        ON v.columnLabel = fc.columnLabel
 ),
 
 --------------------------------------------------------
@@ -122,41 +152,55 @@ evaluatedConditions AS (
     SELECT *,
         CASE
             WHEN jsonKey IS NULL THEN 1
-            WHEN operator IN ('=','!=','>','>=','<','<=') AND effectiveCompareDate IS NOT NULL AND TRY_CONVERT(DATE, value) IS NOT NULL THEN
+
+            -- DATE
+            WHEN cmpDate IS NOT NULL AND valueDate IS NOT NULL THEN
                 CASE operator
-                    WHEN '=' THEN CASE WHEN effectiveCompareDate = TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
-                    WHEN '!=' THEN CASE WHEN effectiveCompareDate <> TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
-                    WHEN '>' THEN CASE WHEN effectiveCompareDate > TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
-                    WHEN '>=' THEN CASE WHEN effectiveCompareDate >= TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
-                    WHEN '<' THEN CASE WHEN effectiveCompareDate < TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
-                    WHEN '<=' THEN CASE WHEN effectiveCompareDate <= TRY_CONVERT(DATE,value) THEN 1 ELSE 0 END
+                    WHEN '='  THEN IIF(cmpDate = valueDate, 1, 0)
+                    WHEN '!=' THEN IIF(cmpDate <> valueDate, 1, 0)
+                    WHEN '>'  THEN IIF(cmpDate > valueDate, 1, 0)
+                    WHEN '>=' THEN IIF(cmpDate >= valueDate, 1, 0)
+                    WHEN '<'  THEN IIF(cmpDate < valueDate, 1, 0)
+                    WHEN '<=' THEN IIF(cmpDate <= valueDate, 1, 0)
                 END
-            WHEN operator = 'LIKE' AND effectiveCompareValue LIKE value THEN 1
-            WHEN operator = 'NOT LIKE' AND effectiveCompareValue NOT LIKE value THEN 1
-            WHEN operator = '=' AND effectiveCompareValue = value THEN 1
-            WHEN operator = '!=' AND effectiveCompareValue != value THEN 1
-            WHEN operator = '>' AND TRY_CONVERT(FLOAT,effectiveCompareValue) > TRY_CONVERT(FLOAT,value) THEN 1
-            WHEN operator = '>=' AND TRY_CONVERT(FLOAT,effectiveCompareValue) >= TRY_CONVERT(FLOAT,value) THEN 1
-            WHEN operator = '<' AND TRY_CONVERT(FLOAT,effectiveCompareValue) < TRY_CONVERT(FLOAT,value) THEN 1
-            WHEN operator = '<=' AND TRY_CONVERT(FLOAT,effectiveCompareValue) <= TRY_CONVERT(FLOAT,value) THEN 1
-            WHEN operator = 'IS NULL' AND effectiveCompareValue IS NULL THEN 1
-            WHEN operator = 'IS NOT NULL' AND effectiveCompareValue IS NOT NULL THEN 1
+
+            -- STRING
+            WHEN operator = 'LIKE'     THEN IIF(cmpValue LIKE rawValue, 1, 0)
+            WHEN operator = 'NOT LIKE' THEN IIF(cmpValue NOT LIKE rawValue, 1, 0)
+            WHEN operator = '='        THEN IIF(cmpValue = rawValue, 1, 0)
+            WHEN operator = '!='       THEN IIF(cmpValue <> rawValue, 1, 0)
+
+            -- NUMBER
+            WHEN valueNumber IS NOT NULL THEN
+                CASE operator
+                    WHEN '>'  THEN IIF(TRY_CONVERT(FLOAT, cmpValue) > valueNumber, 1, 0)
+                    WHEN '>=' THEN IIF(TRY_CONVERT(FLOAT, cmpValue) >= valueNumber, 1, 0)
+                    WHEN '<'  THEN IIF(TRY_CONVERT(FLOAT, cmpValue) < valueNumber, 1, 0)
+                    WHEN '<=' THEN IIF(TRY_CONVERT(FLOAT, cmpValue) <= valueNumber, 1, 0)
+                END
+
+            WHEN operator = 'IS NULL'     THEN IIF(cmpValue IS NULL, 1, 0)
+            WHEN operator = 'IS NOT NULL' THEN IIF(cmpValue IS NOT NULL, 1, 0)
+
             ELSE 0
         END AS conditionMatch
     FROM allValues
 ),
 
 --------------------------------------------------------
--- 6. AND/OR pro Label
+-- 6. AND / OR pro Label
 --------------------------------------------------------
 labelMatches AS (
-    SELECT processValueId, columnLabel, logic,
+    SELECT
+        processValueId,
+        columnLabel,
+        logic,
         COUNT(jsonKey) AS totalConditions,
         SUM(conditionMatch) AS matchedConditions,
         CASE
-            WHEN COUNT(jsonKey)=0 THEN 1
-            WHEN logic='AND' AND SUM(conditionMatch)=COUNT(jsonKey) THEN 1
-            WHEN logic='OR' AND SUM(conditionMatch)>0 THEN 1
+            WHEN COUNT(jsonKey) = 0 THEN 1
+            WHEN logic = 'AND' AND SUM(conditionMatch) = COUNT(jsonKey) THEN 1
+            WHEN logic = 'OR'  AND SUM(conditionMatch) > 0 THEN 1
             ELSE 0
         END AS labelMatched
     FROM evaluatedConditions
@@ -164,11 +208,15 @@ labelMatches AS (
 ),
 
 --------------------------------------------------------
--- 7. Multi-Label AND pro Patient
+-- 7. AND über alle Labels pro Patient
 --------------------------------------------------------
 patientMatches AS (
-    SELECT processValueId,
-        CASE WHEN SUM(labelMatched) = COUNT(*) THEN 1 ELSE 0 END AS patientMatched
+    SELECT
+        processValueId,
+        CASE
+            WHEN SUM(labelMatched) = COUNT(*) THEN 1
+            ELSE 0
+        END AS patientMatched
     FROM labelMatches
     GROUP BY processValueId
 ),
@@ -180,46 +228,13 @@ filteredPatients AS (
     SELECT processValueId
     FROM patientMatches
     WHERE patientMatched = 1
-),
-
---------------------------------------------------------
--- 9. Aggregation für Pivot
---------------------------------------------------------
-aggregatedFieldValues AS (
-    SELECT
-        av.processValueId,
-        MAX(av.processId) AS processId,
-        MAX(av.createdBy) AS createdBy,
-        MAX(av.patientId) AS patientId,
-        MAX(av.primary_hospital_id) AS primary_hospital_id,
-        MAX(av.first_name) AS first_name,
-        MAX(av.last_name) AS last_name,
-        MAX(av.date_of_birth) AS date_of_birth,
-        MAX(av.sex) AS sex,
-        av.columnLabel,
-        CASE WHEN COUNT(*) = 1 THEN MAX(av.fieldJson) ELSE '[' + STRING_AGG(av.fieldJson, ',') + ']' END AS aggregated_value
-    FROM (
-        SELECT DISTINCT processValueId, columnLabel, fieldJson,
-            processId, createdBy, patientId, primary_hospital_id,
-            first_name, last_name, date_of_birth, sex
-        FROM allValues
-        WHERE processValueId IN (SELECT processValueId FROM filteredPatients)
-    ) av
-    GROUP BY av.processValueId, av.columnLabel
 )
 
 --------------------------------------------------------
--- 10. Pivot
+-- 9. COUNT (optimiert)
 --------------------------------------------------------
-SELECT COUNT(*) AS totalCount
-FROM aggregatedFieldValues
-PIVOT (
-    MAX(aggregated_value)
-    FOR columnLabel IN (
-        {}
-    )
-) AS final
-WHERE
-    createdBy IN ({});
-
-
+SELECT COUNT(DISTINCT fp.processValueId) AS totalCount
+FROM filteredPatients fp
+JOIN process_values pv
+  ON pv.id = fp.processValueId
+WHERE pv.created_by IN ({});
