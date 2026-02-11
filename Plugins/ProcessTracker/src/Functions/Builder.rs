@@ -91,9 +91,9 @@ pub(crate) fn BuildPersistProcessForm(params: &str) -> Protocol {
     .build()
 }
 
-pub(crate) fn BuildProcessTemplateLoader(params: &str) -> Protocol {
+pub(crate) fn BuildProcessTemplateImporter(params: &str) -> Protocol {
     ProtocolBuilder::new(
-        KindOfUserFunction::PROCSSTEMPLATELOADER,
+        KindOfUserFunction::PROCSSTEMPLATEIMPORTER,
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
@@ -102,12 +102,23 @@ pub(crate) fn BuildProcessTemplateLoader(params: &str) -> Protocol {
     .build()
 }
 
-pub(crate) fn BuildDatasetLoader(params: &str) -> Protocol {
+pub(crate) fn BuildDatasetImporter(params: &str) -> Protocol {
     ProtocolBuilder::new(
-        KindOfUserFunction::DATASETLOADER,
+        KindOfUserFunction::DATASETIMPORTER,
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildDatasetExporter(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::DATASETEXPORTER,
+        KindOfRepoType::RESULTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
         &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
     )
     .build()

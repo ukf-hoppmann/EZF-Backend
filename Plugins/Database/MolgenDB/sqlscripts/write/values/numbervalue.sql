@@ -25,7 +25,7 @@ BEGIN
                 AND field_id = @p2
                 AND active = 1
 
-        INSERT INTO number_values (id, form_value_id, field_id, [value], created_by, active)
-            VALUES (NEWID(), @p1, @p2, @p3, @p4, 1)
+        INSERT INTO number_values (id, form_value_id, field_id, [value], created_by, active, created_at, changed_at)
+            VALUES (NEWID(), @p1, @p2, @p3, @p4, 1, SYSDATETIME(), SYSDATETIME())
     END
 END

@@ -1,24 +1,20 @@
-/// Represents the response after attempting to save data to the database.
-///
-/// This struct is used to encapsulate the result of a save operation, including
-/// the repository that was used or affected. It provides methods to check if a
-/// repository is present and to retrieve it.
+/// Represents the response from a database save operation.
 ///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`,
-///   representing the repository involved in the save operation.
+/// - `repository`: An optional boxed trait object implementing `IDataRepository` that holds the result of the save operation.
 ///
-/// # Implementations
-/// - Implements the `IResponse` trait, allowing consumers to check for and access
-///   the repository.
-/// - Provides a `build` function to construct a `SaveResponse` based on the
-///   provided database connector, configuration, and request. This function
-///   handles different repository and user function types, manages transactions,
-///   and logs errors as needed.
+/// # Implements
+/// - `IResponse`: Provides methods to check for and retrieve the repository.
+///
+/// # Methods
+/// - `build`: Constructs a `SaveResponse` by executing the appropriate database operation based on the request type and user function.
+///   - Handles different repository types (`PERSISTREPO`, `RESULTREPO`) and user functions (e.g., `FORMBYPATIENTID`, `SINGLEPATIENT`, `DATASETIMPORTER`, etc.).
+///   - Manages database transactions, commits on success, and rolls back on failure.
+///   - Logs errors and attaches error information to the repository if operations fail.
+///   - Returns a `SaveResponse` containing the result or error repository.
 ///
 /// # Usage
-/// Typically used as the response type for save operations in the database layer,
-/// encapsulating both success and error information.
+/// Typically used as the response object for save-related use cases in the database plugin, encapsulating both success and error outcomes.
 use function_name::named;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
@@ -306,13 +302,13 @@ impl SaveResponse {
                     let affectedRows;
                     let mut repository = Box::new(ResultDataRepository::default());
                     match request.userFunction {
-                        KindOfUserFunction::DATASETLOADER => {
+                        KindOfUserFunction::DATASETIMPORTER => {
                             affectedRows = async_std::task::block_on(async {
                                 let mut affRows = 0xffffffff;
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::DBLoader::PatientsAndProcessDatasetsLoader::LoadPatientAndProcessDatasets(
+                                        crate::Transformation::Write::DBImport::DatasetImporter::DatasetImport(
                                             &username,
                                             &queries,
                                             &transaction,
@@ -352,13 +348,13 @@ impl SaveResponse {
                                 affRows
                             });
                         }
-                        KindOfUserFunction::PROCSSTEMPLATELOADER => {
+                        KindOfUserFunction::PROCSSTEMPLATEIMPORTER => {
                             affectedRows = async_std::task::block_on(async {
                                 let mut affRows = 0xffffffff;
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::DBLoader::ProcessTemplatesLoader::LoadProcessTemplates(
+                                        crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
                                             &username,
                                             &queries,
                                             &transaction,

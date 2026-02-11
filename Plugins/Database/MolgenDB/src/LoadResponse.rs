@@ -1,34 +1,18 @@
-/// Represents the response from a database load operation.
+/// Represents the response for loading data from the database, encapsulating a repository instance.
 ///
 /// # Fields
-///
-/// * `repository` - An optional boxed trait object implementing `IDataRepository`, which stores the result of the database operation.
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which holds the loaded repository or an error repository.
 ///
 /// # Implementation Details
-///
-/// Implements the `IResponse` trait, providing access to the contained repository.
-///
-/// The `build` function constructs a `LoadResponse` by executing the appropriate database queries and transformations
-/// based on the type of repository and user function specified in the request. It handles transactions, commits or
-/// rolls back as needed, and logs errors using the provided logging utilities. If an error occurs during the database
-/// operation, an `ErrorRepository` is created and stored in the response.
-///
-/// Supported repository types include:
-/// - `CONFIGUSERGROUPREPO`
-/// - `COREDATAREPO`
-/// - `RESULTREPO`
-///
-/// Each repository type supports multiple user functions, such as loading patient lists, process lists, form lists,
-/// and counting table rows. The function uses `async_std::task::block_on` to synchronously execute asynchronous database
-/// operations within the build process.
-///
-/// # Errors
-///
-/// If a database operation fails, an `ErrorRepository` is created with details about the error, and the error is logged.
+/// - Implements the `IResponse` trait, providing methods to check for and retrieve the repository.
+/// - The `build` function constructs a `LoadResponse` by processing the request and interacting with the database using a transactional approach.
+/// - Depending on the `KindOfRepoType` and `KindOfUserFunction` specified in the request, the appropriate repository is initialized and populated.
+/// - Handles database transactions asynchronously, committing on success or rolling back and logging errors on failure.
+/// - In case of errors, an `ErrorRepository` is created and set as the repository to provide error details.
+/// - Uses logging to trace function invocation and error handling.
 ///
 /// # Usage
-///
-/// Typically used as a response object for database load requests, encapsulating the result or error of the operation.
+/// Typically used as a response object in use cases where data needs to be loaded from the database and returned in a repository abstraction.
 use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 use function_name::named;
 use welds::{connections::mssql::MssqlClient, TransactStart};
@@ -298,16 +282,6 @@ impl LoadResponse {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
-                                    // let processesResult = readProcessTable(connector).await;
-                                    // if let Ok(processes) = processesResult.as_ref() {
-                                    // let result =
-                                    //         crate::Transformation::Query::ViewByProcessId::CreateViewByProcessId(
-                                    //             processes,
-                                    //             &request.queries,
-                                    //             &mut repository,
-                                    //             &transaction,
-                                    //         )
-                                    //         .await;
                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
                                         &request.queries,
                                         &mut repository,
@@ -332,7 +306,6 @@ impl LoadResponse {
 
                                         this.repository = Some(errorRepo);
                                     }
-                                    //                                    }
                                 }
                                 this.repository
                             });
@@ -346,6 +319,43 @@ impl LoadResponse {
                     let transActionResult;
                     let mut repository = Box::new(ResultDataRepository::default());
                     match request.userFunction {
+                        KindOfUserFunction::DATASETEXPORTER => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let params = request.queries[0].split_once(';').unwrap();
+                                    let username = params.0.to_string();
+                                    let queries = vec![params.1.to_string()];
+
+                                    let result = crate::Transformation::Query::DBExport::DatasetExporter::DatasetExport(
+                                        &username,
+                                        &queries,
+                                        &mut repository,
+                                        &transaction,
+                                    )
+                                    .await;
+                                    if result.is_ok() {
+                                        let _ = transaction.commit().await;
+                                        this.repository = Some(repository);
+                                    } else {
+                                        let _ = transaction.rollback().await;
+                                        let errorRepo = Box::new(ErrorRepository::new(
+                                            "Error while exporting dataset",
+                                            Some(result.err().unwrap().to_string()).as_ref(),
+                                        ));
+                                        logErrorMessage(
+                                            function_name!(),
+                                            &request.userFunction,
+                                            &errorRepo,
+                                        );
+
+                                        this.repository = Some(errorRepo);
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
                         KindOfUserFunction::TABLEROWCOUNT => {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
@@ -382,15 +392,6 @@ impl LoadResponse {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
-                                    //let processesResult = readProcessTable(connector).await;
-                                    //if let Ok(processes) = processesResult.as_ref() {
-                                    // let result = crate::Transformation::Query::ViewbyProcessIdRowCount::GetViewByProcessIdRowCount(
-                                    //     processes,
-                                    //     &request.queries,
-                                    //     &mut repository,
-                                    //     &transaction,
-                                    // )
-                                    // .await;
                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
                                             &request.queries,
                                             &mut repository,
@@ -413,7 +414,6 @@ impl LoadResponse {
                                         );
 
                                         this.repository = Some(errorRepo);
-                                        //}
                                     }
                                 }
                                 this.repository

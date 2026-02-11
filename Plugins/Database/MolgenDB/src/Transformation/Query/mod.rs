@@ -19,6 +19,7 @@
 /// # Enums
 /// - `UriFilterTableKey`: Enum representing keys used for filtering and sorting
 ///   in URI queries, such as sort columns, filter columns, and row ranges.
+pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
 pub(crate) mod FormListByProcessId;

@@ -1,21 +1,22 @@
-//! MsSqlQueryFactory module provides utilities for building SQL queries with filtering, sorting, and pagination
-//! for Microsoft SQL Server databases. It is enabled with the "db_mssql" feature flag.
+//! This module provides utilities for building SQL filter queries for Microsoft SQL Server (MsSql).
 //!
 //! # Features
-//! - Constructs SQL filter conditions based on user-defined rules and conjunctions.
-//! - Supports various filter operators (e.g., contains, equals, less than, blank, etc.).
-//! - Serializes filter conditions into JSON for query composition.
-//! - Handles sorting and pagination (start row, end row) for SQL queries.
-//! - Provides error handling for invalid filter and sort configurations.
+//! - Constructs filter query sequences for MsSql based on provided filter rules and conditions.
+//! - Supports various filter operations (e.g., contains, equals, less than, blank, etc.).
+//! - Serializes filter conditions into JSON for use in SQL queries.
+//! - Handles sorting and row limitation for paginated queries.
 //!
 //! # Main Components
-//! - `FilterStruct`: Represents a single filter condition for a column.
-//! - `buildSqlTableFilterQuery`: Main entry point to build a SQL query with filters, sorting, and row limitations.
-//! - Internal helpers for building filter conditions and serializing them.
+//! - `FilterStruct`: Represents a filter applied to a column, including its label, logic, and conditions.
+//! - `Condition`: Represents a single filter condition, including the key, operator, and value.
+//! - `buildSqlTableFilterQuery`: Main entry point to build a SQL filter query string, applying filters, sorting, and row limitations.
+//! - Helper functions for building filter conditions and handling filter rules by column ID or name.
+//!
+//! # Errors
+//! Returns `WeldsError` if invalid filter or sort keys are encountered, or if filter rule counts do not match expected conjunctions.
 //!
 //! # Usage
-//! This module is intended for internal use within the database abstraction layer to dynamically generate
-//! SQL queries based on user input or API parameters.
+//! This module is intended for internal use within the database abstraction layer when the `db_mssql` feature is enabled.
 #[cfg(feature = "db_mssql")]
 pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{

@@ -53,10 +53,15 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::PersistProcessForm => {
                     super::Builder::BuildPersistProcessForm(params)
                 }
-                ProcessTrackerFuncton::ProcessTemplateLoader => {
-                    super::Builder::BuildProcessTemplateLoader(params)
+                ProcessTrackerFuncton::ProcessTemplateImporter => {
+                    super::Builder::BuildProcessTemplateImporter(params)
                 }
-                ProcessTrackerFuncton::DatasetLoader => super::Builder::BuildDatasetLoader(params),
+                ProcessTrackerFuncton::DatasetImporter => {
+                    super::Builder::BuildDatasetImporter(params)
+                }
+                ProcessTrackerFuncton::DatasetExporter => {
+                    super::Builder::BuildDatasetExporter(params)
+                }
                 UseCases::Protocol::ProcessTrackerFuncton::PersistAllPatientsForAnalysis => {
                     super::Builder::BuildPersistAllPatientsForAnalysis(params)
                 }

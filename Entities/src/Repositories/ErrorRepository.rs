@@ -7,7 +7,6 @@ use crate::{
     Data::Error::ErrorData,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
 };
-use ::function_name::named;
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 
@@ -29,15 +28,7 @@ impl IDataRepository for ErrorRepository {
         KindOfRepoType::ERRORREPO
     }
 
-    #[named]
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("ErrorRepository::".to_string() + function_name!())],
-        );
-
         let result: String;
 
         if inner {

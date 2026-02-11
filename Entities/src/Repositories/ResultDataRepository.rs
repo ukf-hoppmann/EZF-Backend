@@ -8,7 +8,6 @@ use crate::{
     Data::Result::ResultData,
     Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
 };
-use ::function_name::named;
 use serde::{Deserialize, Serialize};
 use serde_json::error;
 
@@ -30,15 +29,7 @@ impl IDataRepository for ResultDataRepository {
         KindOfRepoType::RESULTREPO
     }
 
-    #[named]
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("ResultDataRepository::".to_string() + function_name!())],
-        );
-
         let result: String;
 
         if inner {

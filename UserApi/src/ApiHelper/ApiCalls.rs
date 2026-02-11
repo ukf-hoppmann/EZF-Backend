@@ -37,7 +37,7 @@
 use anyhow::Result;
 use base64::{engine::general_purpose, Engine};
 use serde_json::Value;
-use std::io::ErrorKind;
+use std::{io::ErrorKind, path::PathBuf};
 use Entities::{
     Data::{
         ConfigMapper::findValue,
@@ -58,10 +58,10 @@ use Infrastructure::{
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
-fn processDatasetLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
+fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let result = None;
     let mainConfig = MainConfigFactory::getConfig();
-    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetLoader.to_string();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
@@ -105,10 +105,44 @@ fn processDatasetLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
     result
 }
 
-fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> Option<ErrorData> {
+fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
     let result = None;
     let mainConfig = MainConfigFactory::getConfig();
-    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateLoader.to_string();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetExporter.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{}:{}",
+            username,
+            template,
+            path.to_string_lossy().to_string()
+        );
+
+        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+                    if result.is_err() {
+                        if let Ok(error) =
+                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        {
+                            return Some(error);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    result
+}
+
+fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
+    let result = None;
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
@@ -144,12 +178,16 @@ fn processProcessesTemplateLoader(username: &str, dbData: &Value) -> Option<Erro
     result
 }
 
-pub fn processLoader(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
+pub fn processImporter(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
     if isTemplate {
-        processProcessesTemplateLoader(username, dbData)
+        processProcessesTemplateImporter(username, dbData)
     } else {
-        processDatasetLoader(username, dbData)
+        processDatasetImporter(username, dbData)
     }
+}
+
+pub fn processExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
+    processDatasetExporter(username, path, template)
 }
 
 pub fn processSystemtUser(
@@ -506,9 +544,8 @@ pub(crate) fn processGetViewByProcessIdRowCount(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};{}{}",
+            "{};{}{}",
             userIdent,
-            QueryType::QueryProcessViewPivotColumns.to_string(),
             QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );

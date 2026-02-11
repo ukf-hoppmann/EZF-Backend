@@ -38,7 +38,7 @@ use crate::{
             getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
             processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
             processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
-            processGetViewByProcessIdRowCount, processLoader, processPersistPatient,
+            processGetViewByProcessIdRowCount, processImporter, processPersistPatient,
             processPersistProcessForm,
         },
         EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
@@ -145,7 +145,8 @@ pub fn getVersion(
         ],
     );
 
-    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let mainConfig = MainConfigFactory::getConfig();
+    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
     let output = Command::new(backendService)
         .arg("-V")
         .output()
@@ -158,7 +159,8 @@ pub fn getVersion(
 #[cfg(feature = "no_login_required")]
 #[get("/version")]
 pub fn getVersion() -> String {
-    let backendService = format!("{}/target/release/BackendSrv", getHomeDir());
+    let mainConfig = MainConfigFactory::getConfig();
+    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
     let output = Command::new(backendService)
         .arg("-V")
         .output()
@@ -1208,7 +1210,7 @@ pub fn persistProcessTemplate(
     let userIdent = token.0 .0 .0.to_string();
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
-        Ok(value) => processLoader(&userIdent, &value, true), // loads the template into database
+        Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
         Err(e) => Some(ErrorData::new(
             &format!(
                 "{} on {}.",
@@ -1234,7 +1236,7 @@ pub fn persistProcessTemplate(
     let userIdent = mainConfig.systemuser;
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
-        Ok(value) => processLoader(&userIdent, &value, true), // loads the template into database
+        Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
         Err(e) => Some(ErrorData::new(
             &format!(
                 "{} on {}.",

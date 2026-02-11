@@ -8,7 +8,7 @@
 //! - `UserUpdater`: Responsible for updating user data in the database.
 #[cfg(feature = "analysis_db")]
 pub(crate) mod Analysis;
-pub(crate) mod DBLoader;
+pub(crate) mod DBImport;
 pub(crate) mod Entities;
 pub(crate) mod FormUpdater;
 pub(crate) mod PatientUpdater;

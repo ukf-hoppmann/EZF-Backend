@@ -1,6 +1,6 @@
 [package]
 name = "BackendSrv"
-version = "1.8.122"
+version = "1.9.133"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
@@ -19,6 +19,7 @@ glob = "0.3.1"
 tokio = "*"
 serde = "*"
 serde_json = "*"
+log = "0.4.20"
 chrono = { version = "0.4.38", features = ["serde"] }
 rweb = { version = "0.6", features = ["openapi"] }
 clap = {version = "4.5", features = ["derive"]}

@@ -166,7 +166,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     if (patientId != "*") && !processValueId.is_empty() {
                         match fieldEnumType {
                             KindOfFieldType::ENUM => {
-                                field.field_value = super::Entities::EnumValue::GetEnumValue(
+                                field.field_value = super::Entities::EnumValue::GetEnumValueAsId(
                                     fieldId,
                                     &patientId,
                                     &processValueId,
@@ -431,7 +431,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     if (patientId != "*") && !processValueId.is_empty() {
                         match fieldEnumType {
                             KindOfFieldType::ENUM => {
-                                field.field_value = super::Entities::EnumValue::GetEnumValue(
+                                field.field_value = super::Entities::EnumValue::GetEnumValueAsId(
                                     fieldId,
                                     &patientId,
                                     &processValueId,

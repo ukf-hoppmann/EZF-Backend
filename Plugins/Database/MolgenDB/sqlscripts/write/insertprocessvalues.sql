@@ -28,7 +28,7 @@ BEGIN
                 AND process_id = @p3
                 AND active = 1
 
-        INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active)
-            VALUES (NEWID(), @p2, @p3, @p4, @p5, @p6, 1)
+        INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active, changed_at)
+            VALUES (NEWID(), @p2, @p3, @p4, @p5, @p6, 1, SYSDATETIME())
     END
 END

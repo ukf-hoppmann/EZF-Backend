@@ -32,7 +32,7 @@ BEGIN
                 AND enum_id = @savedEnumId
                 AND active = 1
 
-        INSERT INTO enum_values (id, form_value_id, enum_id, created_by, active)
-            VALUES (NEWID(), @p1, @changedEnumId, @p4, 1)
+        INSERT INTO enum_values (id, form_value_id, enum_id, created_by, active, created_at, changed_at)
+            VALUES (NEWID(), @p1, @changedEnumId, @p4, 1, SYSDATETIME(), SYSDATETIME())
     END
 END

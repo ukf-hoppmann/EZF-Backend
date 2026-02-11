@@ -39,6 +39,8 @@ use Common::{
     Net::getUrlQueryValueByKey,
 };
 
+pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
+
 #[derive(Default)]
 pub(crate) struct ViewFilterManager<T>
 where
@@ -73,16 +75,18 @@ where
         self.filterUri = statFilter.to_string();
 
         let tablename = getUrlQueryValueByKey(statFilter, &UriQueryKey::Table.to_string());
-        let filter = getUrlQueryValueByKey(statFilter, &UriQueryKey::Filter.to_string());
-        let filterQuery = match filter {
-            Some(filterQuery) => Some(
-                String::from_utf8(
-                    general_purpose::URL_SAFE_NO_PAD
-                        .decode(&filterQuery)
-                        .unwrap_or_default(),
-                )
-                .unwrap_or_default(),
-            ),
+        let inputFilter = getUrlQueryValueByKey(statFilter, &UriQueryKey::Filter.to_string());
+        let filterQuery = match inputFilter.as_ref() {
+            Some(filterQuery) => {
+                let decoded = general_purpose::URL_SAFE_NO_PAD
+                    .decode(filterQuery)
+                    .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(filterQuery))
+                    .or_else(|_| general_purpose::URL_SAFE.decode(filterQuery))
+                    .or_else(|_| general_purpose::STANDARD.decode(filterQuery));
+                let result =
+                    decoded.and_then(|bytes| Ok(String::from_utf8_lossy(&bytes).to_string()));
+                result.ok()
+            }
             None => None,
         };
 

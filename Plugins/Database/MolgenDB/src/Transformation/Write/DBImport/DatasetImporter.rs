@@ -1,42 +1,67 @@
-/// Loads patient and process dataset information into the database for a given user.
+/// Imports a dataset into the database for a given user.
 ///
 /// This asynchronous function performs the following steps:
-/// 1. Retrieves the user from the database using the provided `username`.
-/// 2. Parses the first expression in the `expressions` vector to determine which SQL scripts to use for various database operations.
-/// 3. Decodes a base64-encoded JSON string containing patient and process dataset data.
-/// 4. Loads patient data into the database using the appropriate SQL scripts.
-/// 5. Loads process dataset data associated with the patient into the database using the appropriate SQL scripts.
+/// 1. Retrieves the user by username from the database.
+/// 2. Parses the provided expressions to extract SQL write expressions for various database operations.
+/// 3. Decodes the first parameter (expected to be a base64-encoded JSON string).
+/// 4. Imports patient data using the decoded JSON and the relevant SQL expressions.
+/// 5. Imports process dataset data using the same JSON and additional SQL expressions.
 ///
 /// # Arguments
-/// * `username` - The username of the user for whom the data is being loaded.
-/// * `expressions` - A vector of strings containing encoded expressions that specify which SQL scripts to use.
-/// * `transaction` - A reference to a database client used to execute the operations within a transaction.
+/// * `username` - The username of the user performing the import.
+/// * `expressions` - A vector of strings containing encoded parameters and SQL expression types.
+/// * `transaction` - A reference to a database client/transaction for executing queries.
 ///
 /// # Returns
-/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+/// * `Ok(u64)` - The number of affected rows if the import is successful.
+/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
 ///
 /// # Errors
 /// Returns an error if:
 /// - The user is not found in the database.
-/// - Any of the required SQL scripts cannot be retrieved.
-/// - Decoding or parsing the JSON data fails.
+/// - Any of the required SQL expressions cannot be retrieved.
+/// - Decoding or parsing the JSON fails.
 /// - Any database operation fails.
 ///
 /// # Example
 /// ```ignore
-/// let affected_rows = LoadPatientAndProcessDatasets("username", &expressions, &transaction).await?;
+/// let affected_rows = DatasetImport("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,
-    Transformation::Write::DBLoader::{Patient::LoadPatient, ProcessDataset::LoadProcessDataset},
+    Transformation::Write::DBImport::{
+        Patient::ImportPatient, ProcessDataset::ImportProcessDataset,
+    },
 };
 use base64::{engine::general_purpose, Engine};
+use chrono::NaiveDateTime;
+use serde::{Deserialize, Serialize};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
-pub(crate) async fn LoadPatientAndProcessDatasets(
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Creator {
+    pub id: String,
+    #[serde(rename = "username")]
+    pub username: String,
+    #[serde(rename = "first_name")]
+    pub first_name: String,
+    #[serde(rename = "last_name")]
+    pub last_name: String,
+    #[serde(rename = "api_key")]
+    pub api_key: Option<String>,
+    #[serde(rename = "created_by")]
+    pub created_by: String,
+    #[serde(rename = "created_at")]
+    pub created_at: NaiveDateTime,
+    #[serde(rename = "changed_at")]
+    pub changed_at: NaiveDateTime,
+}
+
+pub(crate) async fn DatasetImport(
     username: &str,
     expressions: &Vec<String>,
     transaction: &dyn Client,
@@ -68,7 +93,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
 
-    let ref userId = user.first().unwrap().id;
+    let ref mut userId = user.first().unwrap().id.clone();
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let sqlScripts: Vec<_> = first.1.split(':').collect();
@@ -130,7 +155,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
 
-        let ref mut patientId = LoadPatient(
+        let ref mut patientId = ImportPatient(
             &json,
             userId,
             insertPatientExpression,
@@ -142,7 +167,7 @@ pub(crate) async fn LoadPatientAndProcessDatasets(
         )
         .await?;
 
-        LoadProcessDataset(
+        ImportProcessDataset(
             &json,
             patientId,
             userId,

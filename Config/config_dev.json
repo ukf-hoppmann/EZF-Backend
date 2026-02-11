@@ -44,13 +44,19 @@
     ],
     [
       {
-        "key": "DatasetLoader"
+        "key": "DatasetExporter"
       },
       "ProcessTracker"
     ],
     [
       {
-        "key": "ProcessTemplateLoader"
+        "key": "DatasetImporter"
+      },
+      "ProcessTracker"
+    ],
+    [
+      {
+        "key": "ProcessTemplateImporter"
       },
       "ProcessTracker"
     ],
@@ -61,6 +67,11 @@
       "ProcessTracker"
     ]
   ],
+  "allowedOrigins": [
+    "https://localhost",
+    "http://localhost:5173"
+  ],
+  "servicelocation": "/",
   "loglevel": "debug",
   "apikey": "1234",
   "domain": "localhost",

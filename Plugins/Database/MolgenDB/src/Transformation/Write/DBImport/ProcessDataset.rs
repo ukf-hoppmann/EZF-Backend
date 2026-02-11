@@ -1,62 +1,52 @@
-/// This module provides functions for loading and inserting process datasets into the database,
-/// including the creation and updating of processes, forms, fields, and their associated values.
-///
-/// # Main Functions
-///
-/// - `CreateFormValueTuples`: Constructs a tuple containing form value metadata from database state.
-/// - `FetchFormValueId`: Retrieves the form value ID from a tuple.
-/// - `FetchFormValueCreatedBy`, `FetchFormValueCreatedAt`, `FetchFormValueChangedAt`: (feature = "analyse_db") Accessors for form value metadata.
-/// - `FetchFormValueData`: Handles the retrieval or creation of process and form value IDs, and manages insertion or updating of process values.
-/// - `InsertOrUpdateProcess`: Inserts a new process or updates an existing one, ensuring process name uniqueness.
-/// - `InsertDataset`: Orchestrates the insertion of a complete dataset, including process, forms, fields, and values.
-/// - `InsertForms`: Inserts forms and their relationships to processes, including associated fields and values.
-/// - `InsertFields`: Inserts fields for a form, including enum options if applicable, and sets up form-field relationships.
-/// - `InsertValues`: Inserts or updates field values for a form, supporting multiple field types (enum, text, date, datetime, boolean, integer, float).
-/// - `LoadProcessDataset`: Entry point for loading a process dataset from a JSON string, deserializing it, and inserting it into the database.
-///
-/// # Features
-///
-/// - Conditional compilation for `analyse_db` and `noanalyse_db` features, providing additional metadata access or simplified value insertion as needed.
-///
-/// # Error Handling
-///
-/// - Uses `WeldsError` for error reporting, including detailed messages for failed insertions or data integrity issues.
-///
-/// # Dependencies
-///
-/// - Relies on asynchronous database operations via `welds` and custom data access layers.
-/// - Uses `chrono` for date and time handling, `serde` for serialization/deserialization, and `uuid` for unique identifier generation.
-///
-/// # Usage
-///
-/// Typical usage involves calling `LoadProcessDataset` with a JSON payload, patient and user identifiers, SQL expressions, and a database transaction.
-/// The module ensures that all related entities (process, forms, fields, values) are correctly inserted or updated in the database, maintaining referential integrity.
-///
-/// # Safety
-///
-/// - Assumes that all referenced IDs and names are valid and that the database schema matches the expected structure.
-/// - Performs checks to avoid duplicate entries and to handle missing or invalid data gracefully.
-///
-/// # Example
-///
-/// ```rust
-/// let affected_rows = LoadProcessDataset(
-///     json_payload,
-///     &mut patient_id,
-///     &user_id,
-///     insert_process_expr,
-///     insert_form_expr,
-///     insert_process_forms_expr,
-///     insert_field_expr,
-///     insert_enum_option_expr,
-///     insert_form_field_expr,
-///     insert_form_values_expr,
-///     insert_process_values_expr,
-///     update_process_values_expr,
-///     &mut affected_rows,
-///     transaction,
-/// ).await?;
-/// ```
+//! This module provides functionality for importing and transforming process datasets into the database.
+//!
+//! # Overview
+//!
+//! The main entry point is [`ImportProcessDataset`], which takes a JSON string representing a dataset,
+//! deserializes it, and inserts or updates the corresponding process, forms, fields, and values in the database.
+//! The module supports both analysis and non-analysis database features via conditional compilation.
+//!
+//! # Key Functions
+//!
+//! - [`ImportProcessDataset`]: Orchestrates the import of a process dataset from JSON, handling all related entities.
+//! - [`InsertDataset`]: Inserts or updates a process and its associated forms and fields.
+//! - [`InsertOrUpdateProcess`]: Ensures the process exists in the database, inserting or updating as needed.
+//! - [`InsertForms`]: Handles insertion of forms, their mapping to processes, and their fields.
+//! - [`InsertFields`]: Inserts fields and their enum options, if applicable, and maps them to forms.
+//! - [`InsertValues`]: Inserts or updates field values for a form, supporting multiple field types and validation.
+//! - [`FetchFormValueData`]: Retrieves or creates the mapping between a form, process, and patient, returning metadata.
+//!
+//! # Data Structures
+//!
+//! - [`Dataset`]: Represents the top-level structure for import, containing a process.
+//!
+//! # Features
+//!
+//! - Conditional compilation for analysis database support (`analysis_db` feature).
+//! - Comprehensive error handling and logging for failed insertions or updates.
+//! - Support for all field types: enum, string, date, datetime, boolean, integer, and float.
+//!
+//! # Usage
+//!
+//! Call [`ImportProcessDataset`] with the appropriate parameters to import a dataset. The function will
+//! handle all necessary database operations within a transaction context.
+//!
+//! # Errors
+//!
+//! Functions return [`WeldsError`] on failure, with detailed messages for insert or update issues.
+//!
+//! # Dependencies
+//!
+//! - `chrono` for date and time handling.
+//! - `serde` and `serde_json` for (de)serialization.
+//! - `uuid` for unique identifier generation.
+//! - `welds` for database abstraction.
+//! - Project-specific modules for data access, entities, and logging.
+//!
+//! # Safety
+//!
+//! All database operations are performed asynchronously and within the provided transaction context.
+//! Error handling ensures that partial failures are logged and reported.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -163,7 +153,7 @@ pub(crate) async fn FetchFormValueData(
     }
 
     let ref mut created_at = None;
-    let isNew = new || processValueIdResults.is_empty();
+    let isNew = new || foundProcessValueIdOption.is_none();
     if isNew {
         let utc = chrono::Utc::now();
         let t = chrono::NaiveTime::from_hms_milli_opt(
@@ -694,7 +684,7 @@ pub(crate) async fn InsertValues(
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
-                            crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -716,7 +706,7 @@ pub(crate) async fn InsertValues(
                                 transaction,
                             )
                             .await?;
-                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1170,7 +1160,7 @@ pub(crate) async fn InsertValues(
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
-                            crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1191,7 +1181,7 @@ pub(crate) async fn InsertValues(
                                 transaction,
                             )
                             .await?;
-                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValue(
+                            if crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId(
                                 fieldId,
                                 &patientId,
                                 &processValueId,
@@ -1554,7 +1544,7 @@ pub(crate) async fn InsertValues(
     Ok(())
 }
 
-pub(crate) async fn LoadProcessDataset(
+pub(crate) async fn ImportProcessDataset(
     json: &str,
     patientId: &mut String,
     userId: &String,
@@ -1590,10 +1580,7 @@ pub(crate) async fn LoadProcessDataset(
             transaction,
         )
         .await?;
-        return Ok(*affectedRows);
-    } else if let Err(e) = datasetResult {
-        return Err(WeldsError::InsertFailed(format!("- {}", e)));
     }
 
-    Err(WeldsError::InsertFailed("- Fatal error".to_string()))
+    return Ok(*affectedRows);
 }
