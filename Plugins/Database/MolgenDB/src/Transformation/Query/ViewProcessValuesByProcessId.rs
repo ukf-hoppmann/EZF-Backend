@@ -85,7 +85,6 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
     let mut runFilters = false;
-    let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref user = options.iter().nth(0).unwrap().to_string();
@@ -102,22 +101,27 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
     let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
+    let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
-    if filter.is_some() {
-        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+    let filterUri = match filter {
+        Some(uri) => to_static_str(uri.to_string()),
+        None => "",
+    };
+
+    if !filterUri.is_empty() {
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
-    let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
-        .ok_or_else(|| {
-            WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
-        })?;
-
     let patientResult;
-    let cachedData = getCachedData(&INSTANCE, user, filterUri);
+    let cachedData = getCachedData(&INSTANCE, systemuser, filterUri);
     if let Some(cache) = cachedData {
         patientResult = cache;
     } else {
+        let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| {
+                WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
+            })?;
+
         let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
             sqlPivotColumnsExpression,
             &[processId],
@@ -142,7 +146,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
             sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
 
         patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
-            &INSTANCE, user, sqlQuery, runFilters, filterUri, connector,
+            &INSTANCE, systemuser, sqlQuery, runFilters, filterUri, connector,
         )
         .await?;
     }

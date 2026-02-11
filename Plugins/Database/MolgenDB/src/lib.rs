@@ -296,7 +296,7 @@ impl IDataSource for MolgenDb {
         This function applies the domain of the plugin
     */
     #[named]
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, _user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -306,8 +306,10 @@ impl IDataSource for MolgenDb {
 
         let request = self.getRequest();
         let operation = request.getOperation();
+        let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+
         static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
-        register_dataset_changed(&INSTANCE, user);
+        register_dataset_changed(&INSTANCE, systemuser);
 
         match operation {
             KindOfOperation::Load => {

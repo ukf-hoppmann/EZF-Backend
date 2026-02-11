@@ -52,9 +52,9 @@ where
     T: TryFrom<Row> + Default + Clone + 'static,
     WeldsError: From<<T as TryFrom<Row>>::Error>,
 {
-    filterUri: String,                                 // URI string for the filter
-    filterQuery: Option<FilterRoot>,                   // Deserialized filter query
-    cachedData: HashMap<String, HashMap<i64, Vec<T>>>, // Cache for data objects indexed by row
+    filterUri: String,               // URI string for the filter
+    filterQuery: Option<FilterRoot>, // Deserialized filter query
+    cachedData: HashMap<String, HashMap<i64, (String, Vec<T>)>>, // Cache for data objects indexed by row
 
     pub(crate) on_dataset_changed: EventEmitter<DatasetChangedEvent, DatasetAction>,
 }
@@ -200,7 +200,8 @@ pub(crate) mod ViewCacheFactory {
             .entry(user.to_string())
             .or_insert_with(HashMap::new)
             .entry(row)
-            .or_insert_with(Vec::new)
+            .or_insert_with(|| (this.filterUri.clone(), Vec::new()))
+            .1
             .extend(data.clone());
     }
 
@@ -240,38 +241,39 @@ pub(crate) mod ViewCacheFactory {
     {
         let s = getInstance::<T>(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        let mut mustReset = manager.filterUri.ne(filterUri);
+        let mut mustReset = match manager.filterQuery.as_ref() {
+            Some(query) => query.tablefilterquery.properties.sorting.is_some(),
+            None => false,
+        };
+
         if !mustReset {
-            if let Some(query) = manager.filterQuery.as_ref() {
-                mustReset = query.tablefilterquery.properties.sorting.is_some();
-                if !mustReset {
-                    if query.tablefilterquery.properties.startrow.is_some() {
-                        if let Some(data) = manager.cachedData.get(user) {
-                            let mut row = query
-                                .tablefilterquery
-                                .properties
-                                .startrow
-                                .as_ref()
-                                .unwrap()
-                                .minimum;
-                            if row < 1 {
-                                row = 1;
-                            }
-                            if let Some(cache) = data.get(&row) {
-                                if !cache.is_empty() {
-                                    return Some(cache.clone());
-                                }
-                            }
+            mustReset = match manager.filterQuery.as_ref() {
+                Some(query) => query.tablefilterquery.properties.startrow.is_none(),
+                None => true,
+            };
+            if !mustReset {
+                if let Some(data) = manager.cachedData.get(user) {
+                    let mut row = manager
+                        .filterQuery
+                        .as_ref()
+                        .unwrap()
+                        .tablefilterquery
+                        .properties
+                        .startrow
+                        .as_ref()
+                        .unwrap()
+                        .minimum;
+                    if row < 1 {
+                        row = 1;
+                    }
+                    if let Some(cache) = data.get(&row) {
+                        mustReset = !(cache.0.eq(filterUri) && !cache.1.is_empty());
+                        if !mustReset {
+                            return Some(cache.1.clone());
                         }
                     }
                 }
             }
-        }
-
-        if let Some(query) = manager.filterQuery.as_ref() {
-            mustReset = mustReset
-                && (query.tablefilterquery.properties.startrow.is_some()
-                    || query.tablefilterquery.properties.sorting.is_some());
         }
 
         if mustReset {
@@ -311,7 +313,7 @@ pub(crate) mod ViewCacheFactory {
     {
         let s = getInstance(instance, None);
         let mut manager = s.inner.lock().unwrap();
-        if !filterUri.is_empty() && (manager.filterUri != filterUri) {
+        if !filterUri.is_empty() && manager.filterUri.ne(filterUri) {
             manager.rebuild(filterUri);
         }
         let pId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string());

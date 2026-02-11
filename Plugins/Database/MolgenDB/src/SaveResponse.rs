@@ -86,6 +86,8 @@ impl SaveResponse {
             let params = request.queries[0].split_once(';').unwrap();
             let username = params.0.to_string();
             let queries = vec![params.1.to_string()];
+            let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+
             match request.repository {
                 KindOfRepoType::PERSISTREPO => {
                     let mut repository = Box::new(PersistDataRepository::default());
@@ -105,7 +107,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
-                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -170,7 +172,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
-                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -328,7 +330,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
-                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -375,7 +377,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
-                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -417,7 +419,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
-                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
