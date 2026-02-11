@@ -13,7 +13,7 @@ WORKDIR /opt/ezf-backend
 COPY . .
 ### Just for test case. Needs to be changed to test config later ###
 # RUN cp Config/config_test.json Config/config.json
-RUN cp Config/config_dev.json Config/config.json
+RUN cp Config/config_local_test.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
 RUN /bin/sh Docker/Clean_container.sh

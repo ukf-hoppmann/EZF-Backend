@@ -10,7 +10,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 odbc = { path = "../odbc-rs"}
-Common = {path = "../Common", features = ["without_docker"]}
+Common = {path = "../Common", features = ["docker"]}
 Entities = {path = "../Entities"}
 glob = "0.3.1"
 log = "0.4.20"
