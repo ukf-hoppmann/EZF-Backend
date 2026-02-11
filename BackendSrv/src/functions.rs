@@ -40,8 +40,8 @@ pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn initUserGroupsConfiguration() -> Result<(), String> {
-    let initResult = processInitUsergroupsConfiguration();
+pub(crate) fn initUserGroupsConfiguration(username: &str) -> Result<(), String> {
+    let initResult = processInitUsergroupsConfiguration(username);
     if initResult.is_err() {
         return Err(initResult.err().unwrap());
     }

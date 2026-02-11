@@ -534,15 +534,17 @@ pub fn getProcessListById(
         })?;
 
         let result;
+        let ref userIdent = token.0 .0 .0.to_string();
+
         if isTemplate {
-            result = getProcessListByTemplate();
+            result = getProcessListByTemplate(userIdent);
         } else {
             let ref id =
                 getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
                     NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
                 })?;
 
-            result = processGetProcessListByPatientId(id);
+            result = processGetProcessListByPatientId(userIdent, id);
         }
 
         returnData = match result {
@@ -586,15 +588,18 @@ pub fn getProcessListById(
         })?;
 
         let result;
+        let mainConfig = MainConfigFactory::getConfig();
+        let ref userIdent = mainConfig.systemuser;
+
         if isTemplate {
-            result = getProcessListByTemplate();
+            result = getProcessListByTemplate(userIdent);
         } else {
             let ref id =
                 getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
                     NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
                 })?;
 
-            result = processGetProcessListByPatientId(id);
+            result = processGetProcessListByPatientId(userIdent, id);
         }
 
         returnData = match result {
@@ -662,14 +667,15 @@ pub fn getProcessById(
             ))
         })?;
 
+        let ref userIdent = token.0 .0 .0.to_string();
         let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
             .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
 
         let result;
         if isTemplate {
-            result = processGetTemplateProcess(id); // processId is meant
+            result = processGetTemplateProcess(userIdent, id); // processId is meant
         } else {
-            result = processGetProcessById(id); // processValueId is meant
+            result = processGetProcessById(userIdent, id); // processValueId is meant
         }
 
         returnData = match result {
@@ -714,10 +720,13 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
             .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
 
         let result;
+        let mainConfig = MainConfigFactory::getConfig();
+        let ref userIdent = mainConfig.systemuser;
+
         if isTemplate {
-            result = processGetTemplateProcess(id); // processId is meant
+            result = processGetTemplateProcess(userIdent, id); // processId is meant
         } else {
-            result = processGetProcessById(id); // processValueId is meant
+            result = processGetProcessById(userIdent, id); // processValueId is meant
         }
 
         returnData = match result {
@@ -792,11 +801,12 @@ pub fn getFormById(
             .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
 
         let result;
+        let ref userIdent = token.0 .0 .0.to_string();
 
         if isTemplate {
-            result = processGetTemplateForm(id, formId); // processId is meant
+            result = processGetTemplateForm(userIdent, id, formId); // processId is meant
         } else {
-            result = processGetFormByFormId(id, formId); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId); // processValueId is meant
         }
 
         returnData = match result {
@@ -844,11 +854,13 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
             .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
 
         let result;
+        let mainConfig = MainConfigFactory::getConfig();
+        let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            result = processGetTemplateForm(id, formId); // processId is meant
+            result = processGetTemplateForm(userIdent, id, formId); // processId is meant
         } else {
-            result = processGetFormByFormId(id, formId); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId); // processValueId is meant
         }
 
         returnData = match result {

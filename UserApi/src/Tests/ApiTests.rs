@@ -36,6 +36,8 @@ mod tests {
     };
     use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
 
+    const USER_IDENT: &'static str = "test_generator";
+
     fn getClient() -> Client {
         let rocketConfig = ApiStartUp::prepareRocketConfig();
         let rocketRoutes = ApiStartUp::prepareRocketRoutes();
@@ -78,7 +80,8 @@ mod tests {
 
         let mut returnValue = Process::default();
 
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -103,7 +106,7 @@ mod tests {
         let _processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
         let _formId = "e884a718-953d-4e25-a9ee-c47af221f3bd";
 
-        let ret = processGetFormByFormId(_processValueId, _formId);
+        let ret = processGetFormByFormId(USER_IDENT, _processValueId, _formId);
 
         println!("ReturnData: {:#?}", Json(ret));
     }

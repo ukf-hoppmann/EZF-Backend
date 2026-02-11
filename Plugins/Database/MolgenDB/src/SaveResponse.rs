@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 /// Represents the response from a database save operation.
 ///
 /// # Fields
@@ -32,7 +34,13 @@ use UseCases::{
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
 
-use crate::logErrorMessage;
+use crate::{
+    logErrorMessage,
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        notify_dataset_changed, SingletonReader,
+    },
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+};
 
 /*
  * This struct represents the database response
@@ -57,6 +65,7 @@ impl IResponse for SaveResponse {
 impl SaveResponse {
     #[named]
     pub(crate) fn build(
+        INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
         connector: &mut MssqlClient,
         _config: &Config,
         requestRef: Box<dyn IRequest>,
@@ -96,6 +105,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        notify_dataset_changed(INSTANCE, &username, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -160,6 +170,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        notify_dataset_changed(INSTANCE, &username, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -317,6 +328,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        notify_dataset_changed(INSTANCE, &username, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -363,6 +375,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        notify_dataset_changed(INSTANCE, &username, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -404,6 +417,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        notify_dataset_changed(INSTANCE, &username, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(

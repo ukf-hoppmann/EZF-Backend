@@ -414,7 +414,7 @@ pub mod MsSqlWorker {
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
-        T: TryFrom<Row>,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let ref filterExpression =

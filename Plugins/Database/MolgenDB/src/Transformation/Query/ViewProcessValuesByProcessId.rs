@@ -46,7 +46,9 @@
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedViewFilterManager::{
-        ViewCacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        ViewCacheFactory::{
+            createFilterManager, getCachedData, getTableFilterResults, SingletonReader,
+        },
         STATIC_COLUMN_LABEL,
     },
     InternalData::Scheme::{
@@ -77,16 +79,16 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetViewProcessValuesByProcessId(
+    INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
     let mut runFilters = false;
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let ref user = options.iter().nth(0).unwrap().to_string();
     let ref sqlPivotColumnsExpression =
         GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let ref sqlTableExpression =
@@ -99,7 +101,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     if usergroupSupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
+    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
@@ -111,33 +113,39 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
             WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
         })?;
 
-    let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
-        sqlPivotColumnsExpression,
-        &[processId],
-        connector,
-    )
-    .await?;
-
-    let ref mut pivotColumns = String::default();
-    if !processViewPivotColumns.is_empty() {
-        *pivotColumns = processViewPivotColumns
-            .first()
-            .unwrap()
-            .pivotColumns
-            .clone();
+    let patientResult;
+    let cachedData = getCachedData(&INSTANCE, user, filterUri);
+    if let Some(cache) = cachedData {
+        patientResult = cache;
     } else {
-        Err(WeldsError::Other(anyhow::anyhow!(
-            "No correct pivot columns found for the process view."
-        )))?;
-    };
+        let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
+            sqlPivotColumnsExpression,
+            &[processId],
+            connector,
+        )
+        .await?;
 
-    let ref mut sqlQuery =
-        sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+        let ref mut pivotColumns = String::default();
+        if !processViewPivotColumns.is_empty() {
+            *pivotColumns = processViewPivotColumns
+                .first()
+                .unwrap()
+                .pivotColumns
+                .clone();
+        } else {
+            Err(WeldsError::Other(anyhow::anyhow!(
+                "No correct pivot columns found for the process view."
+            )))?;
+        };
 
-    let patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
-        &INSTANCE, sqlQuery, runFilters, filterUri, connector,
-    )
-    .await?;
+        let ref mut sqlQuery =
+            sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+
+        patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
+            &INSTANCE, user, sqlQuery, runFilters, filterUri, connector,
+        )
+        .await?;
+    }
 
     if !patientResult.is_empty() {
         let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();

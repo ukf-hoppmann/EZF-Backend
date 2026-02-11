@@ -40,7 +40,13 @@ fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData,
             WriteToDBType::InsertFormValues.to_string(),
             WriteToDBType::UpdateFormValues.to_string(),
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::ApplyPlugin(
+            &mainConfig.systemuser,
+            pluginname,
+            None,
+            &function,
+            &params,
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {

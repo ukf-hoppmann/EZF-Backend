@@ -186,7 +186,7 @@ impl IDomain for ProcessTracker {
      * This function is used to apply the domain of the plugin
      */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -198,11 +198,11 @@ impl IDomain for ProcessTracker {
         let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
         if let Some(plugin) = pluginRef {
             if let Some(op) = plugin.getDomain().getOperation().as_mut() {
-                return op.as_mut().apply();
+                return op.as_mut().apply(user);
             }
         } else {
             if self.operation.is_some() {
-                return self.operation.as_mut().unwrap().apply();
+                return self.operation.as_mut().unwrap().apply(user);
             }
         }
 

@@ -70,8 +70,12 @@ fn writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error> {
         ),
     );
 
-    let response =
-        UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
+    let response = UseCases::ApplyPatientManager(
+        "",
+        Some(getHomeDir()),
+        &protocol,
+        crate::BuildOperationHandler,
+    )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
         if let Some(repository) = repositoryRef.downcast_ref::<ResultDataRepository>() {
@@ -97,8 +101,12 @@ pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
         ),
     );
 
-    let response =
-        UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
+    let response = UseCases::ApplyPatientManager(
+        "",
+        Some(getHomeDir()),
+        &protocol,
+        crate::BuildOperationHandler,
+    )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
         if let Some(repository) = repositoryRef.downcast_ref::<ConfigUserGroupRepository>() {
@@ -132,8 +140,12 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
         &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE),
     );
 
-    let response =
-        UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, crate::BuildOperationHandler)?;
+    let response = UseCases::ApplyPatientManager(
+        "",
+        Some(getHomeDir()),
+        &protocol,
+        crate::BuildOperationHandler,
+    )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
         if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
@@ -255,10 +267,10 @@ pub mod ConfigUsergroupFactory {
         result
     }
 
-    pub fn CreateUsernameListFromUserGroups(workingUser: &str) -> String {
+    pub fn CreateUsernameListFromUserGroups(user: &str) -> String {
         let s = getInstance(None);
         let data = s.inner.lock().unwrap();
-        data.CreateUsernameListFromUserGroups(workingUser)
+        data.CreateUsernameListFromUserGroups(user)
     }
 
     pub fn getConfigUserGroups() -> UserGroupsConfig {

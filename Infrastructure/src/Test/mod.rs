@@ -58,6 +58,8 @@ mod infrastructuretests {
     const TEST_FORM_ID: &'static str = "8f8894da-aba3-42c2-8902-ccf2b7338e34";
     const TEST_PVAL_ID: &'static str = "63DC79AD-5801-486A-9319-1396492A71FD";
 
+    const USER_IDENT: &'static str = "test_generator";
+
     #[named]
     #[test]
     fn run_test1_congigload() {
@@ -73,8 +75,12 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response =
-            UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
+        let response = UseCases::ApplyPatientManager(
+            USER_IDENT,
+            Some(getHomeDir()),
+            &protocol,
+            BuildOperationHandler,
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 let repositoryRef = response.getRepository();
@@ -125,6 +131,7 @@ mod infrastructuretests {
                             QueryType::QueryPatientIdentifierListResultData.to_string()
                         );
                         responseRef = UseCases::Plugin::Factory::ApplyPlugin(
+                            USER_IDENT,
                             plugin.name(),
                             None,
                             &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase
@@ -134,6 +141,7 @@ mod infrastructuretests {
                     } else {
                         let params = "TestData/PatientCoreJSON/PatientCore*.json".to_string();
                         responseRef = UseCases::Plugin::Factory::ApplyPlugin(
+                            USER_IDENT,
                             plugin.name(),
                             Some(getHomeDir()),
                             &UseCases::Protocol::GeneralFuncton::GetPatientListFromFiles
@@ -191,8 +199,12 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response =
-            UseCases::ApplyPatientManager(Some(getHomeDir()), &protocol, BuildOperationHandler);
+        let response = UseCases::ApplyPatientManager(
+            USER_IDENT,
+            Some(getHomeDir()),
+            &protocol,
+            BuildOperationHandler,
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(false) {
@@ -227,7 +239,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -283,7 +296,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -350,7 +364,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -424,7 +439,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -505,7 +521,8 @@ mod infrastructuretests {
         .build();
 
         let mut result = false;
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {

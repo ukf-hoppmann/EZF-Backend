@@ -1,66 +1,86 @@
 /// Manages cached view filters for database queries, supporting deserialization of filter queries,
-/// caching of filtered data, and rebuilding of filter state from URI strings.
+/// caching of filtered data, and efficient retrieval based on filter URIs.
 ///
 /// # Type Parameters
-/// - `T`: The data type to be managed, which must implement `TryFrom<Row>`, `Default`, and `'static`.
+/// - `T`: The data type for cached objects, which must implement `TryFrom<Row>`, `Default`, and `'static`.
 ///
 /// # Fields
 /// - `filterUri`: The URI string representing the current filter.
 /// - `filterQuery`: The deserialized filter query, if available.
-/// - `_cachedData`: A cache mapping string keys to vectors of boxed data objects.
+/// - `cachedData`: A cache mapping row indices to vectors of data objects.
 ///
 /// # Methods
 /// - `reset`: Resets the filter manager to its default state.
 /// - `build`: Constructs a new filter manager from a filter string.
-/// - `rebuild`: Rebuilds the filter manager's state from a filter string, deserializing the filter query if present.
+/// - `rebuild`: Rebuilds the filter manager with a new filter string, decoding and deserializing the filter query.
 /// - `mustFilterd`: Determines if filtering is required based on the presence of a table name or filter query.
 ///
 /// # Module: `ViewCacheFactory`
-/// Provides singleton management and utility functions for `ViewFilterManager` instances.
-///
-/// ## Types
-/// - `SingletonReader<T>`: A thread-safe wrapper around a `ViewFilterManager<T>`.
-///
-/// ## Functions
-/// - `getInstance`: Retrieves or initializes a singleton instance of `SingletonReader<T>`.
+/// Provides singleton management and caching for `ViewFilterManager` instances, including:
+/// - `SingletonReader`: A thread-safe wrapper around `ViewFilterManager`.
+/// - `getInstance`: Retrieves or initializes a singleton instance for a given filter URI.
+/// - `addDataToCache`: Adds filtered data to the cache for a specific row.
+/// - `getCachedData`: Retrieves cached data for a given filter URI, if available.
 /// - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
-/// - `_rebuild`: Rebuilds the filter manager's state with a new filter string.
-/// - `getTableFilterResults`: Asynchronously executes a filtered database query and returns the results, or an error if no valid filter is defined.
+/// - `getTableFilterResults`: Asynchronously executes a filtered query, caches results, and returns the filtered data.
 ///
 /// # Usage
-/// This module is intended for managing and caching filtered database views, particularly in scenarios
-/// where filter definitions are passed via URI strings and may be reused across multiple queries.
+/// Designed for use in scenarios where filtered database views need to be cached and efficiently reused,
+/// such as in web backends or data processing pipelines.
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use welds::{Row, WeldsError};
+use Common::Helper::EventHandling::{DatasetAction, EventEmitter};
 use Common::{
     Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
-};
+}; // Add this import if EventEmitter is defined in your crate
+   // If EventEmitter is in a different module, adjust the path accordingly.
 
 pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
+
+#[derive(Default, Clone)]
+pub(crate) struct DatasetChangedEvent {
+    pub(crate) user: String,
+    pub(crate) resetCache: bool,
+}
 
 #[derive(Default)]
 pub(crate) struct ViewFilterManager<T>
 where
-    T: TryFrom<Row> + Default + 'static,
+    T: TryFrom<Row> + Default + Clone + 'static,
     WeldsError: From<<T as TryFrom<Row>>::Error>,
 {
-    filterUri: String,                         // URI string for the filter
-    filterQuery: Option<FilterRoot>,           // Deserialized filter query
-    _cachedData: HashMap<String, Vec<Box<T>>>, // Cache for data objects indexed by row
+    filterUri: String,                                 // URI string for the filter
+    filterQuery: Option<FilterRoot>,                   // Deserialized filter query
+    cachedData: HashMap<String, HashMap<i64, Vec<T>>>, // Cache for data objects indexed by row
+
+    pub(crate) on_dataset_changed: EventEmitter<DatasetChangedEvent, DatasetAction>,
+}
+
+unsafe impl<T> Send for ViewFilterManager<T>
+where
+    T: TryFrom<Row> + Default + Clone + 'static,
+    WeldsError: From<<T as TryFrom<Row>>::Error>,
+{
+}
+
+unsafe impl<T> Sync for ViewFilterManager<T>
+where
+    T: TryFrom<Row> + Default + Clone + 'static,
+    WeldsError: From<<T as TryFrom<Row>>::Error>,
+{
 }
 
 impl<T> ViewFilterManager<T>
 where
-    T: TryFrom<Row> + Default + 'static,
+    T: TryFrom<Row> + Default + Clone + 'static,
     WeldsError: From<<T as TryFrom<Row>>::Error>,
 {
     fn reset(&mut self) {
         self.filterUri = String::default();
         self.filterQuery = None;
-        self._cachedData = HashMap::default();
     }
 
     fn build(filter: &str) -> Self {
@@ -104,11 +124,46 @@ where
     fn mustFilterd(&self, tablename: Option<String>) -> bool {
         tablename.is_some() || self.filterQuery.is_some()
     }
+
+    fn notify_dataset_changed(&mut self, user: &str, reset_cache: bool) {
+        let actions = self.on_dataset_changed.emit(DatasetChangedEvent {
+            user: user.to_string(),
+            resetCache: reset_cache,
+        });
+
+        for action in actions {
+            match action {
+                DatasetAction::ClearCache => {
+                    if let Some(cache) = self.cachedData.get_mut(user) {
+                        cache.clear();
+                    }
+                }
+            }
+        }
+    }
+
+    fn register_dataset_changed(&mut self, user: &str) {
+        let username = user.to_string();
+        self.on_dataset_changed.connect(move |event| {
+            if event.resetCache {
+                if event.user.eq(&username) {
+                    Some(DatasetAction::ClearCache)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        });
+    }
 }
 
 pub(crate) mod ViewCacheFactory {
     use crate::Filtering::CachedViewFilterManager::ViewFilterManager;
-    use std::sync::{Mutex, OnceLock};
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, OnceLock},
+    };
     use welds::{state::DbState, Client, Row, WeldsError};
     use Common::{
         Database::{MsSqlWorker::executeProcessViewFilterQuery, UriQueryKey},
@@ -117,7 +172,7 @@ pub(crate) mod ViewCacheFactory {
 
     pub(crate) struct SingletonReader<T>
     where
-        T: TryFrom<Row> + Default + 'static,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         pub inner: Mutex<ViewFilterManager<T>>,
@@ -128,7 +183,7 @@ pub(crate) mod ViewCacheFactory {
         uri: Option<&str>,
     ) -> &'static SingletonReader<T>
     where
-        T: TryFrom<Row> + Default + 'static,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         instance.get_or_init(|| SingletonReader::<T> {
@@ -136,12 +191,102 @@ pub(crate) mod ViewCacheFactory {
         })
     }
 
+    fn addDataToCache<T>(this: &mut ViewFilterManager<T>, user: &str, row: i64, data: &Vec<T>)
+    where
+        T: TryFrom<Row> + Default + Clone + 'static,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        this.cachedData
+            .entry(user.to_string())
+            .or_insert_with(HashMap::new)
+            .entry(row)
+            .or_insert_with(Vec::new)
+            .extend(data.clone());
+    }
+
+    pub(crate) fn notify_dataset_changed<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        user: &str,
+        reset: bool,
+    ) where
+        T: TryFrom<Row> + Default + Clone + 'static,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let s = getInstance::<T>(instance, None);
+        let mut manager = s.inner.lock().unwrap();
+        manager.notify_dataset_changed(user, reset);
+    }
+
+    pub(crate) fn register_dataset_changed<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        user: &str,
+    ) where
+        T: TryFrom<Row> + Default + Clone + 'static,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let s = getInstance::<T>(instance, None);
+        let mut manager = s.inner.lock().unwrap();
+        manager.register_dataset_changed(user);
+    }
+
+    pub(crate) fn getCachedData<T>(
+        instance: &'static OnceLock<SingletonReader<T>>,
+        user: &str,
+        filterUri: &'static str,
+    ) -> Option<Vec<T>>
+    where
+        T: TryFrom<Row> + Default + Clone + 'static,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
+        let s = getInstance::<T>(instance, None);
+        let mut manager = s.inner.lock().unwrap();
+        let mut mustReset = manager.filterUri.ne(filterUri);
+        if !mustReset {
+            if let Some(query) = manager.filterQuery.as_ref() {
+                mustReset = query.tablefilterquery.properties.sorting.is_some();
+                if !mustReset {
+                    if query.tablefilterquery.properties.startrow.is_some() {
+                        if let Some(data) = manager.cachedData.get(user) {
+                            let mut row = query
+                                .tablefilterquery
+                                .properties
+                                .startrow
+                                .as_ref()
+                                .unwrap()
+                                .minimum;
+                            if row < 1 {
+                                row = 1;
+                            }
+                            if let Some(cache) = data.get(&row) {
+                                if !cache.is_empty() {
+                                    return Some(cache.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(query) = manager.filterQuery.as_ref() {
+            mustReset = mustReset
+                && (query.tablefilterquery.properties.startrow.is_some()
+                    || query.tablefilterquery.properties.sorting.is_some());
+        }
+
+        if mustReset {
+            manager.notify_dataset_changed(user, true);
+        }
+
+        None
+    }
+
     pub(crate) fn createFilterManager<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         filterUri: &'static str,
     ) -> bool
     where
-        T: TryFrom<Row> + Default + 'static,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let s = getInstance::<T>(instance, Some(filterUri));
@@ -152,25 +297,16 @@ pub(crate) mod ViewCacheFactory {
         manager.mustFilterd(tablename)
     }
 
-    pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
-    where
-        T: TryFrom<Row> + Default + 'static,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
-    {
-        let s = getInstance::<T>(instance, None);
-        let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filter);
-    }
-
     pub(crate) async fn getTableFilterResults<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
+        user: &str,
         sqlQuery: &mut String,
         runFilters: bool,
         filterUri: &'static str,
         connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    ) -> anyhow::Result<Vec<T>, WeldsError>
     where
-        T: TryFrom<Row> + Default + 'static,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let s = getInstance(instance, None);
@@ -188,8 +324,20 @@ pub(crate) mod ViewCacheFactory {
                 connector,
             )
             .await?;
-
-            return Ok(results);
+            let data = results
+                .into_iter()
+                .map(|row: DbState<T>| row.into_inner())
+                .collect();
+            if let Some(query) = manager.filterQuery.as_ref() {
+                if let Some(startrow) = query.tablefilterquery.properties.startrow.as_ref() {
+                    let mut row = startrow.minimum;
+                    if row < 1 {
+                        row = 1;
+                    }
+                    addDataToCache(&mut manager, user, row, &data);
+                }
+            }
+            return Ok(data);
         }
 
         Err(WeldsError::Other(anyhow::anyhow!(

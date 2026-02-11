@@ -125,7 +125,7 @@ impl OdbcSupportedType for AggregatedPivotColumns {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "aggregatedPatientCount")]
 pub(crate) struct AggregatedPatientCountResultData {
     #[welds(primary_key)]
@@ -151,7 +151,7 @@ impl OdbcSupportedType for AggregatedPatientCountResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "aggregatedPatients")]
 pub(crate) struct AggregatedPatientsResultData {
     #[welds(primary_key)]

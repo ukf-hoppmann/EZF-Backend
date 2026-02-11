@@ -39,7 +39,11 @@
 #![allow(non_snake_case)]
 
 use function_name::named;
-use std::{any::Any, path::PathBuf, sync::Arc};
+use std::{
+    any::Any,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 use welds::connections::{mssql::MssqlClient, Error};
 use Common::{
     Database::{
@@ -65,6 +69,13 @@ use UseCases::{
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
+};
+
+use crate::{
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        register_dataset_changed, SingletonReader,
+    },
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
 };
 
 #[macro_use]
@@ -162,8 +173,8 @@ impl IOperation for MolgenDb {
     /*
      * This function is used to apply the domain
      */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_src_box().apply()
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_src_box().apply(user)
     }
 
     /*
@@ -193,8 +204,8 @@ impl IDomain for MolgenDb {
     /*
         This function applies the domain of the plugin
     */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_op_box().apply()
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_op_box().apply(user)
     }
 }
 
@@ -285,7 +296,7 @@ impl IDataSource for MolgenDb {
         This function applies the domain of the plugin
     */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -295,6 +306,9 @@ impl IDataSource for MolgenDb {
 
         let request = self.getRequest();
         let operation = request.getOperation();
+        static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
+        register_dataset_changed(&INSTANCE, user);
+
         match operation {
             KindOfOperation::Load => {
                 let rt = tokio::runtime::Runtime::new().unwrap();
@@ -302,6 +316,7 @@ impl IDataSource for MolgenDb {
                 let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
                     let response = LoadResponse::LoadResponse::build(
+                        &INSTANCE,
                         connector,
                         &self.config,
                         request.to_box(),
@@ -319,6 +334,7 @@ impl IDataSource for MolgenDb {
                 let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
                     let response = SaveResponse::SaveResponse::build(
+                        &INSTANCE,
                         connector,
                         &self.config,
                         request.to_box(),

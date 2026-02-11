@@ -268,6 +268,7 @@ fn getInstance() -> &'static SingletonReader {
  * This function is used to run the sequence manager action
  */
 pub fn ApplyPatientManager(
+    user: &str,
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
     callbackHandler: BuildOperationHandling,
@@ -275,7 +276,7 @@ pub fn ApplyPatientManager(
     let s = getInstance();
     let seqManager = s.inner.lock().unwrap();
     let mut domain = seqManager.setup(path, protocol, callbackHandler);
-    if let Ok(response) = domain.apply() {
+    if let Ok(response) = domain.apply(user) {
         return Ok(response);
     }
 

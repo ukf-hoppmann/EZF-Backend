@@ -58,7 +58,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let ref user = options.iter().nth(0).unwrap().to_string();
     let ref sqlCountExpression =
         GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let filter = options.into_iter().nth(2);
@@ -69,7 +69,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     if usergroupSupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
+    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
     if filter.is_some() {
         filterUri = to_static_str(filter.as_ref().unwrap().to_string());
@@ -84,7 +84,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     let ref mut sqlQuery = sqlCountExpression.format(&[&format!("'{}'", processId), elements]);
 
     let patientCountResult = getTableFilterResults::<AggregatedPatientCountResultData>(
-        &INSTANCE, sqlQuery, runFilters, filterUri, connector,
+        &INSTANCE, user, sqlQuery, runFilters, filterUri, connector,
     )
     .await?;
 

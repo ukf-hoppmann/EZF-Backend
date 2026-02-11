@@ -44,8 +44,8 @@ impl UserGroupsConfig {
         result
     }
 
-    pub fn CreateUsernameListFromUserGroups(&self, workingUser: &str) -> String {
-        let workingUserParts = workingUser.split(',').collect::<Vec<&str>>();
+    pub fn CreateUsernameListFromUserGroups(&self, user: &str) -> String {
+        let workingUserParts = user.split(',').collect::<Vec<&str>>();
         let workingUserIdent = format!("{},{}", workingUserParts[0], workingUserParts[1]);
         let workingUserGroup = to_static_str(workingUserParts.last().unwrap().to_string());
 

@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 /// Represents the response for loading data from the database, encapsulating a repository instance.
 ///
 /// # Fields
@@ -13,7 +15,11 @@
 ///
 /// # Usage
 /// Typically used as a response object in use cases where data needs to be loaded from the database and returned in a repository abstraction.
-use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
+use crate::{
+    logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable,
+    Filtering::CachedViewFilterManager::ViewCacheFactory::SingletonReader,
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+};
 use function_name::named;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
@@ -50,6 +56,7 @@ impl IResponse for LoadResponse {
 impl LoadResponse {
     #[named]
     pub(crate) fn build(
+        INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
         connector: &mut MssqlClient,
         _config: &Config,
         requestRef: Box<dyn IRequest>,
@@ -283,6 +290,7 @@ impl LoadResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
+                                        INSTANCE,
                                         &request.queries,
                                         &mut repository,
                                         &transaction,
@@ -393,7 +401,7 @@ impl LoadResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
-                                            &request.queries,
+                                           &request.queries,
                                             &mut repository,
                                             &transaction,
                                         )
