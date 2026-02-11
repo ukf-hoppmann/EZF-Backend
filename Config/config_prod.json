@@ -13,8 +13,8 @@
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
   "allowedOrigins": [
-      "https://localhost",
-      "http://localhost:5173"
+    "https://localhost",
+    "http://localhost:5173"
   ],
   "servicelocation": "/",
   "loglevel": "info",
