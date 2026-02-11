@@ -12,6 +12,7 @@ CREATE OR ALTER VIEW dbo.ProcessValueViewForEnums AS
 	INNER JOIN process_values pv ON
 		pv.process_id = procfrms.process_id
 		AND pv.active = 1
+		AND procfrms.active = 1
 	INNER JOIN forms frms ON 
 		frms.id = procfrms.form_id
 		AND frms.active = 1
