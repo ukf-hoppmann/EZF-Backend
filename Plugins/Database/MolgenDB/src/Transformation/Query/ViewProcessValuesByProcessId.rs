@@ -79,12 +79,16 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetViewProcessValuesByProcessId(
-    INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
+    #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
+        SingletonReader<AggregatedPatientsResultData>,
+    >,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
     let mut runFilters = false;
+    #[cfg(feature = "no_cache_support")]
+    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref user = options.iter().nth(0).unwrap().to_string();

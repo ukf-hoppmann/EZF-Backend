@@ -7,7 +7,7 @@
 /// # Fields
 /// - `filterUri`: The URI string representing the current filter.
 /// - `filterQuery`: The deserialized filter query, if available.
-/// - `cachedData`: A cache mapping row indices to vectors of data objects.
+/// - `_cachedData`: A cache mapping row indices to vectors of data objects.
 ///
 /// # Methods
 /// - `reset`: Resets the filter manager to its default state.
@@ -30,6 +30,7 @@
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use welds::{Row, WeldsError};
+#[cfg(feature = "support_cache")]
 use Common::Helper::EventHandling::{DatasetAction, EventEmitter};
 use Common::{
     Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
@@ -40,6 +41,7 @@ use Common::{
 
 pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
 
+#[cfg(feature = "support_cache")]
 #[derive(Default, Clone)]
 pub(crate) struct DatasetChangedEvent {
     pub(crate) user: String,
@@ -54,8 +56,9 @@ where
 {
     filterUri: String,               // URI string for the filter
     filterQuery: Option<FilterRoot>, // Deserialized filter query
-    cachedData: HashMap<String, HashMap<i64, (String, Vec<T>)>>, // Cache for data objects indexed by row
+    _cachedData: HashMap<String, HashMap<i64, (String, Vec<T>)>>, // Cache for data objects indexed by row
 
+    #[cfg(feature = "support_cache")]
     pub(crate) on_dataset_changed: EventEmitter<DatasetChangedEvent, DatasetAction>,
 }
 
@@ -125,6 +128,7 @@ where
         tablename.is_some() || self.filterQuery.is_some()
     }
 
+    #[cfg(feature = "support_cache")]
     fn notify_dataset_changed(&mut self, user: &str, reset_cache: bool) {
         let actions = self.on_dataset_changed.emit(DatasetChangedEvent {
             user: user.to_string(),
@@ -134,7 +138,7 @@ where
         for action in actions {
             match action {
                 DatasetAction::ClearCache => {
-                    if let Some(cache) = self.cachedData.get_mut(user) {
+                    if let Some(cache) = self._cachedData.get_mut(user) {
                         cache.clear();
                     }
                 }
@@ -142,6 +146,7 @@ where
         }
     }
 
+    #[cfg(feature = "support_cache")]
     fn register_dataset_changed(&mut self, user: &str) {
         let username = user.to_string();
         self.on_dataset_changed.connect(move |event| {
@@ -160,6 +165,9 @@ where
 
 pub(crate) mod ViewCacheFactory {
     use crate::Filtering::CachedViewFilterManager::ViewFilterManager;
+    #[cfg(feature = "no_cache_support")]
+    use std::sync::{Mutex, OnceLock};
+    #[cfg(feature = "support_cache")]
     use std::{
         collections::HashMap,
         sync::{Mutex, OnceLock},
@@ -191,12 +199,13 @@ pub(crate) mod ViewCacheFactory {
         })
     }
 
+    #[cfg(feature = "support_cache")]
     fn addDataToCache<T>(this: &mut ViewFilterManager<T>, user: &str, row: i64, data: &Vec<T>)
     where
         T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
-        this.cachedData
+        this._cachedData
             .entry(user.to_string())
             .or_insert_with(HashMap::new)
             .entry(row)
@@ -205,6 +214,7 @@ pub(crate) mod ViewCacheFactory {
             .extend(data.clone());
     }
 
+    #[cfg(feature = "support_cache")]
     pub(crate) fn notify_dataset_changed<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         user: &str,
@@ -218,6 +228,7 @@ pub(crate) mod ViewCacheFactory {
         manager.notify_dataset_changed(user, reset);
     }
 
+    #[cfg(feature = "support_cache")]
     pub(crate) fn register_dataset_changed<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
         user: &str,
@@ -230,9 +241,10 @@ pub(crate) mod ViewCacheFactory {
         manager.register_dataset_changed(user);
     }
 
+    #[cfg(feature = "support_cache")]
     pub(crate) fn getCachedData<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
-        user: &str,
+        _user: &str,
         filterUri: &'static str,
     ) -> Option<Vec<T>>
     where
@@ -252,7 +264,7 @@ pub(crate) mod ViewCacheFactory {
                 None => true,
             };
             if !mustReset {
-                if let Some(data) = manager.cachedData.get(user) {
+                if let Some(data) = manager._cachedData.get(_user) {
                     let mut row = manager
                         .filterQuery
                         .as_ref()
@@ -277,9 +289,22 @@ pub(crate) mod ViewCacheFactory {
         }
 
         if mustReset {
-            manager.notify_dataset_changed(user, true);
+            manager.notify_dataset_changed(_user, true);
         }
 
+        None
+    }
+
+    #[cfg(feature = "no_cache_support")]
+    pub(crate) fn getCachedData<T>(
+        _instance: &'static OnceLock<SingletonReader<T>>,
+        _user: &str,
+        _filterUri: &'static str,
+    ) -> Option<Vec<T>>
+    where
+        T: TryFrom<Row> + Default + Clone + 'static,
+        WeldsError: From<<T as TryFrom<Row>>::Error>,
+    {
         None
     }
 
@@ -301,7 +326,7 @@ pub(crate) mod ViewCacheFactory {
 
     pub(crate) async fn getTableFilterResults<T>(
         instance: &'static OnceLock<SingletonReader<T>>,
-        user: &str,
+        _user: &str,
         sqlQuery: &mut String,
         runFilters: bool,
         filterUri: &'static str,
@@ -330,13 +355,15 @@ pub(crate) mod ViewCacheFactory {
                 .into_iter()
                 .map(|row: DbState<T>| row.into_inner())
                 .collect();
+
+            #[cfg(feature = "support_cache")]
             if let Some(query) = manager.filterQuery.as_ref() {
                 if let Some(startrow) = query.tablefilterquery.properties.startrow.as_ref() {
                     let mut row = startrow.minimum;
                     if row < 1 {
                         row = 1;
                     }
-                    addDataToCache(&mut manager, user, row, &data);
+                    addDataToCache(&mut manager, _user, row, &data);
                 }
             }
             return Ok(data);

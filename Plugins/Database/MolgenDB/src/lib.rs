@@ -38,12 +38,17 @@
 //! This module is intended to be used as part of a larger plugin-based backend system.
 #![allow(non_snake_case)]
 
-use function_name::named;
-use std::{
-    any::Any,
-    path::PathBuf,
-    sync::{Arc, OnceLock},
+#[cfg(feature = "support_cache")]
+use crate::{
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        register_dataset_changed, SingletonReader,
+    },
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
 };
+use function_name::named;
+#[cfg(feature = "support_cache")]
+use std::sync::OnceLock;
+use std::{any::Any, path::PathBuf, sync::Arc};
 use welds::connections::{mssql::MssqlClient, Error};
 use Common::{
     Database::{
@@ -69,13 +74,6 @@ use UseCases::{
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
-};
-
-use crate::{
-    Filtering::CachedViewFilterManager::ViewCacheFactory::{
-        register_dataset_changed, SingletonReader,
-    },
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
 };
 
 #[macro_use]
@@ -306,9 +304,12 @@ impl IDataSource for MolgenDb {
 
         let request = self.getRequest();
         let operation = request.getOperation();
-        let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
+        #[cfg(feature = "support_cache")]
+        let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+        #[cfg(feature = "support_cache")]
         static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
+        #[cfg(feature = "support_cache")]
         register_dataset_changed(&INSTANCE, systemuser);
 
         match operation {
@@ -317,8 +318,15 @@ impl IDataSource for MolgenDb {
                 let _entered = rt.enter();
                 let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
+                    #[cfg(feature = "support_cache")]
                     let response = LoadResponse::LoadResponse::build(
                         &INSTANCE,
+                        connector,
+                        &self.config,
+                        request.to_box(),
+                    );
+                    #[cfg(feature = "no_cache_support")]
+                    let response = LoadResponse::LoadResponse::build(
                         connector,
                         &self.config,
                         request.to_box(),
@@ -335,8 +343,15 @@ impl IDataSource for MolgenDb {
                 let _entered = rt.enter();
                 let mut connectorResult = establishConnector(&self.config);
                 if let Ok(connector) = connectorResult.as_mut() {
+                    #[cfg(feature = "support_cache")]
                     let response = SaveResponse::SaveResponse::build(
                         &INSTANCE,
+                        connector,
+                        &self.config,
+                        request.to_box(),
+                    );
+                    #[cfg(feature = "no_cache_support")]
+                    let response = SaveResponse::SaveResponse::build(
                         connector,
                         &self.config,
                         request.to_box(),

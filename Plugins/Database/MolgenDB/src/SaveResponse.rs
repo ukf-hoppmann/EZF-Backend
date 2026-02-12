@@ -1,5 +1,3 @@
-use std::sync::OnceLock;
-
 /// Represents the response from a database save operation.
 ///
 /// # Fields
@@ -17,7 +15,17 @@ use std::sync::OnceLock;
 ///
 /// # Usage
 /// Typically used as the response object for save-related use cases in the database plugin, encapsulating both success and error outcomes.
+use crate::logErrorMessage;
+#[cfg(feature = "support_cache")]
+use crate::{
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        notify_dataset_changed, SingletonReader,
+    },
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+};
 use function_name::named;
+#[cfg(feature = "support_cache")]
+use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
@@ -33,15 +41,6 @@ use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
-
-use crate::{
-    logErrorMessage,
-    Filtering::CachedViewFilterManager::ViewCacheFactory::{
-        notify_dataset_changed, SingletonReader,
-    },
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
-};
-
 /*
  * This struct represents the database response
  */
@@ -65,7 +64,9 @@ impl IResponse for SaveResponse {
 impl SaveResponse {
     #[named]
     pub(crate) fn build(
-        INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
+        #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
+            SingletonReader<AggregatedPatientsResultData>,
+        >,
         connector: &mut MssqlClient,
         _config: &Config,
         requestRef: Box<dyn IRequest>,
@@ -86,6 +87,7 @@ impl SaveResponse {
             let params = request.queries[0].split_once(';').unwrap();
             let username = params.0.to_string();
             let queries = vec![params.1.to_string()];
+            #[cfg(feature = "support_cache")]
             let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
             match request.repository {
@@ -107,6 +109,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        #[cfg(feature = "support_cache")]
                                         notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
@@ -172,6 +175,7 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        #[cfg(feature = "support_cache")]
                                         notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
@@ -330,6 +334,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
                                         notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
@@ -377,6 +382,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
                                         notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
@@ -419,6 +425,7 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
                                         notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;

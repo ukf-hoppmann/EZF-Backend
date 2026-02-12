@@ -37,9 +37,9 @@ fn main() {
     };
 
     #[cfg(feature = "login_required")]
-    p!("** User API library with secure login for test or productive use was built",);
+    p!("** [1] User API library with secure login for test or productive use was built",);
     #[cfg(feature = "no_login_required")]
-    p!("** User API library without secure login for development purposes was built",);
+    p!("** [1] User API library without secure login for development purposes was built",);
 
     let mut vars: HashMap<String, String> = HashMap::new();
     let cargo_vec = fs::read("Cargo_template.toml")

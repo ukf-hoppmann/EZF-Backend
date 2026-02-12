@@ -1,5 +1,3 @@
-use std::sync::OnceLock;
-
 /// Represents the response for loading data from the database, encapsulating a repository instance.
 ///
 /// # Fields
@@ -15,12 +13,17 @@ use std::sync::OnceLock;
 ///
 /// # Usage
 /// Typically used as a response object in use cases where data needs to be loaded from the database and returned in a repository abstraction.
+#[cfg(feature = "no_cache_support")]
+use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
+#[cfg(feature = "support_cache")]
 use crate::{
     logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable,
     Filtering::CachedViewFilterManager::ViewCacheFactory::SingletonReader,
     InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
 };
 use function_name::named;
+#[cfg(feature = "support_cache")]
+use std::sync::OnceLock;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
@@ -56,7 +59,9 @@ impl IResponse for LoadResponse {
 impl LoadResponse {
     #[named]
     pub(crate) fn build(
-        INSTANCE: &'static OnceLock<SingletonReader<AggregatedPatientsResultData>>,
+        #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
+            SingletonReader<AggregatedPatientsResultData>,
+        >,
         connector: &mut MssqlClient,
         _config: &Config,
         requestRef: Box<dyn IRequest>,
@@ -289,8 +294,16 @@ impl LoadResponse {
                             transActionResult = async_std::task::block_on(async {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
-                                    let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
+                                    #[cfg(feature = "support_cache")]
+                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
                                         INSTANCE,
+                                        &request.queries,
+                                        &mut repository,
+                                        &transaction,
+                                    )
+                                    .await;
+                                    #[cfg(feature = "no_cache_support")]
+                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
                                         &request.queries,
                                         &mut repository,
                                         &transaction,
