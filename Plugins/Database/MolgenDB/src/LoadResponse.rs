@@ -1,18 +1,19 @@
 /// Represents the response for loading data from the database, encapsulating a repository instance.
 ///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which holds the loaded repository or an error repository.
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which holds the result of the database operation.
 ///
 /// # Implementation Details
 /// - Implements the `IResponse` trait, providing methods to check for and retrieve the repository.
-/// - The `build` function constructs a `LoadResponse` by processing the request and interacting with the database using a transactional approach.
-/// - Depending on the `KindOfRepoType` and `KindOfUserFunction` specified in the request, the appropriate repository is initialized and populated.
-/// - Handles database transactions asynchronously, committing on success or rolling back and logging errors on failure.
-/// - In case of errors, an `ErrorRepository` is created and set as the repository to provide error details.
-/// - Uses logging to trace function invocation and error handling.
+/// - The `build` function constructs a `LoadResponse` based on the provided request and database connection.
+///   - Handles different repository types (`CONFIGUSERGROUPREPO`, `COREDATAREPO`, `RESULTREPO`) and user functions.
+///   - Executes database operations within transactions, committing on success and rolling back on failure.
+///   - On error, logs the error and returns an `ErrorRepository`.
+///   - Uses async operations internally, blocking on their completion.
+///   - Supports conditional cache usage via feature flags (`support_cache`, `no_cache_support`).
 ///
 /// # Usage
-/// Typically used as a response object in use cases where data needs to be loaded from the database and returned in a repository abstraction.
+/// Typically used as a response object in use cases that require loading data from the database and returning a repository abstraction.
 #[cfg(feature = "no_cache_support")]
 use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 #[cfg(feature = "support_cache")]

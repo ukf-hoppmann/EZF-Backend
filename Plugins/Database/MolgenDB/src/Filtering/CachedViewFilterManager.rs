@@ -1,32 +1,46 @@
-/// Manages cached view filters for database queries, supporting deserialization of filter queries,
-/// caching of filtered data, and efficient retrieval based on filter URIs.
+/// Manages view filters and caching for filtered database queries.
 ///
 /// # Type Parameters
-/// - `T`: The data type for cached objects, which must implement `TryFrom<Row>`, `Default`, and `'static`.
+/// - `T`: The type of data row, which must implement `TryFrom<Row>`, `Default`, `Clone`, and `'static`.
+///
+/// # Features
+/// - If the `support_cache` feature is enabled, supports event-driven cache invalidation and per-user data caching.
 ///
 /// # Fields
 /// - `filterUri`: The URI string representing the current filter.
 /// - `filterQuery`: The deserialized filter query, if available.
-/// - `_cachedData`: A cache mapping row indices to vectors of data objects.
+/// - `_cachedData`: A cache of data objects indexed by user and row.
+/// - `on_dataset_changed` (feature = "support_cache"): Event emitter for dataset change notifications.
 ///
 /// # Methods
-/// - `reset`: Resets the filter manager to its default state.
-/// - `build`: Constructs a new filter manager from a filter string.
-/// - `rebuild`: Rebuilds the filter manager with a new filter string, decoding and deserializing the filter query.
+/// - `reset`: Resets the filter URI and query.
+/// - `build`: Constructs a new manager from a filter string.
+/// - `rebuild`: Rebuilds the filter manager state from a filter string, parsing and deserializing the filter query.
 /// - `mustFilterd`: Determines if filtering is required based on the presence of a table name or filter query.
+/// - `notify_dataset_changed` (feature = "support_cache"): Notifies listeners of dataset changes and clears cache if needed.
+/// - `register_dataset_changed` (feature = "support_cache"): Registers a listener for dataset change events.
 ///
-/// # Module: `ViewCacheFactory`
-/// Provides singleton management and caching for `ViewFilterManager` instances, including:
-/// - `SingletonReader`: A thread-safe wrapper around `ViewFilterManager`.
-/// - `getInstance`: Retrieves or initializes a singleton instance for a given filter URI.
-/// - `addDataToCache`: Adds filtered data to the cache for a specific row.
-/// - `getCachedData`: Retrieves cached data for a given filter URI, if available.
-/// - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
-/// - `getTableFilterResults`: Asynchronously executes a filtered query, caches results, and returns the filtered data.
+/// # Safety
+/// - Implements `Send` and `Sync` for concurrent access.
+///
+/// ---
+///
+/// Provides a factory module for managing singleton instances of `ViewFilterManager` and handling cache operations.
+///
+/// # Submodule: `ViewCacheFactory`
+///
+/// - `SingletonReader<T>`: Wrapper for a thread-safe singleton instance of `ViewFilterManager<T>`.
+/// - `getInstance`: Retrieves or initializes the singleton instance.
+/// - `addDataToCache` (feature = "support_cache"): Adds data to the cache for a user and row.
+/// - `notify_dataset_changed` (feature = "support_cache"): Notifies of dataset changes and clears cache as needed.
+/// - `register_dataset_changed` (feature = "support_cache"): Registers a dataset change listener.
+/// - `getCachedData`: Retrieves cached data for a user and filter URI, or triggers cache reset if invalid.
+/// - `createFilterManager`: Initializes or rebuilds the filter manager for a given filter URI.
+/// - `getTableFilterResults`: Executes the filtered query and returns results, updating the cache if enabled.
 ///
 /// # Usage
-/// Designed for use in scenarios where filtered database views need to be cached and efficiently reused,
-/// such as in web backends or data processing pipelines.
+/// Use this module to manage filtered database queries with optional caching and event-driven cache invalidation,
+/// supporting per-user cache and filter state management.
 use base64::{engine::general_purpose, Engine};
 use std::collections::HashMap;
 use welds::{Row, WeldsError};
@@ -36,8 +50,7 @@ use Common::{
     Database::{Filter::FilterQuery::FilterRoot, UriQueryKey},
     Helper::Functions::to_static_str,
     Net::getUrlQueryValueByKey,
-}; // Add this import if EventEmitter is defined in your crate
-   // If EventEmitter is in a different module, adjust the path accordingly.
+};
 
 pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
 

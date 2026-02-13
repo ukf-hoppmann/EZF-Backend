@@ -6,7 +6,7 @@ target
 *.ini*
 *_test.json
 docs/out
-docs/export
+docs/export*
 docs/*.sql
 Config/config.json
 srvlog*.yml

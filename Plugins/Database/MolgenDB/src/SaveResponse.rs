@@ -1,20 +1,25 @@
 /// Represents the response from a database save operation.
 ///
+/// This struct is used to encapsulate the result of a save operation to the database,
+/// including any repository that was affected or created as a result of the operation.
+///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository` that holds the result of the save operation.
 ///
-/// # Implements
-/// - `IResponse`: Provides methods to check for and retrieve the repository.
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, representing
+///   the repository affected by the save operation.
 ///
-/// # Methods
-/// - `build`: Constructs a `SaveResponse` by executing the appropriate database operation based on the request type and user function.
-///   - Handles different repository types (`PERSISTREPO`, `RESULTREPO`) and user functions (e.g., `FORMBYPATIENTID`, `SINGLEPATIENT`, `DATASETIMPORTER`, etc.).
-///   - Manages database transactions, commits on success, and rolls back on failure.
-///   - Logs errors and attaches error information to the repository if operations fail.
-///   - Returns a `SaveResponse` containing the result or error repository.
+/// # Implementation Details
 ///
-/// # Usage
-/// Typically used as the response object for save-related use cases in the database plugin, encapsulating both success and error outcomes.
+/// Implements the `IResponse` trait, providing methods to check for and access the repository.
+/// The `build` function constructs a `SaveResponse` based on the provided request and database
+/// connector, handling different repository types and user functions, and managing transactions
+/// and error logging as needed.
+///
+/// Depending on enabled features (such as `support_cache` or `analysis_db`), additional
+/// functionality such as cache notification or analysis-specific persistence may be included.
+///
+/// Error handling is performed by logging errors and populating the repository with error
+/// information when operations fail.
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{

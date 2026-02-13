@@ -151,6 +151,8 @@ evaluatedConditions AS (
     SELECT *,
         CASE
             WHEN jsonKey IS NULL THEN 1
+
+            -- DATE
             WHEN cmpDate IS NOT NULL AND valueDate IS NOT NULL THEN
                 CASE operator
                     WHEN '='  THEN IIF(cmpDate = valueDate, 1, 0)
@@ -160,10 +162,14 @@ evaluatedConditions AS (
                     WHEN '<'  THEN IIF(cmpDate < valueDate, 1, 0)
                     WHEN '<=' THEN IIF(cmpDate <= valueDate, 1, 0)
                 END
-            WHEN operator = 'LIKE' THEN IIF(cmpValue LIKE rawValue, 1, 0)
-            WHEN operator = 'NOT LIKE' THEN IIF(cmpValue NOT LIKE rawValue, 1, 0)
-            WHEN operator = '=' THEN IIF(cmpValue = rawValue, 1, 0)
-            WHEN operator = '!=' THEN IIF(cmpValue <> rawValue, 1, 0)
+
+            -- STRING
+            WHEN operator = 'LIKE'     THEN IIF(cmpValue COLLATE DATABASE_DEFAULT LIKE rawValue, 1, 0)
+            WHEN operator = 'NOT LIKE' THEN IIF(cmpValue COLLATE DATABASE_DEFAULT NOT LIKE rawValue, 1, 0)
+            WHEN operator = '='        THEN IIF(cmpValue COLLATE DATABASE_DEFAULT = rawValue, 1, 0)
+            WHEN operator = '!='       THEN IIF(cmpValue COLLATE DATABASE_DEFAULT <> rawValue, 1, 0)
+
+            -- NUMBER
             WHEN valueNumber IS NOT NULL THEN
                 CASE operator
                     WHEN '>'  THEN IIF(TRY_CONVERT(FLOAT, cmpValue) > valueNumber, 1, 0)
@@ -171,8 +177,10 @@ evaluatedConditions AS (
                     WHEN '<'  THEN IIF(TRY_CONVERT(FLOAT, cmpValue) < valueNumber, 1, 0)
                     WHEN '<=' THEN IIF(TRY_CONVERT(FLOAT, cmpValue) <= valueNumber, 1, 0)
                 END
-            WHEN operator = 'IS NULL' THEN IIF(cmpValue IS NULL, 1, 0)
-            WHEN operator = 'IS NOT NULL' THEN IIF(cmpValue IS NOT NULL, 1, 0)
+
+            WHEN operator = 'IS NULL'     THEN IIF(cmpValue COLLATE DATABASE_DEFAULT IS NULL, 1, 0)
+            WHEN operator = 'IS NOT NULL' THEN IIF(cmpValue COLLATE DATABASE_DEFAULT IS NOT NULL, 1, 0)
+
             ELSE 0
         END AS conditionMatch
     FROM allValues

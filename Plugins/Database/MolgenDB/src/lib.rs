@@ -1,41 +1,39 @@
-//! # MolgenDB Plugin
+//! # MolgenDB Plugin Library
 //!
-//! This module implements the `MolgenDB` plugin for database operations, providing integration with Microsoft SQL Server via the `welds` and `tiberius` libraries.
+//! This crate implements the MolgenDB plugin for database operations, supporting integration with the EZF-Backend plugin system.
 //!
 //! ## Features
-//! - Implements plugin lifecycle (`IPlugin`): load, unload, setup, and status.
-//! - Supports domain and operation interfaces (`IDomain`, `IOperation`).
-//! - Provides data source interface (`IDataSource`) for database requests.
-//! - Handles configuration loading from plugin config files.
-//! - Establishes and manages SQL Server connections.
-//! - Supports load and save operations with error handling and logging.
+//! - Conditional support for caching via the `support_cache` feature.
+//! - Implements interfaces for plugin lifecycle, domain, operation, and data source handling.
+//! - Provides error logging and response handling for database operations.
 //!
-//! ## Main Structures
-//! - `MolgenDb`: Core struct representing the plugin, holding configuration, request, and connector state.
-//!
-//! ## Traits Implemented
-//! - `IDynamic`: For dynamic casting and plugin management.
-//! - `Clone`, `Send`, `Sync`: For safe sharing and duplication.
-//! - `IOperation`, `IDomain`, `IPlugin`, `IDataSource`: For plugin, domain, operation, and data source behaviors.
-//!
-//! ## Key Functions
-//! - `logErrorMessage`: Logs detailed error messages for debugging and auditing.
-//! - `CreatePlugin`: Factory function to instantiate the plugin.
+//! ## Main Components
+//! - `MolgenDb`: The main struct representing the plugin, implementing traits for plugin, domain, operation, and data source interfaces.
+//! - Error logging utilities for consistent error reporting.
+//! - Plugin lifecycle management (`on_load`, `on_unload`, etc.).
+//! - Request and response handling for database operations (load/save).
 //!
 //! ## Usage
-//! The plugin is declared using the `declare_plugin!` macro and can be loaded/unloaded dynamically by the host application.
-//!
-//! ## Modules
-//! - `DataAccess`, `Filtering`, `InternalData`, `LoadResponse`, `SaveResponse`, `Test`, `Transformation`: Internal modules for various plugin functionalities.
+//! The plugin is declared and instantiated via the `CreatePlugin` function and the `declare_plugin!` macro.
 //!
 //! ## Safety
-//! - Implements `Send` and `Sync` for thread safety.
+//! The `MolgenDb` struct is marked as `Send` and `Sync` via unsafe implementations to allow safe sharing across threads.
+//!
+//! ## Modules
+//! - `DataAccess`: Data access layer for the plugin.
+//! - `Filtering`: Filtering utilities, with optional caching support.
+//! - `InternalData`, `LoadResponse`, `SaveResponse`, `Test`, `Transformation`: Internal modules for various plugin functionalities.
 //!
 //! ## Dependencies
-//! - Relies on external crates such as `welds`, `function_name`, `anyhow`, and `log`.
+//! - Relies on external crates such as `welds`, `anyhow`, `async-std`, and others for database connectivity, error handling, and async operations.
 //!
-//! ## Note
-//! This module is intended to be used as part of a larger plugin-based backend system.
+//! ## Example
+//! ```rust
+//! let plugin = MolgenDB::CreatePlugin();
+//! plugin.on_load();
+//! // Use plugin as needed...
+//! plugin.on_unload();
+//! ```
 #![allow(non_snake_case)]
 
 #[cfg(feature = "support_cache")]

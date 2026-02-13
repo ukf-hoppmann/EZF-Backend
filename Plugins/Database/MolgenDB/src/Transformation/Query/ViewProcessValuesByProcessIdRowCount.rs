@@ -3,28 +3,30 @@
 /// # Arguments
 ///
 /// * `expressions` - A vector of strings containing query options:
-///     - The first element is the working user.
-///     - The second element is the SQL expression template.
-///     - The third element (optional) is the filter URI.
+///     - The first element is the user identifier.
+///     - The second element is the SQL count expression template.
+///     - The third (optional) element is the filter URI.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
 /// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
-/// * `Err(WeldsError)` if an error occurred, such as missing process ID or no rows found.
+/// * `Err(WeldsError)` if an error occurs, such as missing process ID, no rows found, or database errors.
 ///
 /// # Errors
 ///
 /// Returns an error if:
 /// - The process ID cannot be extracted from the filter URI.
 /// - No rows are found for the specified table.
-/// - Any underlying database or formatting error occurs.
+/// - Any database or query execution error occurs.
 ///
-/// # Side Effects
+/// # Behavior
 ///
-/// - May reorganize user groups if user group support is enabled.
-/// - Updates the provided `repository` with the result data.
+/// - Optionally reorganizes user groups if user group support is enabled.
+/// - Applies filters if a filter URI is provided.
+/// - Formats the SQL count expression with the process ID and user group elements.
+/// - Executes the query and stores the result in the provided repository.
 ///
 /// # Example
 ///
