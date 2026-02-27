@@ -97,6 +97,9 @@ struct Process {
     pub process_name: String,
     #[serde(rename = "process_value_id")]
     pub process_value_id: String,
+    #[serde(rename = "process_active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_active: Option<bool>,
     #[serde(rename = "created_at")]
     pub created_at: NaiveDateTime,
     pub forms: Vec<FormData>,
@@ -114,6 +117,9 @@ struct FormData {
     pub form_label: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
+    #[serde(rename = "form_active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form_active: Option<bool>,
     #[serde(rename = "form_fields")]
     pub form_fields: Vec<FormField>,
 }
@@ -136,6 +142,9 @@ struct FormField {
     pub field_mandatory: bool,
     #[serde(rename = "field_order")]
     pub field_order: i32,
+    #[serde(rename = "field_active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_active: Option<bool>,
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
@@ -148,6 +157,7 @@ struct EnumOption {
     pub id: Option<String>,
     pub option: String,
     pub position: i32,
+    pub active: Option<bool>,
 }
 
 pub(crate) async fn DatasetExport(
@@ -248,7 +258,8 @@ pub(crate) async fn DatasetExport(
 
             let processData = Process {
                 process_id: assignedProcessId,
-                process_name: dbProcessData.process_name.as_ref().unwrap().to_string(),
+                process_name: dbProcessData.process_name.clone(),
+                process_active: Some(dbProcessData.active),
                 process_value_id: processValueId.to_string(),
                 created_at: dbProcessData.created_at,
                 forms: Vec::new(),
@@ -260,7 +271,7 @@ pub(crate) async fn DatasetExport(
                 GetQueryExpression(&QueryType::QueryFormListResultData.to_string()).unwrap();
             let formListResult = fetchDataAsync::<FormListResultData>(
                 &formlistExpression,
-                &[processId],
+                &[&false, processId],
                 transaction,
             )
             .await?;
@@ -269,9 +280,10 @@ pub(crate) async fn DatasetExport(
                 let ref formId = formResult.form_id;
 
                 let params = format!(
-                    "{};*;{}:{}:{}",
+                    "{};*;{}:{}:{}:{}",
                     processValueId,
                     formId,
+                    false.to_string(),
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string(),
                 );
@@ -299,6 +311,7 @@ pub(crate) async fn DatasetExport(
                                 form_name: foundForm.form_name.clone(),
                                 form_label: foundForm.form_label.clone(),
                                 form_position: foundForm.form_position,
+                                form_active: foundForm.active,
                                 form_fields: foundForm
                                     .form_fields
                                     .as_ref()
@@ -318,6 +331,7 @@ pub(crate) async fn DatasetExport(
                                             field_value: newFieldValue.clone(),
                                             field_mandatory: field.field_mandatory.unwrap(),
                                             field_order: field.field_order.unwrap(),
+                                            field_active: field.active,
                                             enum_options: field.enum_options.as_ref().map(
                                                 |options| {
                                                     options
@@ -332,6 +346,7 @@ pub(crate) async fn DatasetExport(
                                                                 id: assignedOptionId,
                                                                 option: opt.option.clone(),
                                                                 position: opt.position.unwrap(),
+                                                                active: opt.active,
                                                             }
                                                         })
                                                         .collect()

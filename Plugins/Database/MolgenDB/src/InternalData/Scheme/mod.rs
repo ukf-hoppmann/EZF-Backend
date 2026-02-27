@@ -155,7 +155,7 @@ pub(crate) struct FieldListResultData {
     pub field_name: String,
     pub field_label: String,
     pub field_type: String,
-    pub field_manatory: bool,
+    pub field_mandatory: bool,
     pub field_order: i32,
     pub active: bool,
 }
@@ -181,7 +181,7 @@ impl OdbcSupportedType for FieldListResultData {
                     this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 5 => {
-                    this.field_manatory = cursor.get_data::<bool>(i as u16)?.unwrap();
+                    this.field_mandatory = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 6 => {
                     this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();

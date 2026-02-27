@@ -349,7 +349,10 @@ pub(crate) fn processGetPatientList(
     returnValue
 }
 
-pub(crate) fn getProcessListByTemplate(userIdent: &str) -> Result<Vec<Process>> {
+pub(crate) fn getProcessListByTemplate(
+    userIdent: &str,
+    includeInactives: bool,
+) -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -358,7 +361,7 @@ pub(crate) fn getProcessListByTemplate(userIdent: &str) -> Result<Vec<Process>> 
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
-        let params = "*".to_string();
+        let params = format!("*;{}", includeInactives);
         let response =
             UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
@@ -376,7 +379,11 @@ pub(crate) fn getProcessListByTemplate(userIdent: &str) -> Result<Vec<Process>> 
     returnValue
 }
 
-pub(crate) fn processGetTemplateProcess(userIdent: &str, processId: &str) -> Result<Process> {
+pub(crate) fn processGetTemplateProcess(
+    userIdent: &str,
+    processId: &str,
+    includeInactives: bool,
+) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -385,8 +392,9 @@ pub(crate) fn processGetTemplateProcess(userIdent: &str, processId: &str) -> Res
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{}:{}",
+            "*;{}:{}:{}",
             processId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
         );
         let response =
@@ -413,6 +421,7 @@ pub(crate) fn processGetTemplateForm(
     userIdent: &str,
     processId: &str,
     formId: &str,
+    includeInactives: bool,
 ) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -422,9 +431,10 @@ pub(crate) fn processGetTemplateForm(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{};{}:{}:{}",
+            "*;{};{}:{}:{}:{}",
             processId,
             formId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
@@ -453,6 +463,7 @@ pub(crate) fn processGetFormByFormId(
     userIdent: &str,
     processValueId: &str,
     formId: &str,
+    includeInactives: bool,
 ) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -462,9 +473,10 @@ pub(crate) fn processGetFormByFormId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{}:{}:{}",
+            "{};*;{}:{}:{}:{}",
             processValueId,
             formId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
@@ -488,7 +500,11 @@ pub(crate) fn processGetFormByFormId(
     returnValue
 }
 
-pub(crate) fn processGetProcessById(userIdent: &str, processValueId: &str) -> Result<Process> {
+pub(crate) fn processGetProcessById(
+    userIdent: &str,
+    processValueId: &str,
+    includeInactives: bool,
+) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -497,8 +513,9 @@ pub(crate) fn processGetProcessById(userIdent: &str, processValueId: &str) -> Re
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*:{}",
+            "{};*:{}:{}",
             processValueId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
         );
         let response =

@@ -222,7 +222,6 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                         field_order: fieldResult.fieldPos,
                         active: fieldResult.fieldActive,
                         enum_options: None,
-                        enum_values: None,
                     };
 
                     let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();

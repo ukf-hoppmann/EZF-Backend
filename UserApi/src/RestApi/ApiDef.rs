@@ -520,7 +520,7 @@ pub fn getProcessListById(
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -537,7 +537,17 @@ pub fn getProcessListById(
         let ref userIdent = token.0 .0 .0.to_string();
 
         if isTemplate {
-            result = getProcessListByTemplate(userIdent);
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+
+            result = getProcessListByTemplate(userIdent, isIncludeInactives);
         } else {
             let ref id =
                 getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
@@ -574,7 +584,7 @@ pub fn getProcessListById(
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -592,7 +602,17 @@ pub fn getProcessListById(
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            result = getProcessListByTemplate(userIdent);
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+
+            result = getProcessListByTemplate(userIdent, isIncludeInactives);
         } else {
             let ref id =
                 getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
@@ -654,7 +674,7 @@ pub fn getProcessById(
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -673,9 +693,20 @@ pub fn getProcessById(
 
         let result;
         if isTemplate {
-            result = processGetTemplateProcess(userIdent, id); // processId is meant
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+
+            result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
+        // processId is meant
         } else {
-            result = processGetProcessById(userIdent, id); // processValueId is meant
+            result = processGetProcessById(userIdent, id, false); // processValueId is meant
         }
 
         returnData = match result {
@@ -703,7 +734,7 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -724,9 +755,19 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            result = processGetTemplateProcess(userIdent, id); // processId is meant
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+            result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
+        // processId is meant
         } else {
-            result = processGetProcessById(userIdent, id); // processValueId is meant
+            result = processGetProcessById(userIdent, id, false); // processValueId is meant
         }
 
         returnData = match result {
@@ -781,7 +822,7 @@ pub fn getFormById(
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -804,9 +845,19 @@ pub fn getFormById(
         let ref userIdent = token.0 .0 .0.to_string();
 
         if isTemplate {
-            result = processGetTemplateForm(userIdent, id, formId); // processId is meant
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+            result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
+        // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId, false); // processValueId is meant
         }
 
         returnData = match result {
@@ -834,7 +885,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
     let mut returnData = Json(None);
 
     if let Some(filter) = query {
-        let uri = to_static_str(filter);
+        let uri = to_static_str(filter.to_lowercase());
 
         let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
             .ok_or_else(|| {
@@ -858,9 +909,19 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            result = processGetTemplateForm(userIdent, id, formId); // processId is meant
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(false.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+            result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
+        // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId, false); // processValueId is meant
         }
 
         returnData = match result {

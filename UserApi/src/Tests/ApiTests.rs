@@ -106,7 +106,7 @@ mod tests {
         let _processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
         let _formId = "e884a718-953d-4e25-a9ee-c47af221f3bd";
 
-        let ret = processGetFormByFormId(USER_IDENT, _processValueId, _formId);
+        let ret = processGetFormByFormId(USER_IDENT, _processValueId, _formId, false);
 
         println!("ReturnData: {:#?}", Json(ret));
     }

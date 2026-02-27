@@ -47,10 +47,6 @@ pub struct Field {
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
-    // GKO for compatbility fill enum_values as well
-    #[serde(rename = "enum_values")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enum_values: Option<Vec<String>>,
 }
 
 #[repr(C)]

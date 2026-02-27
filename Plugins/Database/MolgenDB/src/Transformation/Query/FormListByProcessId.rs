@@ -40,13 +40,17 @@ use Infrastructure::Datasource::QueryType;
 async fn CreateForms(
     expression: &str,
     formListResult: &Vec<DbState<FormListResultData>>,
+    includeInactives: bool,
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<Form>, WeldsError> {
     let mut forms = Vec::default();
     for formResult in formListResult.iter() {
-        let fieldListResult =
-            fetchDataAsync::<FieldListResultData>(expression, &[&formResult.form_id], connector)
-                .await?;
+        let fieldListResult = fetchDataAsync::<FieldListResultData>(
+            expression,
+            &[&includeInactives, &formResult.form_id],
+            connector,
+        )
+        .await?;
         let mut form = Form::default();
         form.form_id = Some(formResult.form_id.clone());
         form.form_name = formResult.form_name.clone();
@@ -62,7 +66,7 @@ async fn CreateForms(
             field.field_type = fieldResult.field_type.clone();
             field.field_order = Some(fieldResult.field_order);
             field.active = Some(fieldResult.active);
-            field.field_mandatory = Some(fieldResult.field_manatory);
+            field.field_mandatory = Some(fieldResult.field_mandatory);
             fields.push(field);
         }
         form.form_fields = Some(fields);
@@ -80,7 +84,13 @@ pub(crate) async fn CreateFormlistByProcessId(
 ) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
+    let parameter = first.1.split_once(':');
+    let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
+    let includeInactives = parameter
+        .as_ref()
+        .unwrap()
+        .0
+        .contains(true.to_string().as_str());
 
     let mut formlistExpression = String::default();
     let mut fieldlistExpression = String::default();
@@ -133,15 +143,24 @@ pub(crate) async fn CreateFormlistByProcessId(
         let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
             process.process_id = Some(processId.clone());
-            process.active = foundProcess.1.active;
-            process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
+            process.active = Some(foundProcess.1.active);
+            process.process_name = foundProcess.1.process_name.clone();
         }
 
-        let formListResult =
-            fetchDataAsync::<FormListResultData>(&formlistExpression, &[&processId], connector)
-                .await?;
+        let formListResult = fetchDataAsync::<FormListResultData>(
+            &formlistExpression,
+            &[&includeInactives, &processId],
+            connector,
+        )
+        .await?;
 
-        let forms = CreateForms(&fieldlistExpression, &formListResult, connector).await?;
+        let forms = CreateForms(
+            &fieldlistExpression,
+            &formListResult,
+            includeInactives,
+            connector,
+        )
+        .await?;
         process.forms = Some(forms);
         processInterface = process;
         repository.molgenDbData.push(processInterface);

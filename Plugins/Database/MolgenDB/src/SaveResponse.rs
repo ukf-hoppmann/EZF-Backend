@@ -122,7 +122,7 @@ impl SaveResponse {
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Insert or update form has failed."
+                                                userMessage: "Error while persisting form data."
                                                     .to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
@@ -188,7 +188,7 @@ impl SaveResponse {
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Insert or update patient has failed."
+                                                userMessage: "Error while persisting patient data."
                                                     .to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
@@ -344,7 +344,7 @@ impl SaveResponse {
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading patient and process datasets",
+                                            "Error while importing patient and process datasets",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
@@ -392,7 +392,7 @@ impl SaveResponse {
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading process templates",
+                                            "Error while persisting process templates",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
@@ -435,7 +435,7 @@ impl SaveResponse {
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while inserting or updating user",
+                                            "Error while persisting user",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));

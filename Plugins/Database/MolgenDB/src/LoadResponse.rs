@@ -162,6 +162,7 @@ impl LoadResponse {
                                 if let Ok(transaction) = transactionResult {
                                     let result =
                                     crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
+                                        &request.queries,
                                         &mut repository,
                                         &transaction,
                                     ).await;
