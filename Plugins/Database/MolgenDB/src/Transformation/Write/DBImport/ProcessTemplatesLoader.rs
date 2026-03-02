@@ -275,7 +275,14 @@ async fn InsertFields(
 
         let transactionResult = executeAsync(
             insertFormFieldExpression,
-            &[formId, fieldId, &fieldMandatory, &fieldPosition, userId],
+            &[
+                formId,
+                fieldId,
+                &fieldMandatory,
+                &fieldPosition,
+                &active,
+                userId,
+            ],
             transaction,
         )
         .await?;
