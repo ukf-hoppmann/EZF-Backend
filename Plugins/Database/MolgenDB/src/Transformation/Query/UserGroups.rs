@@ -47,13 +47,13 @@ use Infrastructure::MainSetup::ConfigUsergroupFactory;
 
 pub(crate) async fn CreateUserGroupIds(
     usergroupSupport: bool,
-    workingUser: &str,
+    user: &str,
     connector: &dyn Client,
 ) -> anyhow::Result<String, WeldsError> {
     let elements;
     if usergroupSupport {
         elements = to_static_str(ConfigUsergroupFactory::CreateUsernameListFromUserGroups(
-            workingUser,
+            user,
         ));
     } else {
         elements = to_static_str(IN_SELECT_PART.format(&[USERNAME_COLUMN, USER_TABLENAME]));

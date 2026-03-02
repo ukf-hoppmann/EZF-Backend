@@ -59,7 +59,7 @@ async fn main() {
         }
 
         if config.usergroupsupport && args.usergroups {
-            let usergroupsConfig = functions::initUserGroupsConfiguration();
+            let usergroupsConfig = functions::initUserGroupsConfiguration(&username);
             if usergroupsConfig.is_ok() {
                 println!("Usergroups successfully created.");
             } else {

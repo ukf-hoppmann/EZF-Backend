@@ -13,7 +13,7 @@ pub trait IDomain {
     /*
         This function applies the domain of the plugin
     */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, _user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Err(Error::from(ErrorKind::Unsupported).into())
     }
 

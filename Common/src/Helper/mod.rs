@@ -33,6 +33,7 @@
 //! - The `combine!` macro uses unsafe code to transmute between `&[u8]` and `&str`.
 //! - Platform-specific line endings are handled via conditional compilation.
 pub mod Environment;
+pub mod EventHandling;
 
 #[macro_export]
 macro_rules! do_loop {(

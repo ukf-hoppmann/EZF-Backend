@@ -1,21 +1,36 @@
 /// Represents the response from a database save operation.
 ///
+/// This struct is used to encapsulate the result of a save operation to the database,
+/// including any repository that was affected or created as a result of the operation.
+///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository` that holds the result of the save operation.
 ///
-/// # Implements
-/// - `IResponse`: Provides methods to check for and retrieve the repository.
+/// * `repository` - An optional boxed trait object implementing `IDataRepository`, representing
+///   the repository affected by the save operation.
 ///
-/// # Methods
-/// - `build`: Constructs a `SaveResponse` by executing the appropriate database operation based on the request type and user function.
-///   - Handles different repository types (`PERSISTREPO`, `RESULTREPO`) and user functions (e.g., `FORMBYPATIENTID`, `SINGLEPATIENT`, `DATASETIMPORTER`, etc.).
-///   - Manages database transactions, commits on success, and rolls back on failure.
-///   - Logs errors and attaches error information to the repository if operations fail.
-///   - Returns a `SaveResponse` containing the result or error repository.
+/// # Implementation Details
 ///
-/// # Usage
-/// Typically used as the response object for save-related use cases in the database plugin, encapsulating both success and error outcomes.
+/// Implements the `IResponse` trait, providing methods to check for and access the repository.
+/// The `build` function constructs a `SaveResponse` based on the provided request and database
+/// connector, handling different repository types and user functions, and managing transactions
+/// and error logging as needed.
+///
+/// Depending on enabled features (such as `support_cache` or `analysis_db`), additional
+/// functionality such as cache notification or analysis-specific persistence may be included.
+///
+/// Error handling is performed by logging errors and populating the repository with error
+/// information when operations fail.
+use crate::logErrorMessage;
+#[cfg(feature = "support_cache")]
+use crate::{
+    Filtering::CachedViewFilterManager::ViewCacheFactory::{
+        notify_dataset_changed, SingletonReader,
+    },
+    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+};
 use function_name::named;
+#[cfg(feature = "support_cache")]
+use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{connections::mssql::MssqlClient, TransactStart};
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
@@ -31,9 +46,6 @@ use UseCases::{
     Interfaces::{IRequest::IRequest, IResponse::IResponse},
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
-
-use crate::logErrorMessage;
-
 /*
  * This struct represents the database response
  */
@@ -57,6 +69,9 @@ impl IResponse for SaveResponse {
 impl SaveResponse {
     #[named]
     pub(crate) fn build(
+        #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
+            SingletonReader<AggregatedPatientsResultData>,
+        >,
         connector: &mut MssqlClient,
         _config: &Config,
         requestRef: Box<dyn IRequest>,
@@ -77,6 +92,9 @@ impl SaveResponse {
             let params = request.queries[0].split_once(';').unwrap();
             let username = params.0.to_string();
             let queries = vec![params.1.to_string()];
+            #[cfg(feature = "support_cache")]
+            let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+
             match request.repository {
                 KindOfRepoType::PERSISTREPO => {
                     let mut repository = Box::new(PersistDataRepository::default());
@@ -96,13 +114,15 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        #[cfg(feature = "support_cache")]
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Insert or update form has failed."
+                                                userMessage: "Error while persisting form data."
                                                     .to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
@@ -160,13 +180,15 @@ impl SaveResponse {
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
+                                        #[cfg(feature = "support_cache")]
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Insert or update patient has failed."
+                                                userMessage: "Error while persisting patient data."
                                                     .to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
@@ -317,10 +339,12 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading patient and process datasets",
+                                            "Error while importing patient and process datasets",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
@@ -363,10 +387,12 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading process templates",
+                                            "Error while persisting process templates",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));
@@ -404,10 +430,12 @@ impl SaveResponse {
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
+                                        #[cfg(feature = "support_cache")]
+                                        notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while inserting or updating user",
+                                            "Error while persisting user",
                                             Some(updatingResult.err().unwrap().to_string())
                                                 .as_ref(),
                                         ));

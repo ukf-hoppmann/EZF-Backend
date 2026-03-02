@@ -157,9 +157,10 @@ pub(crate) async fn InsertOrUpdateForm(
                 .await?;
 
                 let params = format!(
-                    "{};*;{}:{}:{}",
+                    "{};*;{}:{}:{}:{}",
                     processValueId,
                     form.form_id.as_ref().unwrap(),
+                    false.to_string(),
                     QueryType::QueryFormListResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string(),
                 );

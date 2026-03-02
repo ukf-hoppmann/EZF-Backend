@@ -1,52 +1,47 @@
-/// Retrieves and processes patient view data for a given process ID, applying optional filters and user group restrictions.
+/// Retrieves and processes patient data associated with a specific process ID, applying optional filtering and caching mechanisms.
 ///
-/// # Arguments
-///
-/// * `expressions` - A vector of strings containing query parameters and expressions:
-///     - Index 0: The working user identifier.
-///     - Index 1: The SQL expression for pivot columns.
-///     - Index 2: The SQL expression for the main table query.
-///     - Index 3: (Optional) Filter URI for additional filtering.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting data will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// # Parameters
+/// - `INSTANCE`: (Feature-dependent) A static or provided instance of `OnceLock<SingletonReader<AggregatedPatientsResultData>>` used for caching.
+/// - `expressions`: A vector of strings containing query parameters:
+///     - User identifier
+///     - SQL expression for pivot columns
+///     - SQL expression for the main table
+///     - Optional filter URI
+/// - `repository`: A mutable reference to a boxed `CoreDataRepository` where the resulting data will be stored.
+/// - `connector`: A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
+/// - `Ok(())` if the operation is successful and data is stored in the repository.
+/// - `Err(WeldsError)` if any error occurs during the process, such as missing process ID, SQL errors, or data parsing issues.
 ///
-/// * `Ok(())` if the operation is successful and data is stored in the repository.
-/// * `Err(WeldsError)` if any error occurs during the process, such as missing process ID, pivot columns, or data parsing issues.
+/// # Behavior
+/// 1. Parses the input expressions to extract user, SQL queries, and filter information.
+/// 2. Handles user group support and reorganizes user groups if enabled.
+/// 3. Applies filter management and attempts to retrieve cached data if available.
+/// 4. If no cache is found, fetches pivot columns and patient data from the database.
+/// 5. Processes and transforms the patient data, including parsing fields and identifiers.
+/// 6. Organizes the data into forms and fields, sorts them, and stores the result in the repository.
+/// 7. Returns an error if no data is found or if any step fails.
 ///
-/// # Details
-///
-/// - Initializes a singleton cache for filtered results.
-/// - Handles user group support and reorganizes user groups if enabled.
-/// - Extracts the process ID from the filter URI.
-/// - Fetches pivot columns and constructs the main SQL query.
-/// - Applies table filters if specified.
-/// - Parses patient data, including core patient information, identifiers, and form fields.
-/// - Handles various field types (string, boolean, date, float, integer, enum) and converts them to appropriate JSON values.
-/// - Organizes fields by forms and sorts them by position.
-/// - Stores the processed view data in the repository if successful.
+/// # Features
+/// - Supports optional caching and filtering based on compile-time features.
+/// - Handles user group logic and dynamic SQL query formatting.
+/// - Robust error handling and data transformation.
 ///
 /// # Errors
-///
-/// Returns a `WeldsError` if:
-/// - The process ID is missing or invalid.
-/// - Pivot columns cannot be retrieved.
-/// - Patient data cannot be parsed.
-/// - No data is found for the given process ID.
+/// - Returns `WeldsError::Other` for various data and parsing errors.
+/// - Returns `WeldsError::RowNowFound` if no relevant data is found.
 ///
 /// # Example
-///
 /// ```ignore
-/// let result = GetViewProcessValuesByProcessId(&expressions, &mut repository, connector).await;
-/// if let Err(e) = result {
-///     eprintln!("Error: {:?}", e);
-/// }
+/// let result = GetViewProcessValuesByProcessId(&INSTANCE, &expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedViewFilterManager::{
-        ViewCacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
+        ViewCacheFactory::{
+            createFilterManager, getCachedData, getTableFilterResults, SingletonReader,
+        },
         STATIC_COLUMN_LABEL,
     },
     InternalData::Scheme::{
@@ -77,16 +72,19 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetViewProcessValuesByProcessId(
+    #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
+        SingletonReader<AggregatedPatientsResultData>,
+    >,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
     let mut runFilters = false;
-    let mut filterUri = "";
+    #[cfg(feature = "no_cache_support")]
+    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref workingUser = options.iter().nth(0).unwrap().to_string();
+    let ref user = options.iter().nth(0).unwrap().to_string();
     let ref sqlPivotColumnsExpression =
         GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
     let ref sqlTableExpression =
@@ -99,45 +97,56 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     if usergroupSupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
+    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
+    let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
-    if filter.is_some() {
-        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+    let filterUri = match filter {
+        Some(uri) => to_static_str(uri.to_string()),
+        None => "",
+    };
+
+    if !filterUri.is_empty() {
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
-    let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
-        .ok_or_else(|| {
-            WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
-        })?;
-
-    let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
-        sqlPivotColumnsExpression,
-        &[processId],
-        connector,
-    )
-    .await?;
-
-    let ref mut pivotColumns = String::default();
-    if !processViewPivotColumns.is_empty() {
-        *pivotColumns = processViewPivotColumns
-            .first()
-            .unwrap()
-            .pivotColumns
-            .clone();
+    let patientResult;
+    let cachedData = getCachedData(&INSTANCE, systemuser, filterUri);
+    if let Some(cache) = cachedData {
+        patientResult = cache;
     } else {
-        Err(WeldsError::Other(anyhow::anyhow!(
-            "No correct pivot columns found for the process view."
-        )))?;
-    };
+        let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| {
+                WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
+            })?;
 
-    let ref mut sqlQuery =
-        sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+        let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
+            sqlPivotColumnsExpression,
+            &[processId],
+            connector,
+        )
+        .await?;
 
-    let patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
-        &INSTANCE, sqlQuery, runFilters, filterUri, connector,
-    )
-    .await?;
+        let ref mut pivotColumns = String::default();
+        if !processViewPivotColumns.is_empty() {
+            *pivotColumns = processViewPivotColumns
+                .first()
+                .unwrap()
+                .pivotColumns
+                .clone();
+        } else {
+            Err(WeldsError::Other(anyhow::anyhow!(
+                "No correct pivot columns found for the process view."
+            )))?;
+        };
+
+        let ref mut sqlQuery =
+            sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
+
+        patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
+            &INSTANCE, systemuser, sqlQuery, runFilters, filterUri, connector,
+        )
+        .await?;
+    }
 
     if !patientResult.is_empty() {
         let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();
@@ -213,7 +222,6 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                         field_order: fieldResult.fieldPos,
                         active: fieldResult.fieldActive,
                         enum_options: None,
-                        enum_values: None,
                     };
 
                     let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();

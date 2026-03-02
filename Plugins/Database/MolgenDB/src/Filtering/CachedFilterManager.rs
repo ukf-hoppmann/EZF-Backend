@@ -168,15 +168,6 @@ pub(crate) mod CacheFactory {
         manager.mustFilterd(tablename)
     }
 
-    pub fn _rebuild<T>(instance: &'static OnceLock<SingletonReader<T>>, filter: &str)
-    where
-        T: IData + Default + 'static,
-    {
-        let s = getInstance::<T>(instance, None);
-        let mut manager = s.inner.lock().unwrap();
-        manager.rebuild(filter);
-    }
-
     pub(crate) async fn getTableFilterResults<T1, T2>(
         instance: &'static OnceLock<SingletonReader<T1>>,
         expressionEnvelope: Option<&String>,

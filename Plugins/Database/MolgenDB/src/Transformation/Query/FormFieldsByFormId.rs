@@ -52,7 +52,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
 ) -> anyhow::Result<Vec<((String, String), (Option<String>, (String, Value)))>, WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
+    let parameter = first.1.split_once(':');
+    let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
+    let includeInactives = parameter
+        .as_ref()
+        .unwrap()
+        .0
+        .contains(true.to_string().as_str());
 
     let mut formlistExpression = String::default();
     let mut fieldlistExpression = String::default();
@@ -102,7 +108,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
         if let Some(foundProcess) = foundProcessOption {
             let formListResult = fetchDataAsync::<FormListResultData>(
                 &formlistExpression,
-                &[&foundProcess.1.id],
+                &[&includeInactives, &foundProcess.1.id],
                 connector,
             )
             .await?;
@@ -121,7 +127,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 let mut fields = Vec::default();
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
                     &fieldlistExpression,
-                    &[&formId],
+                    &[&includeInactives, &formId],
                     connector,
                 )
                 .await?;
@@ -134,7 +140,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_type = fieldResult.field_type.clone();
                     field.field_order = Some(fieldResult.field_order);
                     field.active = Some(fieldResult.active);
-                    field.field_mandatory = Some(fieldResult.field_manatory);
+                    field.field_mandatory = Some(fieldResult.field_mandatory);
                     let fieldEnumTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
                     let fieldEnumType = fieldEnumTypeResult.unwrap();
@@ -143,7 +149,10 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldEnumType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
-                            fieldId, &formId, connector,
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
                         )
                         .await?;
                         if field.enum_options.is_some() {
@@ -319,7 +328,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
 ) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
+    let parameter = first.1.split_once(':');
+    let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
+    let includeInactives = parameter
+        .as_ref()
+        .unwrap()
+        .0
+        .contains(true.to_string().as_str());
 
     let mut formlistExpression = String::default();
     let mut fieldlistExpression = String::default();
@@ -368,7 +383,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
         if let Some(foundProcess) = foundProcessOption {
             let formListResult = fetchDataAsync::<FormListResultData>(
                 &formlistExpression,
-                &[&foundProcess.1.id],
+                &[&includeInactives, &foundProcess.1.id],
                 connector,
             )
             .await?;
@@ -387,7 +402,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 let mut fields = Vec::default();
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
                     &fieldlistExpression,
-                    &[&formId],
+                    &[&includeInactives, &formId],
                     connector,
                 )
                 .await?;
@@ -400,7 +415,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_type = fieldResult.field_type.clone();
                     field.field_order = Some(fieldResult.field_order);
                     field.active = Some(fieldResult.active);
-                    field.field_mandatory = Some(fieldResult.field_manatory);
+                    field.field_mandatory = Some(fieldResult.field_mandatory);
                     let fieldEnumTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
                     let fieldEnumType = fieldEnumTypeResult.unwrap();
@@ -409,22 +424,12 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldEnumType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
-                            fieldId, &formId, connector,
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
                         )
                         .await?;
-                        if field.enum_options.is_some() {
-                            // GKO for compatbility fill enum_values as well
-                            field.enum_values = Some(
-                                field
-                                    .enum_options
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .enumerate()
-                                    .map(|s| s.1.option.clone())
-                                    .collect::<Vec<String>>(),
-                            );
-                        }
                     }
 
                     // get values from database
@@ -450,8 +455,28 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                 )
                                 .await?;
                             }
+                            KindOfFieldType::BOOL => {
+                                field.field_value = super::Entities::BooleanValue::GetBoolValue(
+                                    fieldId,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    connector,
+                                )
+                                .await?;
+                            }
                             KindOfFieldType::INTEGER => {
                                 field.field_value = super::Entities::NumberValue::GetIntValue(
+                                    fieldId,
+                                    &patientId,
+                                    &processValueId,
+                                    &formId,
+                                    connector,
+                                )
+                                .await?;
+                            }
+                            KindOfFieldType::FLOAT => {
+                                field.field_value = super::Entities::NumberValue::GetFloatValue(
                                     fieldId,
                                     &patientId,
                                     &processValueId,
@@ -480,26 +505,6 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         connector,
                                     )
                                     .await?;
-                            }
-                            KindOfFieldType::BOOL => {
-                                field.field_value = super::Entities::BooleanValue::GetBoolValue(
-                                    fieldId,
-                                    &patientId,
-                                    &processValueId,
-                                    &formId,
-                                    connector,
-                                )
-                                .await?;
-                            }
-                            KindOfFieldType::FLOAT => {
-                                field.field_value = super::Entities::NumberValue::GetFloatValue(
-                                    fieldId,
-                                    &patientId,
-                                    &processValueId,
-                                    &formId,
-                                    connector,
-                                )
-                                .await?;
                             }
                             _ => unreachable!(),
                         }

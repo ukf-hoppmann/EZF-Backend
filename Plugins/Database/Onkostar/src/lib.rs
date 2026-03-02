@@ -116,8 +116,8 @@ impl IOperation for Onkostar {
     /*
      * This function is used to apply the domain
      */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_src_box().apply()
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_src_box().apply(user)
     }
 
     /*
@@ -147,8 +147,8 @@ impl IDomain for Onkostar {
     /*
         This function applies the domain of the plugin
     */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_op_box().apply()
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+        self.to_op_box().apply(user)
     }
 }
 
@@ -243,7 +243,7 @@ impl IDataSource for Onkostar {
         This function applies the domain of the plugin
     */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,

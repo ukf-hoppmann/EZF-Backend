@@ -138,6 +138,7 @@ pub mod Factory {
     }
 
     pub fn ApplyPlugin(
+        user: &str,
         pluginname: &'static str,
         path: Option<&str>,
         function: &str,
@@ -160,7 +161,7 @@ pub mod Factory {
                 if let Some(plugin) = unsafe { pluginRef.as_mut() } {
                     let protocol = plugin.buildProtocol(function, params);
                     plugin.domainSetup(path, &protocol);
-                    let responseResult = plugin.getDomain().apply();
+                    let responseResult = plugin.getDomain().apply(user);
                     if let Ok(response) = responseResult {
                         return Ok(response);
                     }

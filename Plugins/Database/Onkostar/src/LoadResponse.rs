@@ -53,7 +53,6 @@ impl LoadResponse {
         if let Some(request) = requestOption {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
-                    // TODO gko implement the data access here ...
                     let mut repository = Box::new(CoreDataRepository::default());
                     let result = crate::DataAccess::PatientReader::loadPizList(
                         config.limitation,

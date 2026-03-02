@@ -48,7 +48,7 @@ impl IDataSource for File {
      * This function is used to apply the domain
      */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,

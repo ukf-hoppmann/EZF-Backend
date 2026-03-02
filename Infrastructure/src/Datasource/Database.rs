@@ -50,7 +50,7 @@ impl IDataSource for Database {
         This function applies the domain of the plugin
     */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,

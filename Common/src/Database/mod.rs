@@ -83,7 +83,8 @@ custom_derive! {
         FId = 0x2,
         Table = 0x3,
         Filter = 0x4,
-        Template = 0x5
+        Template = 0x5,
+        IncludeInactives = 0x6,
     }
 }
 
@@ -414,7 +415,7 @@ pub mod MsSqlWorker {
         connector: &dyn Client,
     ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
     where
-        T: TryFrom<Row>,
+        T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error>,
     {
         let ref filterExpression =

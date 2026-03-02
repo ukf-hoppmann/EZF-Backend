@@ -52,17 +52,20 @@ use crate::{
     InternalData::{
         KindOfFieldType,
         Scheme::{
-            EnumOptionsResultData, FieldIdByFieldNameResultData, FormIdByFormNameResultData,
-            FormValueIdResultData, ProcessIdByProcessNameResultData,
-            ProcessValueIdByPatientIdAndProcessIdResultData, ProcessformByIdResultData,
+            FieldIdByFieldNameResultData, FormIdByFormNameResultData, FormValueIdResultData,
+            ProcessIdByProcessNameResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
+            ProcessformByIdResultData,
         },
     },
-    Transformation::Write::Entities::{
-        BooleanValue::{InvalidateBooleanValue, SetBoolValue},
-        DatetimeValue::{InvalidateDatetimeValue, SetDateValue, SetDatetimeValue},
-        EnumValue::{InvalidateEnumValue, SetEnumValue},
-        NumberValue::{InvalidateNumberValue, SetFloatValue, SetIntValue},
-        TextValue::{InvalidateTextValue, SetTextValue},
+    Transformation::Write::{
+        DBImport::ImportEnumOptions,
+        Entities::{
+            BooleanValue::{InvalidateBooleanValue, SetBoolValue},
+            DatetimeValue::{InvalidateDatetimeValue, SetDateValue, SetDatetimeValue},
+            EnumValue::{InvalidateEnumValue, SetEnumValue},
+            NumberValue::{InvalidateNumberValue, SetFloatValue, SetIntValue},
+            TextValue::{InvalidateTextValue, SetTextValue},
+        },
     },
 };
 use chrono::{NaiveDateTime, Timelike};
@@ -409,7 +412,13 @@ async fn InsertForms(
             form.form_label = Some(formName.clone());
         }
 
-        let active = (form.active.is_none() || form.active.unwrap()) as i32;
+        let active = match form.active {
+            Some(a) => a,
+            None => {
+                form.active = Some(true);
+                true
+            }
+        };
 
         let expression =
             GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
@@ -434,8 +443,8 @@ async fn InsertForms(
                 formId,
                 formName,
                 form.form_label.as_ref().unwrap(),
-                userId,
                 &active,
+                userId,
             ],
             transaction,
         )
@@ -545,22 +554,18 @@ async fn InsertFields(
         }
         if field.enum_options.is_some() {
             enumOptions = field.enum_options.clone();
-            // GKO for compatbility fill enum_values as well
-            field.enum_values = Some(
-                enumOptions
-                    .as_ref()
-                    .unwrap()
-                    .iter()
-                    .enumerate()
-                    .map(|s| s.1.option.clone())
-                    .collect::<Vec<String>>(),
-            );
         }
         if field.field_mandatory.is_some() {
             fieldMandatory = field.field_mandatory.unwrap();
         }
 
-        let active = (field.active.is_none() || field.active.unwrap()) as i32;
+        let active = match field.active {
+            Some(a) => a,
+            None => {
+                field.active = Some(true);
+                true
+            }
+        };
 
         let expression =
             GetQueryExpression(&QueryType::QueryFieldIdByFieldNameResultData.to_string()).unwrap();
@@ -588,8 +593,8 @@ async fn InsertFields(
                 fieldLabel.as_ref().unwrap(),
                 &fieldAbbreviation,
                 &fieldType,
-                userId,
                 &active,
+                userId,
             ],
             transaction,
         )
@@ -600,46 +605,15 @@ async fn InsertFields(
         if let Ok(fieldEnumType) = fieldEnumTypeResult {
             match fieldEnumType {
                 KindOfFieldType::ENUM => {
-                    if let Some(enums) = enumOptions.as_ref() {
-                        let expression =
-                            GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string())
-                                .unwrap();
-                        let optionResult = fetchDataAsync::<EnumOptionsResultData>(
-                            &expression,
-                            &[fieldId, formId],
-                            transaction,
-                        )
-                        .await?;
-                        for enumOption in enums.iter() {
-                            let enumOptionId;
-                            let foundEnumOptionId = optionResult
-                                .iter()
-                                .find(|s| s.enum_option.eq(&enumOption.option));
-                            if foundEnumOptionId.is_none() {
-                                if enumOption.id.is_none() {
-                                    enumOptionId = Some(uuid::Uuid::new_v4().to_string());
-                                } else {
-                                    enumOptionId = enumOption.id.clone();
-                                }
-                            } else {
-                                enumOptionId = Some(foundEnumOptionId.unwrap().id.clone());
-                            }
-
-                            let transactionResult = executeAsync(
-                                insertEnumOptionExpression,
-                                &[
-                                    enumOptionId.as_ref().unwrap(),
-                                    fieldId,
-                                    &enumOption.option,
-                                    enumOption.position.as_ref().unwrap(),
-                                    userId,
-                                ],
-                                transaction,
-                            )
-                            .await?;
-                            *affectedRows += transactionResult.rows_affected();
-                        }
-                    }
+                    *affectedRows += ImportEnumOptions(
+                        insertEnumOptionExpression,
+                        fieldId,
+                        formId,
+                        userId,
+                        enumOptions.as_mut(),
+                        transaction,
+                    )
+                    .await?;
                 }
                 _ => {}
             }

@@ -37,11 +37,11 @@ impl IOperation for Load {
     /*
      * This function is used to apply the domain
      */
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         if self.dataSource.is_some() {
             // let op = self.dataSource.as_ref().unwrap().as_ref();
             // return op.apply();
-            return self.dataSource.as_mut().unwrap().apply();
+            return self.dataSource.as_mut().unwrap().apply(user);
         }
 
         Err(Error::from(ErrorKind::Other).into())

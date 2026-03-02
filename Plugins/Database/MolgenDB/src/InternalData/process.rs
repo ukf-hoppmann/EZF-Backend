@@ -22,10 +22,11 @@ use Common::Database::Odbc::OdbcSupportedType;
 pub(crate) struct DBProcess {
     #[welds(primary_key)]
     pub id: String,
-    pub process_name: Option<String>,
-    pub active: Option<bool>,
+    pub process_name: String,
+    pub active: bool,
     pub created_by: String,
     pub created_at: NaiveDateTime,
+    pub changed_at: NaiveDateTime,
 }
 
 impl OdbcSupportedType for DBProcess {
@@ -40,10 +41,10 @@ impl OdbcSupportedType for DBProcess {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
-                    this.process_name = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                    this.process_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 3 => {
-                    this.active = Some(cursor.get_data::<bool>(i as u16)?.unwrap());
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 4 => {
                     this.created_by = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -53,6 +54,24 @@ impl OdbcSupportedType for DBProcess {
                         .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
                         .unwrap();
                     this.created_at = chrono::NaiveDate::from_ymd_opt(
+                        ts.year as i32,
+                        ts.month as u32,
+                        ts.day as u32,
+                    )
+                    .unwrap()
+                    .and_hms_micro_opt(
+                        ts.hour as u32,
+                        ts.minute as u32,
+                        ts.second as u32,
+                        ts.fraction as u32,
+                    )
+                    .unwrap();
+                }
+                6 => {
+                    let ts = cursor
+                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
+                        .unwrap();
+                    this.changed_at = chrono::NaiveDate::from_ymd_opt(
                         ts.year as i32,
                         ts.month as u32,
                         ts.day as u32,

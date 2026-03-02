@@ -1,21 +1,43 @@
-WITH formListResultData AS (
-SELECT DISTINCT
-	prc_forms.id AS id
-	,prc_forms.form_id AS form_id
-	,frms.form_name AS form_name
-	,frms.form_label AS form_label
-	,prc_forms.form_position AS form_position
-	,frms.active AS active
-FROM process_forms prc_forms
-INNER JOIN processes procs ON
-	procs.id = prc_forms.process_id
-INNER JOIN forms frms ON
-	frms.id = prc_forms.form_id
-WHERE
-	prc_forms.process_id = @p1
-	AND prc_forms.active = 1
-	AND procs.active = 1
-	AND frms.active = 1
+DECLARE @includeInactive BIT = @p1;
+
+WITH FilteredProcesses AS (
+	SELECT *
+	FROM processes
+	WHERE id = @p2
+),
+
+FilteredForms AS (
+    SELECT *
+    FROM (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY id
+                ORDER BY changed_at DESC
+            ) rn
+        FROM forms
+    ) f
+    WHERE
+        (@includeInactive = 0 AND active = 1)
+        OR
+        (@includeInactive = 1 AND rn = 1)
+),
+
+formListResultData AS (
+	SELECT *
+	FROM process_forms
+	WHERE process_id = @p2
 )
-SELECT DISTINCT * FROM formListResultData
-ORDER BY formListResultData.form_position ASC
+
+SELECT
+    pf.id,
+    pf.form_id,
+    f.form_name,
+    f.form_label,
+    pf.form_position,
+    f.active
+FROM formListResultData pf
+INNER JOIN FilteredProcesses p
+    ON p.id = pf.process_id
+INNER JOIN FilteredForms f
+    ON f.id = pf.form_id
+ORDER BY pf.form_position ASC;

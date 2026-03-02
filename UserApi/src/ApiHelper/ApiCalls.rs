@@ -85,7 +85,8 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
             WriteToDBType::UpdateFormValues.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -119,7 +120,8 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
             path.to_string_lossy().to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -158,7 +160,8 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
             WriteToDBType::InsertProcessForms.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -198,7 +201,9 @@ pub fn processSystemtUser(
     processPersistUser(username, userAsJson, isSystemUser)
 }
 
-pub fn processInitUsergroupsConfiguration() -> anyhow::Result<Box<dyn IResponse>, String> {
+pub fn processInitUsergroupsConfiguration(
+    username: &str,
+) -> anyhow::Result<Box<dyn IResponse>, String> {
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::ProcessInitUserGroups.to_string(),
         &format!(
@@ -208,7 +213,8 @@ pub fn processInitUsergroupsConfiguration() -> anyhow::Result<Box<dyn IResponse>
         ),
     );
 
-    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let responseResult =
+        UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
     let response = match responseResult {
         Ok(response) => response,
         Err(_) => {
@@ -243,7 +249,8 @@ pub(crate) fn processPersistUser(
         ),
     );
 
-    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let responseResult =
+        UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
     let response = match responseResult {
         Ok(response) => response,
         Err(_) => {
@@ -290,7 +297,8 @@ pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> R
     );
 
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let responseResult =
+        UseCases::ApplyPatientManager(userIdent, None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
         if response.hasRepository() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -327,7 +335,8 @@ pub(crate) fn processGetPatientList(
     );
 
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-    let responseResult = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+    let responseResult =
+        UseCases::ApplyPatientManager(userIdent, None, &protocol, BuildOperationHandler);
     if let Ok(response) = responseResult.as_ref() {
         if response.hasRepository() {
             if let Ok(json) = response.getRepository().to_json(true) {
@@ -340,7 +349,10 @@ pub(crate) fn processGetPatientList(
     returnValue
 }
 
-pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
+pub(crate) fn getProcessListByTemplate(
+    userIdent: &str,
+    includeInactives: bool,
+) -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -349,8 +361,9 @@ pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
-        let params = "*".to_string();
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let params = format!("*;{}", includeInactives);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -366,7 +379,11 @@ pub(crate) fn getProcessListByTemplate() -> Result<Vec<Process>> {
     returnValue
 }
 
-pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
+pub(crate) fn processGetTemplateProcess(
+    userIdent: &str,
+    processId: &str,
+    includeInactives: bool,
+) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -375,11 +392,13 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{}:{}",
+            "*;{}:{}:{}",
             processId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -398,7 +417,12 @@ pub(crate) fn processGetTemplateProcess(processId: &str) -> Result<Process> {
     returnValue
 }
 
-pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Form> {
+pub(crate) fn processGetTemplateForm(
+    userIdent: &str,
+    processId: &str,
+    formId: &str,
+    includeInactives: bool,
+) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -407,14 +431,16 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{};{}:{}:{}",
+            "*;{};{}:{}:{}:{}",
             processId,
             formId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -433,7 +459,12 @@ pub(crate) fn processGetTemplateForm(processId: &str, formId: &str) -> Result<Fo
     returnValue
 }
 
-pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Result<Form> {
+pub(crate) fn processGetFormByFormId(
+    userIdent: &str,
+    processValueId: &str,
+    formId: &str,
+    includeInactives: bool,
+) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -442,14 +473,16 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{}:{}:{}",
+            "{};*;{}:{}:{}:{}",
             processValueId,
             formId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -467,7 +500,11 @@ pub(crate) fn processGetFormByFormId(processValueId: &str, formId: &str) -> Resu
     returnValue
 }
 
-pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
+pub(crate) fn processGetProcessById(
+    userIdent: &str,
+    processValueId: &str,
+    includeInactives: bool,
+) -> Result<Process> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -476,11 +513,13 @@ pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*:{}",
+            "{};*:{}:{}",
             processValueId,
+            includeInactives,
             QueryType::QueryFormListResultData.to_string(),
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -499,7 +538,10 @@ pub(crate) fn processGetProcessById(processValueId: &str) -> Result<Process> {
     returnValue
 }
 
-pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Process>> {
+pub(crate) fn processGetProcessListByPatientId(
+    userIdent: &str,
+    patientId: &str,
+) -> Result<Vec<Process>> {
     let mut returnValue: Result<Vec<Process>> =
         Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -509,7 +551,8 @@ pub(crate) fn processGetProcessListByPatientId(patientId: &str) -> Result<Vec<Pr
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = patientId;
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -549,7 +592,8 @@ pub(crate) fn processGetViewByProcessIdRowCount(
             QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -588,7 +632,8 @@ pub(crate) fn processGetViewByProcessId(
             QueryType::QueryProcessViewPivotTable.to_string(),
             filter
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -634,8 +679,9 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::InsertFormValues.to_string(),
                 WriteToDBType::UpdateFormValues.to_string(),
             );
-            let response =
-                UseCases::Plugin::Factory::ApplyPlugin(pluginname, None, &function, &params);
+            let response = UseCases::Plugin::Factory::ApplyPlugin(
+                username, pluginname, None, &function, &params,
+            );
 
             if let Ok(response) = response.as_ref() {
                 if response.hasRepository() {
@@ -689,7 +735,8 @@ pub(crate) fn processPersistPatient(
             ),
         );
 
-        let response = UseCases::ApplyPatientManager(None, &protocol, BuildOperationHandler);
+        let response =
+            UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {

@@ -126,7 +126,7 @@ impl IDomain for Panels {
      * This function is used to apply the domain of the plugin
      */
     #[named]
-    fn apply(&mut self) -> anyhow::Result<Box<dyn IResponse>> {
+    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -135,7 +135,7 @@ impl IDomain for Panels {
         );
 
         if self.operation.is_some() {
-            return self.operation.as_mut().unwrap().apply();
+            return self.operation.as_mut().unwrap().apply(user);
         }
 
         Err(Error::from(ErrorKind::Other).into())

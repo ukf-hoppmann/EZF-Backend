@@ -22,7 +22,6 @@ pub mod SecureHttp;
 pub fn getUrlQueryValueByKey(queryUri: &'static str, key: &str) -> Option<String> {
     queryUri
         .trim()
-        //        .to_lowercase()
         .split('&')
         .find(|s| s.starts_with(&format!("{}=", key.to_lowercase())))
         .and_then(|s| s.split('=').nth(1))

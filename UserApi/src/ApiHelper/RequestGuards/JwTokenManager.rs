@@ -329,19 +329,18 @@ impl JwTokenManager {
                 &[&format!("\x1b[34m{:?}\x1b[0m", cookie)],
             );
 
-            let mut result = true;
-
             // !!this is a temporary solution for a simple user management (GKO)
-            if mainConfig.usergroupsupport {
-                // Check if the user has a valid user group
-                result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
-                result = result
-                    && CreateUserGroupConfiguration(
-                        jwt,
-                        &mainConfig.oiusergroupkeys,
-                        &userident,
-                        self.simulatedusergroup.as_ref(),
-                    );
+            let mut result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
+            if result && mainConfig.usergroupsupport {
+                result = CreateUserGroupConfiguration(
+                    jwt,
+                    &mainConfig.oiusergroupkeys,
+                    &userident,
+                    self.simulatedusergroup.as_ref(),
+                );
+            } else if !result {
+                cookies.remove(cookie.clone());
+                cookieValue = None;
             }
 
             if result {
