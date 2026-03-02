@@ -155,7 +155,7 @@ async fn InsertForms(
         if processform.is_empty() {
             let transactionResult = executeAsync(
                 insertProcessFormsExpression,
-                &[processId, formId, &formPosition, userId],
+                &[processId, formId, &formPosition, &active, userId],
                 transaction,
             )
             .await?;

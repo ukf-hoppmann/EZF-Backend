@@ -62,6 +62,8 @@ use Entities::Data::{
 };
 use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
 
+const DEFAULT_INCLUDE_INACTIVES: bool = false;
+
 #[derive(Default, rocket::form::FromForm, JsonSchema)]
 pub struct QuerySearch {
     pub(crate) testparams: String,
@@ -539,7 +541,7 @@ pub fn getProcessListById(
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(
@@ -604,7 +606,7 @@ pub fn getProcessListById(
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(
@@ -695,7 +697,7 @@ pub fn getProcessById(
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(
@@ -757,7 +759,7 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(
@@ -847,7 +849,7 @@ pub fn getFormById(
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(
@@ -911,7 +913,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
         if isTemplate {
             let ref isIncludeinactivesStr =
                 getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(false.to_string());
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
             let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
                 Err(NetworkResponse::BadRequest(

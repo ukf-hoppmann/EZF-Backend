@@ -18,10 +18,20 @@ WITH enumOptionsResultData AS (
 ),
 
 FilteredFormFields AS (
-	SELECT *
-	FROM form_fields
-	WHERE field_id = @p2
-		AND form_id = @p3
+    SELECT *
+    FROM (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY id
+                ORDER BY changed_at DESC
+            ) rn
+        FROM form_fields
+        WHERE 
+            field_id = @p2
+            AND form_id = @p3
+          --AND (@includeInactive = 1 OR active = 1)
+    ) ff
+    WHERE rn = 1
 )
 
 SELECT
