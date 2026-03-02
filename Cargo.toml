@@ -21,7 +21,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
-version = "1.12.147"
+version = "1.13.0"
 
 [profile.dev]
 opt-level = 0
