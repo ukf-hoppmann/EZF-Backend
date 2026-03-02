@@ -392,6 +392,15 @@ then
     exit 1
 fi
 
+if ! run_git_push
+then
+    echo -e "\n"
+    echo -e "#####################################"
+    echo -e "#### Git push failed. Check for errors"
+    run_versionUpdate_rollback
+    exit 1
+fi
+
 
 
 #### build the docker container 
