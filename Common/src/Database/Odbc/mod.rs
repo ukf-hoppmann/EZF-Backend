@@ -32,15 +32,17 @@
 //! The singleton connection is protected by a `Mutex` to ensure safe concurrent access.
 pub(crate) mod Connector;
 pub(crate) mod Engine;
-use odbc::{safe::AutocommitMode, Cursor};
+use odbc::safe::AutocommitMode;
+#[cfg(feature = "db_odbc")]
+use odbc::Cursor;
 use std::error::Error;
-
+#[cfg(feature = "db_odbc")]
 pub trait Extract {
     fn extract<T>(&mut self, cols: i16) -> anyhow::Result<T, Box<dyn Error>>
     where
         T: OdbcSupportedType;
 }
-
+#[cfg(feature = "db_odbc")]
 impl<'s, 'a: 's, S: 's, AC: AutocommitMode> Extract for Cursor<'s, 'a, 'a, S, AC> {
     fn extract<T>(&mut self, cols: i16) -> anyhow::Result<T, Box<dyn Error>>
     where
@@ -49,7 +51,6 @@ impl<'s, 'a: 's, S: 's, AC: AutocommitMode> Extract for Cursor<'s, 'a, 'a, S, AC
         OdbcSupportedType::extract_from_row(self, cols)
     }
 }
-
 pub trait OdbcSupportedType
 where
     Self: Sized,
