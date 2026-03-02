@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #TODO adapt BACKEND_VERSION
-BACKEND_VERSION=1.12.147
+BACKEND_VERSION="1.12.148"
 
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
@@ -47,6 +47,7 @@ rm -rf $BASE_DIR/target/release/incremental
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 echo "++               Initializing usergroups...            ++"
 echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
+# ./BackendSrv -g
 cargo run --release -q -- -g    # create initial user groups from database
 
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
