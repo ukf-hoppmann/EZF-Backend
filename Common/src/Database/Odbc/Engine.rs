@@ -38,19 +38,20 @@
 #[cfg(feature = "db_odbc")]
 pub(crate) mod OdbcQueryFacotry {
     extern crate odbc;
-    use odbc::{ safe::AutocommitMode, * };
+    use odbc::{safe::AutocommitMode, *};
     use std::error::Error;
     use welds_connections::ExecuteResult;
 
-    use crate::Database::Odbc::{ Extract, OdbcSupportedType };
+    use crate::Database::Odbc::{Extract, OdbcSupportedType};
 
     fn bindParameter<'c, T>(
         sql: &str,
         parameter_index: u16,
-        value: &'c T
-    )
-        -> anyhow::Result<String, Box<dyn Error>>
-        where T: OdbcType<'c>, T: ?Sized
+        value: &'c T,
+    ) -> anyhow::Result<String, Box<dyn Error>>
+    where
+        T: OdbcType<'c>,
+        T: ?Sized,
     {
         let mut newSql = sql.to_string();
         let sqlType = T::sql_data_type();
@@ -78,48 +79,36 @@ pub(crate) mod OdbcQueryFacotry {
             }
             ffi::SqlDataType::SQL_CHAR | ffi::SqlDataType::SQL_VARCHAR => {
                 let ref data = unsafe {
-                    // std::ffi::CString
-                    //     ::from_raw(value.value_ptr() as *mut i8)
-                    //     .to_string_lossy()
-                    //     .to_string();
                     #[cfg(feature = "without_docker")]
                     {
-                        std::ffi::CString
-                            ::from_raw(value.value_ptr() as *mut i8)
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
                             .to_string_lossy()
                             .to_string()
                     }
                     #[cfg(feature = "docker")]
                     {
                         // Fallback for other platforms, assuming UTF-8 string
-                        std::ffi::CString
-                            ::from_raw(value.value_ptr() as *mut u8)
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
                             .to_string_lossy()
                             .to_string()
                     }
                 };
                 newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
             }
-            | ffi::SqlDataType::SQL_DATE
+            ffi::SqlDataType::SQL_DATE
             | ffi::SqlDataType::SQL_TIME
             | ffi::SqlDataType::SQL_TIMESTAMP => {
                 let ref data = unsafe {
-                    // std::ffi::CString
-                    //     ::from_raw(value.value_ptr() as *mut i8)
-                    //     .to_string_lossy()
-                    //     .to_string();
                     #[cfg(feature = "without_docker")]
                     {
-                        std::ffi::CString
-                            ::from_raw(value.value_ptr() as *mut i8)
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
                             .to_string_lossy()
                             .to_string()
                     }
                     #[cfg(feature = "docker")]
                     {
                         // Fallback for other platforms, assuming UTF-8 string
-                        std::ffi::CString
-                            ::from_raw(value.value_ptr() as *mut u8)
+                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
                             .to_string_lossy()
                             .to_string()
                     }
@@ -135,10 +124,11 @@ pub(crate) mod OdbcQueryFacotry {
     pub(crate) fn LoadData<T, AC>(
         sql: &str,
         params: &[&(impl OdbcType<'static> + Clone + 'static)],
-        connector: &Connection<'_, AC>
-    )
-        -> anyhow::Result<Vec<T>, Box<dyn Error>>
-        where T: OdbcSupportedType, AC: AutocommitMode
+        connector: &Connection<'_, AC>,
+    ) -> anyhow::Result<Vec<T>, Box<dyn Error>>
+    where
+        T: OdbcSupportedType,
+        AC: AutocommitMode,
     {
         let mut newSql = String::default();
         for (i, param) in params.into_iter().enumerate() {
@@ -177,9 +167,10 @@ pub(crate) mod OdbcQueryFacotry {
     pub(crate) fn Execute<AC>(
         sql: &str,
         params: &[&(impl OdbcType<'static> + Clone + 'static)],
-        connector: &Connection<'_, AC>
+        connector: &Connection<'_, AC>,
     ) -> anyhow::Result<ExecuteResult, Box<dyn Error>>
-        where AC: AutocommitMode
+    where
+        AC: AutocommitMode,
     {
         let mut newSql = String::default();
         let mut result = ExecuteResult::new(0);

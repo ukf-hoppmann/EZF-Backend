@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod databasetests {
+mod odbc_databasetests {
     use crate::{
         DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::PatientResultData,
     };
