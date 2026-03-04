@@ -15,6 +15,7 @@ FROM (
         AND frms.active = 1
     JOIN form_fields frmfields
         ON frmfields.form_id = procfrms.form_id
+        AND frmfields.active = 1
     JOIN fields flds
         ON flds.id = frmfields.field_id
         AND flds.active = 1
