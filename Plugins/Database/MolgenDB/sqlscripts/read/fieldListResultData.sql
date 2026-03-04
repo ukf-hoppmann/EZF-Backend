@@ -17,13 +17,12 @@ WITH FilteredForms AS (
     WHERE rn = 1
 ),
 
--- Felder filtern und pro Feldname die letzte Version auswählen
 FilteredFields AS (
     SELECT *
     FROM (
         SELECT *,
             ROW_NUMBER() OVER (
-                PARTITION BY field_name   -- pro Feldname nur eine Version
+                PARTITION BY field_name
                 ORDER BY changed_at DESC
             ) rn
         FROM fields
@@ -32,7 +31,6 @@ FilteredFields AS (
     WHERE rn = 1
 ),
 
--- Form-Felder Beziehung filtern
 FilteredFormFields AS (
     SELECT *
     FROM (
@@ -43,12 +41,11 @@ FilteredFormFields AS (
             ) rn
         FROM form_fields
         WHERE form_id = @p2
-          --AND (@includeInactive = 1 OR active = 1)
+            AND (@includeInactive = 1 OR active = 1)
     ) ff
     WHERE rn = 1
 ),
 
--- Finale Auswahl mit deduplizierung nach field_name
 fieldListResultData AS (
     SELECT
         fld.id,
@@ -59,8 +56,8 @@ fieldListResultData AS (
         ff.field_position AS field_order,
         fld.active,
         ROW_NUMBER() OVER (
-            PARTITION BY fld.field_name      -- hier deduplizieren nach field_name
-            ORDER BY ff.field_position ASC   -- oder changed_at DESC falls Position egal
+            PARTITION BY fld.field_name
+            ORDER BY ff.field_position ASC
         ) rn_name
     FROM FilteredFormFields ff
     INNER JOIN FilteredForms f

@@ -29,7 +29,7 @@ FilteredFormFields AS (
         WHERE 
             field_id = @p2
             AND form_id = @p3
-          --AND (@includeInactive = 1 OR active = 1)
+            AND (@includeInactive = 1 OR active = 1)
     ) ff
     WHERE rn = 1
 )
