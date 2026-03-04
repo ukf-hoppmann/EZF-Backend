@@ -388,7 +388,7 @@ then
     echo -e "\n"
     echo -e "#####################################"
     echo -e "#### Commit failed. Check for errors"
-    run_versionUpdate_rollback
+    # run_versionUpdate_rollback
     exit 1
 fi
 
