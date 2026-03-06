@@ -64,6 +64,8 @@ pub(crate) struct FieldValue {
     pub datevalue: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enumvalue: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formformvalue: Option<String>,
     // ───────── STATIC / Zukunft ─────────
     // #[serde(flatten)]
     // pub extra: HashMap<String, Value>,

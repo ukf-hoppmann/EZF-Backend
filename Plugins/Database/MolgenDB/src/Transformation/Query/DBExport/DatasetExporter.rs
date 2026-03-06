@@ -148,6 +148,9 @@ struct FormField {
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
+    #[serde(rename = "field_options")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_options: Option<Vec<FieldOption>>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -157,6 +160,15 @@ struct EnumOption {
     pub id: Option<String>,
     pub option: String,
     pub position: i32,
+    pub active: Option<bool>,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FieldOption {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub option: String,
     pub active: Option<bool>,
 }
 
@@ -346,6 +358,25 @@ pub(crate) async fn DatasetExport(
                                                                 id: assignedOptionId,
                                                                 option: opt.option.clone(),
                                                                 position: opt.position.unwrap(),
+                                                                active: opt.active,
+                                                            }
+                                                        })
+                                                        .collect()
+                                                },
+                                            ),
+                                            field_options: field.field_options.as_ref().map(
+                                                |options| {
+                                                    options
+                                                        .iter()
+                                                        .map(|opt| {
+                                                            let assignedOptionId = match isTemplate
+                                                            {
+                                                                true => None,
+                                                                false => opt.id.clone(),
+                                                            };
+                                                            FieldOption {
+                                                                id: assignedOptionId,
+                                                                option: opt.option.clone(),
                                                                 active: opt.active,
                                                             }
                                                         })

@@ -1,49 +1,112 @@
-/// Imports enumeration options for a specific field and form into the database.
+/// Provides functions for importing and inserting form values, enum options, and field options into the database.
 ///
-/// This asynchronous function processes a list of `EnumOption` values, checks if each option already exists,
-/// generates a new UUID if necessary, and inserts or updates the option in the database using the provided SQL expression.
-/// The number of affected rows is accumulated in `affectedRows`.
+/// # Modules
+/// - `DatasetImporter`: Handles dataset import operations.
+/// - `Patient`: Handles patient-related import operations.
+/// - `ProcessDataset`: Handles dataset processing operations.
+/// - `ProcessTemplatesLoader`: Handles template loading for processes.
 ///
-/// # Arguments
-/// * `fieldId` - The ID of the field for which enum options are being imported.
-/// * `formId` - The ID of the form associated with the field.
-/// * `userId` - The ID of the user performing the import.
-/// * `enumOptions` - An optional reference to a vector of `EnumOption` values to import.
-/// * `affectedRows` - A mutable reference to a counter tracking the number of affected rows.
-/// * `insertEnumOptionExpression` - The SQL expression used to insert or update enum options.
-/// * `transaction` - The database transaction client.
+/// # Functions
 ///
-/// # Returns
-/// Returns a `Result` containing the total number of affected rows or a `WeldsError` if an error occurs.
+/// ## `InsertFormFormValues`
+/// Inserts form values for a patient and process into the database.
 ///
-/// # Errors
-/// Returns an error if fetching existing enum options or executing the insert/update operation fails.
+/// - `patientId`: The ID of the patient.
+/// - `processValueId`: The ID of the process value.
+/// - `formValueId`: The ID of the form value.
+/// - `field`: The field to insert.
+/// - `insertFormFormValuesExpression`: The SQL expression for insertion.
+/// - `userId`: The ID of the user performing the operation.
+/// - `transaction`: The database transaction client.
 ///
-/// # Example
-/// ```rust
-/// let affected_rows = 0;
-/// let result = ImportEnumOptions(
-///     &field_id,
-///     &form_id,
-///     &user_id,
-///     Some(&enum_options),
-///     &mut affected_rows,
-///     &insert_expression,
-///     &transaction_client,
-/// ).await?;
-/// ```
+/// Returns the number of affected rows or an error.
+///
+/// ## `ImportEnumOptions`
+/// Imports enum options for a field and form into the database.
+///
+/// - `insertEnumOptionExpression`: The SQL expression for inserting enum options.
+/// - `fieldId`: The ID of the field.
+/// - `formId`: The ID of the form.
+/// - `userId`: The ID of the user performing the operation.
+/// - `enumOptions`: The enum options to import.
+/// - `transaction`: The database transaction client.
+///
+/// Returns the number of affected rows or an error.
+///
+/// ## `ImportFieldOptions`
+/// Imports field options for a field and form into the database.
+///
+/// - `insertFieldOptionExpression`: The SQL expression for inserting field options.
+/// - `fieldId`: The ID of the field.
+/// - `formId`: The ID of the form.
+/// - `userId`: The ID of the user performing the operation.
+/// - `fieldOptions`: The field options to import.
+/// - `transaction`: The database transaction client.
+///
+/// Returns the number of affected rows or an error.
 pub(crate) mod DatasetImporter;
 pub(crate) mod Patient;
 pub(crate) mod ProcessDataset;
 pub(crate) mod ProcessTemplatesLoader;
 
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::{EnumOptionsResultData, FieldOptionsResultData, FormValueIdResultData},
 };
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::FieldCore::EnumOption;
+use Entities::Data::FieldCore::{EnumOption, Field, FieldOption};
 use Infrastructure::Datasource::QueryType;
+
+pub(crate) async fn InsertFormFormValues(
+    patientId: &String,
+    processValueId: &String,
+    formValueId: &String,
+    field: &Field,
+    insertFormFormValuesExpression: &str,
+    userId: &String,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let fieldId = field.field_id.as_ref().unwrap();
+    let fieldOption = match field.field_options.as_ref() {
+        Some(options) => {
+            if !field.field_value.is_null() {
+                let found = options.iter().find(|o| {
+                    o.id.as_ref()
+                        .unwrap()
+                        .eq(&field.field_value.as_str().unwrap_or(""))
+                });
+                found
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+    if let Some(formFieldOption) = fieldOption {
+        let ref option = formFieldOption.option;
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+        let childFormValueIdResult = fetchDataAsync::<FormValueIdResultData>(
+            &expression,
+            &[patientId, processValueId, option],
+            transaction,
+        )
+        .await?;
+        if !childFormValueIdResult.is_empty() {
+            let childFormValueId = &childFormValueIdResult.first().unwrap().id;
+            let transactionResult = executeAsync(
+                insertFormFormValuesExpression,
+                &[formValueId, childFormValueId, fieldId, userId],
+                transaction,
+            )
+            .await?;
+            affectedRows += transactionResult.rows_affected();
+        }
+    }
+    Ok(affectedRows)
+}
 
 pub(crate) async fn ImportEnumOptions(
     insertEnumOptionExpression: &str,
@@ -95,6 +158,70 @@ pub(crate) async fn ImportEnumOptions(
                         fieldId,
                         &enumOption.option,
                         enumOption.position.as_ref().unwrap(),
+                        &active,
+                        userId,
+                    ],
+                    transaction,
+                )
+                .await?;
+                affectedRows += transactionResult.rows_affected();
+            }
+        }
+        _ => (),
+    }
+
+    Ok(affectedRows)
+}
+
+pub(crate) async fn ImportFieldOptions(
+    insertFieldOptionExpression: &str,
+    fieldId: &String,
+    formId: &String,
+    userId: &String,
+    fieldOptions: Option<&mut Vec<FieldOption>>,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    match fieldOptions {
+        Some(fields) => {
+            let expression =
+                GetQueryExpression(&QueryType::QueryFieldOptionsResultData.to_string()).unwrap(); // GKO - TODO: Create separate query and result data for field options
+            let optionResult = fetchDataAsync::<FieldOptionsResultData>(
+                &expression,
+                &[&false, fieldId, formId],
+                transaction,
+            )
+            .await?;
+
+            for fieldOption in fields.into_iter() {
+                let fieldOptionId;
+                let foundFieldOptionId = optionResult
+                    .iter()
+                    .find(|s| s.id.eq(fieldOption.id.as_ref().unwrap_or(&String::new())));
+                if foundFieldOptionId.is_none() {
+                    if fieldOption.id.is_none() {
+                        fieldOptionId = uuid::Uuid::new_v4().to_string();
+                    } else {
+                        fieldOptionId = fieldOption.id.as_ref().unwrap().clone();
+                    }
+                } else {
+                    fieldOptionId = foundFieldOptionId.unwrap().id.clone();
+                }
+
+                let active = match fieldOption.active {
+                    Some(a) => a,
+                    None => {
+                        fieldOption.active = Some(true);
+                        true
+                    }
+                };
+
+                let transactionResult = executeAsync(
+                    insertFieldOptionExpression,
+                    &[
+                        &fieldOptionId,
+                        fieldId,
+                        &fieldOption.option,
                         &active,
                         userId,
                     ],

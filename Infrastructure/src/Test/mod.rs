@@ -506,7 +506,7 @@ mod infrastructuretests {
                 "{}|{}",
                 KindOfDatabase::MolgenDB.to_string(),
                 format!(
-                    "{};{};{};{}:{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
+                    "{};{};{};{}:{}:{}:{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
                     TEST_PVAL_ID,
                     TEST_PAT_ID,
                     TEST_PROC_ID,
@@ -515,6 +515,8 @@ mod infrastructuretests {
                     WriteToDBType::UpdateProcessValues.to_string(),
                     WriteToDBType::InsertFormValues.to_string(),
                     WriteToDBType::UpdateFormValues.to_string(),
+                    WriteToDBType::InsertFormFormValues.to_string(),
+                    WriteToDBType::UpdateFormFormValues.to_string(),
                 )
             ),
         )

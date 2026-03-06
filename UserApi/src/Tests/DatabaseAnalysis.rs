@@ -33,12 +33,14 @@ fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData,
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}",
             mainConfig.systemuser,
             WriteToDBType::InsertProcessValues.to_string(),
             WriteToDBType::UpdateProcessValues.to_string(),
             WriteToDBType::InsertFormValues.to_string(),
             WriteToDBType::UpdateFormValues.to_string(),
+            WriteToDBType::InsertFormFormValues.to_string(),
+            WriteToDBType::UpdateFormFormValues.to_string(),
         );
         let response = UseCases::Plugin::Factory::ApplyPlugin(
             &mainConfig.systemuser,

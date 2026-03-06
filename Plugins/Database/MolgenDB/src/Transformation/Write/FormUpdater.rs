@@ -77,10 +77,12 @@ pub(crate) async fn InsertOrUpdateForm(
     let ref userId = user.first().unwrap().id;
 
     let ref mut affectedRows = 0;
-    let ref mut insertFormValuesExpression = String::default();
-    let ref mut updateFormValuesExpression = String::default();
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
+    let ref mut insertFormValuesExpression = String::default();
+    let ref mut updateFormValuesExpression = String::default();
+    let ref mut insertFormFormValuesExpression = String::default();
+    let ref mut updateFormFormValuesExpression = String::default();
 
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
@@ -101,6 +103,12 @@ pub(crate) async fn InsertOrUpdateForm(
                 }
                 WriteToDBType::UpdateFormValues => {
                     *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::InsertFormFormValues => {
+                    *insertFormFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateFormFormValues => {
+                    *updateFormFormValuesExpression = GetWriteExpression(expression).unwrap();
                 }
                 _ => unimplemented!(),
             }
@@ -151,6 +159,7 @@ pub(crate) async fn InsertOrUpdateForm(
                     patientId,
                     processValueId,
                     formValueId,
+                    insertFormFormValuesExpression,
                     affectedRows,
                     transaction,
                 )

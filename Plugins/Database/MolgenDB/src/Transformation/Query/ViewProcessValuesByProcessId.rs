@@ -98,7 +98,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
     let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
-    let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+    //let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
     let filterUri = match filter {
         Some(uri) => to_static_str(uri.to_string()),
@@ -110,7 +110,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     }
 
     let patientResult;
-    let cachedData = getCachedData(&INSTANCE, systemuser, filterUri);
+    let cachedData = getCachedData(&INSTANCE, user, filterUri);
     if let Some(cache) = cachedData {
         patientResult = cache;
     } else {
@@ -143,7 +143,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
             sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
 
         patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
-            &INSTANCE, systemuser, sqlQuery, runFilters, filterUri, connector,
+            &INSTANCE, user, sqlQuery, runFilters, filterUri, connector,
         )
         .await?;
     }
@@ -222,6 +222,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                         field_order: fieldResult.fieldPos,
                         active: fieldResult.fieldActive,
                         enum_options: None,
+                        field_options: None,
                     };
 
                     let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();
@@ -275,6 +276,15 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                             if fieldResult.enumvalue.is_some() {
                                 serde_json::Value::from(
                                     fieldResult.enumvalue.as_ref().unwrap().clone(),
+                                )
+                            } else {
+                                serde_json::Value::Null
+                            }
+                        }
+                        Ok(FilterTableKey::FORM) => {
+                            if fieldResult.formformvalue.is_some() {
+                                serde_json::Value::from(
+                                    fieldResult.formformvalue.as_ref().unwrap().clone(),
                                 )
                             } else {
                                 serde_json::Value::Null

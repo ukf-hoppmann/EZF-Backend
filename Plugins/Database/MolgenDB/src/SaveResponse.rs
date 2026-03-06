@@ -92,8 +92,8 @@ impl SaveResponse {
             let params = request.queries[0].split_once(';').unwrap();
             let username = params.0.to_string();
             let queries = vec![params.1.to_string()];
-            #[cfg(feature = "support_cache")]
-            let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
+            // #[cfg(feature = "support_cache")]
+            // let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
             match request.repository {
                 KindOfRepoType::PERSISTREPO => {
@@ -115,7 +115,8 @@ impl SaveResponse {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
                                         #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &systemuser, true);
+                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -181,7 +182,8 @@ impl SaveResponse {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
                                         #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &systemuser, true);
+                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorResult = updatingResult.err().unwrap().to_string();
@@ -340,7 +342,8 @@ impl SaveResponse {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
                                         #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &systemuser, true);
+                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -388,7 +391,8 @@ impl SaveResponse {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
                                         #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &systemuser, true);
+                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(
@@ -431,7 +435,8 @@ impl SaveResponse {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
                                         #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &systemuser, true);
+                                        notify_dataset_changed(INSTANCE, &username, true);
+                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
                                         let errorRepo = Box::new(ErrorRepository::new(

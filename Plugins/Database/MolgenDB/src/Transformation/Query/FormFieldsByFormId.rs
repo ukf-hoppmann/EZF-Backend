@@ -141,13 +141,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_order = Some(fieldResult.field_order);
                     field.active = Some(fieldResult.active);
                     field.field_mandatory = Some(fieldResult.field_mandatory);
-                    let fieldEnumTypeResult =
+                    let fieldTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
-                    let fieldEnumType = fieldEnumTypeResult.unwrap();
+                    let fieldType = fieldTypeResult.unwrap();
 
                     // get options for enumerations
                     let fieldId = field.field_id.as_ref().unwrap();
-                    if KindOfFieldType::ENUM == fieldEnumType {
+                    if KindOfFieldType::ENUM == fieldType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
                             fieldId,
                             &formId,
@@ -155,25 +155,20 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             connector,
                         )
                         .await?;
-                        if field.enum_options.is_some() {
-                            // GKO for compatbility fill enum_values as well
-                            field.enum_values = Some(
-                                field
-                                    .enum_options
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .enumerate()
-                                    .map(|s| s.1.option.clone())
-                                    .collect::<Vec<String>>(),
-                            );
-                        }
+                    } else if KindOfFieldType::FORM == fieldType {
+                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
+                        )
+                        .await?;
                     }
 
                     // get values from database
                     let mut formValueId = None;
                     if (patientId != "*") && !processValueId.is_empty() {
-                        match fieldEnumType {
+                        match fieldType {
                             KindOfFieldType::ENUM => {
                                 field.field_value = super::Entities::EnumValue::GetEnumValueAsId(
                                     fieldId,
@@ -301,7 +296,24 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     ),
                                 ));
                             }
-                            _ => unreachable!(),
+                            KindOfFieldType::FORM => {
+                                field.field_value = super::Entities::FormValue::GetChildFormAsId(
+                                    fieldId,
+                                    &patientId,
+                                    &processValueId,
+                                    &mut formValueId,
+                                    connector,
+                                )
+                                .await?;
+                                formIds.push((
+                                    (fieldId.clone(), field.field_name.clone()),
+                                    (
+                                        formValueId,
+                                        ("child_form".to_string(), field.field_value.clone()),
+                                    ),
+                                ));
+                            }
+                            _ => unimplemented!(),
                         }
                     }
 
@@ -416,14 +428,22 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_order = Some(fieldResult.field_order);
                     field.active = Some(fieldResult.active);
                     field.field_mandatory = Some(fieldResult.field_mandatory);
-                    let fieldEnumTypeResult =
+                    let fieldTypeResult =
                         field.field_type.to_uppercase().parse::<KindOfFieldType>();
-                    let fieldEnumType = fieldEnumTypeResult.unwrap();
+                    let fieldType = fieldTypeResult.unwrap();
 
                     // get options for enumerations
                     let fieldId = field.field_id.as_ref().unwrap();
-                    if KindOfFieldType::ENUM == fieldEnumType {
+                    if KindOfFieldType::ENUM == fieldType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
+                        )
+                        .await?;
+                    } else if KindOfFieldType::FORM == fieldType {
+                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
                             fieldId,
                             &formId,
                             includeInactives,
@@ -434,7 +454,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
 
                     // get values from database
                     if (patientId != "*") && !processValueId.is_empty() {
-                        match fieldEnumType {
+                        match fieldType {
                             KindOfFieldType::ENUM => {
                                 field.field_value = super::Entities::EnumValue::GetEnumValueAsId(
                                     fieldId,
@@ -506,7 +526,16 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     )
                                     .await?;
                             }
-                            _ => unreachable!(),
+                            KindOfFieldType::FORM => {
+                                field.field_value = super::Entities::FormValue::GetChildFormAsId(
+                                    fieldId,
+                                    &patientId,
+                                    &processValueId,
+                                    connector,
+                                )
+                                .await?;
+                            }
+                            _ => unimplemented!(),
                         }
                     }
 

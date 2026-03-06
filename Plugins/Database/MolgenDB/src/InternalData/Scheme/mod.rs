@@ -236,6 +236,40 @@ impl OdbcSupportedType for EnumOptionsResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
+#[welds(table = "fieldOptionsResultData")]
+pub(crate) struct FieldOptionsResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub option_name: String,
+    pub active: bool,
+}
+
+impl OdbcSupportedType for FieldOptionsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.option_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "processformByIdResultData")]
 pub(crate) struct ProcessformByIdResultData {
     #[welds(primary_key)]
@@ -602,6 +636,36 @@ impl OdbcSupportedType for EnumOptionResultData {
                     this.option = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "childFormValueResultData")]
+pub(crate) struct ChildFormValueResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub formValueId: String,
+}
+
+impl OdbcSupportedType for ChildFormValueResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
                     this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),

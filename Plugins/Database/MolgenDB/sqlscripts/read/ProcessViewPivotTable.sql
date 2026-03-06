@@ -41,7 +41,7 @@ WITH baseValues AS (
         pat.date_of_birth,
         pat.sex,
         CAST(flds.id AS NVARCHAR(36)) AS columnLabel,
-        COALESCE(tv.value, ev.enumValue, CONVERT(NVARCHAR(50), nv.value), CONVERT(NVARCHAR(50), bv.value), CONVERT(NVARCHAR(10), dtv.start, 120)) AS compareValue,
+        COALESCE(tv.value, ev.enumValue, CONVERT(NVARCHAR(50), ffv.child_form_value_id), CONVERT(NVARCHAR(50), nv.value), CONVERT(NVARCHAR(50), bv.value), CONVERT(NVARCHAR(10), dtv.start, 120)) AS compareValue,
         flds.field_type AS fieldType,
         CAST(dtv.start AS DATE) AS dateCompareValue,
         (
@@ -60,7 +60,8 @@ WITH baseValues AS (
                 bv.value AS boolvalue,
                 dtv.start AS datevalue,
                 nv.value AS numbervalue,
-                ev.enumValue AS enumvalue
+                ev.enumValue AS enumvalue,
+                CONVERT(NVARCHAR(50), ffv.child_form_value_id) AS formformvalue
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
         ) AS fieldJson
     FROM process_values pv
@@ -74,6 +75,7 @@ WITH baseValues AS (
     LEFT JOIN number_values nv ON nv.form_value_id = fv.id AND nv.field_id = flds.id AND nv.active = 1
     LEFT JOIN boolean_values bv ON bv.form_value_id = fv.id AND bv.field_id = flds.id AND bv.active = 1
     LEFT JOIN datetime_values dtv ON dtv.form_value_id = fv.id AND dtv.field_id = flds.id AND dtv.active = 1
+    LEFT JOIN form_form_values ffv ON ffv.form_value_id = fv.id AND ffv.field_id = flds.id AND ffv.active = 1
     WHERE pv.active = 1
       AND pv.process_id = @processId
 ),
