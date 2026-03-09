@@ -1,71 +1,16 @@
 {
   "function_modules": [
-    [
-      {
-        "key": "GetTemplateProcessList"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetFormListByProcessId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetFormFieldsByFormId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetProcessListByPatientId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetViewByProcessIdRowCount"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "GetViewByProcessId"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "PersistProcessForm"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "DatasetExporter"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "DatasetImporter"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "ProcessTemplateImporter"
-      },
-      "ProcessTracker"
-    ],
-    [
-      {
-        "key": "PersistAllPatientsForAnalysis"
-      },
-      "ProcessTracker"
-    ]
+    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
+    [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
+    [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
+    [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
+    [{ "key": "GetViewByProcessIdRowCount" }, "ProcessTracker"],
+    [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
+    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
+    [{ "key": "DatasetExporter" }, "ProcessTracker"],
+    [{ "key": "DatasetImporter" }, "ProcessTracker"],
+    [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
+    [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
   "allowedOrigins": [
     "https://localhost",
