@@ -37,12 +37,18 @@ use crate::{
             FieldIdByFieldNameResultData, FormIdByFormNameResultData, ProcessformByIdResultData,
         },
     },
-    Transformation::Write::DBImport::{ImportEnumOptions, ProcessDataset::InsertOrUpdateProcess},
+    Transformation::Write::DBImport::{
+        ImportEnumOptions, ImportFieldOptions, ProcessDataset::InsertOrUpdateProcess,
+    },
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::{FieldCore::EnumOption, FormCore::Form, ProcessCore::Process};
+use Entities::Data::{
+    FieldCore::{EnumOption, FieldOption},
+    FormCore::Form,
+    ProcessCore::Process,
+};
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 type Root = Vec<Process>;
@@ -56,6 +62,7 @@ async fn InsertTemplates(
     insertProcessFormsExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
@@ -77,6 +84,7 @@ async fn InsertTemplates(
             insertProcessFormsExpression,
             insertFieldExpression,
             insertEnumOptionExpression,
+            insertFieldOptionExpression,
             insertFormFieldExpression,
             transaction,
         )
@@ -94,6 +102,7 @@ async fn InsertForms(
     insertProcessFormsExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
@@ -168,6 +177,7 @@ async fn InsertForms(
             affectedRows,
             insertFieldExpression,
             insertEnumOptionExpression,
+            insertFieldOptionExpression,
             insertFormFieldExpression,
             transaction,
         )
@@ -183,12 +193,14 @@ async fn InsertFields(
     affectedRows: &mut u64,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut fieldPosition = 0;
     let mut fieldMandatory: bool = false;
     let mut enumOptions: Option<Vec<EnumOption>> = None;
+    let mut fieldOptions: Option<Vec<FieldOption>> = None;
     let formId = form.form_id.as_ref().unwrap();
 
     for field in form.form_fields.as_mut().unwrap().iter_mut() {
@@ -208,6 +220,9 @@ async fn InsertFields(
         }
         if field.enum_options.is_some() {
             enumOptions = field.enum_options.clone();
+        }
+        if field.field_options.is_some() {
+            fieldOptions = field.field_options.clone();
         }
         if field.field_mandatory.is_some() {
             fieldMandatory = field.field_mandatory.unwrap();
@@ -269,6 +284,17 @@ async fn InsertFields(
                     )
                     .await?;
                 }
+                KindOfFieldType::FORM => {
+                    *affectedRows += ImportFieldOptions(
+                        insertFieldOptionExpression,
+                        fieldId,
+                        formId,
+                        userId,
+                        fieldOptions.as_mut(),
+                        transaction,
+                    )
+                    .await?;
+                }
                 _ => {}
             }
         }
@@ -314,6 +340,7 @@ pub(crate) async fn LoadProcessTemplates(
     let ref mut insertFieldExpression = String::default();
     let ref mut insertProcessExpression = String::default();
     let ref mut insertEnumOptionExpression = String::default();
+    let ref mut insertFieldOptionExpression = String::default();
     let ref mut insertFormFieldExpression = String::default();
     let ref mut insertProcessFormsExpression = String::default();
 
@@ -337,6 +364,9 @@ pub(crate) async fn LoadProcessTemplates(
                 }
                 WriteToDBType::InsertEnumOption => {
                     *insertEnumOptionExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::InsertFieldOption => {
+                    *insertFieldOptionExpression = GetWriteExpression(expression).unwrap();
                 }
                 WriteToDBType::InsertFormField => {
                     *insertFormFieldExpression = GetWriteExpression(expression).unwrap();
@@ -364,6 +394,7 @@ pub(crate) async fn LoadProcessTemplates(
                 insertProcessFormsExpression,
                 insertFieldExpression,
                 insertEnumOptionExpression,
+                insertFieldOptionExpression,
                 insertFormFieldExpression,
                 transaction,
             )

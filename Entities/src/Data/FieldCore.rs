@@ -47,6 +47,9 @@ pub struct Field {
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
+    #[serde(rename = "field_options")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_options: Option<Vec<FieldOption>>,
 }
 
 #[repr(C)]
@@ -58,6 +61,16 @@ pub struct EnumOption {
     pub option: String,
     #[serde(rename = "position")]
     pub position: Option<i32>,
+    #[serde(rename = "active")]
+    pub active: Option<bool>,
+}
+#[repr(C)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FieldOption {
+    #[serde(rename = "id")]
+    pub id: Option<String>,
+    #[serde(rename = "option")]
+    pub option: String,
     #[serde(rename = "active")]
     pub active: Option<bool>,
 }

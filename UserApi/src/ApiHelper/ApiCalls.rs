@@ -66,7 +66,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertPatient.to_string(),
@@ -77,12 +77,15 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
             WriteToDBType::InsertForm.to_string(),
             WriteToDBType::InsertField.to_string(),
             WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFieldOption.to_string(),
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
             WriteToDBType::InsertProcessValues.to_string(),
             WriteToDBType::UpdateProcessValues.to_string(),
             WriteToDBType::InsertFormValues.to_string(),
             WriteToDBType::UpdateFormValues.to_string(),
+            WriteToDBType::InsertFormFormValues.to_string(),
+            WriteToDBType::UpdateFormFormValues.to_string(),
         );
 
         let response =
@@ -149,13 +152,14 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertProcess.to_string(),
             WriteToDBType::InsertForm.to_string(),
             WriteToDBType::InsertField.to_string(),
             WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFieldOption.to_string(),
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
         );
@@ -667,7 +671,7 @@ pub(crate) fn processPersistProcessForm(
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {
             let params = format!(
-                "{};{};{};{};{};{}:{}:{}:{}:{}",
+                "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
                 username,
                 isNew,
                 processValueId,
@@ -678,6 +682,8 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::UpdateProcessValues.to_string(),
                 WriteToDBType::InsertFormValues.to_string(),
                 WriteToDBType::UpdateFormValues.to_string(),
+                WriteToDBType::InsertFormFormValues.to_string(),
+                WriteToDBType::UpdateFormFormValues.to_string(),
             );
             let response = UseCases::Plugin::Factory::ApplyPlugin(
                 username, pluginname, None, &function, &params,

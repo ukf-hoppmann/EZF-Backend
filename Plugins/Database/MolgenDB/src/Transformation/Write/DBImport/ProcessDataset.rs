@@ -1,52 +1,39 @@
-//! This module provides functionality for importing and transforming process datasets into the database.
+//! This module provides functionality for importing and processing datasets into a database,
+//! specifically for the MolgenDB plugin. It handles the creation and updating of processes,
+//! forms, fields, and their associated values, supporting both analysis and non-analysis database
+//! features via conditional compilation.
 //!
-//! # Overview
+//! # Main Functions
 //!
-//! The main entry point is [`ImportProcessDataset`], which takes a JSON string representing a dataset,
-//! deserializes it, and inserts or updates the corresponding process, forms, fields, and values in the database.
-//! The module supports both analysis and non-analysis database features via conditional compilation.
+//! - `ImportProcessDataset`: Entry point for importing a process dataset from JSON, handling all
+//!   related inserts and updates for processes, forms, fields, and values.
+//! - `InsertDataset`: Orchestrates the insertion of a process and its forms, fields, and values.
+//! - `InsertForms`: Inserts forms and their relationships to processes, including form values and fields.
+//! - `InsertFields`: Inserts fields for a form, including enum options and form-field relationships.
+//! - `InsertValues`: Inserts or updates values for fields in a form, supporting multiple field types
+//!   (enum, string, form, date, datetime, boolean, integer, float).
+//! - `FetchFormValueData`: Retrieves or creates form value data for a given form and process context.
+//! - `InsertOrUpdateProcess`: Ensures a process exists in the database, inserting or updating as needed.
 //!
-//! # Key Functions
+//! # Conditional Compilation
 //!
-//! - [`ImportProcessDataset`]: Orchestrates the import of a process dataset from JSON, handling all related entities.
-//! - [`InsertDataset`]: Inserts or updates a process and its associated forms and fields.
-//! - [`InsertOrUpdateProcess`]: Ensures the process exists in the database, inserting or updating as needed.
-//! - [`InsertForms`]: Handles insertion of forms, their mapping to processes, and their fields.
-//! - [`InsertFields`]: Inserts fields and their enum options, if applicable, and maps them to forms.
-//! - [`InsertValues`]: Inserts or updates field values for a form, supporting multiple field types and validation.
-//! - [`FetchFormValueData`]: Retrieves or creates the mapping between a form, process, and patient, returning metadata.
+//! - The module supports both analysis and non-analysis database features via the `analysis_db` and
+//!   `no_analysis_db` features, providing different implementations of value insertion logic.
 //!
-//! # Data Structures
+//! # Error Handling
 //!
-//! - [`Dataset`]: Represents the top-level structure for import, containing a process.
-//!
-//! # Features
-//!
-//! - Conditional compilation for analysis database support (`analysis_db` feature).
-//! - Comprehensive error handling and logging for failed insertions or updates.
-//! - Support for all field types: enum, string, date, datetime, boolean, integer, and float.
-//!
-//! # Usage
-//!
-//! Call [`ImportProcessDataset`] with the appropriate parameters to import a dataset. The function will
-//! handle all necessary database operations within a transaction context.
-//!
-//! # Errors
-//!
-//! Functions return [`WeldsError`] on failure, with detailed messages for insert or update issues.
+//! - Errors during insertion or update operations are propagated using `anyhow::Result` and
+//!   `WeldsError`, with detailed logging for failed value assignments.
 //!
 //! # Dependencies
 //!
-//! - `chrono` for date and time handling.
-//! - `serde` and `serde_json` for (de)serialization.
-//! - `uuid` for unique identifier generation.
-//! - `welds` for database abstraction.
-//! - Project-specific modules for data access, entities, and logging.
+//! - Relies on external crates such as `chrono`, `serde`, `uuid`, and `welds` for date/time handling,
+//!   serialization, unique ID generation, and database operations.
 //!
-//! # Safety
+//! # Usage
 //!
-//! All database operations are performed asynchronously and within the provided transaction context.
-//! Error handling ensures that partial failures are logged and reported.
+//! Typical usage involves calling `ImportProcessDataset` with the appropriate JSON input and SQL
+//! expressions, which will handle the full import workflow for a process dataset.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -58,11 +45,12 @@ use crate::{
         },
     },
     Transformation::Write::{
-        DBImport::ImportEnumOptions,
+        DBImport::{ImportEnumOptions, ImportFieldOptions},
         Entities::{
             BooleanValue::{InvalidateBooleanValue, SetBoolValue},
             DatetimeValue::{InvalidateDatetimeValue, SetDateValue, SetDatetimeValue},
             EnumValue::{InvalidateEnumValue, SetEnumValue},
+            //FormFormValue::{InvalidateFormFormValue, SetFormFormValue},
             NumberValue::{InvalidateNumberValue, SetFloatValue, SetIntValue},
             TextValue::{InvalidateTextValue, SetTextValue},
         },
@@ -75,7 +63,11 @@ use serde_json::Value;
 use uuid::Uuid;
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::{FieldCore::EnumOption, FormCore::Form, ProcessCore::Process};
+use Entities::Data::{
+    FieldCore::{EnumOption, FieldOption},
+    FormCore::Form,
+    ProcessCore::Process,
+};
 use Infrastructure::Datasource::QueryType;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -345,8 +337,10 @@ async fn InsertDataset(
     insertProcessFormsExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
+    insertFormFormValuesExpression: &str,
     insertProcessValuesExpression: &str,
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
@@ -369,8 +363,10 @@ async fn InsertDataset(
         insertProcessFormsExpression,
         insertFieldExpression,
         insertEnumOptionExpression,
+        insertFieldOptionExpression,
         insertFormFieldExpression,
         insertFormValuesExpression,
+        insertFormFormValuesExpression,
         insertProcessValuesExpression,
         updateProcessValuesExpression,
         transaction,
@@ -389,8 +385,10 @@ async fn InsertForms(
     insertProcessFormsExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
+    insertFormFormValuesExpression: &str,
     insertProcessValuesExpression: &str,
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
@@ -495,6 +493,7 @@ async fn InsertForms(
             affectedRows,
             insertFieldExpression,
             insertEnumOptionExpression,
+            insertFieldOptionExpression,
             insertFormFieldExpression,
             transaction,
         )
@@ -508,6 +507,7 @@ async fn InsertForms(
             patientId,
             processValueId,
             formValueId,
+            insertFormFormValuesExpression,
             affectedRows,
             transaction,
         )
@@ -529,12 +529,14 @@ async fn InsertFields(
     affectedRows: &mut u64,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut fieldPosition = 0;
     let mut fieldMandatory: bool = false;
     let mut enumOptions: Option<Vec<EnumOption>> = None;
+    let mut fieldOptions: Option<Vec<FieldOption>> = None;
     let formId = form.form_id.as_ref().unwrap();
 
     for field in form.form_fields.as_mut().unwrap().iter_mut() {
@@ -554,6 +556,9 @@ async fn InsertFields(
         }
         if field.enum_options.is_some() {
             enumOptions = field.enum_options.clone();
+        }
+        if field.field_options.is_some() {
+            fieldOptions = field.field_options.clone();
         }
         if field.field_mandatory.is_some() {
             fieldMandatory = field.field_mandatory.unwrap();
@@ -615,6 +620,17 @@ async fn InsertFields(
                     )
                     .await?;
                 }
+                KindOfFieldType::FORM => {
+                    *affectedRows += ImportFieldOptions(
+                        insertFieldOptionExpression,
+                        fieldId,
+                        formId,
+                        userId,
+                        fieldOptions.as_mut(),
+                        transaction,
+                    )
+                    .await?;
+                }
                 _ => {}
             }
         }
@@ -647,6 +663,7 @@ pub(crate) async fn InsertValues(
     patientId: &mut String,
     processValueId: &String,
     formValueId: &String,
+    insertFormFormValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<Vec<((String, String), (Option<String>, (String, Value)))>, WeldsError> {
@@ -657,11 +674,23 @@ pub(crate) async fn InsertValues(
     let fields = form.form_fields.as_ref().unwrap();
     for field in fields.iter() {
         let fieldId = field.field_id.as_ref().unwrap();
-        let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
+        let fieldTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
+        if let Ok(fieldType) = fieldTypeResult {
             let mut readFormValueId = None;
             let mut shouldSetupValue = !loading;
-            match fieldEnumType {
+            if fieldType == KindOfFieldType::FORM {
+                *affectedRows += super::InsertFormFormValues(
+                    patientId,
+                    processValueId,
+                    formValueId,
+                    field,
+                    insertFormFormValuesExpression,
+                    userId,
+                    transaction,
+                )
+                .await?;
+            }
+            match fieldType {
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
@@ -1108,7 +1137,10 @@ pub(crate) async fn InsertValues(
                         }
                     }
                 }
-                KindOfFieldType::Unknown => unreachable!(),
+                KindOfFieldType::FORM => {
+                    // form values are handled in InsertFormFormValues function, so we can skip them here
+                }
+                _ => unimplemented!(),
             }
         }
     }
@@ -1125,6 +1157,7 @@ pub(crate) async fn InsertValues(
     patientId: &mut String,
     processValueId: &String,
     formValueId: &String,
+    insertFormFormValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
@@ -1134,10 +1167,23 @@ pub(crate) async fn InsertValues(
     let fields = form.form_fields.as_ref().unwrap();
     for field in fields.iter() {
         let fieldId = field.field_id.as_ref().unwrap();
-        let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
+        let fieldTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
+        if let Ok(fieldType) = fieldTypeResult {
             let mut shouldSetupValue = !loading;
-            match fieldEnumType {
+            if fieldType == KindOfFieldType::FORM {
+                *affectedRows += super::InsertFormFormValues(
+                    patientId,
+                    processValueId,
+                    formValueId,
+                    field,
+                    insertFormFormValuesExpression,
+                    userId,
+                    transaction,
+                )
+                .await?;
+            }
+
+            match fieldType {
                 KindOfFieldType::ENUM => {
                     if loading {
                         shouldSetupValue =
@@ -1517,7 +1563,10 @@ pub(crate) async fn InsertValues(
                         }
                     }
                 }
-                KindOfFieldType::Unknown => unreachable!(),
+                KindOfFieldType::FORM => {
+                    // form values are handled in InsertFormFormValues function, so we can skip them here
+                }
+                _ => unimplemented!(),
             }
         }
     }
@@ -1534,8 +1583,10 @@ pub(crate) async fn ImportProcessDataset(
     insertProcessFormsExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
+    insertFormFormValuesExpression: &str,
     insertprocessValuesExpression: &str,
     updateprocessValuesExpression: &str,
     affectedRows: &mut u64,
@@ -1554,8 +1605,10 @@ pub(crate) async fn ImportProcessDataset(
             insertProcessFormsExpression,
             insertFieldExpression,
             insertEnumOptionExpression,
+            insertFieldOptionExpression,
             insertFormFieldExpression,
             insertFormValuesExpression,
+            insertFormFormValuesExpression,
             insertprocessValuesExpression,
             updateprocessValuesExpression,
             transaction,

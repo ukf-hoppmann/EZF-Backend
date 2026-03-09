@@ -72,7 +72,8 @@ custom_derive! {
         INTEGER = 0x3,
         FLOAT = 0x4,
         BOOL = 0x5,
-        ENUM = 0x6
+        ENUM = 0x6,
+        FORM = 0x7
     }
 }
 

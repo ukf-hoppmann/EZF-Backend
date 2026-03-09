@@ -19,6 +19,7 @@ WITH baseValues AS (
         COALESCE(
             tv.value,
             ev.enumValue,
+            CONVERT(NVARCHAR(50), ffv.child_form_value_id),
             CONVERT(NVARCHAR(50), nv.value),
             CONVERT(NVARCHAR(50), bv.value),
             CONVERT(NVARCHAR(10), dtv.start, 120)
@@ -54,6 +55,10 @@ WITH baseValues AS (
         ON dtv.form_value_id = fv.id
        AND dtv.field_id = flds.id
        AND dtv.active = 1
+    LEFT JOIN form_form_values ffv
+        ON ffv.form_value_id = fv.id
+       AND ffv.field_id = flds.id
+       AND ffv.active = 1
     WHERE pv.active = 1
       AND pv.process_id = @processId
 ),

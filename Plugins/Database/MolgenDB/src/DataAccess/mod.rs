@@ -61,6 +61,7 @@ pub(crate) mod SqlScripts {
         "patientIdentifierListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
+    const QUERY_FIELDOPTIONSRESULTDATA: &'static str = "fieldOptionsResultData.sql";
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
@@ -87,6 +88,7 @@ pub(crate) mod SqlScripts {
     //**************************************
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
+    const QUERY_CHILDFORMVALUERESULTDATA: &'static str = "childFormValueResultData.sql";
     const QUERY_TEXTVALUERESULTDATA: &'static str = "textValueResultData.sql";
     const QUERY_NUMBERVALUERESULTDATA: &'static str = "numberValueResultData.sql";
     const QUERY_DATETIMEVALUERESULTDATA: &'static str = "datetimeValueResultData.sql";
@@ -103,12 +105,15 @@ pub(crate) mod SqlScripts {
     const INSERT_PROCESS: &'static str = "insertprocess.sql";
     const INSERT_FIELD: &'static str = "insertfield.sql";
     const INSERT_ENUMOPTION: &'static str = "insertenumoption.sql";
+    const INSERT_FIELDOPTION: &'static str = "insertfieldoption.sql";
     const INSERT_PROCESSFORMS: &'static str = "insertprocessforms.sql";
     const INSERT_FORMFIELD: &'static str = "insertformfield.sql";
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_FORMVALUES: &'static str = "insertformvalues.sql";
     const UPDATE_FORMVALUES: &'static str = "updateformvalues.sql";
+    const INSERT_FORMFORMVALUES: &'static str = "insertformformvalues.sql";
+    const UPDATE_FORMFORMVALUES: &'static str = "updateformformvalues.sql";
 
     const INSERT_OR_UPDATE_ENUMVALUE: &'static str = "enumvalue.sql";
     const DEACTIVATE_ENUMVALUE: &'static str = "enumvaluedeactivate.sql";
@@ -204,6 +209,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryEnumOptionsResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_ENUMOPTIONSRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFieldOptionsResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -335,6 +349,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryEnumOptionResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_ENUMOPTIONRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryChildFormValueResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_CHILDFORMVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -489,6 +512,15 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                WriteToDBType::InsertFieldOption => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FIELDOPTION);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 WriteToDBType::InsertProcessForms => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESSFORMS);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -536,6 +568,24 @@ pub(crate) mod SqlScripts {
                 }
                 WriteToDBType::UpdateFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_FORMVALUES);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertFormFormValues => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFORMVALUES);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::UpdateFormFormValues => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_FORMFORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

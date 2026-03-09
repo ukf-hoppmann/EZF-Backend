@@ -22,7 +22,9 @@ pub(crate) mod MsSqlQueryFactory {
     use crate::Database::{
         Filter::{
             FilterQuery::FilterRoot,
-            SqlScripts::{BOOL_VALUE, DATETIME_VALUE, ENUM_VALUE, NUMBER_VALUE, TEXT_VALUE},
+            SqlScripts::{
+                BOOL_VALUE, DATETIME_VALUE, ENUM_VALUE, FORMFORM_VALUE, NUMBER_VALUE, TEXT_VALUE,
+            },
         },
         FilterFunctionKey, FilterTableKey, LogicalConjunctionKey,
         MsSql::{ENDROW_PART, ORDER_BY_PART, SORT_ASC_PART, SORT_DESC_PART, STARTROW_PART},
@@ -126,7 +128,8 @@ pub(crate) mod MsSqlQueryFactory {
                                 )))
                             }
                         },
-                        TEXT_VALUE | DATETIME_VALUE | NUMBER_VALUE | ENUM_VALUE => &key.0,
+                        FORMFORM_VALUE | TEXT_VALUE | DATETIME_VALUE | NUMBER_VALUE
+                        | ENUM_VALUE => &key.0,
                         _ => &key.0,
                     };
                 }
@@ -192,6 +195,7 @@ pub(crate) mod MsSqlQueryFactory {
                         Ok(FilterTableKey::INTEGER) => NUMBER_VALUE,
                         Ok(FilterTableKey::FLOAT) => NUMBER_VALUE,
                         Ok(FilterTableKey::ENUM) => ENUM_VALUE,
+                        Ok(FilterTableKey::FORM) => FORMFORM_VALUE,
                         _ => {
                             return Err(WeldsError::Other(anyhow::anyhow!(
                                 "Filter table key is invalid: {:?}",

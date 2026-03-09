@@ -26,6 +26,7 @@ pub(crate) mod SqlScripts {
     pub(crate) const NUMBER_VALUE: &'static str = "numberValue";
     pub(crate) const ENUM_VALUE: &'static str = "enumValue";
     pub(crate) const DATETIME_VALUE: &'static str = "dateValue";
+    pub(crate) const FORMFORM_VALUE: &'static str = "formFormValue";
 
     pub(crate) const VALUEIDLIST_VALUE: &'static str = "fv.value";
     pub(crate) const VALUEIDLIST_DATE_VALUE: &'static str = "fv.[start]";

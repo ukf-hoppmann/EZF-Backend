@@ -86,12 +86,15 @@ pub(crate) async fn DatasetImport(
     let ref mut insertFieldExpression = String::default();
     let ref mut insertProcessExpression = String::default();
     let ref mut insertEnumOptionExpression = String::default();
+    let ref mut insertFieldOptionExpression = String::default();
     let ref mut insertFormFieldExpression = String::default();
     let ref mut insertProcessFormsExpression = String::default();
-    let ref mut insertFormValuesExpression = String::default();
-    let ref mut updateFormValuesExpression = String::default();
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
+    let ref mut insertFormValuesExpression = String::default();
+    let ref mut updateFormValuesExpression = String::default();
+    let ref mut insertFormFormValuesExpression = String::default();
+    let ref mut updateFormFormValuesExpression = String::default();
 
     let ref mut userId = user.first().unwrap().id.clone();
     let firstOption = expressions[0].split_once(':');
@@ -126,6 +129,9 @@ pub(crate) async fn DatasetImport(
                 WriteToDBType::InsertEnumOption => {
                     *insertEnumOptionExpression = GetWriteExpression(expression).unwrap();
                 }
+                WriteToDBType::InsertFieldOption => {
+                    *insertFieldOptionExpression = GetWriteExpression(expression).unwrap();
+                }
                 WriteToDBType::InsertFormField => {
                     *insertFormFieldExpression = GetWriteExpression(expression).unwrap();
                 }
@@ -143,6 +149,12 @@ pub(crate) async fn DatasetImport(
                 }
                 WriteToDBType::UpdateFormValues => {
                     *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::InsertFormFormValues => {
+                    *insertFormFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateFormFormValues => {
+                    *updateFormFormValuesExpression = GetWriteExpression(expression).unwrap();
                 }
 
                 _ => unimplemented!(),
@@ -176,8 +188,10 @@ pub(crate) async fn DatasetImport(
             insertProcessFormsExpression,
             insertFieldExpression,
             insertEnumOptionExpression,
+            insertFieldOptionExpression,
             insertFormFieldExpression,
             insertFormValuesExpression,
+            insertFormFormValuesExpression,
             insertProcessValuesExpression,
             updateProcessValuesExpression,
             affectedRows,
