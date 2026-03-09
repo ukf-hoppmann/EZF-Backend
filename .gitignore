@@ -4,7 +4,6 @@
 *.zip
 target
 *.ini*
-*_test.json
 docs/out
 docs/export*
 docs/*.sql
