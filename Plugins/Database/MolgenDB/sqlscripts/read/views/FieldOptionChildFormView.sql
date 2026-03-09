@@ -3,7 +3,10 @@ CREATE OR ALTER VIEW dbo.FieldOptionChildFormView AS
 		SELECT
 			flds.id AS fieldId,
 			frms.id AS childFormId,
-			ffv.child_form_value_id AS childFormValueId
+			frms.form_name AS childFormValue,
+			ffv.form_value_id AS formValueId,
+			ffv.child_form_value_id AS childFormValueId,
+			ffv.active AS active
 		FROM form_form_values ffv
 		INNER JOIN form_values fv ON
 			fv.id = ffv.child_form_value_id

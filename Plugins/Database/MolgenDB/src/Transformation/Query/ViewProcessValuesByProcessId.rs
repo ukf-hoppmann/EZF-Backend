@@ -282,9 +282,9 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                             }
                         }
                         Ok(FilterTableKey::FORM) => {
-                            if fieldResult.formformvalue.is_some() {
+                            if fieldResult.formFormValue.is_some() {
                                 serde_json::Value::from(
-                                    fieldResult.formformvalue.as_ref().unwrap().clone(),
+                                    fieldResult.formFormValue.as_ref().unwrap().clone(),
                                 )
                             } else {
                                 serde_json::Value::Null

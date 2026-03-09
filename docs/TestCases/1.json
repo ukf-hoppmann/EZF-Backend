@@ -403,12 +403,12 @@
       },
       {
         "form_id": "3c158983-cb8b-4dcb-9003-46207e01e932",
-        "form_name": "Testform",
+        "form_name": "Testform (recursive)",
         "form_position": 5,
         "form_fields": [
           {
             "field_id": "bee1ed48-9777-439e-aab5-c700ca7d63ac",
-            "field_name": "Testfeld",
+            "field_name": "Test form field",
             "field_type": "form",
             "field_value": "f21d4c0f-7717-452d-9ce1-dec1b696e973",
             "field_mandatory": false,
@@ -416,7 +416,7 @@
             "field_options": [
               {
                 "id": "f21d4c0f-7717-452d-9ce1-dec1b696e973",
-                "option": "1ad6ae0a-341b-466d-bb13-c9999da84185",
+                "option": "3c158983-cb8b-4dcb-9003-46207e01e932",
                 "active": true
               }
             ]
