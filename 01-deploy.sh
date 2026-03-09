@@ -127,7 +127,7 @@ run_build_container() {
     echo -e "Current branch: \033[32m$branchName\033[0m"
 
     case "$branchName" in
-        Development)
+        Test)
             echo "Building container for development branch"
             # Add development-specific build commands here
             bash Docker/Create_docker_image.sh -e test
