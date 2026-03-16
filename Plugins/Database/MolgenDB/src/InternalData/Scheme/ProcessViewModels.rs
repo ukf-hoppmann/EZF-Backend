@@ -1,21 +1,13 @@
-/// Represents the value of a field, including metadata and various possible value types.
+/// Removes backslashes from a string, similar to PHP's `stripslashes`.
+/// Returns `None` if an escape sequence is incomplete.
 ///
-/// # Fields
-/// - `formId`: Optional identifier for the form.
-/// - `fieldId`: Optional identifier for the field.
-/// - `fieldLabel`: Optional label for the field.
-/// - `fieldName`: Optional name for the field.
-/// - `fieldAbbreviation`: Optional abbreviation for the field.
-/// - `fieldType`: Optional type of the field.
-/// - `fieldMandatory`: Optional flag indicating if the field is mandatory.
-/// - `fieldPos`: Optional position of the field.
-/// - `fieldActive`: Optional flag indicating if the field is active.
-/// - `textvalue`: Optional text value.
-/// - `numbervalue`: Optional numeric value.
-/// - `boolvalue`: Optional boolean value.
-/// - `datevalue`: Optional date value as a string.
-/// - `enumvalue`: Optional enum value as a string.
-/// - `extra`: Additional dynamic fields, flattened from the JSON object.
+/// # Arguments
+///
+/// * `s` - The input string to process.
+///
+/// # Returns
+///
+/// * `Option<String>` - The processed string with backslashes removed, or `None` if an error occurs.
 use odbc::safe::AutocommitMode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -64,9 +56,6 @@ pub(crate) struct FieldValue {
     pub datevalue: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enumvalue: Option<String>,
-    // ───────── for FORM field result ─────────
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub formFormValue: Option<String>,
     // ───────── STATIC / Zukunft ─────────
     // #[serde(flatten)]
     // pub extra: HashMap<String, Value>,

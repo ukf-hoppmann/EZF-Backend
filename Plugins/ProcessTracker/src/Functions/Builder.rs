@@ -47,6 +47,17 @@ pub(crate) fn BuildFormFieldsByFormId(params: &str) -> Protocol {
     .build()
 }
 
+pub(crate) fn BuildRecursiveFormFieldsByFormId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::RECURSIVEFORMFIELDSBYFORMID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
 pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::PROCESSLISTBYPATIENTID,
@@ -83,6 +94,17 @@ pub(crate) fn BuildViewByProcessId(params: &str) -> Protocol {
 pub(crate) fn BuildPersistProcessForm(params: &str) -> Protocol {
     ProtocolBuilder::new(
         KindOfUserFunction::FORMBYPATIENTID,
+        KindOfRepoType::PERSISTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
+    )
+    .build()
+}
+
+pub(crate) fn BuildPersistRecursiveProcessForm(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::RECURSIVEFORMBYPATIENTID,
         KindOfRepoType::PERSISTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,

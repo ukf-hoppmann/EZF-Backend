@@ -85,7 +85,9 @@ custom_derive! {
         Table = 0x3,
         Filter = 0x4,
         Template = 0x5,
-        IncludeInactives = 0x6,
+        PFvId = 0x6,
+        CFvId = 0x7,
+        IncludeInactives = 0x10
     }
 }
 

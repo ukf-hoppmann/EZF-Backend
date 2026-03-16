@@ -281,15 +281,15 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                                 serde_json::Value::Null
                             }
                         }
-                        Ok(FilterTableKey::FORM) => {
-                            if fieldResult.formFormValue.is_some() {
-                                serde_json::Value::from(
-                                    fieldResult.formFormValue.as_ref().unwrap().clone(),
-                                )
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
+                        // Ok(FilterTableKey::FORM) => {
+                        //     if fieldResult.formFormValue.is_some() {
+                        //         serde_json::Value::from(
+                        //             fieldResult.formFormValue.as_ref().unwrap().clone(),
+                        //         )
+                        //     } else {
+                        //         serde_json::Value::Null
+                        //     }
+                        // }
                         _ => serde_json::Value::Null,
                     };
 

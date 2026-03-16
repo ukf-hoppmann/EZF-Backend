@@ -1,28 +1,49 @@
-//! This module defines a collection of data structures representing various result sets
-//! returned from database queries, primarily for use with ODBC and the Welds ORM.
+//! This module defines a set of data structures representing various result data types
+//! used internally by the MolgenDB plugin for database operations. Each struct corresponds
+//! to a specific table or query result and is annotated for use with the `welds` ORM.
 //!
-//! Each struct corresponds to a specific query result and is annotated with `#[welds(table = "...")]`
-//! to map it to the appropriate database table or view. The structs derive `Default`, `Debug`,
-//! and `WeldsModel` for convenience and ORM integration.
+//! The structs implement the `OdbcSupportedType` trait, allowing them to be constructed
+//! from ODBC cursor rows. This enables seamless mapping between database query results
+//! and Rust types, supporting a variety of data types including strings, integers, booleans,
+//! floating-point numbers, and timestamps (via `chrono::NaiveDateTime`).
 //!
-//! For each result data struct, an implementation of the `OdbcSupportedType` trait is provided,
-//! allowing for extraction of struct instances from ODBC cursor rows. The extraction logic
-//! matches column indices to struct fields, handling various data types including `String`,
-//! `i32`, `bool`, `f64`, `Option<T>`, `NaiveDate`, and `NaiveDateTime`.
+//! # Modules
+//! - `ProcessViewModels`: Contains additional view models related to process handling.
 //!
-//! Special handling is included for date and timestamp fields, converting ODBC timestamp
-//! structures into `chrono` types. Optional fields are handled using `Option<T>`, and
-//! parsing is performed where necessary (e.g., for date strings).
+//! # Structs
+//! - `TableRowCountResultData`: Represents a row count result.
+//! - `PatientResultData`: Represents patient data with an ID and hospital ID.
+//! - `PatientIdentifierListResultData`: Represents a list of patient identifiers.
+//! - `FormListResultData`: Represents a list of forms with metadata.
+//! - `FieldListResultData`: Represents a list of fields with metadata.
+//! - `EnumOptionsResultData`: Represents enumeration options for fields.
+//! - `FieldOptionsResultData`: Represents options for a field.
+//! - `ProcessformByIdResultData`: Represents process form data by ID.
+//! - `ProcessIdByProcessNameResultData`: Represents process ID lookup by name.
+//! - `FormIdByFormNameResultData`: Represents form ID lookup by name.
+//! - `FieldIdByFieldNameResultData`: Represents field ID lookup by name.
+//! - `ProcessValueIdResultData`: Represents process value data with timestamps.
+//! - `ProcessValueIdByPatientIdResultData`: Represents process value data filtered by patient ID.
+//! - `ProcessValueIdByPatientIdAndProcessIdResultData`: Represents process value data filtered by patient and process ID.
+//! - `FormValueIdResultData`: Represents form value data with creation and change timestamps.
+//! - `EnumOptionResultData`: Represents enumeration option values.
+//! - `ChildFormValueResultData`: Represents child form value relationships.
+//! - `TextValueResultData`: Represents text value entries.
+//! - `NumberValueResultData`: Represents numeric value entries.
+//! - `DatetimeValueResultData`: Represents datetime value entries.
+//! - `BooleanValueResultData`: Represents boolean value entries.
 //!
-//! The module covers a wide range of result types, including but not limited to:
-//! - Patient and process identifiers
-//! - Form and field metadata
-//! - Enum options and value types (text, number, datetime, boolean)
-//! - Process and form value associations
+//! # Usage
+//! These structs are primarily used for mapping query results from the database to Rust types
+//! for further processing within the application. The `extract_from_row` implementation for each
+//! struct ensures correct extraction and conversion of column data from ODBC cursors.
 //!
-//! This module is intended for internal use within the database plugin and is not exposed
-//! publicly. It provides a strongly-typed interface for working with database query results
-//! in a type-safe and ergonomic manner.
+//! # Dependencies
+//! - `chrono` for date and time handling.
+//! - `odbc` for database connectivity and cursor management.
+//! - `welds` for ORM mapping.
+//! - `Common::Database::Odbc::OdbcSupportedType` for trait implementation.
+//!
 pub(crate) mod ProcessViewModels;
 
 use chrono::NaiveDateTime;
@@ -313,31 +334,6 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "processNameByProcessIdResultData")]
-pub(crate) struct _ProcessNameByProcessIdResultData {
-    pub process_name: String,
-}
-
-impl OdbcSupportedType for _ProcessNameByProcessIdResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..(cols + 1) {
-            match i {
-                1 => {
-                    this.process_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -650,8 +646,9 @@ impl OdbcSupportedType for EnumOptionResultData {
 #[welds(table = "childFormValueResultData")]
 pub(crate) struct ChildFormValueResultData {
     #[welds(primary_key)]
-    pub id: String,
+    pub formId: String,
     pub formValueId: String,
+    pub childFormValueId: String,
 }
 
 impl OdbcSupportedType for ChildFormValueResultData {
@@ -663,10 +660,13 @@ impl OdbcSupportedType for ChildFormValueResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
                     this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.childFormValueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

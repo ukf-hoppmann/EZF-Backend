@@ -1,16 +1,20 @@
 WITH childFormValueResultData AS (
 	SELECT DISTINCT
-		childFormId AS id,
-		childFormValueId AS formValueId
-	FROM FieldOptionChildFormView childForms
+		ffv.formId,
+		ffv.formValueId,
+		ffv.childFormValueId
+	FROM FieldOptionChildFormView ffv
 	INNER JOIN form_values fv ON
-		fv.form_id = childForms.childFormId
+		fv.form_id = ffv.formId
+		AND fv.id = ffv.formValueId
 	INNER JOIN process_values pv ON
 		pv.id = fv.process_value_id
+		AND pv.patient_id = fv.patient_id
 	WHERE
-		childForms.fieldId = @p1
+		fv.form_id = @p1
 		AND fv.patient_id = @p2
 		AND fv.process_value_id = @p3
+		AND ffv.formValueId = @p4
 		AND fv.active = 1
 		AND pv.active = 1
 )

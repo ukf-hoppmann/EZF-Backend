@@ -33,6 +33,12 @@ pub struct Form {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "form_label")]
     pub form_label: Option<String>,
+    #[serde(rename = "parent_form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_form_value_id: Option<String>,
+    #[serde(rename = "child_form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_form_value_id: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
     #[serde(rename = "active")]

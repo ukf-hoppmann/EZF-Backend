@@ -1,45 +1,71 @@
-//! # Rest API Definitions
-//!
-//! This module defines the REST API endpoints for the EZF-Backend User API using the Rocket framework.
-//! It provides endpoints for authentication, authorization, data retrieval, and data persistence.
-//!
-//! ## Features
-//! - Conditional compilation for login-required and no-login-required modes
-//! - Endpoints for versioning, login/logout, authorization, and redirection
-//! - Endpoints for querying and retrieving patient, process, form, and view data
-//! - Endpoints for persisting logs, process templates, process forms, and patient data
-//! - Internal utility functions for query validation and function name extraction
-//! - OpenAPI documentation integration for selected endpoints
-//!
-//! ## Key Endpoints
-//! - `/version`: Returns the backend service version
-//! - `/authorize/<cookie>`: Handles user authorization and redirection
-//! - `/getLoginUrl`, `/getLogoutUrl`, `/getlogout`: Login and logout URL management
-//! - `/getTableRowCount`, `/getPatientList`, `/getProcessListById`, `/getProcessById`, `/getFormById`, `/getViewByProcessId`: Data retrieval endpoints
-//! - `/persistLogFromUi`, `/persistProcessTemplate`, `/persistProcessForm`, `/persistPatient`: Data persistence endpoints
-//!
-//! ## Internal Utilities
-//! - `verifyValidTable`: Ensures only supported tables are accessed
-//! - `extractFunctionNameFromTest`: Extracts base function names from test endpoints
-//! - `redirectToApiCall`: Constructs redirect URLs for test endpoints
-//!
-//! ## Conditional Compilation
-//! - Endpoints are conditionally compiled based on the `login_required` or `no_login_required` feature flags to support both authenticated and unauthenticated modes.
-//!
-//! ## Dependencies
-//! - Relies on various internal modules for database access, logging, request guards, and entity definitions.
-//! - Integrates with Rocket, Rocket Okapi (OpenAPI), and Schemars for API and schema definitions.
-//!
-//! ## Usage
-//! This module is intended to be mounted as part of the Rocket application and provides the main REST API surface for the EZF-Backend User API.
+/// This module defines the REST API endpoints for the EZF-Backend User API.
+/// It provides endpoints for retrieving and persisting data related to patients, processes, forms, and views.
+/// The endpoints are conditionally compiled based on the `login_required` and `no_login_required` features,
+/// allowing for authentication-protected and open-access variants.
+///
+/// # Endpoints
+///
+/// - `getVersion`: Returns the backend service version.
+/// - `getAuthorize`: Handles user authorization and redirects after login.
+/// - `getRedirect`: Handles login redirection and session management.
+/// - `getLoginUrl`: Returns the login URL or redirects for open access.
+/// - `getLogoutUrl`: Returns the logout URL.
+/// - `getLogout`: Handles user logout and session cleanup.
+/// - `getTableRowCountTest` / `getTableRowCount`: Retrieves row count for a specified table.
+/// - `getPatientListTest` / `getPatientList`: Retrieves a list of patients based on query parameters.
+/// - `getProcessListByIdTest` / `getProcessListById`: Retrieves a list of processes by patient or template.
+/// - `getProcessByIdTest` / `getProcessById`: Retrieves a specific process by ID or template.
+/// - `getFormByIdTest` / `getFormById`: Retrieves a specific form by process and form ID.
+/// - `getRecursiveFormListByIdTest` / `getRecursiveFormListById`: Retrieves recursive forms for a process.
+/// - `getViewByProcessIdRowCountTest` / `getViewByProcessIdRowCount`: Retrieves row count for a process view.
+/// - `getViewByProcessIdTest` / `getViewByProcessId`: Retrieves a view by process ID.
+/// - `persistLogFromUi`: Persists log messages from the UI.
+/// - `persistProcessTemplate`: Persists a process template to the database.
+/// - `persistProcessForm`: Persists a process form to the database.
+/// - `persistRecursiveProcessForm`: Persists a recursive process form to the database.
+/// - `persistPatient`: Persists patient data to the database.
+///
+/// # Internal Helpers
+///
+/// - `verifyValidTable`: Ensures only supported tables are used in certain operations.
+/// - `extractFunctionNameFromTest`: Extracts the function name for test endpoints.
+/// - `redirectToApiCall`: Redirects to the appropriate API call based on function name and query.
+///
+/// # Query Parameters
+///
+/// Most endpoints accept query parameters for filtering and identification, such as:
+/// - `table`: Table name (e.g., "patients").
+/// - `template`: Boolean flag for template operations.
+/// - `pid`: Patient or process ID.
+/// - `fid`: Form ID.
+/// - `pfvid`: Parent form value ID.
+/// - `filter`: Base64-encoded filter JSON.
+///
+/// # Authentication
+///
+/// Endpoints are split between those requiring authentication (`login_required`) and those that do not (`no_login_required`).
+/// Authentication is handled via JWT tokens and session cookies.
+///
+/// # Logging
+///
+/// Logging is performed for user actions, element interactions, messages, and objects, with log levels determined dynamically.
+///
+/// # Error Handling
+///
+/// Errors are returned as `NetworkResponse` variants, with detailed messages for missing or invalid parameters.
+///
+/// # OpenAPI Integration
+///
+/// Endpoints are annotated for OpenAPI documentation where appropriate, with some internal endpoints skipped from documentation.
 use crate::{
     ApiHelper::{
         ApiCalls::{
             getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
-            processGetProcessById, processGetProcessListByPatientId, processGetTableCount,
+            processGetProcessById, processGetProcessListByPatientId,
+            processGetRecursiveFormByFormId, processGetRecursiveTemplateForm, processGetTableCount,
             processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
             processGetViewByProcessIdRowCount, processImporter, processPersistPatient,
-            processPersistProcessForm,
+            processPersistProcessForm, processPersistRecursiveProcessForm,
         },
         EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
         RequestGuards::{NetworkResponse::NetworkResponse, Redirector::Redirector},
@@ -859,7 +885,8 @@ pub fn getFormById(
             result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
         // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId, false); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId, false);
+            // processValueId is meant
         }
 
         returnData = match result {
@@ -923,7 +950,216 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
             result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
         // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId, false); // processValueId is meant
+            result = processGetFormByFormId(userIdent, id, formId, false);
+            // processValueId is meant
+        }
+
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "login_required")]
+#[function_name::named]
+#[openapi(
+    tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+)]
+#[get("/getRecursiveFormByIdTest?<query..>")]
+pub fn getRecursiveFormByIdTest(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>,
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let _ = key?;
+    Ok(redirectToApiCall(function_name!(), query))
+}
+
+#[cfg(feature = "no_login_required")]
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/getRecursiveFormByIdTest?<query..>")]
+pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "login_required")]
+#[function_name::named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getRecursiveFormById?<query..>")]
+pub fn getRecursiveFormById(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    query: Option<String>,
+) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
+    let token = key?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter.to_lowercase());
+
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| false.to_string());
+
+        let isTemplate = isTemplateStr
+            .as_ref()
+            .unwrap()
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong template flag value ".to_string(),
+                ))
+            })?;
+
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+
+        let ref parentFormValueId = getUrlQueryValueByKey(uri, &UriQueryKey::PFvId.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
+            })?;
+
+        let ref childFormValueId =
+            getUrlQueryValueByKey(uri, &UriQueryKey::CFvId.to_string()).unwrap_or("*".to_string());
+
+        let result;
+        let ref userIdent = token.0 .0 .0.to_string();
+
+        if isTemplate {
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+            result = processGetRecursiveTemplateForm(
+                userIdent,
+                id,
+                formId,
+                parentFormValueId,
+                childFormValueId,
+                isIncludeInactives,
+            );
+        // processId is meant
+        } else {
+            result = processGetRecursiveFormByFormId(
+                userIdent,
+                id,
+                formId,
+                parentFormValueId,
+                childFormValueId,
+                false,
+            );
+            // processValueId is meant
+        }
+
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_login_required")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getRecursiveFormById?<query..>")]
+pub fn getRecursiveFormById(
+    query: Option<String>,
+) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Form parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()],
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter.to_lowercase());
+
+        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
+            .ok_or_else(|| false.to_string());
+
+        let isTemplate = isTemplateStr
+            .as_ref()
+            .unwrap()
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong template flag value ".to_string(),
+                ))
+            })?;
+
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
+            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+
+        let ref parentFormValueId = getUrlQueryValueByKey(uri, &UriQueryKey::PFvId.to_string())
+            .ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
+            })?;
+
+        let ref childFormValueId =
+            getUrlQueryValueByKey(uri, &UriQueryKey::CFvId.to_string()).unwrap_or("*".to_string());
+
+        let result;
+        let mainConfig = MainConfigFactory::getConfig();
+        let ref userIdent = mainConfig.systemuser;
+
+        if isTemplate {
+            let ref isIncludeinactivesStr =
+                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
+                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+
+            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
+                Err(NetworkResponse::BadRequest(
+                    "Wrong include inactives flag value ".to_string(),
+                ))
+            })?;
+            result = processGetRecursiveTemplateForm(
+                userIdent,
+                id,
+                formId,
+                parentFormValueId,
+                childFormValueId,
+                isIncludeInactives,
+            );
+        // processId is meant
+        } else {
+            result = processGetRecursiveFormByFormId(
+                userIdent,
+                id,
+                formId,
+                parentFormValueId,
+                childFormValueId,
+                false,
+            );
+            // processValueId is meant
         }
 
         returnData = match result {
@@ -1363,6 +1599,42 @@ pub fn persistProcessForm(
     Ok(Json(error))
 }
 
+#[cfg(feature = "login_required")]
+#[function_name::named]
+#[openapi]
+#[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
+pub fn persistRecursiveProcessForm(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    process: Json<WrapupProcess>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let token = key?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+
+    let userIdent = token.0 .0 .0.to_string();
+    let data: WrapupProcess = process.into_inner();
+    let result = processPersistRecursiveProcessForm(
+        &userIdent,
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        &data.processForm,
+    );
+
+    let value;
+    if result.is_err() {
+        value = PersistData {
+            data: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
+    }
+
+    let error = value.error;
+    Ok(Json(error))
+}
+
 #[cfg(feature = "no_login_required")]
 #[openapi(skip = true)]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
@@ -1373,6 +1645,38 @@ pub fn persistProcessForm(
     let userIdent = mainConfig.systemuser;
     let data: WrapupProcess = process.into_inner();
     let result = processPersistProcessForm(
+        &userIdent,
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        &data.processForm,
+    );
+
+    let value;
+    if result.is_err() {
+        value = PersistData {
+            data: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
+    }
+
+    let error = value.error;
+    Ok(Json(error))
+}
+
+#[cfg(feature = "no_login_required")]
+#[openapi(skip = true)]
+#[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
+pub fn persistRecursiveProcessForm(
+    process: Json<WrapupProcess>,
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let data: WrapupProcess = process.into_inner();
+    let result = processPersistRecursiveProcessForm(
         &userIdent,
         data.isNew,
         &data.processValueId,

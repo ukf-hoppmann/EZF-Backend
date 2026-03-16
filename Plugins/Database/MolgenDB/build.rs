@@ -46,17 +46,6 @@ fn main() {
     #[cfg(target_os = "macos")]
     vars.insert("PLUGIN_EXTENSION".to_string(), "MACOS".to_string());
 
-    #[cfg(feature = "analysis_db")]
-    p!(
-        "** [1] Molgen database plugin for {} with analysis database feature(s) was built",
-        vars.get("PLUGIN_EXTENSION").unwrap()
-    );
-    #[cfg(feature = "no_analysis_db")]
-    p!(
-        "** [1] Molgen database plugin for {} without analysis database feature(s) was built",
-        vars.get("PLUGIN_EXTENSION").unwrap()
-    );
-
     #[cfg(feature = "support_cache")]
     p!(
         "** [2] Molgen database plugin for {} with caching feature(s) was built",

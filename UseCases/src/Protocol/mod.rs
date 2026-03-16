@@ -54,14 +54,16 @@ custom_derive! {
         GetTemplateProcessList = 0x1,
         GetFormListByProcessId = 0x2,
         GetFormFieldsByFormId = 0x3,
-        GetProcessListByPatientId = 0x4,
-        GetViewByProcessIdRowCount = 0x5,
-        GetViewByProcessId = 0x6,
-        DatasetExporter = 0x7,
+        GetRecursiveFormFieldsByFormId = 0x4,
+        GetProcessListByPatientId = 0x5,
+        GetViewByProcessIdRowCount = 0x6,
+        GetViewByProcessId = 0x7,
+        DatasetExporter = 0x8,
         // writing to database
         PersistProcessForm = 0x100,
-        ProcessTemplateImporter = 0x110,
-        DatasetImporter = 0x120,
+        PersistRecursiveProcessForm = 0x110,
+        ProcessTemplateImporter = 0x120,
+        DatasetImporter = 0x130,
         // for analysis database and error debugging
         PersistAllPatientsForAnalysis = 0x200,
     }

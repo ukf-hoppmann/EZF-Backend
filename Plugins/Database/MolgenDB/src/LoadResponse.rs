@@ -1,19 +1,25 @@
-/// Represents the response for loading data from the database, encapsulating a repository instance.
+/// Represents the response for a database load operation, encapsulating a repository instance.
 ///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which holds the result of the database operation.
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`, representing the loaded repository.
 ///
-/// # Implementation Details
-/// - Implements the `IResponse` trait, providing methods to check for and retrieve the repository.
-/// - The `build` function constructs a `LoadResponse` based on the provided request and database connection.
-///   - Handles different repository types (`CONFIGUSERGROUPREPO`, `COREDATAREPO`, `RESULTREPO`) and user functions.
-///   - Executes database operations within transactions, committing on success and rolling back on failure.
-///   - On error, logs the error and returns an `ErrorRepository`.
-///   - Uses async operations internally, blocking on their completion.
-///   - Supports conditional cache usage via feature flags (`support_cache`, `no_cache_support`).
+/// # Implemented Traits
+/// - `Default`: Provides a default value for `LoadResponse`.
+/// - `IResponse`: Allows checking for and retrieving the contained repository.
+///
+/// # Methods
+/// - `build`: Constructs a `LoadResponse` by executing the appropriate database queries and transformations
+///   based on the provided request. Handles different repository types and user functions, performing
+///   transactional operations and error handling. Depending on the feature flags, may use caching mechanisms.
+///   Returns a `LoadResponse` containing the resulting repository or an error repository if an error occurs.
+///
+/// # Feature Flags
+/// - `support_cache`: Enables cache-related functionality and parameters.
+/// - `no_cache_support`: Disables cache-related functionality.
 ///
 /// # Usage
-/// Typically used as a response object in use cases that require loading data from the database and returning a repository abstraction.
+/// Typically used as the response type for database load requests, providing access to the resulting repository
+/// or error information if the operation failed.
 #[cfg(feature = "no_cache_support")]
 use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
 #[cfg(feature = "support_cache")]
@@ -264,6 +270,42 @@ impl LoadResponse {
                                     if let Ok(processes) = processesResult.as_ref() {
                                         let result =
                                         crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                            processes,
+                                            &request.queries,
+                                            &mut repository,
+                                            &transaction,
+                                        ).await;
+                                        if result.is_ok() {
+                                            let _ = transaction.commit().await;
+                                            this.repository = Some(repository);
+                                        } else {
+                                            let _ = transaction.rollback().await;
+                                            let errorRepo = Box::new(ErrorRepository::new(
+                                                "Error while loading form fields by form id",
+                                                Some(result.err().unwrap().to_string()).as_ref(),
+                                            ));
+                                            logErrorMessage(
+                                                function_name!(),
+                                                &request.userFunction,
+                                                &errorRepo,
+                                            );
+
+                                            this.repository = Some(errorRepo);
+                                        }
+                                    }
+                                }
+                                this.repository
+                            });
+                            this.repository = transActionResult;
+                        }
+                        KindOfUserFunction::RECURSIVEFORMFIELDSBYFORMID => {
+                            transActionResult = async_std::task::block_on(async {
+                                let transactionResult = connector.begin().await;
+                                if let Ok(transaction) = transactionResult {
+                                    let processesResult = readProcessTable(connector).await;
+                                    if let Ok(processes) = processesResult.as_ref() {
+                                        let result =
+                                        crate::Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId(
                                             processes,
                                             &request.queries,
                                             &mut repository,

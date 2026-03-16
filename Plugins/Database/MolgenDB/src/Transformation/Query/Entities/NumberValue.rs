@@ -30,7 +30,6 @@ use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetIntValue(
     fieldId: &String,
     patientId: &String,
@@ -48,7 +47,10 @@ pub(crate) async fn GetIntValue(
     )
     .await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
             if let Some(value) = value.value {
                 return Ok(serde_json::Value::from(value as i64));
@@ -59,7 +61,6 @@ pub(crate) async fn GetIntValue(
     Ok(serde_json::Value::Null)
 }
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetFloatValue(
     fieldId: &String,
     patientId: &String,
@@ -77,62 +78,11 @@ pub(crate) async fn GetFloatValue(
     )
     .await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
-            if let Some(value) = value.value {
-                return Ok(serde_json::Value::from(value));
-            }
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetIntValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<NumberValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
-            if let Some(value) = value.value {
-                return Ok(serde_json::Value::from(value as i64));
-            }
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetFloatValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryNumberValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<NumberValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
             if let Some(value) = value.value {
                 return Ok(serde_json::Value::from(value));
             }

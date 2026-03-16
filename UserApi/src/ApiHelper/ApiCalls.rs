@@ -421,6 +421,53 @@ pub(crate) fn processGetTemplateProcess(
     returnValue
 }
 
+pub(crate) fn processGetRecursiveTemplateForm(
+    userIdent: &str,
+    processId: &str,
+    formId: &str,
+    parentFormValueId: &str,
+    childFormValueId: &str,
+    includeInactives: bool,
+) -> Result<Vec<Form>> {
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function =
+        UseCases::Protocol::ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "*;{};{}:{}:{}:{}:{}:{}",
+            processId,
+            formId,
+            parentFormValueId,
+            childFormValueId,
+            includeInactives,
+            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string(),
+        );
+
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(forms) = formResult.as_ref() {
+                        if !forms.is_empty() {
+                            returnValue = Ok(forms.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    returnValue
+}
+
 pub(crate) fn processGetTemplateForm(
     userIdent: &str,
     processId: &str,
@@ -453,6 +500,52 @@ pub(crate) fn processGetTemplateForm(
                     if let Ok(form) = formResult.as_ref() {
                         if !form.is_empty() {
                             returnValue = Ok(form.first().unwrap().clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetRecursiveFormByFormId(
+    userIdent: &str,
+    processValueId: &str,
+    formId: &str,
+    parentFormValueId: &str,
+    childFormValueId: &str,
+    includeInactives: bool,
+) -> Result<Vec<Form>> {
+    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function =
+        UseCases::Protocol::ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};*;{}:{}:{}:{}:{}:{}",
+            processValueId,
+            formId,
+            parentFormValueId,
+            childFormValueId,
+            includeInactives,
+            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string(),
+        );
+
+        let response =
+            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(forms) = formResult.as_ref() {
+                        if !forms.is_empty() {
+                            returnValue = Ok(forms.clone());
                         }
                     }
                 }
@@ -667,6 +760,68 @@ pub(crate) fn processPersistProcessForm(
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
+
+        let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+        if let Some(pluginname) = pluginnameOption {
+            let params = format!(
+                "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
+                username,
+                isNew,
+                processValueId,
+                patientId,
+                processId,
+                general_purpose::STANDARD.encode(formAsJson),
+                WriteToDBType::InsertProcessValues.to_string(),
+                WriteToDBType::UpdateProcessValues.to_string(),
+                WriteToDBType::InsertFormValues.to_string(),
+                WriteToDBType::UpdateFormValues.to_string(),
+                WriteToDBType::InsertFormFormValues.to_string(),
+                WriteToDBType::UpdateFormFormValues.to_string(),
+            );
+            let response = UseCases::Plugin::Factory::ApplyPlugin(
+                username, pluginname, None, &function, &params,
+            );
+
+            if let Ok(response) = response.as_ref() {
+                if response.hasRepository() {
+                    if let Ok(json) = response.getRepository().to_json(true) {
+                        let persistResult = serde_json::from_str::<PersistData>(&json);
+                        if let Ok(persistData) = persistResult {
+                            return Ok(persistData);
+                        } else {
+                            if persistResult.is_err() {
+                                return Err(Entities::Data::Error::ErrorData {
+                                    userMessage: "Failed to parse persisted data.".to_string(),
+                                    detailedMessage: Some(persistResult.err().unwrap().to_string()),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Err(Entities::Data::Error::ErrorData {
+        userMessage: "Failed to persist process form.".to_string(),
+        detailedMessage: Some(
+            "An unknown error occurred while persisting the process form.".to_string(),
+        ),
+    })
+}
+
+pub(crate) fn processPersistRecursiveProcessForm(
+    username: &str,
+    isNew: bool,
+    processValueId: &str,
+    patientId: &str,
+    processId: &str,
+    form: &Form,
+) -> anyhow::Result<PersistData, ErrorData> {
+    if let Ok(formAsJson) = form.to_json() {
+        let mainConfig = MainConfigFactory::getConfig();
+        let function =
+            UseCases::Protocol::ProcessTrackerFuncton::PersistRecursiveProcessForm.to_string();
 
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
         if let Some(pluginname) = pluginnameOption {

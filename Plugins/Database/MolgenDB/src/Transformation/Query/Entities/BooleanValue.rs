@@ -31,7 +31,6 @@ use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetBoolValue(
     fieldId: &String,
     patientId: &String,
@@ -49,38 +48,12 @@ pub(crate) async fn GetBoolValue(
     )
     .await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
-            if let Some(val) = value.value {
-                return Ok(serde_json::Value::from(val));
-            }
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetBoolValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<BooleanValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
-            if let Some(val) = value.value {
-                return Ok(serde_json::Value::from(val));
-            }
+            return Ok(serde_json::Value::from(value.value));
         }
     }
 

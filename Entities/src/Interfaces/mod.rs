@@ -48,14 +48,16 @@ custom_derive! {
         PROCESSLISTBYPATIENTID = 0x7,
         FORMLISTBYPROCESSID = 0x8,
         FORMFIELDSBYFORMID = 0x9,
-        FORMBYPATIENTID = 0x10,
-        VIEWBYPROCESSIDROWCOUNT = 0x11,
-        VIEWBYPROCESSID = 0x12,
+        RECURSIVEFORMFIELDSBYFORMID = 0x10,
+        FORMBYPATIENTID = 0x11,
+        RECURSIVEFORMBYPATIENTID = 0x12,
+        VIEWBYPROCESSIDROWCOUNT = 0x13,
+        VIEWBYPROCESSID = 0x14,
         // Export ---------------
-        DATASETEXPORTER = 0x13,
+        DATASETEXPORTER = 0x20,
         // Import ---------------
-        DATASETIMPORTER = 0x20,
-        PROCSSTEMPLATEIMPORTER = 0x21,
+        DATASETIMPORTER = 0x30,
+        PROCSSTEMPLATEIMPORTER = 0x31,
         // for debugging ----------
         PERSISTALLPATIENTSFORANALYSIS = 0x200,
     }

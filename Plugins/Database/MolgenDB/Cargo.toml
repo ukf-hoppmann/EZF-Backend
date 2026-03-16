@@ -9,9 +9,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = ["no_analysis_db", "support_cache"]
-analysis_db = []
-no_analysis_db = []
+default = ["no_cache_support"]
 support_cache = []
 no_cache_support = []
 

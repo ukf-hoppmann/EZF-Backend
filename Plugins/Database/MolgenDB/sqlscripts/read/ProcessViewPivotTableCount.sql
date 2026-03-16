@@ -31,14 +31,57 @@ WITH baseValues AS (
     JOIN process_forms pf ON pf.process_id = pv.process_id AND pf.active = 1
     JOIN form_fields ff ON ff.form_id = pf.form_id AND ff.active = 1
     JOIN fields flds ON flds.id = ff.field_id AND flds.active = 1
-    LEFT JOIN ProcessValueViewForEnums ev
-        ON ev.process_value_id = pv.id
-       AND ev.fieldId = flds.id
-    LEFT JOIN form_values fv
-        ON fv.process_value_id = pv.id
-       AND fv.form_id = pf.form_id
-       AND fv.patient_id = pat.id
-       AND fv.active = 1
+    LEFT JOIN ProcessValueViewForEnums ev ON ev.process_value_id = pv.id AND ev.fieldId = flds.id
+    
+	OUTER APPLY (
+		SELECT TOP (1) fv.*
+		FROM form_values fv
+		WHERE
+            fv.process_value_id = pv.id
+            AND fv.form_id = pf.form_id
+            AND fv.patient_id = pv.patient_id
+            AND fv.active = 1	        
+			AND (
+				-- 1) form_value kommt überhaupt nicht in form_form_values vor
+				NOT EXISTS (
+					SELECT 1
+					FROM form_form_values ffv
+					WHERE ffv.form_value_id = fv.id
+					OR ffv.child_form_value_id = fv.id
+				)
+				-- 2) form_value ist Root (Parent, aber kein Child)
+				OR (
+					EXISTS (
+						SELECT 1
+						FROM form_form_values ffv
+						WHERE ffv.form_value_id = fv.id
+					)
+					AND NOT EXISTS (
+						SELECT 1
+						FROM form_form_values ffv2
+						WHERE ffv2.child_form_value_id = fv.id
+					)
+				)
+		)
+		ORDER BY fv.id  -- deterministisch; bei Bedarf ändern
+	) AS fv
+
+    -- CROSS APPLY (
+    --     SELECT TOP (1) fv.*
+    --     FROM form_values fv
+    --     WHERE
+    --         fv.process_value_id = pv.id
+    --         AND fv.form_id = pf.form_id
+    --         AND fv.patient_id = pv.patient_id
+    --         AND fv.active = 1	        
+    --         AND NOT EXISTS (
+    --             SELECT 1
+    --             FROM form_form_values ffv
+    --             WHERE ffv.child_form_value_id = fv.id
+    --         )
+    --     ORDER BY fv.id
+    -- ) AS fv
+
     LEFT JOIN text_values tv
         ON tv.form_value_id = fv.id
        AND tv.field_id = flds.id

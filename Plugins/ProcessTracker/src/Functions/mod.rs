@@ -40,6 +40,9 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::GetFormFieldsByFormId => {
                     super::Builder::BuildFormFieldsByFormId(params)
                 }
+                ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId => {
+                    super::Builder::BuildRecursiveFormFieldsByFormId(params)
+                }
                 ProcessTrackerFuncton::GetProcessListByPatientId => {
                     super::Builder::BuildProcessListByPatientId(params)
                 }
@@ -52,6 +55,9 @@ pub(crate) mod FunctionFactory {
                 // writing to database
                 ProcessTrackerFuncton::PersistProcessForm => {
                     super::Builder::BuildPersistProcessForm(params)
+                }
+                ProcessTrackerFuncton::PersistRecursiveProcessForm => {
+                    super::Builder::BuildPersistRecursiveProcessForm(params)
                 }
                 ProcessTrackerFuncton::ProcessTemplateImporter => {
                     super::Builder::BuildProcessTemplateImporter(params)

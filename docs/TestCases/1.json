@@ -420,6 +420,14 @@
                 "active": true
               }
             ]
+          },
+          {
+            "field_id": "c7057b98-637d-4032-9c8b-71a0a4153507",
+            "field_name": "Test value",
+            "field_type": "bool",
+            "field_value": true,
+            "field_mandatory": false,
+            "field_order": 1
           }
         ]
       }

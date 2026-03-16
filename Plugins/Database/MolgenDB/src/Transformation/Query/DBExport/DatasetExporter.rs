@@ -1,39 +1,39 @@
-/// Exports patient datasets to JSON files based on the provided user and query expressions.
+/// Exports patient datasets to JSON files based on the provided expressions and user context.
 ///
-/// This asynchronous function retrieves patient data, associated processes, and forms from the database,
-/// then serializes each patient's dataset (including process and form data) into a JSON file. The export
-/// is performed for each patient matching the user group criteria, and the resulting files are written
-/// to the specified file path. The function also logs the outcome of each file export operation.
+/// This asynchronous function retrieves patient data, their associated processes, and forms,
+/// then serializes each patient's dataset into a JSON file. The export is performed for each
+/// patient found by the given user and expressions. The function also logs the result of each
+/// file export operation and updates the provided `ResultDataRepository` with the export result.
 ///
 /// # Arguments
 ///
-/// * `username` - The name of the user requesting the export. Used to determine access and ownership.
-/// * `expressions` - A vector of string expressions containing export parameters (e.g., file path).
-/// * `repository` - A mutable reference to a `ResultDataRepository` for storing the export result.
-/// * `transaction` - A reference to the database client/transaction context.
+/// * `username` - The username of the user requesting the export.
+/// * `expressions` - A vector of string expressions used to parameterize the export (e.g., file path).
+/// * `repository` - A mutable reference to a boxed `ResultDataRepository` for storing the export result.
+/// * `transaction` - A reference to a database transaction client.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing the number of exported datasets (`u64`) on success, or a `WeldsError` on failure.
+/// Returns a `Result` containing the number of exported datasets (`u64`) on success,
+/// or a `WeldsError` on failure.
 ///
 /// # Errors
 ///
 /// Returns an error if:
-/// - The user is not found in the database.
-/// - The export parameters are invalid.
-/// - Any database operation fails.
-/// - Writing the JSON file fails (error is logged, but the function continues).
+/// - The user is not found.
+/// - The expressions are invalid.
+/// - Any database or file operation fails.
 ///
 /// # Side Effects
 ///
-/// - Writes JSON files to the filesystem for each exported patient dataset.
-/// - Logs success or failure for each file export.
-/// - Updates the provided `repository` with the export result.
+/// - Writes JSON files to the specified file path for each exported patient dataset.
+/// - Logs success or failure for each export operation.
+/// - Updates the provided repository with the export result.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let count = DatasetExport("alice", &vec!["false:/tmp/export".to_string()], &mut repo, &transaction).await?;
+/// let count = DatasetExport("user1", &vec!["false:/tmp/export".to_string()], &mut repository, &transaction).await?;
 /// println!("Exported {} datasets", count);
 /// ```
 use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
@@ -115,6 +115,12 @@ struct FormData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "form_label")]
     pub form_label: Option<String>,
+    #[serde(rename = "parent_form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_form_value_id: Option<String>,
+    #[serde(rename = "child_form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_form_value_id: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
     #[serde(rename = "form_active")]
@@ -289,7 +295,7 @@ pub(crate) async fn DatasetExport(
             .await?;
 
             for formResult in formListResult.iter() {
-                let ref formId = formResult.form_id;
+                let formId = formResult.form_id.clone();
 
                 let params = format!(
                     "{};*;{}:{}:{}:{}",
@@ -311,7 +317,7 @@ pub(crate) async fn DatasetExport(
                     if let Ok(forms) = formsResult.as_ref() {
                         let foundFormOption = forms
                             .iter()
-                            .find(|f| f.form_id.as_ref().unwrap().eq(formId));
+                            .find(|f| f.form_id.as_ref().unwrap().eq(&formId));
 
                         if let Some(foundForm) = foundFormOption {
                             let assignedFormId = match isTemplate {
@@ -324,6 +330,8 @@ pub(crate) async fn DatasetExport(
                                 form_label: foundForm.form_label.clone(),
                                 form_position: foundForm.form_position,
                                 form_active: foundForm.active,
+                                parent_form_value_id: foundForm.parent_form_value_id.clone(),
+                                child_form_value_id: foundForm.child_form_value_id.clone(),
                                 form_fields: foundForm
                                     .form_fields
                                     .as_ref()

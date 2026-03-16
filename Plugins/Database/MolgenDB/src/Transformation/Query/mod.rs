@@ -1,24 +1,25 @@
-/// This module contains submodules for various database query transformations,
-/// including entities, form fields, form lists, patient lists, process lists,
-/// table row counts, user groups, and views.
+/// This module contains submodules related to database queries and transformations.
 ///
 /// # Submodules
-/// - `Entities`: Handles entity-related queries.
+/// - `DBExport`: Handles database export functionality.
+/// - `Entities`: Defines database entities.
 /// - `FormFieldsByFormId`: Retrieves form fields by form ID.
-/// - `FormListByProcessId`: Retrieves form lists by process ID.
-/// - `Patientlist`: Handles patient list queries.
-/// - `ProcessListByPatientId`: Retrieves process lists by patient ID.
-/// - `ProcessListTemplate`: Handles process list templates.
-/// - `TableRowCount`: Retrieves row counts for tables.
-/// - `UserGroups`: Handles user group queries.
-/// - `ViewByProcessId`: Retrieves views by process ID.
-/// - `ViewProcessValuesByProcessId`: Retrieves process values for views by process ID.
-/// - `ViewProcessValuesByProcessIdRowCount`: Retrieves row counts for process values by process ID.
-/// - `ViewbyProcessIdRowCount`: Retrieves row counts for views by process ID.
+/// - `FormListByProcessId`: Retrieves form list by process ID.
+/// - `Patientlist`: Manages patient lists.
+/// - `ProcessListByPatientId`: Retrieves process list by patient ID.
+/// - `ProcessListTemplate`: Provides templates for process lists.
+/// - `RecursiveFormFieldsByFormId`: Recursively retrieves form fields by form ID.
+/// - `TableRowCount`: Counts rows in database tables.
+/// - `UserGroups`: Manages user groups.
+/// - `ViewProcessValuesByProcessId`: Views process values by process ID.
+/// - `ViewProcessValuesByProcessIdRowCount`: Counts rows of process values by process ID.
 ///
 /// # Enums
-/// - `UriFilterTableKey`: Enum representing keys used for filtering and sorting
-///   in URI queries, such as sort columns, filter columns, and row ranges.
+/// `UriFilterTableKey` is an enumeration representing keys used for filtering and sorting URI table data.
+/// - `SORTCOLS`: Key for sorting columns.
+/// - `FILTERCOLS`: Key for filtering columns.
+/// - `STARTROW`: Key for specifying the start row.
+/// - `ENDROW`: Key for specifying the end row.
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
@@ -26,6 +27,7 @@ pub(crate) mod FormListByProcessId;
 pub(crate) mod Patientlist;
 pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
+pub(crate) mod RecursiveFormFieldsByFormId;
 pub(crate) mod TableRowCount;
 pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
