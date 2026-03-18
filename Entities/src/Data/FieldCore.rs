@@ -69,6 +69,8 @@ pub struct EnumOption {
 pub struct FieldOption {
     #[serde(rename = "id")]
     pub id: Option<String>,
+    #[serde(rename = "fieldId")]
+    pub fieldId: Option<String>,
     #[serde(rename = "option")]
     pub option: String,
     #[serde(rename = "active")]

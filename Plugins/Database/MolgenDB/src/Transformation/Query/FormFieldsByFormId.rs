@@ -165,13 +165,14 @@ pub(crate) async fn CreateFormFieldsByFormId(
                         )
                         .await?;
                     } else if KindOfFieldType::FORM == fieldType {
-                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
-                            fieldId,
-                            &formId,
-                            includeInactives,
-                            connector,
-                        )
-                        .await?;
+                        field.field_options =
+                            super::Entities::FieldOptions::GetFieldOptionsByFieldId(
+                                fieldId,
+                                &formId,
+                                includeInactives,
+                                connector,
+                            )
+                            .await?;
                     }
 
                     // get values from database

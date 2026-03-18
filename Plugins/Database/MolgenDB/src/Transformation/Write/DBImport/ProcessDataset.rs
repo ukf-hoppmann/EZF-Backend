@@ -505,31 +505,31 @@ pub(crate) async fn InsertValues(
     // get the form value id of the form values mapping table
     let formId = form.form_id.as_ref().unwrap();
 
+    if childFormValueId.is_some() {
+        *affectedRows += InsertFormFormValues(
+            patientId,
+            processValueId,
+            formId,
+            formValueId,
+            childFormValueId.unwrap(),
+            insertFormFormValuesExpression,
+            userId,
+            transaction,
+        )
+        .await?;
+    }
+
+    let readFormValueId = match childFormValueId {
+        Some(id) => Some(id.clone()),
+        _ => Some(formValueId.clone()),
+    };
+
     let fields = form.form_fields.as_ref().unwrap();
     for field in fields.iter() {
         let fieldId = field.field_id.as_ref().unwrap();
         let fieldTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
         if let Ok(fieldType) = fieldTypeResult {
             let mut shouldSetupValue = !loading;
-            if childFormValueId.is_some() {
-                *affectedRows += InsertFormFormValues(
-                    patientId,
-                    processValueId,
-                    formId,
-                    formValueId,
-                    childFormValueId.unwrap(),
-                    field,
-                    insertFormFormValuesExpression,
-                    userId,
-                    transaction,
-                )
-                .await?;
-            }
-
-            let readFormValueId = match childFormValueId {
-                Some(id) => Some(id.clone()),
-                _ => Some(formValueId.clone()),
-            };
 
             let mut tmpFormValueId = Some(readFormValueId.as_ref().unwrap().clone());
 

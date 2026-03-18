@@ -60,7 +60,7 @@ pub(crate) mod SqlScripts {
         "patientIdentifierListResultData.sql";
     const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
-    const QUERY_FIELDOPTIONSRESULTDATA: &'static str = "fieldOptionsResultData.sql";
+
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
@@ -76,6 +76,10 @@ pub(crate) mod SqlScripts {
         "processValueIdByPatientAndProcessIdResultData.sql";
 
     const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
+
+    const QUERY_FIELDOPTIONSBYFIELDIDRESULTDATA: &'static str =
+        "fieldOptionsByFieldIdResultData.sql";
+    const QUERY_FIELDOPTIONSBYFORMIDRESULTDATA: &'static str = "fieldOptionsByFormIdResultData.sql";
 
     // new filter queries for new db views
     //**************************************
@@ -213,8 +217,18 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFieldOptionsResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSRESULTDATA);
+                QueryType::QueryFieldOptionsByFieldIdResultData => {
+                    let ref resourceOption =
+                        QueryAssets::get(QUERY_FIELDOPTIONSBYFIELDIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFieldOptionsByFormIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSBYFORMIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

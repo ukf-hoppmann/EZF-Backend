@@ -41,14 +41,15 @@ pub(crate) mod ProcessTemplatesLoader;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::{
-        EnumOptionsResultData, FieldOptionsResultData, FormValueIdResultData,
+        EnumOptionsResultData, FieldOptionsByFieldIdResultData, FormValueIdResultData,
         ProcessValueIdByPatientIdAndProcessIdResultData,
     },
+    Transformation::Query::Entities::FieldOptions::GetFieldOptionsByFormId,
 };
 use chrono::{NaiveDateTime, Timelike};
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::FieldCore::{EnumOption, Field, FieldOption};
+use Entities::Data::FieldCore::{EnumOption, FieldOption};
 use Infrastructure::Datasource::QueryType;
 
 fn CreateFormValueTuples(
@@ -235,35 +236,28 @@ pub(crate) async fn InsertFormFormValues(
     formId: &String,
     formValueId: &String,
     childFormValueId: &String,
-    field: &Field,
     insertFormFormValuesExpression: &str,
     userId: &String,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let fieldId = field.field_id.as_ref().unwrap();
-    let expression =
-        GetQueryExpression(&QueryType::QueryFieldOptionsResultData.to_string()).unwrap(); // GKO - TODO: Create separate query and result data for field options
-    let optionResults = fetchDataAsync::<FieldOptionsResultData>(
-        &expression,
-        &[&false, fieldId, formId],
-        transaction,
-    )
-    .await?;
+    let fieldOptionResults = GetFieldOptionsByFormId(formId, false, transaction)
+        .await?
+        .unwrap();
 
-    if !optionResults.is_empty() {
-        let fieldOption = match field.field_options.as_ref() {
-            Some(options) => {
-                let found = options.iter().find(|o| {
-                    o.option
-                        .eq(&optionResults.first().as_ref().unwrap().option_name)
-                });
-                found
-            }
-            None => None,
-        };
-        if fieldOption.is_some() {
-            let ref form_id = fieldOption.unwrap().option.clone();
+    if !fieldOptionResults.is_empty() {
+        let foundOption = fieldOptionResults.iter().find(|o| {
+            o.option.eq(formId) // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+        });
+
+        if foundOption.is_some() {
+            let ref form_id = foundOption.as_ref().unwrap().option.clone();
+            let ref fieldId = foundOption
+                .as_ref()
+                .unwrap()
+                .fieldId
+                .clone()
+                .unwrap_or_default();
             let expression =
                 GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
             let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
@@ -273,25 +267,29 @@ pub(crate) async fn InsertFormFormValues(
             )
             .await?;
 
-            let foundFormValueResult = formValueIdResults.iter().find(|f| f.id.eq(formValueId));
+            let ref parentFormValueId = match formValueIdResults
+                .iter()
+                .find(|f| f.id.eq(&formValueId.to_lowercase()))
+            {
+                Some(f) => f.id.clone(),
+                None => formValueId.clone(),
+            };
 
-            if let Some(formValue) = foundFormValueResult {
-                let transactionResult = executeAsync(
-                    insertFormFormValuesExpression,
-                    &[
-                        &formValue.id,
-                        childFormValueId,
-                        processValueId,
-                        form_id,
-                        patientId,
-                        fieldId,
-                        userId,
-                    ],
-                    transaction,
-                )
-                .await?;
-                affectedRows += transactionResult.rows_affected();
-            }
+            let transactionResult = executeAsync(
+                insertFormFormValuesExpression,
+                &[
+                    parentFormValueId,
+                    childFormValueId,
+                    processValueId,
+                    form_id,
+                    patientId,
+                    fieldId,
+                    userId,
+                ],
+                transaction,
+            )
+            .await?;
+            affectedRows += transactionResult.rows_affected();
         }
     }
     Ok(affectedRows)
@@ -374,8 +372,9 @@ pub(crate) async fn ImportFieldOptions(
     match fieldOptions {
         Some(fields) => {
             let expression =
-                GetQueryExpression(&QueryType::QueryFieldOptionsResultData.to_string()).unwrap(); // GKO - TODO: Create separate query and result data for field options
-            let optionResult = fetchDataAsync::<FieldOptionsResultData>(
+                GetQueryExpression(&QueryType::QueryFieldOptionsByFieldIdResultData.to_string())
+                    .unwrap(); // GKO - TODO: Create separate query and result data for field options
+            let optionResult = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
                 &expression,
                 &[&false, fieldId, formId],
                 transaction,

@@ -56,6 +56,7 @@ WITH baseValues AS (
                 ff.field_mandatory AS fieldMandatory,
                 ff.field_position AS fieldPos,
                 flds.active AS fieldActive,
+                fov.formValueId AS parentFormValueId,
                 tv.value AS textvalue,
                 bv.value AS boolvalue,
                 dtv.start AS datevalue,
@@ -68,6 +69,7 @@ WITH baseValues AS (
     JOIN process_forms pf ON pf.process_id = pv.process_id AND pf.active = 1
     JOIN form_fields ff ON ff.form_id = pf.form_id AND ff.active = 1
     JOIN fields flds ON flds.id = ff.field_id AND flds.active = 1
+    LEFT JOIN FieldOptionChildFormView fov ON fov.formId = ff.form_id AND fov.active = 1
     LEFT JOIN ProcessValueViewForEnums ev ON ev.process_value_id = pv.id AND ev.fieldId = flds.id
 
 	OUTER APPLY (

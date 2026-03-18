@@ -40,6 +40,7 @@ use crate::{
             ProcessValueIdResultData,
         },
     },
+    Transformation::Query::Entities::FieldOptions::GetFieldOptionsByFormId,
 };
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -96,8 +97,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
         let mut patientId = "*".to_string();
         let processValueId = params[0].trim().to_lowercase().to_string();
         let mut processId = params[1].trim().to_lowercase().to_string();
-        let formId = params[2].trim().to_lowercase().to_string();
-        let mut formValueId = Some(parentFormValueId.clone());
+        let mut formId = params[2].trim().to_lowercase().to_string();
 
         if processValueId != "*" {
             let expression =
@@ -115,23 +115,44 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                 processId = processValue.processId.clone();
             }
 
-            let expression =
-                GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string()).unwrap();
-            let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
-                &expression,
-                &[&formId, &patientId, &processValueId, &parentFormValueId],
-                connector,
-            )
-            .await?;
-            if !formFormValueResults.is_empty() {
-                let foundFormFormValueResult = formFormValueResults
-                    .into_iter()
-                    .find(|f| f.formValueId.eq(&parentFormValueId));
-                if let Some(formValueResult) = foundFormFormValueResult.as_ref() {
-                    childFormValueId = formValueResult.childFormValueId.clone();
-                    formValueId = Some(childFormValueId.clone());
+            if "*" == childFormValueId {
+                let fieldOptionResults = GetFieldOptionsByFormId(&formId, false, connector)
+                    .await?
+                    .unwrap_or_default();
+
+                if !fieldOptionResults.is_empty() {
+                    let foundOption = fieldOptionResults.iter().find(|o| {
+                        o.option.eq(&formId) // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+                    });
+
+                    if foundOption.is_some() {
+                        formId = foundOption.as_ref().unwrap().option.clone();
+                    }
+                }
+
+                let expression =
+                    GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string())
+                        .unwrap();
+                let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
+                    &expression,
+                    &[&formId, &patientId, &processValueId, &parentFormValueId],
+                    connector,
+                )
+                .await?;
+
+                if !formFormValueResults.is_empty() {
+                    let foundFormFormValueResult = formFormValueResults
+                        .into_iter()
+                        .find(|f| f.formValueId.eq(&parentFormValueId.to_lowercase()));
+                    if let Some(formValueResult) = foundFormFormValueResult.as_ref() {
+                        childFormValueId = formValueResult.childFormValueId.clone();
+                    }
                 }
             }
+        }
+
+        if "*" == childFormValueId {
+            childFormValueId = uuid::Uuid::new_v4().to_string();
         }
 
         let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
@@ -154,14 +175,8 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                 form.form_label = Some(foundForm.1.form_label.clone());
                 form.form_position = foundForm.1.form_position;
                 form.parent_form_value_id = Some(parentFormValueId.clone());
+                form.child_form_value_id = Some(childFormValueId.clone());
                 form.active = Some(foundForm.1.active);
-
-                if childFormValueId == "*" {
-                    childFormValueId = uuid::Uuid::new_v4().to_string();
-                    form.child_form_value_id = Some(childFormValueId.clone());
-                } else {
-                    form.child_form_value_id = Some(childFormValueId.clone());
-                }
 
                 let mut fields = Vec::default();
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
@@ -185,6 +200,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                     let fieldType = fieldTypeResult.unwrap();
 
                     // get options for enumerations
+                    let mut readFormValueId = Some(childFormValueId.clone());
                     let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
@@ -195,13 +211,14 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                         )
                         .await?;
                     } else if KindOfFieldType::FORM == fieldType {
-                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
-                            fieldId,
-                            &formId,
-                            includeInactives,
-                            connector,
-                        )
-                        .await?;
+                        field.field_options =
+                            super::Entities::FieldOptions::GetFieldOptionsByFieldId(
+                                fieldId,
+                                &formId,
+                                includeInactives,
+                                connector,
+                            )
+                            .await?;
                     }
 
                     // get values from database
@@ -213,7 +230,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -224,7 +241,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -235,7 +252,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -246,7 +263,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -257,7 +274,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -268,7 +285,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     &patientId,
                                     &processValueId,
                                     &formId,
-                                    &mut formValueId,
+                                    &mut readFormValueId,
                                     connector,
                                 )
                                 .await?;
@@ -280,7 +297,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                         &patientId,
                                         &processValueId,
                                         &formId,
-                                        &mut formValueId,
+                                        &mut readFormValueId,
                                         connector,
                                     )
                                     .await?;

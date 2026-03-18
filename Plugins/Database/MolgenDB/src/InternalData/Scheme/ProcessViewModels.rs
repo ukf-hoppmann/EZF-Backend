@@ -45,6 +45,10 @@ pub(crate) struct FieldValue {
     pub fieldPos: Option<i32>,
     pub fieldActive: Option<bool>,
 
+    // only for field options with child forms
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parentFormValueId: Option<String>,
+
     // ───────── Werte ─────────
     #[serde(skip_serializing_if = "Option::is_none")]
     pub textvalue: Option<String>,

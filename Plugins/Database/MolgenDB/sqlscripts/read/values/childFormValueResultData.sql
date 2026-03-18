@@ -6,7 +6,7 @@ WITH childFormValueResultData AS (
 	FROM FieldOptionChildFormView ffv
 	INNER JOIN form_values fv ON
 		fv.form_id = ffv.formId
-		AND fv.id = ffv.formValueId
+		OR fv.id = ffv.formValueId
 	INNER JOIN process_values pv ON
 		pv.id = fv.process_value_id
 		AND pv.patient_id = fv.patient_id

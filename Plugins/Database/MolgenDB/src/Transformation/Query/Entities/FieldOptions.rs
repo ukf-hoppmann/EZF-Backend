@@ -23,22 +23,23 @@
 /// let options = GetFieldOptions(&field_id, &form_id, true, &connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::FieldOptionsResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::{FieldOptionsByFieldIdResultData, FieldOptionsByFormIdResultData},
 };
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::FieldOption;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) async fn GetFieldOptions(
+pub(crate) async fn GetFieldOptionsByFieldId(
     fieldId: &String,
     formId: &String,
     includeInactives: bool,
     connector: &dyn Client,
 ) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
     let expression =
-        GetQueryExpression(&QueryType::QueryFieldOptionsResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<FieldOptionsResultData>(
+        GetQueryExpression(&QueryType::QueryFieldOptionsByFieldIdResultData.to_string()).unwrap();
+    let valueVec = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
         &expression,
         &[&includeInactives, fieldId, formId],
         connector,
@@ -50,6 +51,37 @@ pub(crate) async fn GetFieldOptions(
                 .iter()
                 .map(|s| FieldOption {
                     id: Some(s.id.clone()),
+                    fieldId: Some(s.field_id.clone()),
+                    option: s.option_name.clone(),
+                    active: Some(s.active),
+                })
+                .collect::<Vec<FieldOption>>(),
+        ));
+    }
+
+    Ok(None)
+}
+
+pub(crate) async fn GetFieldOptionsByFormId(
+    formId: &String,
+    includeInactives: bool,
+    connector: &dyn Client,
+) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
+    let expression =
+        GetQueryExpression(&QueryType::QueryFieldOptionsByFormIdResultData.to_string()).unwrap();
+    let valueVec = fetchDataAsync::<FieldOptionsByFormIdResultData>(
+        &expression,
+        &[&includeInactives, formId],
+        connector,
+    )
+    .await?;
+    if !valueVec.is_empty() {
+        return Ok(Some(
+            valueVec
+                .iter()
+                .map(|s| FieldOption {
+                    id: Some(s.id.clone()),
+                    fieldId: Some(s.field_id.clone()),
                     option: s.option_name.clone(),
                     active: Some(s.active),
                 })

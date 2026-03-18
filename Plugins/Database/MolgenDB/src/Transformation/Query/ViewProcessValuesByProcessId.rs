@@ -54,8 +54,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use ordermap::OrderMap;
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 use welds::{Client, WeldsError};
 use Common::{
     Database::{FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey},
@@ -190,7 +189,8 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                 }
 
                 let mut parseOk = true;
-                let mut viewByFormHash = OrderMap::new();
+                //let mut parentFormValuesHash = HashMap::new();
+                let mut viewByFormHash = HashMap::new();
                 for field in patient.fields.iter() {
                     if field.0.eq(STATIC_COLUMN_LABEL) {
                         continue;
@@ -199,17 +199,23 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                     let s = stripslashes(&field.1.to_string().trim_matches(&['\"']))
                         .unwrap_or_default();
                     let ref fieldParseResult = serde_json::from_str::<FieldValue>(&s);
-                    parseOk = parseOk && fieldParseResult.is_ok();
+                    parseOk = parseOk & fieldParseResult.is_ok();
                     if !parseOk {
                         continue;
                     }
 
                     let fieldResult = fieldParseResult.as_ref().unwrap();
-                    let formId = fieldResult.formId.to_lowercase();
+                    let ref formId = fieldResult.formId.to_lowercase();
                     let formPos = fieldResult.formPos.as_ref().unwrap().clone();
-                    if !viewByFormHash.contains_key(&formId) {
+                    if !viewByFormHash.contains_key(formId) {
                         viewByFormHash.insert(formId.clone(), (formPos, Vec::default()));
                     }
+
+                    // if let Some(parentFormValueId) = fieldResult.parentFormValueId.as_ref() {
+                    //     if !parentFormValuesHash.contains_key(formId) {
+                    //         parentFormValuesHash.insert(formId.clone(), parentFormValueId.clone());
+                    //     }
+                    // }
 
                     let mut field = Field {
                         field_id: Some(fieldResult.fieldId.to_lowercase()),
@@ -281,21 +287,91 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                                 serde_json::Value::Null
                             }
                         }
-                        // Ok(FilterTableKey::FORM) => {
-                        //     if fieldResult.formFormValue.is_some() {
-                        //         serde_json::Value::from(
-                        //             fieldResult.formFormValue.as_ref().unwrap().clone(),
-                        //         )
-                        //     } else {
-                        //         serde_json::Value::Null
-                        //     }
-                        // }
+
                         _ => serde_json::Value::Null,
                     };
 
                     field.field_value = fieldValue;
-                    viewByFormHash.get_mut(&formId).unwrap().1.push(field);
+                    viewByFormHash.get_mut(formId).unwrap().1.push(field);
                 }
+
+                // for hashedValue in parentFormValuesHash.iter() {
+                //     let ref formId = hashedValue.0.clone();
+                //     let ref formValueId = hashedValue.1.to_lowercase();
+                //     let expression =
+                //         GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string())
+                //             .unwrap();
+                //     let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
+                //         &expression,
+                //         &[
+                //             formId,
+                //             &patient.patient_id,
+                //             &patient.process_value_id,
+                //             formValueId,
+                //         ],
+                //         connector,
+                //     )
+                //     .await?;
+                //     if !formFormValueResults.is_empty() {
+                //         let foundFormFormValueResult = formFormValueResults
+                //             .into_iter()
+                //             .find(|f| f.formValueId.eq(&formValueId.to_lowercase()));
+                //         if let Some(formValueResult) = foundFormFormValueResult.as_ref() {
+                //             let ref childFormValueId = formValueResult.childFormValueId;
+                //             let params = format!(
+                //                 "{};*;{}:{}:{}:{}:{}:{}",
+                //                 patient.process_value_id,
+                //                 formId,
+                //                 formValueId,
+                //                 childFormValueId,
+                //                 false.to_string(),
+                //                 QueryType::QueryFormListResultData.to_string(),
+                //                 QueryType::QueryFieldListResultData.to_string(),
+                //             );
+
+                //             let ref expressions = vec![params];
+                //             let ref processes = readProcessTable(connector).await?;
+
+                //             let mut formRepository = Box::new(CoreDataRepository::default());
+                //             CreateRecursiveFormFieldsByFormId(
+                //                 processes,
+                //                 expressions,
+                //                 &mut formRepository,
+                //                 connector,
+                //             )
+                //             .await?;
+
+                //             if let Ok(json) = formRepository.to_json(true) {
+                //                 let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                //                 if let Ok(forms) = formsResult.as_ref() {
+                //                     for form in forms.iter() {
+                //                         let form_id = match form.form_id.as_ref() {
+                //                             Some(id) => id.to_lowercase(),
+                //                             None => continue,
+                //                         };
+
+                //                         if form_id.eq(formId) {
+                //                             viewByFormHash.get_mut(formId).unwrap().1.extend(
+                //                                 form.form_fields
+                //                                     .as_ref()
+                //                                     .unwrap()
+                //                                     .clone()
+                //                                     .into_iter(),
+                //                             );
+                //                             let ref mut formFields =
+                //                                 viewByFormHash.get_mut(formId).unwrap().1;
+                //                             let mut fieldOrder = 0;
+                //                             for field in formFields.iter_mut() {
+                //                                 field.field_order = Some(fieldOrder);
+                //                                 fieldOrder += 1;
+                //                             }
+                //                         }
+                //                     }
+                //                 }
+                //             }
+                //         }
+                //     }
+                // }
 
                 // Convert to Vec, sort by form position, then build the result
                 let mut form_vec: Vec<_> = viewByFormHash.into_iter().collect();
