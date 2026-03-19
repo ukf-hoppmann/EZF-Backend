@@ -309,8 +309,14 @@ pub(crate) async fn DatasetExport(
                 let ref expressions = vec![params];
 
                 let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateFormFieldsByFormId(processes, expressions, &mut formRepository, transaction)
-                    .await?;
+                CreateFormFieldsByFormId(
+                    userId,
+                    processes,
+                    expressions,
+                    &mut formRepository,
+                    transaction,
+                )
+                .await?;
 
                 if let Ok(json) = formRepository.to_json(true) {
                     let formsResult = serde_json::from_str::<Vec<Form>>(&json);

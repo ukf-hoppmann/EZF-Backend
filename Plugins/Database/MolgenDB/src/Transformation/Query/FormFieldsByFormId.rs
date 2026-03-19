@@ -33,15 +33,20 @@ use crate::{
         Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
+use base64::engine::general_purpose;
+use base64::Engine;
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
+use Entities::Interfaces::IData::IData;
+use Entities::Repositories::PersistDataRepository::PersistDataRepository;
 use Entities::{
     Data::{FieldCore::Field, FormCore::Form},
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::Datasource::QueryType;
+use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn CreateFormFieldsByFormId(
+    username: &str,
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
@@ -122,6 +127,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
             )
             .await?;
 
+            let mut generateFormValueIdForFormFields = false;
             let foundFormOption = formListResult
                 .iter()
                 .enumerate()
@@ -257,6 +263,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     .await?;
                             }
                             KindOfFieldType::FORM => {
+                                generateFormValueIdForFormFields = formValueId.is_none();
                                 form.parent_form_value_id = formValueId.clone();
                             }
                             _ => unimplemented!(),
@@ -264,6 +271,60 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     }
 
                     fields.push(field);
+                }
+
+                if generateFormValueIdForFormFields {
+                    let params = format!(
+                        "{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
+                        true.to_string(),
+                        processValueId,
+                        patientId,
+                        processId,
+                        general_purpose::STANDARD.encode(form.to_json().unwrap()),
+                        WriteToDBType::InsertProcessValues.to_string(),
+                        WriteToDBType::UpdateProcessValues.to_string(),
+                        WriteToDBType::InsertFormValues.to_string(),
+                        WriteToDBType::UpdateFormValues.to_string(),
+                        WriteToDBType::InsertFormFormValues.to_string(),
+                        WriteToDBType::UpdateFormFormValues.to_string(),
+                    );
+
+                    let ref expressions = vec![params];
+
+                    let mut repo = Box::new(PersistDataRepository::default());
+                    let _ = crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                        &username,
+                        expressions,
+                        &mut repo,
+                        connector,
+                    )
+                    .await?;
+
+                    let expression =
+                        GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string())
+                            .unwrap();
+                    let processValues = fetchDataAsync::<ProcessValueIdResultData>(
+                        &expression,
+                        &[&processValueId],
+                        connector,
+                    )
+                    .await?;
+
+                    if !processValues.is_empty() {
+                        let expression =
+                            GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string())
+                                .unwrap();
+                        let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
+                            &expression,
+                            &[&patientId, &processValueId, &formId],
+                            connector,
+                        )
+                        .await?;
+                        if !formValueIdResults.is_empty() {
+                            form.parent_form_value_id =
+                                Some(formValueIdResults.first().unwrap().id.clone());
+                        }
+                    }
                 }
 
                 form.form_fields = Some(fields);

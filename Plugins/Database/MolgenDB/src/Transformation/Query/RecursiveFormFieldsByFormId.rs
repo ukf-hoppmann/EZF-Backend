@@ -51,6 +51,7 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn CreateRecursiveFormFieldsByFormId(
+    _username: &str,
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,

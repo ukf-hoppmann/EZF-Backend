@@ -1,62 +1,49 @@
-/// Inserts or updates a form in the database based on the provided expressions and user information.
+/// Inserts or updates a form in the database based on the provided expressions and parameters.
 ///
-/// This asynchronous function performs the following steps:
-/// 1. Fetches the user by username. Returns an error if the user is not found.
-/// 2. Parses the provided expressions to determine which SQL scripts to use for insert/update operations.
-/// 3. Decodes and deserializes the form data from a base64-encoded JSON string.
-/// 4. Depending on the parsed parameters, either inserts or updates process and form values in the database.
-/// 5. Updates the repository with the persisted form data if the operation is successful.
+/// This function performs the following steps:
+/// - Retrieves the user by username from the database.
+/// - Parses the provided expressions to determine the SQL scripts for insert/update operations.
+/// - Decodes and deserializes the form data from a base64-encoded JSON string.
+/// - Fetches necessary form value data and IDs.
+/// - Inserts or updates form values and related data in the database.
+/// - Updates the repository with the persisted form data.
 ///
 /// # Arguments
 /// * `username` - The name of the user performing the operation.
-/// * `expressions` - A vector of strings containing encoded parameters and SQL script identifiers.
-/// * `repository` - A mutable reference to a `PersistDataRepository` for storing the result.
-/// * `transaction` - A reference to the database client/transaction context.
+/// * `expressions` - A vector of strings containing operation expressions and parameters.
+/// * `repository` - A mutable reference to the persistence repository for storing results.
+/// * `transaction` - A database transaction client.
 ///
 /// # Returns
-/// * `Ok(u64)` - The number of affected rows if the operation is successful.
-/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
+/// Returns the number of affected rows on success, or a `WeldsError` on failure.
 ///
 /// # Errors
-/// Returns a `WeldsError::InsertFailed` if:
+/// Returns an error if:
 /// - The user is not found.
-/// - Any of the required field values could not be set during data persistence.
-/// - Any database operation fails.
-///
-/// # Panics
-/// This function may panic if:
-/// - The expressions vector is empty or not in the expected format.
-/// - The base64 decoding or JSON deserialization fails unexpectedly.
+/// - Any insert/update operation fails.
+/// - The form data cannot be decoded or deserialized.
+/// - One or more field values could not be persisted.
 ///
 /// # Example
-/// ```ignore
+/// ```rust
 /// let affected_rows = InsertOrUpdateForm(
 ///     "username",
-///     &vec!["params:InsertProcessValues:UpdateProcessValues".to_string()],
+///     &expressions,
 ///     &mut repository,
-///     &transaction,
+///     transaction,
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::{
-        ProcessReader::ProcessReader::readProcessTable,
-        SqlScripts::{GetQueryExpression, GetWriteExpression},
-    },
+    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::users::DBUser,
-    Transformation::{
-        Query::FormFieldsByFormId::CreateFormFieldsByFormId,
-        Write::DBImport::ProcessDataset::InsertValues,
-    },
+    Transformation::Write::DBImport::ProcessDataset::InsertValues,
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
     Data::{FormCore::Form, PersistCore::PersistData},
-    Interfaces::IDataRepository::IDataRepository,
-    Repositories::{
-        CoreDataRepository::CoreDataRepository, PersistDataRepository::PersistDataRepository,
-    },
+    Repositories::PersistDataRepository::PersistDataRepository,
 };
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
@@ -173,32 +160,11 @@ pub(crate) async fn InsertOrUpdateForm(
                 )
                 .await?;
 
-                let params = format!(
-                    "{};*;{}:{}:{}:{}",
-                    processValueId,
-                    form.form_id.as_ref().unwrap(),
-                    false.to_string(),
-                    QueryType::QueryFormListResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string(),
-                );
-
-                let ref expressions = vec![params];
-                let ref processes = readProcessTable(transaction).await?;
-
-                let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateFormFieldsByFormId(processes, expressions, &mut formRepository, transaction)
-                    .await?;
-
-                if let Ok(json) = formRepository.to_json(true) {
-                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                    if let Ok(form) = formsResult.as_ref() {
-                        let persist = Box::new(PersistData {
-                            data: Some(Box::new(form.first().unwrap().clone())),
-                            error: None,
-                        });
-                        repository.persistence = Some(persist);
-                    }
-                }
+                let persist = Box::new(PersistData {
+                    data: Some(Box::new(form.clone())),
+                    error: None,
+                });
+                repository.persistence = Some(persist);
             }
         }
     }

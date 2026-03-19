@@ -268,10 +268,15 @@ impl LoadResponse {
                                 if let Ok(transaction) = transactionResult {
                                     let processesResult = readProcessTable(connector).await;
                                     if let Ok(processes) = processesResult.as_ref() {
+                                        let params = request.queries[0].split_once(';').unwrap();
+                                        let username = params.0.to_string();
+                                        let queries = vec![params.1.to_string()];
+
                                         let result =
                                         crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                            &username,
                                             processes,
-                                            &request.queries,
+                                            &queries,
                                             &mut repository,
                                             &transaction,
                                         ).await;
@@ -304,10 +309,15 @@ impl LoadResponse {
                                 if let Ok(transaction) = transactionResult {
                                     let processesResult = readProcessTable(connector).await;
                                     if let Ok(processes) = processesResult.as_ref() {
+                                        let params = request.queries[0].split_once(';').unwrap();
+                                        let username = params.0.to_string();
+                                        let queries = vec![params.1.to_string()];
+
                                         let result =
                                         crate::Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId(
+                                            &username,
                                             processes,
-                                            &request.queries,
+                                            &queries,
                                             &mut repository,
                                             &transaction,
                                         ).await;

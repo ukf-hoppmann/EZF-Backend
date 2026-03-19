@@ -482,7 +482,8 @@ pub(crate) fn processGetTemplateForm(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{};{}:{}:{}:{}",
+            "{};*;{};{}:{}:{}:{}",
+            userIdent,
             processId,
             formId,
             includeInactives,
@@ -527,7 +528,8 @@ pub(crate) fn processGetRecursiveFormByFormId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{}:{}:{}:{}:{}:{}",
+            "{};{};*;{}:{}:{}:{}:{}:{}",
+            userIdent,
             processValueId,
             formId,
             parentFormValueId,
@@ -570,7 +572,8 @@ pub(crate) fn processGetFormByFormId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{}:{}:{}:{}",
+            "{};{};*;{}:{}:{}:{}",
+            userIdent,
             processValueId,
             formId,
             includeInactives,
