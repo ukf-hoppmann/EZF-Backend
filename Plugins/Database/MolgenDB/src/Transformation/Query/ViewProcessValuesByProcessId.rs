@@ -54,7 +54,8 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
-use std::{collections::HashMap, sync::OnceLock};
+use ordermap::OrderMap;
+use std::sync::OnceLock;
 use welds::{Client, WeldsError};
 use Common::{
     Database::{FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey},
@@ -190,7 +191,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
 
                 let mut parseOk = true;
                 //let mut parentFormValuesHash = HashMap::new();
-                let mut viewByFormHash = HashMap::new();
+                let mut viewByFormHash = OrderMap::new();
                 for field in patient.fields.iter() {
                     if field.0.eq(STATIC_COLUMN_LABEL) {
                         continue;
@@ -199,7 +200,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                     let s = stripslashes(&field.1.to_string().trim_matches(&['\"']))
                         .unwrap_or_default();
                     let ref fieldParseResult = serde_json::from_str::<FieldValue>(&s);
-                    parseOk = parseOk & fieldParseResult.is_ok();
+                    parseOk = parseOk && fieldParseResult.is_ok();
                     if !parseOk {
                         continue;
                     }
