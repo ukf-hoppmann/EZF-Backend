@@ -308,9 +308,11 @@ pub(crate) async fn DatasetExport(
 
                 let ref expressions = vec![params];
 
+                let exportData = true;
                 let mut formRepository = Box::new(CoreDataRepository::default());
                 CreateFormFieldsByFormId(
-                    userId,
+                    exportData,
+                    username,
                     processes,
                     expressions,
                     &mut formRepository,

@@ -46,6 +46,7 @@ use Entities::{
 use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 pub(crate) async fn CreateFormFieldsByFormId(
+    exportData: bool,
     username: &str,
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
@@ -269,35 +270,20 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     .await?;
 
                                 form.parent_form_value_id = formValueId.clone();
-                                // form.child_form_value_id =
-                                //     crate::Transformation::Query::GetChildFormValueIdFromOptions(
-                                //         &field
-                                //             .field_options
-                                //             .as_ref()
-                                //             .unwrap()
-                                //             .iter()
-                                //             .find(|o| {
-                                //                 o.id.as_ref().unwrap()
-                                //                     == field.field_value.as_str().unwrap()
-                                //             })
-                                //             .map(|o| o.option.clone())
-                                //             .unwrap_or_default(),
-                                //     );
 
-                                field
-                                    .field_options
-                                    .as_mut()
-                                    .unwrap()
-                                    .iter_mut()
-                                    .for_each(|o| {
-                                        o.option =
-                                            crate::Transformation::Query::GetFormIdFromOptions(
-                                                &o.option,
-                                            )
-                                            .unwrap_or_default();
-                                    });
+                                if !exportData {
+                                    field.field_options.as_mut().unwrap().iter_mut().for_each(
+                                        |o| {
+                                            o.option =
+                                                crate::Transformation::Query::GetFormIdFromOptions(
+                                                    &o.option,
+                                                )
+                                                .unwrap_or_default();
+                                        },
+                                    );
 
-                                generateFormValueIdForFormFields = formValueId.is_none();
+                                    generateFormValueIdForFormFields = formValueId.is_none();
+                                }
                             }
                             _ => unimplemented!(),
                         }

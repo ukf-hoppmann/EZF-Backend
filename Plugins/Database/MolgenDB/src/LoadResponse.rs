@@ -271,9 +271,11 @@ impl LoadResponse {
                                         let params = request.queries[0].split_once(';').unwrap();
                                         let username = params.0.to_string();
                                         let queries = vec![params.1.to_string()];
+                                        let exportData = false;
 
                                         let result =
                                         crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+                                            exportData,
                                             &username,
                                             processes,
                                             &queries,
