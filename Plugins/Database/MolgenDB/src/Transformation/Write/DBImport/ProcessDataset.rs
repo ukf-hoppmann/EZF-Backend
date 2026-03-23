@@ -58,6 +58,9 @@
 /// # Usage
 /// Designed to be used as part of a larger ETL or data import pipeline for process-oriented data models.
 use crate::Transformation::Write::DBImport::InsertFormFormValues;
+use crate::Transformation::Write::Entities::FieldOptionValue::{
+    InvalidateFieldOptionValue, SetFieldOptionValue,
+};
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -246,7 +249,7 @@ async fn InsertForms(
             Some(a) => a,
             None => {
                 form.active = Some(true);
-                true
+                form.active.unwrap()
             }
         };
 
@@ -964,7 +967,56 @@ pub(crate) async fn InsertValues(
                         }
                     }
                     KindOfFieldType::FORM => {
-                        // form values are handled in InsertFormFormValues function, so we can skip them here
+                        if loading {
+                            shouldSetupValue =
+                                crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId(
+                                    fieldId,
+                                    transaction,
+                                )
+                                .await?
+                                .is_null();
+                        }
+
+                        if shouldSetupValue {
+                            if !field.field_value.is_null() {
+                                *affectedRows += SetFieldOptionValue(
+                                    formId,
+                                    fieldId,
+                                    userId,
+                                    &field.field_value,
+                                    transaction,
+                                )
+                                .await?;
+                                if crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId(
+                                    fieldId,
+                                    transaction,
+                                )
+                                .await?
+                                .is_null()
+                            {
+                                *hasErrors = true;
+                                let msg = format!(
+                                    "Field option {} was not set for field ID: {}",
+                                    field.field_value.to_string(),
+                                    fieldId
+                                );
+                                Common::Logging::Logger::Log::Dump(
+                                    "{}",
+                                    Common::Logging::LogConstants::LOGGERDEF,
+                                    log::LevelFilter::Warn,
+                                    &[&msg],
+                                );
+                            }
+                            } else {
+                                *affectedRows += InvalidateFieldOptionValue(
+                                    formId,
+                                    fieldId,
+                                    userId,
+                                    transaction,
+                                )
+                                .await?;
+                            }
+                        }
                     }
                     _ => unimplemented!(),
                 }

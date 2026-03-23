@@ -122,12 +122,14 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                     .unwrap_or_default();
 
                 if !fieldOptionResults.is_empty() {
-                    let foundOption = fieldOptionResults.iter().find(|o| {
-                        o.option.eq(&formId) // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+                    let foundOption = fieldOptionResults.into_iter().find(|o| {
+                        // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+                        formId.eq(&super::GetFormIdFromOptions(&o.option).unwrap_or_default())
                     });
 
                     if foundOption.is_some() {
-                        formId = foundOption.as_ref().unwrap().option.clone();
+                        formId = super::GetFormIdFromOptions(&foundOption.as_ref().unwrap().option)
+                            .unwrap();
                     }
                 }
 
@@ -212,14 +214,13 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                         )
                         .await?;
                     } else if KindOfFieldType::FORM == fieldType {
-                        field.field_options =
-                            super::Entities::FieldOptions::GetFieldOptionsByFieldId(
-                                fieldId,
-                                &formId,
-                                includeInactives,
-                                connector,
-                            )
-                            .await?;
+                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
+                        )
+                        .await?;
                     }
 
                     // get values from database
@@ -303,13 +304,99 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                     )
                                     .await?;
                             }
-                            KindOfFieldType::FORM => {}
+                            KindOfFieldType::FORM => {
+                                field.field_value =
+                                    super::Entities::FieldOptionValue::GetFieldOptionAsId(
+                                        fieldId, connector,
+                                    )
+                                    .await?;
+
+                                // form.child_form_value_id =
+                                //     crate::Transformation::Query::GetChildFormValueIdFromOptions(
+                                //         &field
+                                //             .field_options
+                                //             .as_ref()
+                                //             .unwrap()
+                                //             .iter()
+                                //             .find(|o| {
+                                //                 o.id.as_ref().unwrap()
+                                //                     == field.field_value.as_str().unwrap()
+                                //             })
+                                //             .map(|o| o.option.clone())
+                                //             .unwrap_or_default(),
+                                //     );
+
+                                field
+                                    .field_options
+                                    .as_mut()
+                                    .unwrap()
+                                    .iter_mut()
+                                    .for_each(|o| {
+                                        o.option =
+                                            crate::Transformation::Query::GetFormIdFromOptions(
+                                                &o.option,
+                                            )
+                                            .unwrap_or_default();
+                                    });
+                            }
                             _ => unimplemented!(),
                         }
                     }
 
                     fields.push(field);
                 }
+
+                // let params = format!(
+                //     "{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
+                //     true.to_string(), // it's the new flag
+                //     processValueId,
+                //     patientId,
+                //     processId,
+                //     general_purpose::STANDARD.encode(form.to_json().unwrap()),
+                //     WriteToDBType::InsertProcessValues.to_string(),
+                //     WriteToDBType::UpdateProcessValues.to_string(),
+                //     WriteToDBType::InsertFormValues.to_string(),
+                //     WriteToDBType::UpdateFormValues.to_string(),
+                //     WriteToDBType::InsertFormFormValues.to_string(),
+                //     WriteToDBType::UpdateFormFormValues.to_string(),
+                // );
+
+                // let ref expressions = vec![params];
+
+                // let mut repo = Box::new(PersistDataRepository::default());
+                // let _ = crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
+                //     &username,
+                //     expressions,
+                //     &mut repo,
+                //     connector,
+                // )
+                // .await?;
+
+                // let expression =
+                //     GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string())
+                //         .unwrap();
+                // let processValues = fetchDataAsync::<ProcessValueIdResultData>(
+                //     &expression,
+                //     &[&processValueId],
+                //     connector,
+                // )
+                // .await?;
+
+                // if !processValues.is_empty() {
+                //     let expression =
+                //         GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string())
+                //             .unwrap();
+                //     let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
+                //         &expression,
+                //         &[&patientId, &processValueId, &formId],
+                //         connector,
+                //     )
+                //     .await?;
+                //     if !formValueIdResults.is_empty() {
+                //         form.parent_form_value_id =
+                //             Some(formValueIdResults.first().unwrap().id.clone());
+                //     }
+                // }
 
                 form.form_fields = Some(fields);
                 repository.molgenDbData.push(form);

@@ -171,14 +171,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
                         )
                         .await?;
                     } else if KindOfFieldType::FORM == fieldType {
-                        field.field_options =
-                            super::Entities::FieldOptions::GetFieldOptionsByFieldId(
-                                fieldId,
-                                &formId,
-                                includeInactives,
-                                connector,
-                            )
-                            .await?;
+                        field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+                            fieldId,
+                            &formId,
+                            includeInactives,
+                            connector,
+                        )
+                        .await?;
                     }
 
                     // get values from database
@@ -263,8 +262,42 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     .await?;
                             }
                             KindOfFieldType::FORM => {
-                                generateFormValueIdForFormFields = formValueId.is_none();
+                                field.field_value =
+                                    super::Entities::FieldOptionValue::GetFieldOptionAsId(
+                                        fieldId, connector,
+                                    )
+                                    .await?;
+
                                 form.parent_form_value_id = formValueId.clone();
+                                // form.child_form_value_id =
+                                //     crate::Transformation::Query::GetChildFormValueIdFromOptions(
+                                //         &field
+                                //             .field_options
+                                //             .as_ref()
+                                //             .unwrap()
+                                //             .iter()
+                                //             .find(|o| {
+                                //                 o.id.as_ref().unwrap()
+                                //                     == field.field_value.as_str().unwrap()
+                                //             })
+                                //             .map(|o| o.option.clone())
+                                //             .unwrap_or_default(),
+                                //     );
+
+                                field
+                                    .field_options
+                                    .as_mut()
+                                    .unwrap()
+                                    .iter_mut()
+                                    .for_each(|o| {
+                                        o.option =
+                                            crate::Transformation::Query::GetFormIdFromOptions(
+                                                &o.option,
+                                            )
+                                            .unwrap_or_default();
+                                    });
+
+                                generateFormValueIdForFormFields = formValueId.is_none();
                             }
                             _ => unimplemented!(),
                         }
@@ -276,7 +309,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 if generateFormValueIdForFormFields {
                     let params = format!(
                         "{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
-                        true.to_string(),
+                        true.to_string(), // it's the new flag
                         processValueId,
                         patientId,
                         processId,

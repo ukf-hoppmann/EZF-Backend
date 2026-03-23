@@ -117,7 +117,7 @@ async fn InsertForms(
             Some(a) => a,
             None => {
                 form.active = Some(true);
-                true
+                form.active.unwrap()
             }
         };
 

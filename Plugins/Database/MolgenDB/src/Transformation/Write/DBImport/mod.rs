@@ -241,17 +241,20 @@ pub(crate) async fn InsertFormFormValues(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let fieldOptionResults = GetFieldOptionsByFormId(formId, false, transaction)
+
+    let fieldOptionResults = GetFieldOptionsByFormId(&formId, false, transaction)
         .await?
-        .unwrap();
+        .unwrap_or_default();
 
     if !fieldOptionResults.is_empty() {
-        let foundOption = fieldOptionResults.iter().find(|o| {
-            o.option.eq(formId) // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+        let foundOption = fieldOptionResults.into_iter().find(|o| {
+            // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
+            formId.eq(
+                &crate::Transformation::Query::GetFormIdFromOptions(&o.option).unwrap_or_default(),
+            )
         });
 
         if foundOption.is_some() {
-            let ref form_id = foundOption.as_ref().unwrap().option.clone();
             let ref fieldId = foundOption
                 .as_ref()
                 .unwrap()
@@ -262,7 +265,7 @@ pub(crate) async fn InsertFormFormValues(
                 GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
             let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
                 &expression,
-                &[patientId, processValueId, form_id],
+                &[patientId, processValueId, formId],
                 transaction,
             )
             .await?;
@@ -281,7 +284,7 @@ pub(crate) async fn InsertFormFormValues(
                     parentFormValueId,
                     childFormValueId,
                     processValueId,
-                    form_id,
+                    formId,
                     patientId,
                     fieldId,
                     userId,

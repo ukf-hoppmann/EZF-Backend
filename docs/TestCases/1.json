@@ -410,13 +410,18 @@
             "field_id": "bee1ed48-9777-439e-aab5-c700ca7d63ac",
             "field_name": "Test form field",
             "field_type": "form",
-            "field_value": "f21d4c0f-7717-452d-9ce1-dec1b696e973",
+            "field_value": "1736395f-fdca-4352-b293-5a1607d5bec2",
             "field_mandatory": false,
             "field_order": 0,
             "field_options": [
               {
                 "id": "f21d4c0f-7717-452d-9ce1-dec1b696e973",
-                "option": "e452fcb3-e421-4fae-9c20-b42f4078ef45",
+                "option": "e452fcb3-e421-4fae-9c20-b42f4078ef45;1. Subform",
+                "active": true
+              },
+              {
+                "id": "1736395f-fdca-4352-b293-5a1607d5bec2",
+                "option": "e452fcb3-e421-4fae-9c20-b42f4078ef45;2. Subform",
                 "active": true
               }
             ]

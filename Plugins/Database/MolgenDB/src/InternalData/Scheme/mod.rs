@@ -257,6 +257,44 @@ impl OdbcSupportedType for EnumOptionsResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
+#[welds(table = "fieldOptionResultData")]
+pub(crate) struct FieldOptionResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub option: String,
+    pub fieldId: String,
+    pub formFieldId: String,
+}
+
+impl OdbcSupportedType for FieldOptionResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.option = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.formFieldId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
 #[welds(table = "fieldOptionsByFieldIdResultData")]
 pub(crate) struct FieldOptionsByFieldIdResultData {
     #[welds(primary_key)]
@@ -402,6 +440,32 @@ impl OdbcSupportedType for FormIdByFormNameResultData {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "formIdByFormValueIdResultData")]
+pub(crate) struct _FormIdByFormValueIdResultData {
+    #[welds(primary_key)]
+    pub formId: String,
+}
+
+impl OdbcSupportedType for _FormIdByFormValueIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }

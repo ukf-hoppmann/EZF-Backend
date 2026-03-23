@@ -58,7 +58,6 @@ pub(crate) mod SqlScripts {
     const QUERY_PATIENTIDENTIFIERRESULTDATA: &'static str = "patientIdentifierResultData.sql";
     const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
         "patientIdentifierListResultData.sql";
-    const QUERY_ENUMVALUERESULTDATA: &'static str = "enumValueResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
 
     const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
@@ -66,6 +65,7 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &'static str = "formIdByFormNameResultData.sql";
+    const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &'static str = "formIdByFormValueIdResutData.sql";
     const QUERY_FIELDBYFIELDNAMERESULTDATA: &'static str = "fieldIdByFieldNameResultData.sql";
     const QUERY_PROCESSFORMBYIDRESULTDATA: &'static str = "processformByIdResultData.sql";
     const QUERY_PROCESSIDBYPROCESSNAMERESULTDATA: &'static str =
@@ -94,6 +94,7 @@ pub(crate) mod SqlScripts {
     const QUERY_NUMBERVALUERESULTDATA: &'static str = "numberValueResultData.sql";
     const QUERY_DATETIMEVALUERESULTDATA: &'static str = "datetimeValueResultData.sql";
     const QUERY_BOOLEANVALUERESULTDATA: &'static str = "booleanValueResultData.sql";
+    const QUERY_FIELDOPTIONRESULTDATA: &'static str = "fieldOptionResultData.sql";
 
     // Insert or update ------------------
     const INSERT_USER: &'static str = "insertuser.sql";
@@ -130,6 +131,9 @@ pub(crate) mod SqlScripts {
 
     const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
     const DEACTIVATE_BOOLEANVALUE: &'static str = "booleanvaluedeactivate.sql";
+
+    const INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE: &'static str = "formfieldoptionsvalue.sql";
+    const DEACTIVATE_FORMFIELDOPTIONSVALUE: &'static str = "formfieldoptionsvaluedeactivate.sql";
 
     pub(crate) fn GetQueryExpression(query: &str) -> Option<String> {
         let test = query.parse::<QueryType>();
@@ -238,6 +242,15 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFormIdByFormNameResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMNAMERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormIdByFormValueIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMVALUEIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -402,8 +415,8 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryEnumValueResultData => {
-                    let ref resourceOption = QueryValueAssets::get(QUERY_ENUMVALUERESULTDATA);
+                QueryType::QueryFieldOptionResultData => {
+                    let ref resourceOption = QueryValueAssets::get(QUERY_FIELDOPTIONRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -644,6 +657,16 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                WriteToDBType::InsertOrUpdateFormFieldOptionsValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 WriteToDBType::DeactivateEnumValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_ENUMVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -684,6 +707,16 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::DeactivateBooleanValue => {
                     let ref resourceOption =
                         InsertOrUpdateValueAssets::get(DEACTIVATE_BOOLEANVALUE);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::DeactivateFormFieldOptionsValue => {
+                    let ref resourceOption =
+                        InsertOrUpdateValueAssets::get(DEACTIVATE_FORMFIELDOPTIONSVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

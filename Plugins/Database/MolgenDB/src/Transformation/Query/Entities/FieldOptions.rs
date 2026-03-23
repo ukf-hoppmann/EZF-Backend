@@ -31,7 +31,7 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::FieldOption;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) async fn GetFieldOptionsByFieldId(
+pub(crate) async fn GetFieldOptions(
     fieldId: &String,
     formId: &String,
     includeInactives: bool,

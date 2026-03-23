@@ -42,3 +42,11 @@ custom_derive! {
         ENDROW = 0x4,
     }
 }
+
+pub(crate) fn GetFormIdFromOptions(options: &str) -> Option<String> {
+    options.split_once(";").map(|(s, _)| s.to_string())
+}
+
+pub(crate) fn _GetChildFormValueIdFromOptions(options: &str) -> Option<String> {
+    options.split_once(";").map(|(_, s)| s.to_string())
+}
