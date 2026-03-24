@@ -1582,7 +1582,7 @@ pub fn persistProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        data.processForm,
+        &data.processForm,
     );
 
     let value;
@@ -1682,7 +1682,7 @@ pub fn persistRecursiveProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        data.processForm,
+        &data.processForm,
     );
 
     let value;

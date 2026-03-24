@@ -758,7 +758,7 @@ pub(crate) fn processPersistProcessForm(
     processValueId: &str,
     patientId: &str,
     processId: &str,
-    form: Form,
+    form: &Form,
 ) -> anyhow::Result<PersistData, ErrorData> {
     if let Ok(formAsJson) = form.to_json() {
         let mainConfig = MainConfigFactory::getConfig();
