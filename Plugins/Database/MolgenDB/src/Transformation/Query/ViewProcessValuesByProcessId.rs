@@ -230,6 +230,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                         active: fieldResult.fieldActive,
                         enum_options: None,
                         field_options: None,
+                        child_forms: None,
                     };
 
                     let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();
@@ -326,7 +327,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                 //                 formValueId,
                 //                 childFormValueId,
                 //                 false.to_string(),
-                //                 QueryType::QueryFormListResultData.to_string(),
+                //                 QueryType::QueryFormListByProcessIdResultData.to_string(),
                 //                 QueryType::QueryFieldListResultData.to_string(),
                 //             );
 

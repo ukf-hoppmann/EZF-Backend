@@ -60,7 +60,8 @@ pub(crate) mod SqlScripts {
         "patientIdentifierListResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
 
-    const QUERY_FORMLISTRESULTDATA: &'static str = "formListResultData.sql";
+    const QUERY_FORMLISTBYPROCESSIDRESULTDATA: &'static str = "formListByProcessIdResultData.sql";
+    const QUERY_FORMLISTBYFORMIDRESULTDATA: &'static str = "formListByFormIdResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
@@ -113,6 +114,7 @@ pub(crate) mod SqlScripts {
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_FORMVALUES: &'static str = "insertformvalues.sql";
+    const INSERT_FORMVALUESBYID: &'static str = "insertformvaluesbyid.sql";
     const UPDATE_FORMVALUES: &'static str = "updateformvalues.sql";
     const INSERT_FORMFORMVALUES: &'static str = "insertformformvalues.sql";
     const UPDATE_FORMFORMVALUES: &'static str = "updateformformvalues.sql";
@@ -194,8 +196,17 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFormListResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_FORMLISTRESULTDATA);
+                QueryType::QueryFormListByProcessIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMLISTBYPROCESSIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormListByFormIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMLISTBYFORMIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()
@@ -573,6 +584,15 @@ pub(crate) mod SqlScripts {
                 }
                 WriteToDBType::InsertFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMVALUES);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::InsertFormValuesById => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMVALUESBYID);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

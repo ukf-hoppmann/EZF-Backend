@@ -39,18 +39,17 @@ pub(crate) mod ProcessDataset;
 pub(crate) mod ProcessTemplatesLoader;
 
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
     InternalData::Scheme::{
-        EnumOptionsResultData, FieldOptionsByFieldIdResultData, FormValueIdResultData,
-        ProcessValueIdByPatientIdAndProcessIdResultData,
+        EnumOptionsResultData, FieldOptionsByFieldIdResultData, FormIdByFormValueIdResultData,
+        FormValueIdResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
     },
-    Transformation::Query::Entities::FieldOptions::GetFieldOptionsByFormId,
 };
 use chrono::{NaiveDateTime, Timelike};
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
 use Entities::Data::FieldCore::{EnumOption, FieldOption};
-use Infrastructure::Datasource::QueryType;
+use Infrastructure::Datasource::{QueryType, WriteToDBType};
 
 fn CreateFormValueTuples(
     data: &DbState<FormValueIdResultData>,
@@ -230,71 +229,114 @@ pub(crate) async fn FetchFormValueData(
     }
 }
 
-pub(crate) async fn InsertFormFormValues(
+pub(crate) async fn _InsertFormValuesById(
     patientId: &String,
     processValueId: &String,
     formId: &String,
     formValueId: &String,
-    childFormValueId: &String,
-    insertFormFormValuesExpression: &str,
     userId: &String,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
 
-    let fieldOptionResults = GetFieldOptionsByFormId(&formId, false, transaction)
-        .await?
-        .unwrap_or_default();
+    let expression =
+        GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+    let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
+        &expression,
+        &[patientId, processValueId, formId],
+        transaction,
+    )
+    .await?;
 
-    if !fieldOptionResults.is_empty() {
-        let foundOption = fieldOptionResults.into_iter().find(|o| {
-            // GKO - TODO: This currently only supports one field option, needs to be extended to support multiple options
-            formId.eq(
-                &crate::Transformation::Query::GetFormIdFromOptions(&o.option).unwrap_or_default(),
-            )
-        });
+    let ref foundFormValueId = match formValueIdResults
+        .iter()
+        .find(|f| f.id.eq(&formValueId.to_lowercase()))
+    {
+        Some(f) => f.id.clone(),
+        None => formValueId.clone(),
+    };
 
-        if foundOption.is_some() {
-            let ref fieldId = foundOption
-                .as_ref()
-                .unwrap()
-                .fieldId
-                .clone()
-                .unwrap_or_default();
-            let expression =
-                GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
-            let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
-                &expression,
-                &[patientId, processValueId, formId],
-                transaction,
-            )
-            .await?;
+    let insertFormValuesById =
+        GetWriteExpression(&WriteToDBType::InsertFormValuesById.to_string()).unwrap();
 
-            let ref parentFormValueId = match formValueIdResults
-                .iter()
-                .find(|f| f.id.eq(&formValueId.to_lowercase()))
-            {
-                Some(f) => f.id.clone(),
-                None => formValueId.clone(),
-            };
+    let transactionResult = executeAsync(
+        &insertFormValuesById,
+        &[foundFormValueId, processValueId, formId, patientId, userId],
+        transaction,
+    )
+    .await?;
+    affectedRows += transactionResult.rows_affected();
 
-            let transactionResult = executeAsync(
-                insertFormFormValuesExpression,
-                &[
-                    parentFormValueId,
-                    childFormValueId,
-                    processValueId,
-                    formId,
-                    patientId,
-                    fieldId,
-                    userId,
-                ],
-                transaction,
-            )
-            .await?;
-            affectedRows += transactionResult.rows_affected();
-        }
+    Ok(affectedRows)
+}
+
+pub(crate) async fn InsertFormFormValues(
+    patientId: &String,
+    processValueId: &String,
+    formId: &String,
+    parentFormId: Option<&String>,
+    fieldId: &String,
+    formValueId: &String,
+    childFormValueId: &String,
+    userId: &String,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+
+    if let Some(parent_form_id) = parentFormId {
+        let insertFormValuesByIdExpression =
+            GetWriteExpression(&WriteToDBType::InsertFormValuesById.to_string()).unwrap();
+        let transactionResult = executeAsync(
+            &insertFormValuesByIdExpression,
+            &[
+                formValueId,
+                processValueId,
+                parent_form_id,
+                patientId,
+                userId,
+            ],
+            transaction,
+        )
+        .await?;
+        affectedRows += transactionResult.rows_affected();
+
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string()).unwrap();
+        let formIdResultData = fetchDataAsync::<FormIdByFormValueIdResultData>(
+            &expression,
+            &[formValueId],
+            transaction,
+        )
+        .await?;
+        let parentFormId = formIdResultData
+            .iter()
+            .find(|f| f.formId.eq(parent_form_id))
+            .unwrap()
+            .formId
+            .clone();
+        let childFormId = formId.clone();
+
+        let insertFormFormValuesExpression =
+            GetWriteExpression(&WriteToDBType::InsertFormFormValues.to_string()).unwrap();
+
+        let transactionResult = executeAsync(
+            &insertFormFormValuesExpression,
+            &[
+                formValueId,
+                &parentFormId,
+                childFormValueId,
+                &childFormId,
+                processValueId,
+                patientId,
+                fieldId,
+                userId,
+            ],
+            transaction,
+        )
+        .await?;
+        affectedRows += transactionResult.rows_affected();
     }
+
     Ok(affectedRows)
 }
 

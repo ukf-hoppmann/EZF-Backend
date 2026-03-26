@@ -72,7 +72,7 @@ mod tests {
                 format!(
                     "*;{}:{}",
                     processId,
-                    QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
                 )
             ),
         )

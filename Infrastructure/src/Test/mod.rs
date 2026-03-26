@@ -357,7 +357,7 @@ mod infrastructuretests {
                 format!(
                     "{};*:{}", // Patient Id; Process Id
                     TEST_PVAL_ID,
-                    QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
                 )
             ),
         )
@@ -431,7 +431,7 @@ mod infrastructuretests {
                     "{};*;{}:{}:{}", // Patient Id;Process Id;Form Id
                     TEST_PVAL_ID,
                     TEST_FORM_ID,
-                    QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string()
                 )
             ),

@@ -36,6 +36,10 @@
 /// let count = DatasetExport("user1", &vec!["false:/tmp/export".to_string()], &mut repository, &transaction).await?;
 /// println!("Exported {} datasets", count);
 /// ```
+use crate::Transformation::Query::DBExport::{
+    CreateRecursiveMappedChildFormData, Dataset, EnumOption, FieldOption, FormData, FormField,
+    Process,
+};
 use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
 use crate::{
     DataAccess::{
@@ -45,16 +49,12 @@ use crate::{
     Filtering::CachedFilterManager::CREATEDBY_COLUMN,
     InternalData::{
         users::DBUser,
-        Scheme::{FormListResultData, ProcessValueIdByPatientIdResultData},
+        Scheme::{FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData},
     },
     Transformation::Query::{
         FormFieldsByFormId::CreateFormFieldsByFormId, UserGroups::CreateUserGroupIds,
     },
 };
-use chrono::NaiveDateTime;
-use serde_derive::Deserialize;
-use serde_derive::Serialize;
-use serde_json::Value;
 use uuid::Uuid;
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -66,117 +66,6 @@ use Entities::{
     },
 };
 use Infrastructure::Datasource::QueryType;
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dataset {
-    pub id: String,
-    #[serde(rename = "first_name")]
-    pub first_name: String,
-    #[serde(rename = "last_name")]
-    pub last_name: String,
-    #[serde(rename = "primary_hospital_id")]
-    pub primary_hospital_id: String,
-    pub sex: String,
-    #[serde(rename = "date_of_birth")]
-    pub date_of_birth: String,
-    #[serde(rename = "createdBy")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub createdBy: Option<Creator>,
-    #[serde(rename = "process")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub process: Option<Process>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Process {
-    #[serde(rename = "process_id")]
-    pub process_id: Option<String>,
-    #[serde(rename = "process_name")]
-    pub process_name: String,
-    #[serde(rename = "process_value_id")]
-    pub process_value_id: String,
-    #[serde(rename = "process_active")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub process_active: Option<bool>,
-    #[serde(rename = "created_at")]
-    pub created_at: NaiveDateTime,
-    pub forms: Vec<FormData>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FormData {
-    #[serde(rename = "form_id")]
-    pub form_id: Option<String>,
-    #[serde(rename = "form_name")]
-    pub form_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "form_label")]
-    pub form_label: Option<String>,
-    #[serde(rename = "parent_form_value_id")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_form_value_id: Option<String>,
-    #[serde(rename = "child_form_value_id")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub child_form_value_id: Option<String>,
-    #[serde(rename = "form_position")]
-    pub form_position: i32,
-    #[serde(rename = "form_active")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub form_active: Option<bool>,
-    #[serde(rename = "form_fields")]
-    pub form_fields: Vec<FormField>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FormField {
-    #[serde(rename = "field_id")]
-    pub field_id: Option<String>,
-    #[serde(rename = "field_name")]
-    pub field_name: String,
-    #[serde(rename = "field_label")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_label: Option<String>,
-    #[serde(rename = "field_type")]
-    pub field_type: String,
-    #[serde(rename = "field_value")]
-    pub field_value: Value,
-    #[serde(rename = "field_mandatory")]
-    pub field_mandatory: bool,
-    #[serde(rename = "field_order")]
-    pub field_order: i32,
-    #[serde(rename = "field_active")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_active: Option<bool>,
-    #[serde(rename = "enum_options")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enum_options: Option<Vec<EnumOption>>,
-    #[serde(rename = "field_options")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_options: Option<Vec<FieldOption>>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct EnumOption {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    pub option: String,
-    pub position: i32,
-    pub active: Option<bool>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FieldOption {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    pub option: String,
-    pub active: Option<bool>,
-}
 
 pub(crate) async fn DatasetExport(
     username: &str,
@@ -286,8 +175,9 @@ pub(crate) async fn DatasetExport(
             dataset.process = Some(processData);
 
             let formlistExpression =
-                GetQueryExpression(&QueryType::QueryFormListResultData.to_string()).unwrap();
-            let formListResult = fetchDataAsync::<FormListResultData>(
+                GetQueryExpression(&QueryType::QueryFormListByProcessIdResultData.to_string())
+                    .unwrap();
+            let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
                 &formlistExpression,
                 &[&false, processId],
                 transaction,
@@ -302,7 +192,7 @@ pub(crate) async fn DatasetExport(
                     processValueId,
                     formId,
                     false.to_string(),
-                    QueryType::QueryFormListResultData.to_string(),
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
                     QueryType::QueryFieldListResultData.to_string(),
                 );
 
@@ -360,6 +250,10 @@ pub(crate) async fn DatasetExport(
                                             field_mandatory: field.field_mandatory.unwrap(),
                                             field_order: field.field_order.unwrap(),
                                             field_active: field.active,
+                                            child_forms: CreateRecursiveMappedChildFormData(
+                                                isTemplate,
+                                                &field.child_forms,
+                                            ),
                                             enum_options: field.enum_options.as_ref().map(
                                                 |options| {
                                                     options

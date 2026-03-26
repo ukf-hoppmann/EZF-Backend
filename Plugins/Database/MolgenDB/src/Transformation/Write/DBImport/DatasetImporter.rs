@@ -191,7 +191,6 @@ pub(crate) async fn DatasetImport(
             insertFieldOptionExpression,
             insertFormFieldExpression,
             insertFormValuesExpression,
-            insertFormFormValuesExpression,
             insertProcessValuesExpression,
             updateProcessValuesExpression,
             affectedRows,

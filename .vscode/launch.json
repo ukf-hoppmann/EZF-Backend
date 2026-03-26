@@ -86,8 +86,8 @@
         }
       },
       "args": [
-        //"-u",
-        //"-d",
+        "-u",
+        //"-t",
         "-e",
         "/Users/georgkohnke/Development/projects/EZF-Backend/docs/export_prod"
       ],

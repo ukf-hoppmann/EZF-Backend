@@ -123,8 +123,46 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
-#[welds(table = "formListResultData")]
-pub(crate) struct FormListResultData {
+#[welds(table = "formListByFormIdResultData")]
+pub(crate) struct FormListByFormIdResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub form_name: String,
+    pub form_label: String,
+    pub active: bool,
+}
+
+impl OdbcSupportedType for FormListByFormIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16,
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..(cols + 1) {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.form_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, WeldsModel)]
+#[welds(table = "formListByProcessIdResultData")]
+pub(crate) struct FormListByProcessIdResultData {
     #[welds(primary_key)]
     pub id: String,
     pub form_id: String,
@@ -134,7 +172,7 @@ pub(crate) struct FormListResultData {
     pub active: bool,
 }
 
-impl OdbcSupportedType for FormListResultData {
+impl OdbcSupportedType for FormListByProcessIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -334,7 +372,7 @@ impl OdbcSupportedType for FieldOptionsByFieldIdResultData {
 
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "fieldOptionsByFormIdResultData")]
-pub(crate) struct FieldOptionsByFormIdResultData {
+pub(crate) struct _FieldOptionsByFormIdResultData {
     #[welds(primary_key)]
     pub id: String,
     pub field_id: String,
@@ -342,7 +380,7 @@ pub(crate) struct FieldOptionsByFormIdResultData {
     pub active: bool,
 }
 
-impl OdbcSupportedType for FieldOptionsByFormIdResultData {
+impl OdbcSupportedType for _FieldOptionsByFormIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -451,12 +489,12 @@ impl OdbcSupportedType for FormIdByFormNameResultData {
 
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "formIdByFormValueIdResultData")]
-pub(crate) struct _FormIdByFormValueIdResultData {
+pub(crate) struct FormIdByFormValueIdResultData {
     #[welds(primary_key)]
     pub formId: String,
 }
 
-impl OdbcSupportedType for _FormIdByFormValueIdResultData {
+impl OdbcSupportedType for FormIdByFormValueIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16,
@@ -752,6 +790,7 @@ impl OdbcSupportedType for EnumOptionResultData {
 #[welds(table = "childFormValueResultData")]
 pub(crate) struct ChildFormValueResultData {
     #[welds(primary_key)]
+    pub fieldId: String,
     pub formId: String,
     pub formValueId: String,
     pub childFormValueId: String,
@@ -766,12 +805,15 @@ impl OdbcSupportedType for ChildFormValueResultData {
         for i in 1..(cols + 1) {
             match i {
                 1 => {
-                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
-                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
                     this.childFormValueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),

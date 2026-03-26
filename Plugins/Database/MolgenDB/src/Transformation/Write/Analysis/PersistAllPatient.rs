@@ -189,9 +189,10 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                     let ref mut processId = processValue.processId.clone();
                     let ref mut processValueId = processValue.id.clone();
 
-                    let formlistExpression =
-                        GetQueryExpression(&QueryType::QueryFormListResultData.to_string())
-                            .unwrap();
+                    let formlistExpression = GetQueryExpression(
+                        &QueryType::QueryFormListByProcessIdResultData.to_string(),
+                    )
+                    .unwrap();
                     let formListResult = fetchDataAsync::<FormListResultData>(
                         &formlistExpression,
                         &[processId],
@@ -232,7 +233,7 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                             "{};*;{}:{}:{}",
                             processValueId,
                             formId,
-                            QueryType::QueryFormListResultData.to_string(),
+                            QueryType::QueryFormListByProcessIdResultData.to_string(),
                             QueryType::QueryFieldListResultData.to_string(),
                         );
 

@@ -24,7 +24,7 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::{FieldOptionsByFieldIdResultData, FieldOptionsByFormIdResultData},
+    InternalData::Scheme::FieldOptionsByFieldIdResultData,
 };
 use welds::{Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -42,36 +42,6 @@ pub(crate) async fn GetFieldOptions(
     let valueVec = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
         &expression,
         &[&includeInactives, fieldId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        return Ok(Some(
-            valueVec
-                .iter()
-                .map(|s| FieldOption {
-                    id: Some(s.id.clone()),
-                    fieldId: Some(s.field_id.clone()),
-                    option: s.option_name.clone(),
-                    active: Some(s.active),
-                })
-                .collect::<Vec<FieldOption>>(),
-        ));
-    }
-
-    Ok(None)
-}
-
-pub(crate) async fn GetFieldOptionsByFormId(
-    formId: &String,
-    includeInactives: bool,
-    connector: &dyn Client,
-) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryFieldOptionsByFormIdResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<FieldOptionsByFormIdResultData>(
-        &expression,
-        &[&includeInactives, formId],
         connector,
     )
     .await?;

@@ -1,25 +1,40 @@
-/// This module contains submodules related to database queries and transformations.
+/// Retrieves the child forms associated with a given form value and process context.
 ///
-/// # Submodules
-/// - `DBExport`: Handles database export functionality.
-/// - `Entities`: Defines database entities.
-/// - `FormFieldsByFormId`: Retrieves form fields by form ID.
-/// - `FormListByProcessId`: Retrieves form list by process ID.
-/// - `Patientlist`: Manages patient lists.
-/// - `ProcessListByPatientId`: Retrieves process list by patient ID.
-/// - `ProcessListTemplate`: Provides templates for process lists.
-/// - `RecursiveFormFieldsByFormId`: Recursively retrieves form fields by form ID.
-/// - `TableRowCount`: Counts rows in database tables.
-/// - `UserGroups`: Manages user groups.
-/// - `ViewProcessValuesByProcessId`: Views process values by process ID.
-/// - `ViewProcessValuesByProcessIdRowCount`: Counts rows of process values by process ID.
+/// This asynchronous function fetches child forms by performing the following steps:
+/// 1. Executes a query to obtain child form value results based on the provided `formId`, `patientId`, `processValueId`, and `formValueId`.
+/// 2. For each child form value result, retrieves the corresponding child form ID.
+/// 3. Constructs query parameters and invokes a recursive function to build the form structure.
+/// 4. Converts the resulting repository data into `Form` objects and collects them into a result vector.
 ///
-/// # Enums
-/// `UriFilterTableKey` is an enumeration representing keys used for filtering and sorting URI table data.
-/// - `SORTCOLS`: Key for sorting columns.
-/// - `FILTERCOLS`: Key for filtering columns.
-/// - `STARTROW`: Key for specifying the start row.
-/// - `ENDROW`: Key for specifying the end row.
+/// # Arguments
+/// * `username` - The username of the requesting user.
+/// * `formId` - The ID of the parent form.
+/// * `formValueId` - The value ID of the parent form.
+/// * `patientId` - The ID of the patient associated with the forms.
+/// * `processValueId` - The value ID of the process context.
+/// * `processes` - A vector of process states relevant to the query.
+/// * `includeInactives` - Whether to include inactive forms in the result.
+/// * `connector` - The database client used for executing queries.
+///
+/// # Returns
+/// Returns a `Result` containing an `Option<Vec<Form>>` with the found child forms, or a `WeldsError` on failure.
+///
+/// # Errors
+/// Returns an error if any of the database queries or data conversions fail.
+///
+/// # Example
+/// ```ignore
+/// let child_forms = GetChildForms(
+///     "user1",
+///     &form_id,
+///     &form_value_id,
+///     &patient_id,
+///     &process_value_id,
+///     &processes,
+///     false,
+///     &connector,
+/// ).await?;
+/// ```
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
@@ -33,6 +48,23 @@ pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 
+use ::Entities::{
+    Data::FormCore::Form, Interfaces::IDataRepository::IDataRepository,
+    Repositories::CoreDataRepository::CoreDataRepository,
+};
+use welds::{state::DbState, Client, WeldsError};
+use Common::Database::MsSqlWorker::fetchDataAsync;
+use Infrastructure::Datasource::QueryType;
+
+use crate::{
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::{
+        process::DBProcess,
+        Scheme::{ChildFormValueResultData, FormIdByFormValueIdResultData},
+    },
+    Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId,
+};
+
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum UriFilterTableKey {
@@ -43,10 +75,78 @@ custom_derive! {
     }
 }
 
-pub(crate) fn GetFormIdFromOptions(options: &str) -> Option<String> {
-    options.split_once(";").map(|(s, _)| s.to_string())
-}
+pub(crate) async fn GetChildForms(
+    username: &str,
+    formId: &String,
+    formValueId: &String,
+    patientId: &String,
+    processValueId: &String,
+    processes: &Vec<DbState<DBProcess>>,
+    includeInactives: bool,
+    connector: &dyn Client,
+) -> anyhow::Result<Option<Vec<Form>>, WeldsError> {
+    let expression =
+        GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string()).unwrap();
+    let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
+        &expression,
+        &[formId, patientId, processValueId, formValueId],
+        connector,
+    )
+    .await?;
 
-pub(crate) fn _GetChildFormValueIdFromOptions(options: &str) -> Option<String> {
-    options.split_once(";").map(|(_, s)| s.to_string())
+    let mut result = Vec::default();
+    for formFormValueResult in formFormValueResults {
+        let ref childFormValueId = formFormValueResult.childFormValueId;
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string()).unwrap();
+        let childFormIdResults = fetchDataAsync::<FormIdByFormValueIdResultData>(
+            &expression,
+            &[childFormValueId],
+            connector,
+        )
+        .await?;
+
+        if !childFormIdResults.is_empty() {
+            let childFormId = childFormIdResults.first().unwrap().formId.clone();
+
+            let params = format!(
+                "{};*;{}:{}:{}:{}:{}:{}",
+                processValueId,
+                childFormId,
+                formValueId,
+                childFormValueId,
+                includeInactives,
+                QueryType::QueryFormListByProcessIdResultData.to_string(),
+                QueryType::QueryFieldListResultData.to_string(),
+            );
+
+            let ref expressions = vec![params];
+
+            let mut formRepository = Box::new(CoreDataRepository::default());
+            CreateRecursiveFormFieldsByFormId(
+                username,
+                processes,
+                expressions,
+                &mut formRepository,
+                connector,
+            )
+            .await?;
+
+            let foundForm = match formRepository.to_json(true) {
+                Ok(json) => {
+                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                    match formsResult {
+                        Ok(forms) => Some(forms.first().unwrap().clone()),
+                        Err(_) => None,
+                    }
+                }
+                Err(_) => None,
+            };
+            if let Some(form) = foundForm {
+                result.push(form);
+            }
+        }
+    }
+
+    Ok(Some(result))
 }

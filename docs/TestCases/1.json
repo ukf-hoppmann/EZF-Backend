@@ -400,41 +400,6 @@
             "field_order": 1
           }
         ]
-      },
-      {
-        "form_id": "3c158983-cb8b-4dcb-9003-46207e01e932",
-        "form_name": "Testform (recursive)",
-        "form_position": 5,
-        "form_fields": [
-          {
-            "field_id": "bee1ed48-9777-439e-aab5-c700ca7d63ac",
-            "field_name": "Test form field",
-            "field_type": "form",
-            "field_value": "1736395f-fdca-4352-b293-5a1607d5bec2",
-            "field_mandatory": false,
-            "field_order": 0,
-            "field_options": [
-              {
-                "id": "f21d4c0f-7717-452d-9ce1-dec1b696e973",
-                "option": "e452fcb3-e421-4fae-9c20-b42f4078ef45;1. Subform",
-                "active": true
-              },
-              {
-                "id": "1736395f-fdca-4352-b293-5a1607d5bec2",
-                "option": "e452fcb3-e421-4fae-9c20-b42f4078ef45;2. Subform",
-                "active": true
-              }
-            ]
-          },
-          {
-            "field_id": "c7057b98-637d-4032-9c8b-71a0a4153507",
-            "field_name": "Test value",
-            "field_type": "bool",
-            "field_value": true,
-            "field_mandatory": false,
-            "field_order": 1
-          }
-        ]
       }
     ]
   }

@@ -1,5 +1,6 @@
 WITH childFormValueResultData AS (
 	SELECT DISTINCT
+		ffv.fieldId,
 		ffv.formId,
 		ffv.formValueId,
 		ffv.childFormValueId

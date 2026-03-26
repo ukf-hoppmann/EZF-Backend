@@ -94,6 +94,77 @@ async fn InsertTemplates(
     Ok(*affectedRows)
 }
 
+async fn InsertChildForms(
+    forms: &mut Vec<Form>,
+    userId: &String,
+    affectedRows: &mut u64,
+    insertFormExpression: &str,
+    insertFieldExpression: &str,
+    insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
+    insertFormFieldExpression: &str,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    for form in forms.into_iter() {
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
+
+        let active = match form.active {
+            Some(a) => a,
+            None => {
+                form.active = Some(true);
+                form.active.unwrap()
+            }
+        };
+
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
+        let formsResult =
+            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
+                .await?;
+
+        if formsResult.is_empty() {
+            if form.form_id.is_none() {
+                form.form_id = Some(uuid::Uuid::new_v4().to_string());
+            }
+        } else {
+            form.form_id = Some(formsResult.first().unwrap().id.clone());
+        }
+
+        let formId = form.form_id.as_ref().unwrap();
+
+        let transactionResult = executeAsync(
+            insertFormExpression,
+            &[
+                formId,
+                formName,
+                form.form_label.as_ref().unwrap(),
+                &active,
+                userId,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+
+        InsertFields(
+            form,
+            userId,
+            affectedRows,
+            insertFormExpression,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFieldOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
+    }
+    Ok(*affectedRows)
+}
+
 async fn InsertForms(
     process: &mut Process,
     userId: &String,
@@ -106,7 +177,7 @@ async fn InsertForms(
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let processId = process.process_id.as_mut().unwrap();
+    let processId = process.process_id.as_ref().unwrap();
     for form in process.forms.as_mut().unwrap().iter_mut() {
         let ref formName = form.form_name;
         if form.form_label.is_none() {
@@ -175,6 +246,7 @@ async fn InsertForms(
             form,
             userId,
             affectedRows,
+            insertFormExpression,
             insertFieldExpression,
             insertEnumOptionExpression,
             insertFieldOptionExpression,
@@ -191,6 +263,7 @@ async fn InsertFields(
     form: &mut Form,
     userId: &String,
     affectedRows: &mut u64,
+    insertFormExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
     insertFieldOptionExpression: &str,
@@ -294,6 +367,22 @@ async fn InsertFields(
                         transaction,
                     )
                     .await?;
+
+                    if field.child_forms.is_some() {
+                        let forms = field.child_forms.as_mut().unwrap();
+                        Box::pin(InsertChildForms(
+                            forms,
+                            userId,
+                            affectedRows,
+                            insertFormExpression,
+                            insertFieldExpression,
+                            insertEnumOptionExpression,
+                            insertFieldOptionExpression,
+                            insertFormFieldExpression,
+                            transaction,
+                        ))
+                        .await?;
+                    }
                 }
                 _ => {}
             }

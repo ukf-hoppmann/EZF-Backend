@@ -24,7 +24,7 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
-        Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
+        Scheme::{FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData},
     },
 };
 use serde_json::Value;
@@ -39,7 +39,7 @@ use Infrastructure::Datasource::QueryType;
 
 async fn CreateForms(
     expression: &str,
-    formListResult: &Vec<DbState<FormListResultData>>,
+    formListResult: &Vec<DbState<FormListByProcessIdResultData>>,
     includeInactives: bool,
     connector: &dyn Client,
 ) -> anyhow::Result<Vec<Form>, WeldsError> {
@@ -99,7 +99,7 @@ pub(crate) async fn CreateFormlistByProcessId(
         let expressionEnum = expression.parse::<QueryType>();
         if let Ok(expr) = expressionEnum {
             match expr {
-                QueryType::QueryFormListResultData => {
+                QueryType::QueryFormListByProcessIdResultData => {
                     formlistExpression = GetQueryExpression(expression).unwrap();
                 }
                 QueryType::QueryFieldListResultData => {
@@ -147,7 +147,7 @@ pub(crate) async fn CreateFormlistByProcessId(
             process.process_name = foundProcess.1.process_name.clone();
         }
 
-        let formListResult = fetchDataAsync::<FormListResultData>(
+        let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
             &formlistExpression,
             &[&includeInactives, &processId],
             connector,

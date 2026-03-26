@@ -399,7 +399,7 @@ pub(crate) fn processGetTemplateProcess(
             "*;{}:{}:{}",
             processId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
         );
         let response =
             UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
@@ -444,7 +444,7 @@ pub(crate) fn processGetRecursiveTemplateForm(
             parentFormValueId,
             childFormValueId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
@@ -487,7 +487,7 @@ pub(crate) fn processGetTemplateForm(
             processId,
             formId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
@@ -535,7 +535,7 @@ pub(crate) fn processGetRecursiveFormByFormId(
             parentFormValueId,
             childFormValueId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
@@ -577,7 +577,7 @@ pub(crate) fn processGetFormByFormId(
             processValueId,
             formId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
             QueryType::QueryFieldListResultData.to_string(),
         );
 
@@ -616,7 +616,7 @@ pub(crate) fn processGetProcessById(
             "{};*:{}:{}",
             processValueId,
             includeInactives,
-            QueryType::QueryFormListResultData.to_string(),
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
         );
         let response =
             UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);

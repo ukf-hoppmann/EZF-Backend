@@ -1,36 +1,36 @@
-/// Asynchronously creates and populates form fields for a given form ID, based on provided process and expression data.
-///
-/// This function performs the following steps:
-/// 1. Parses the input expressions to extract SQL script identifiers and parameters.
-/// 2. Determines whether inactive records should be included.
-/// 3. Retrieves process, form, and field data from the database using the provided connector.
-/// 4. For each field, fetches additional options and values depending on the field type (e.g., enumeration options, text values, boolean values, etc.).
-/// 5. Populates a `Form` object with its associated fields and pushes it into the repository.
+/// Asynchronously creates and populates form fields for a given form ID, including their values and options,
+/// and appends the resulting form data to the provided repository.
 ///
 /// # Arguments
-/// * `processes` - A vector of database process states to search for the relevant process.
-/// * `expressions` - A vector of strings containing encoded query and parameter information.
-/// * `repository` - A mutable reference to the core data repository where the resulting form will be stored.
-/// * `connector` - A database client used to execute queries.
+/// * `exportData` - A boolean flag indicating whether to export data or not.
+/// * `username` - The username performing the operation.
+/// * `processes` - A reference to a vector of database process states.
+/// * `expressions` - A reference to a vector of string expressions used to determine query parameters and SQL scripts.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting form data will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
-/// * `Ok(())` if the form fields were successfully created and stored in the repository.
-/// * `Err(WeldsError)` if any step fails, such as missing data or database errors.
+/// * `Ok(())` if the operation is successful and the form data is appended to the repository.
+/// * `Err(WeldsError)` if any error occurs during the process, such as missing data or database errors.
+///
+/// # Details
+/// - Parses the provided expressions to extract parameters and SQL scripts.
+/// - Fetches process, form, and field data from the database.
+/// - For each field, retrieves its options and current value based on its type (e.g., enum, text, boolean, integer, float, date, datetime, form).
+/// - Handles nested/child forms if the field type is a form.
+/// - If necessary, generates new form value IDs and updates the database accordingly.
+/// - Appends the fully populated form (with fields and values) to the provided repository.
 ///
 /// # Errors
-/// Returns `WeldsError::RowNowFound` if the required process or form cannot be found.
-///
-/// # Example
-/// ```ignore
-/// let result = CreateFormFieldsByFormId(&processes, &expressions, &mut repository, connector).await;
-/// ```
+/// Returns `WeldsError::RowNowFound` if the required form or process cannot be found.
 use crate::InternalData::Scheme::FormValueIdResultData;
+use crate::Transformation::Query::GetChildForms;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
         KindOfFieldType,
-        Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
+        Scheme::{FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData},
     },
 };
 use base64::engine::general_purpose;
@@ -70,7 +70,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
         let expressionEnum = expression.parse::<QueryType>();
         if let Ok(expr) = expressionEnum {
             match expr {
-                QueryType::QueryFormListResultData => {
+                QueryType::QueryFormListByProcessIdResultData => {
                     formlistExpression = GetQueryExpression(expression).unwrap();
                 }
                 QueryType::QueryFieldListResultData => {
@@ -119,27 +119,24 @@ pub(crate) async fn CreateFormFieldsByFormId(
             }
         }
 
-        let foundProcessOption = processes.iter().enumerate().find(|s| *s.1.id == processId);
+        let foundProcessOption = processes.iter().find(|s| s.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
-            let formListResult = fetchDataAsync::<FormListResultData>(
+            let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
                 &formlistExpression,
-                &[&includeInactives, &foundProcess.1.id],
+                &[&includeInactives, &foundProcess.id],
                 connector,
             )
             .await?;
 
             let mut generateFormValueIdForFormFields = false;
-            let foundFormOption = formListResult
-                .iter()
-                .enumerate()
-                .find(|s| *s.1.form_id == formId);
+            let foundFormOption = formListResult.iter().find(|s| s.form_id.eq(&formId));
             if let Some(foundForm) = foundFormOption {
                 let mut form = Box::new(Form::default());
-                form.form_id = Some(foundForm.1.form_id.clone());
-                form.form_name = foundForm.1.form_name.clone();
-                form.form_label = Some(foundForm.1.form_label.clone());
-                form.form_position = foundForm.1.form_position;
-                form.active = Some(foundForm.1.active);
+                form.form_id = Some(foundForm.form_id.clone());
+                form.form_name = foundForm.form_name.clone();
+                form.form_label = Some(foundForm.form_label.clone());
+                form.form_position = foundForm.form_position;
+                form.active = Some(foundForm.active);
                 let mut fields = Vec::default();
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
                     &fieldlistExpression,
@@ -270,18 +267,21 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     .await?;
 
                                 form.parent_form_value_id = formValueId.clone();
+                                if let Some(formValueId) = form.parent_form_value_id.as_ref() {
+                                    field.child_forms = GetChildForms(
+                                        username,
+                                        &formId,
+                                        formValueId,
+                                        &patientId,
+                                        &processValueId,
+                                        processes,
+                                        includeInactives,
+                                        connector,
+                                    )
+                                    .await?;
+                                }
 
                                 if !exportData {
-                                    field.field_options.as_mut().unwrap().iter_mut().for_each(
-                                        |o| {
-                                            o.option =
-                                                crate::Transformation::Query::GetFormIdFromOptions(
-                                                    &o.option,
-                                                )
-                                                .unwrap_or_default();
-                                        },
-                                    );
-
                                     generateFormValueIdForFormFields = formValueId.is_none();
                                 }
                             }

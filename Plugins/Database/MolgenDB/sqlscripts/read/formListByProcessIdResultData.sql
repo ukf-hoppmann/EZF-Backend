@@ -48,7 +48,7 @@ FilteredProcessForms AS (
         (@includeInactive = 1 AND rn = 1)
 ),
 
-formListResultData AS (
+formListByProcessIdResultData AS (
     SELECT
         pf.id,
         pf.form_id,
@@ -74,6 +74,6 @@ SELECT
     form_label,
     form_position,
     active
-FROM formListResultData
+FROM formListByProcessIdResultData
 WHERE rn_name = 1
 ORDER BY form_position ASC;

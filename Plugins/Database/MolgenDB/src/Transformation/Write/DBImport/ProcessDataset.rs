@@ -76,7 +76,6 @@ use crate::{
             BooleanValue::{InvalidateBooleanValue, SetBoolValue},
             DatetimeValue::{InvalidateDatetimeValue, SetDateValue, SetDatetimeValue},
             EnumValue::{InvalidateEnumValue, SetEnumValue},
-            //FormFormValue::{InvalidateFormFormValue, SetFormFormValue},
             NumberValue::{InvalidateNumberValue, SetFloatValue, SetIntValue},
             TextValue::{InvalidateTextValue, SetTextValue},
         },
@@ -175,7 +174,6 @@ async fn InsertDataset(
     insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
-    insertFormFormValuesExpression: &str,
     insertProcessValuesExpression: &str,
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
@@ -201,12 +199,126 @@ async fn InsertDataset(
         insertFieldOptionExpression,
         insertFormFieldExpression,
         insertFormValuesExpression,
-        insertFormFormValuesExpression,
         insertProcessValuesExpression,
         updateProcessValuesExpression,
         transaction,
     )
     .await?;
+
+    Ok(*affectedRows)
+}
+
+async fn InsertChildForms(
+    forms: &mut Vec<Form>,
+    parentFormId: Option<&String>,
+    pivotFieldId: &String,
+    userId: &String,
+    affectedRows: &mut u64,
+    patientId: &mut String,
+    processValueId: &String,
+    formValueId: &String,
+    insertFormExpression: &str,
+    insertFieldExpression: &str,
+    insertEnumOptionExpression: &str,
+    insertFieldOptionExpression: &str,
+    insertFormFieldExpression: &str,
+    transaction: &dyn Client,
+) -> anyhow::Result<u64, WeldsError> {
+    let loading = true;
+    let mut hasErrors = false;
+
+    for form in forms.into_iter() {
+        let ref formName = form.form_name;
+        if form.form_label.is_none() {
+            form.form_label = Some(formName.clone());
+        }
+
+        let active = match form.active {
+            Some(a) => a,
+            None => {
+                form.active = Some(true);
+                form.active.unwrap()
+            }
+        };
+
+        let expression =
+            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
+        let forms =
+            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
+                .await?;
+
+        if forms.is_empty() {
+            if form.form_id.is_none() {
+                form.form_id = Some(uuid::Uuid::new_v4().to_string());
+            }
+        } else {
+            form.form_id = Some(forms.first().unwrap().id.clone());
+        }
+
+        // Extract form_id before mutable borrow
+        let formId = form.form_id.as_ref().unwrap().clone();
+
+        let transactionResult = executeAsync(
+            insertFormExpression,
+            &[
+                &formId,
+                formName,
+                form.form_label.as_ref().unwrap(),
+                &active,
+                userId,
+            ],
+            transaction,
+        )
+        .await?;
+        *affectedRows += transactionResult.rows_affected();
+
+        let pivotFieldId = Some(pivotFieldId);
+
+        InsertFields(
+            form,
+            userId,
+            affectedRows,
+            patientId,
+            processValueId,
+            formValueId,
+            insertFormExpression,
+            insertFieldExpression,
+            insertEnumOptionExpression,
+            insertFieldOptionExpression,
+            insertFormFieldExpression,
+            transaction,
+        )
+        .await?;
+
+        let formValueId = match form.parent_form_value_id.as_ref() {
+            Some(id) => id,
+            None => formValueId,
+        };
+
+        let childFormValueId = form.child_form_value_id.as_ref();
+
+        InsertValues(
+            loading, // Indicates if value inserting based on loader
+            &mut hasErrors,
+            form,
+            parentFormId,
+            pivotFieldId,
+            userId,
+            patientId,
+            processValueId,
+            formValueId,
+            childFormValueId, // parentFormValueId is None for root forms
+            affectedRows,
+            transaction,
+        )
+        .await?;
+
+        if hasErrors {
+            return Err(WeldsError::InsertFailed(
+                "- One or more field values could not be set due loading data".to_string(),
+            ));
+        }
+    }
 
     Ok(*affectedRows)
 }
@@ -223,7 +335,6 @@ async fn InsertForms(
     insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
-    insertFormFormValuesExpression: &str,
     insertProcessValuesExpression: &str,
     updateProcessValuesExpression: &str,
     transaction: &dyn Client,
@@ -267,13 +378,13 @@ async fn InsertForms(
             form.form_id = Some(forms.first().unwrap().id.clone());
         }
 
-        let formId = form.form_id.as_ref().unwrap();
+        let formId = form.form_id.as_ref().unwrap().clone();
         let formPosition = form.form_position;
 
         let transactionResult = executeAsync(
             insertFormExpression,
             &[
-                formId,
+                &formId,
                 formName,
                 form.form_label.as_ref().unwrap(),
                 &active,
@@ -288,7 +399,7 @@ async fn InsertForms(
             new,
             loading,
             affectedRows,
-            formId,
+            &formId,
             formPosition,
             userId,
             processId,
@@ -307,7 +418,7 @@ async fn InsertForms(
             GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
         let processform = fetchDataAsync::<ProcessformByIdResultData>(
             &processformexpression,
-            &[processId, formId, &formPosition],
+            &[processId, &formId, &formPosition],
             transaction,
         )
         .await?;
@@ -315,17 +426,23 @@ async fn InsertForms(
         if processform.is_empty() {
             let transactionResult = executeAsync(
                 insertProcessFormsExpression,
-                &[processId, formId, &formPosition, &active, userId],
+                &[processId, &formId, &formPosition, &active, userId],
                 transaction,
             )
             .await?;
             *affectedRows += transactionResult.rows_affected();
         }
 
+        let pivotFieldId = None;
+
         InsertFields(
             form,
             userId,
             affectedRows,
+            patientId,
+            processValueId,
+            formValueId,
+            insertFormExpression,
             insertFieldExpression,
             insertEnumOptionExpression,
             insertFieldOptionExpression,
@@ -334,18 +451,20 @@ async fn InsertForms(
         )
         .await?;
 
-        let childformValueId = None;
+        let parentFormId = Some(formId);
+        let childFormValueId = form.child_form_value_id.clone();
 
         InsertValues(
             loading, // Indicates if value inserting based on loader
             &mut hasErrors,
             form,
+            parentFormId.as_ref(),
+            pivotFieldId,
             userId,
             patientId,
             processValueId,
             formValueId,
-            childformValueId, // parentFormValueId is None for root forms
-            insertFormFormValuesExpression,
+            childFormValueId.as_ref(), // parentFormValueId is None for root forms
             affectedRows,
             transaction,
         )
@@ -365,6 +484,10 @@ async fn InsertFields(
     form: &mut Form,
     userId: &String,
     affectedRows: &mut u64,
+    patientId: &mut String,
+    processValueId: &String,
+    formValueId: &String,
+    insertFormExpression: &str,
     insertFieldExpression: &str,
     insertEnumOptionExpression: &str,
     insertFieldOptionExpression: &str,
@@ -468,6 +591,29 @@ async fn InsertFields(
                         transaction,
                     )
                     .await?;
+
+                    if field.child_forms.is_some() {
+                        let ref pivotFieldId = fieldId.clone();
+                        let parentFormId = Some(formId);
+                        let forms = field.child_forms.as_mut().unwrap();
+                        Box::pin(InsertChildForms(
+                            forms,
+                            parentFormId,
+                            pivotFieldId,
+                            userId,
+                            affectedRows,
+                            patientId,
+                            processValueId,
+                            formValueId,
+                            insertFormExpression,
+                            insertFieldExpression,
+                            insertEnumOptionExpression,
+                            insertFieldOptionExpression,
+                            insertFormFieldExpression,
+                            transaction,
+                        ))
+                        .await?;
+                    }
                 }
                 _ => {}
             }
@@ -496,12 +642,13 @@ pub(crate) async fn InsertValues(
     loading: bool,
     hasErrors: &mut bool,
     form: &Form,
+    parentFormId: Option<&String>,
+    pivotFieldId: Option<&String>,
     userId: &String,
     patientId: &mut String,
     processValueId: &String,
     formValueId: &String,
     childFormValueId: Option<&String>,
-    insertFormFormValuesExpression: &str,
     affectedRows: &mut u64,
     transaction: &dyn Client,
 ) -> anyhow::Result<(), WeldsError> {
@@ -516,14 +663,36 @@ pub(crate) async fn InsertValues(
         }
     };
 
+    // if childFormValueId.is_some() {
+    //     *affectedRows += InsertFormValuesById(
+    //         patientId,
+    //         processValueId,
+    //         formId,
+    //         childFormValueId.unwrap(),
+    //         userId,
+    //         transaction,
+    //     )
+    //     .await?;
+    // }
+
     if childFormValueId.is_some() {
+        let fieldId = match pivotFieldId {
+            Some(id) => id,
+            None => {
+                return Err(WeldsError::InsertFailed(format!(
+                    "- Pivot field ID is missing for form '{}'",
+                    form.form_name
+                )))
+            }
+        };
         *affectedRows += InsertFormFormValues(
             patientId,
             processValueId,
             formId,
+            parentFormId,
+            fieldId,
             formValueId,
             childFormValueId.unwrap(),
-            insertFormFormValuesExpression,
             userId,
             transaction,
         )
@@ -1039,7 +1208,6 @@ pub(crate) async fn ImportProcessDataset(
     insertFieldOptionExpression: &str,
     insertFormFieldExpression: &str,
     insertFormValuesExpression: &str,
-    insertFormFormValuesExpression: &str,
     insertprocessValuesExpression: &str,
     updateprocessValuesExpression: &str,
     affectedRows: &mut u64,
@@ -1061,7 +1229,6 @@ pub(crate) async fn ImportProcessDataset(
             insertFieldOptionExpression,
             insertFormFieldExpression,
             insertFormValuesExpression,
-            insertFormFormValuesExpression,
             insertprocessValuesExpression,
             updateprocessValuesExpression,
             transaction,

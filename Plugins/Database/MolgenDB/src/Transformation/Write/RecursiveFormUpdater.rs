@@ -32,7 +32,10 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::users::DBUser,
+    InternalData::{
+        users::DBUser,
+        Scheme::{ChildFormValueResultData, FormIdByFormValueIdResultData},
+    },
     Transformation::Write::DBImport::ProcessDataset::InsertValues,
 };
 use base64::{engine::general_purpose, Engine};
@@ -114,19 +117,51 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
             let json = String::from_utf8(decodedJson).unwrap();
             let formResult = serde_json::from_str::<Form>(&json);
             if let Ok(form) = formResult.as_ref() {
+                let formId = form.form_id.as_ref().unwrap();
                 let formValueId = form.parent_form_value_id.as_ref().unwrap();
                 let childFormValueId = Some(form.child_form_value_id.as_ref().unwrap());
+
+                let expression =
+                    GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string())
+                        .unwrap();
+                let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
+                    &expression,
+                    &[formId, patientId, processValueId, formValueId],
+                    transaction,
+                )
+                .await?;
+
+                let pivotFieldId = match formFormValueResults.first() {
+                    Some(result) => Some(result.fieldId.clone()),
+                    None => None,
+                };
+
+                let expression =
+                    GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string())
+                        .unwrap();
+                let formIdResultData = fetchDataAsync::<FormIdByFormValueIdResultData>(
+                    &expression,
+                    &[formValueId],
+                    transaction,
+                )
+                .await?;
+
+                let parentFormId = match formIdResultData.first() {
+                    Some(result) => Some(result.formId.clone()),
+                    None => None,
+                };
 
                 InsertValues(
                     loading, // Indicates if value inserting based on loader
                     &mut hasErrors,
                     form,
+                    parentFormId.as_ref(),
+                    pivotFieldId.as_ref(),
                     userId,
                     patientId,
                     processValueId,
                     formValueId,
                     childFormValueId,
-                    insertFormFormValuesExpression,
                     affectedRows,
                     transaction,
                 )

@@ -50,6 +50,9 @@ pub struct Field {
     #[serde(rename = "field_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_options: Option<Vec<FieldOption>>,
+    #[serde(rename = "child_forms")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_forms: Option<Vec<crate::Data::FormCore::Form>>,
 }
 
 #[repr(C)]
