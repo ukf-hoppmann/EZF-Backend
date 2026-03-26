@@ -280,6 +280,57 @@
                           }
                         ],
                         "active": null
+                      },
+                      {
+                        "form_id": "ab18d805-0a0d-4a8d-bf59-1d9876eb7370",
+                        "form_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form",
+                        "form_label": "hj_child_form",
+                        "form_position": -1,
+                        "parent_form_value_id": "d58655af-ce5b-4a69-9ce5-aa8f931bdf14",
+                        "child_form_value_id": "657cfcbb-199a-492c-bda0-42ae69117f31",
+                        "form_fields": [
+                          {
+                            "field_id": "5ca27aa5-c75b-4941-bf8f-318671cb1276",
+                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|a",
+                            "field_label": "label 1",
+                            "field_type": "bool",
+                            "field_value": true,
+                            "field_order": 0,
+                            "field_mandatory": false,
+                            "active": null
+                          },
+                          {
+                            "field_id": "fefadb5b-c9fb-438a-bce5-41102da8c946",
+                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|b",
+                            "field_label": "label 2",
+                            "field_type": "float",
+                            "field_value": null,
+                            "field_order": 1,
+                            "field_mandatory": false,
+                            "active": null
+                          },
+                          {
+                            "field_id": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
+                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|c",
+                            "field_label": "label 3",
+                            "field_type": "date",
+                            "field_value": null,
+                            "field_order": 2,
+                            "field_mandatory": false,
+                            "active": null
+                          },
+                          {
+                            "field_id": "0cbdc96c-1d54-4c90-8c83-6e60cde229ba",
+                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|d",
+                            "field_label": "label 4",
+                            "field_type": "date",
+                            "field_value": null,
+                            "field_order": 3,
+                            "field_mandatory": false,
+                            "active": null
+                          }
+                        ],
+                        "active": null
                       }
                     ]
                   }

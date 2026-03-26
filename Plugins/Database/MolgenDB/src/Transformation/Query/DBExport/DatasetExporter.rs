@@ -184,6 +184,7 @@ pub(crate) async fn DatasetExport(
             )
             .await?;
 
+            let exportStarted = true;
             for formResult in formListResult.iter() {
                 let formId = formResult.form_id.clone();
 
@@ -198,10 +199,8 @@ pub(crate) async fn DatasetExport(
 
                 let ref expressions = vec![params];
 
-                let exportData = true;
                 let mut formRepository = Box::new(CoreDataRepository::default());
                 CreateFormFieldsByFormId(
-                    exportData,
                     username,
                     processes,
                     expressions,
@@ -252,6 +251,7 @@ pub(crate) async fn DatasetExport(
                                             field_active: field.active,
                                             child_forms: CreateRecursiveMappedChildFormData(
                                                 isTemplate,
+                                                exportStarted,
                                                 &field.child_forms,
                                             ),
                                             enum_options: field.enum_options.as_ref().map(

@@ -140,7 +140,9 @@ pub(crate) async fn InsertOrUpdateForm(
                 .await?;
 
                 let pivotFieldId = None;
+                let parentFormId = None;
                 let childformValueId = None;
+
                 let ref formValueId = match form.parent_form_value_id.as_ref() {
                     Some(formValueId) => formValueId.clone(),
                     None => crate::Transformation::Write::DBImport::FetchFormValueId(formValueData),
@@ -150,7 +152,7 @@ pub(crate) async fn InsertOrUpdateForm(
                     loading, // Indicates if value inserting based on loader
                     &mut hasErrors,
                     form,
-                    None,
+                    parentFormId,
                     pivotFieldId,
                     userId,
                     patientId,

@@ -39,7 +39,7 @@ use crate::{
             FormListByProcessIdResultData, ProcessValueIdResultData,
         },
     },
-    Transformation::Query::GetChildForms,
+    Transformation::Query::GetChildFormsRecursivly,
 };
 use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -327,7 +327,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
 
                                 let formValueId = readFormValueId;
                                 if let Some(formValueId) = formValueId.as_ref() {
-                                    field.child_forms = Box::pin(GetChildForms(
+                                    field.child_forms = Box::pin(GetChildFormsRecursivly(
                                         username,
                                         &formId,
                                         formValueId,

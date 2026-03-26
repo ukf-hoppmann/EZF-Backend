@@ -8,6 +8,7 @@ WITH childFormValueResultData AS (
 	INNER JOIN form_values fv ON
 		fv.form_id = ffv.formId
 		OR fv.id = ffv.formValueId
+		OR fv.id = ffv.childFormValueId 
 	INNER JOIN process_values pv ON
 		pv.id = fv.process_value_id
 		AND pv.patient_id = fv.patient_id

@@ -122,6 +122,7 @@ pub(crate) struct FieldOption {
 
 fn CreateMappedChildFieldData(
     isTemplate: bool,
+    exportStarted: bool,
     form_fields: &Option<Vec<Field>>,
 ) -> Vec<FormField> {
     let result = form_fields.as_ref().map(|fields| {
@@ -142,7 +143,11 @@ fn CreateMappedChildFieldData(
                     field_mandatory: field.field_mandatory.unwrap(),
                     field_order: field.field_order.unwrap(),
                     field_active: field.active,
-                    child_forms: CreateRecursiveMappedChildFormData(isTemplate, &field.child_forms),
+                    child_forms: CreateRecursiveMappedChildFormData(
+                        isTemplate,
+                        exportStarted,
+                        &field.child_forms,
+                    ),
                     enum_options: field.enum_options.as_ref().map(|options| {
                         options
                             .iter()
@@ -187,6 +192,7 @@ fn CreateMappedChildFieldData(
 
 pub(crate) fn CreateRecursiveMappedChildFormData(
     isTemplate: bool,
+    exportStarted: bool,
     child_forms: &Option<Vec<Form>>,
 ) -> Option<Vec<FormData>> {
     if child_forms.is_none() {
@@ -200,16 +206,29 @@ pub(crate) fn CreateRecursiveMappedChildFormData(
                     true => None,
                     false => f.form_id.clone(),
                 };
+
+                let childFormValueId = f.child_form_value_id.clone();
+                let exportStarted = match exportStarted {
+                    true => (false, None),
+                    false => (exportStarted, f.parent_form_value_id.clone()),
+                    // We only want to set the exportStarted flag for the first level of child forms, which is determined by the parent form's exportStarted value. Once we have processed the first level of child forms, we set exportStarted to false for any further nested child forms. This way, we can ensure that the exportStarted flag is only true for the first level of child forms and not for any deeper nested forms.
+                };
+
                 FormData {
                     form_id: assignedFormId,
                     form_name: f.form_name.clone(),
                     form_label: f.form_label.clone(),
                     form_position: f.form_position,
                     form_active: f.active,
-                    parent_form_value_id: f.parent_form_value_id.clone(),
-                    child_form_value_id: f.child_form_value_id.clone(),
-                    form_fields: CreateMappedChildFieldData(isTemplate, &f.form_fields), // Nested child forms can be handled recursively if needed
+                    parent_form_value_id: exportStarted.1,
+                    child_form_value_id: childFormValueId,
+                    form_fields: CreateMappedChildFieldData(
+                        isTemplate,
+                        exportStarted.0,
+                        &f.form_fields,
+                    ),
                 }
+                // We create a new FormData instance for each child form, mapping the properties from the original Form. The form_id is set to None if we are creating a template, otherwise it retains the original form_id. The parent_form_value_id is set based on the exportStarted flag, ensuring that only the first level of child forms has this value set, while deeper nested forms will have it set to None. The child_form_value_id is retained from the original form. The form_fields are created by calling CreateMappedChildFieldData, which handles the mapping of fields and their nested child forms recursively.
             })
             .collect()
     });

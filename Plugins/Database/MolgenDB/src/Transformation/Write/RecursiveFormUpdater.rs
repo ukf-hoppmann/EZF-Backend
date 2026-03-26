@@ -131,6 +131,7 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 )
                 .await?;
 
+                // TODO GKO here we assume that there is only one pivot field per form value, which is currently the case in the application. If there could be multiple pivot fields in the future, this logic would need to be adjusted to handle that scenario.
                 let pivotFieldId = match formFormValueResults.first() {
                     Some(result) => Some(result.fieldId.clone()),
                     None => None,

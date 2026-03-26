@@ -75,7 +75,7 @@ custom_derive! {
     }
 }
 
-pub(crate) async fn GetChildForms(
+pub(crate) async fn GetChildFormsRecursivly(
     username: &str,
     formId: &String,
     formValueId: &String,
