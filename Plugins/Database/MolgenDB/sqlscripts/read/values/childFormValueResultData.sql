@@ -17,6 +17,7 @@ WITH childFormValueResultData AS (
 		AND fv.patient_id = @p2
 		AND fv.process_value_id = @p3
 		AND ffv.formValueId = @p4
+		AND ffv.active = 1
 		AND fv.active = 1
 		AND pv.active = 1
 )

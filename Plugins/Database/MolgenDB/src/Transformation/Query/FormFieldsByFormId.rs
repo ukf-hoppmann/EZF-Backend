@@ -1,28 +1,49 @@
 /// Asynchronously creates and populates form fields for a given form ID, including their values and options,
-/// and appends the resulting form data to the provided repository.
+/// and pushes the resulting `Form` object into the provided repository.
 ///
 /// # Arguments
-/// * `exportData` - A boolean flag indicating whether to export data or not.
-/// * `username` - The username performing the operation.
-/// * `processes` - A reference to a vector of database process states.
-/// * `expressions` - A reference to a vector of string expressions used to determine query parameters and SQL scripts.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting form data will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+///
+/// * `username` - The username of the current user, used for context in recursive child form retrieval.
+/// * `processes` - A vector of database process states, used to find the relevant process for the form.
+/// * `expressions` - A vector of query expression strings, used to determine SQL scripts and parameters.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting form will be stored.
+/// * `connector` - A reference to a database client for executing queries.
 ///
 /// # Returns
-/// * `Ok(())` if the operation is successful and the form data is appended to the repository.
-/// * `Err(WeldsError)` if any error occurs during the process, such as missing data or database errors.
 ///
-/// # Details
-/// - Parses the provided expressions to extract parameters and SQL scripts.
-/// - Fetches process, form, and field data from the database.
-/// - For each field, retrieves its options and current value based on its type (e.g., enum, text, boolean, integer, float, date, datetime, form).
-/// - Handles nested/child forms if the field type is a form.
-/// - If necessary, generates new form value IDs and updates the database accordingly.
-/// - Appends the fully populated form (with fields and values) to the provided repository.
+/// * `Ok(())` if the form fields are successfully created and added to the repository.
+/// * `Err(WeldsError)` if any step in the process fails, such as missing data, query errors, or invalid parameters.
 ///
 /// # Errors
-/// Returns `WeldsError::RowNowFound` if the required form or process cannot be found.
+///
+/// Returns a `WeldsError` if:
+/// - The required process or form cannot be found.
+/// - Database queries fail or return unexpected results.
+/// - There are issues with parsing or handling field types or values.
+/// - Child forms retrieval fails or returns inconsistent data.
+///
+/// # Details
+///
+/// - Parses the `expressions` to extract SQL scripts and parameters.
+/// - Retrieves process and form information from the database.
+/// - For each field in the form, fetches its metadata, options (for enumerations and form fields),
+///   and current value (if applicable).
+/// - Handles different field types, including enumerations, text, boolean, integer, float, date, and datetime.
+/// - For fields of type `FORM`, recursively retrieves child forms and validates their existence.
+/// - Populates the `Form` object with all fields and their data, then adds it to the repository.
+///
+/// # Example
+///
+/// ```rust
+/// // Usage example (assuming all dependencies and context are set up):
+/// let result = CreateFormFieldsByFormId(
+///     "user1",
+///     &processes,
+///     &expressions,
+///     &mut repository,
+///     connector,
+/// ).await;
+/// ```
 use crate::InternalData::Scheme::FormValueIdResultData;
 use crate::Transformation::Query::GetChildFormsRecursivly;
 use crate::{
@@ -123,7 +144,6 @@ pub(crate) async fn CreateFormFieldsByFormId(
             )
             .await?;
 
-            //let mut generateFormValueIdForFormFields = false;
             let foundFormOption = formListResult.iter().find(|s| s.form_id.eq(&formId));
             if let Some(foundForm) = foundFormOption {
                 let mut form = Box::new(Form::default());
@@ -273,11 +293,26 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         connector,
                                     )
                                     .await?;
-                                }
 
-                                // if !exportData {
-                                //     generateFormValueIdForFormFields = formValueId.is_none();
-                                // }
+                                    if let Some(childs) = field.child_forms.as_ref() {
+                                        let parentForm = None;
+
+                                        if crate::Transformation::Query::HasErrors(
+                                            parentForm,
+                                            childs,
+                                            formValueId,
+                                        ) {
+                                            return Err(WeldsError::Database(
+                                               welds::connections::Error::ColumnNotFound(format!(
+                                                    "Possible form id {:?} matches not for parent form id #{:?}",
+                                                    formId,
+                                                    formValueId
+                                                ))
+                                                .into(),
+                                            ));
+                                        }
+                                    }
+                                }
                             }
                             _ => unimplemented!(),
                         }
@@ -285,60 +320,6 @@ pub(crate) async fn CreateFormFieldsByFormId(
 
                     fields.push(field);
                 }
-
-                // if generateFormValueIdForFormFields {
-                //     let params = format!(
-                //         "{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
-                //         true.to_string(), // it's the new flag
-                //         processValueId,
-                //         patientId,
-                //         processId,
-                //         general_purpose::STANDARD.encode(form.to_json().unwrap()),
-                //         WriteToDBType::InsertProcessValues.to_string(),
-                //         WriteToDBType::UpdateProcessValues.to_string(),
-                //         WriteToDBType::InsertFormValues.to_string(),
-                //         WriteToDBType::UpdateFormValues.to_string(),
-                //         WriteToDBType::InsertFormFormValues.to_string(),
-                //         WriteToDBType::UpdateFormFormValues.to_string(),
-                //     );
-
-                //     let ref expressions = vec![params];
-
-                //     let mut repo = Box::new(PersistDataRepository::default());
-                //     let _ = crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                //         &username,
-                //         expressions,
-                //         &mut repo,
-                //         connector,
-                //     )
-                //     .await?;
-
-                //     let expression =
-                //         GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string())
-                //             .unwrap();
-                //     let processValues = fetchDataAsync::<ProcessValueIdResultData>(
-                //         &expression,
-                //         &[&processValueId],
-                //         connector,
-                //     )
-                //     .await?;
-
-                //     if !processValues.is_empty() {
-                //         let expression =
-                //             GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string())
-                //                 .unwrap();
-                //         let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
-                //             &expression,
-                //             &[&patientId, &processValueId, &formId],
-                //             connector,
-                //         )
-                //         .await?;
-                //         if !formValueIdResults.is_empty() {
-                //             form.parent_form_value_id =
-                //                 Some(formValueIdResults.first().unwrap().id.clone());
-                //         }
-                //     }
-                // }
 
                 form.form_fields = Some(fields);
                 repository.molgenDbData.push(form);

@@ -1,62 +1,47 @@
-/// Handles the import and insertion of process datasets into the database, including processes, forms, fields, and their values.
-///
-/// # Modules and Dependencies
-/// - Uses various modules for data access, internal data structures, and transformation logic.
-/// - Relies on asynchronous database operations via `welds::Client`.
-///
-/// # Main Structures and Functions
-///
-/// ## `Dataset`
-/// Represents the root structure for the import, containing a `Process`.
-///
-/// ## `InsertOrUpdateProcess`
-/// Inserts a new process or updates an existing one based on the process name and ID.
-/// - Checks for name conflicts.
-/// - Generates a new UUID if necessary.
-/// - Updates the affected rows count.
-///
-/// ## `InsertDataset`
-/// Orchestrates the insertion of a process and its associated forms and values.
-/// - Calls `InsertOrUpdateProcess` and `InsertForms`.
-/// - Returns the total number of affected rows.
-///
-/// ## `InsertForms`
-/// Inserts all forms associated with a process.
-/// - Ensures form IDs are set.
-/// - Inserts forms and process-form relationships.
-/// - Calls `InsertFields` and `InsertValues` for each form.
-/// - Handles error tracking for value insertion.
-///
-/// ## `InsertFields`
-/// Inserts all fields for a given form.
-/// - Ensures field IDs are set.
-/// - Handles enum and form field options.
-/// - Inserts field metadata and relationships.
-///
-/// ## `InsertValues`
-/// Inserts or updates values for each field in a form.
-/// - Handles different field types (enum, string, date, datetime, boolean, integer, float).
-/// - Calls appropriate set/invalidate functions for each type.
-/// - Tracks errors if values are not set correctly.
-///
-/// ## `ImportProcessDataset`
-/// Entry point for importing a process dataset from a JSON string.
-/// - Deserializes the JSON into a `Dataset`.
-/// - Calls `InsertDataset` to perform the import.
-/// - Returns the total number of affected rows.
-///
-/// # Error Handling
-/// - Uses `WeldsError` for database operation failures and data integrity issues.
-/// - Logs warnings for value insertion failures.
-///
-/// # Asynchronous Operations
-/// - All database operations are asynchronous and require an async runtime.
-///
-/// # Parameters
-/// - Most functions require references to SQL expressions, user and patient IDs, affected rows counter, and a database transaction client.
-///
-/// # Usage
-/// Designed to be used as part of a larger ETL or data import pipeline for process-oriented data models.
+//! This module provides functions for importing and inserting process datasets into the database,
+//! including processes, forms, fields, and their associated values. The main entry point is
+//! `ImportProcessDataset`, which takes a JSON representation of a dataset and persists it to the
+//! database using a set of provided SQL expressions and a transaction client.
+//!
+//! # Main Functions
+//!
+//! - `ImportProcessDataset`: Parses a JSON string into a `Dataset` and inserts its contents into the database.
+//! - `InsertDataset`: Handles the insertion or update of a process and its associated forms.
+//! - `InsertOrUpdateProcess`: Inserts a new process or updates an existing one based on process name and ID.
+//! - `InsertForms`: Inserts forms associated with a process, including their fields and values.
+//! - `InsertFields`: Inserts fields for a form, including enum and field options, and handles child forms.
+//! - `InsertChildForms`: Recursively inserts child forms for fields of type `FORM`.
+//! - `InsertValues`: Inserts or updates values for each field in a form, supporting various field types.
+//!
+//! # Error Handling
+//!
+//! Functions return `anyhow::Result` with `WeldsError` for error propagation. Errors are logged using
+//! the application's logging infrastructure when field values cannot be set.
+//!
+//! # Parameters
+//!
+//! Most functions require:
+//! - SQL expression strings for various insert operations
+//! - A mutable reference to the affected rows counter
+//! - A transaction client implementing the `Client` trait
+//! - User and patient identifiers
+//! - Data structures representing processes, forms, and fields
+//!
+//! # Field Types Supported
+//!
+//! - `ENUM`, `STR`, `DATE`, `DATETIME`, `BOOL`, `INTEGER`, `FLOAT`, `FORM`
+//!
+//! # Usage
+//!
+//! Call `ImportProcessDataset` with the appropriate parameters to import a process dataset from JSON.
+//! The function will handle all necessary insertions and updates, including nested forms and field values.
+//!
+//! # Dependencies
+//!
+//! - `serde` for JSON deserialization
+//! - `uuid` for generating unique identifiers
+//! - `welds` for database client and error handling
+//! - Application-specific modules for SQL scripts, entities, and logging
 use crate::Transformation::Write::DBImport::InsertFormFormValues;
 use crate::Transformation::Write::Entities::FieldOptionValue::{
     InvalidateFieldOptionValue, SetFieldOptionValue,
@@ -162,6 +147,7 @@ pub(crate) async fn InsertOrUpdateProcess(
 }
 
 async fn InsertDataset(
+    loading: bool,
     process: &mut Process,
     userId: &String,
     affectedRows: &mut u64,
@@ -188,6 +174,7 @@ async fn InsertDataset(
     .await?;
 
     InsertForms(
+        loading,
         process,
         userId,
         affectedRows,
@@ -209,6 +196,7 @@ async fn InsertDataset(
 }
 
 async fn InsertChildForms(
+    loading: bool,
     forms: &mut Vec<Form>,
     parentFormId: Option<&String>,
     pivotFieldId: &String,
@@ -224,7 +212,6 @@ async fn InsertChildForms(
     insertFormFieldExpression: &str,
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
-    let loading = true;
     let mut hasErrors = false;
 
     for form in forms.into_iter() {
@@ -275,6 +262,7 @@ async fn InsertChildForms(
         let pivotFieldId = Some(pivotFieldId);
 
         InsertFields(
+            loading,
             form,
             userId,
             affectedRows,
@@ -324,6 +312,7 @@ async fn InsertChildForms(
 }
 
 async fn InsertForms(
+    loading: bool,
     process: &mut Process,
     userId: &String,
     affectedRows: &mut u64,
@@ -340,7 +329,6 @@ async fn InsertForms(
     transaction: &dyn Client,
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
-    let loading = true;
     let mut hasErrors = false;
     let processId = process.process_id.as_mut().unwrap();
     let mut tmpProcessValueId = Uuid::new_v4().to_string();
@@ -436,6 +424,7 @@ async fn InsertForms(
         let pivotFieldId = None;
 
         InsertFields(
+            loading,
             form,
             userId,
             affectedRows,
@@ -480,7 +469,8 @@ async fn InsertForms(
     Ok(*affectedRows)
 }
 
-async fn InsertFields(
+pub(crate) async fn InsertFields(
+    loading: bool,
     form: &mut Form,
     userId: &String,
     affectedRows: &mut u64,
@@ -597,6 +587,7 @@ async fn InsertFields(
                         let parentFormId = Some(formId);
                         let forms = field.child_forms.as_mut().unwrap();
                         Box::pin(InsertChildForms(
+                            loading,
                             forms,
                             parentFormId,
                             pivotFieldId,
@@ -662,18 +653,6 @@ pub(crate) async fn InsertValues(
             )))
         }
     };
-
-    // if childFormValueId.is_some() {
-    //     *affectedRows += InsertFormValuesById(
-    //         patientId,
-    //         processValueId,
-    //         formId,
-    //         childFormValueId.unwrap(),
-    //         userId,
-    //         transaction,
-    //     )
-    //     .await?;
-    // }
 
     if childFormValueId.is_some() {
         let fieldId = match pivotFieldId {
@@ -1198,6 +1177,7 @@ pub(crate) async fn InsertValues(
 
 pub(crate) async fn ImportProcessDataset(
     json: &str,
+    loading: bool,
     patientId: &mut String,
     userId: &String,
     insertProcessExpression: &str,
@@ -1217,6 +1197,7 @@ pub(crate) async fn ImportProcessDataset(
     if let Ok(dataset) = datasetResult.as_mut() {
         let ref mut process = dataset.process;
         InsertDataset(
+            loading,
             process,
             userId,
             affectedRows,

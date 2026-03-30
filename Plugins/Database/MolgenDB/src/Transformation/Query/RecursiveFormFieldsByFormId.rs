@@ -1,22 +1,28 @@
-/// Asynchronously creates and populates recursive form fields for a given form ID, based on provided expressions and process data.
+/// Asynchronously creates and populates recursive form fields for a given form ID, using provided process and expression data.
 ///
-/// This function parses the input `expressions` to extract parameters such as form IDs, process IDs, and SQL script types. It then queries the database for relevant form, field, and value data, recursively resolving child forms and their fields as needed. The resulting form structure, including its fields and any nested child forms, is pushed into the provided `repository`.
+/// This function parses the input `expressions` to extract parameters such as parent and child form value IDs, SQL script types,
+/// and flags for including inactive records. It then queries the database for process, form, and field information, and
+/// recursively populates form fields with their corresponding values and options (including enumerations and child forms).
+///
+/// The resulting form and its fields are pushed into the provided `repository`.
 ///
 /// # Arguments
 ///
-/// * `username` - The username performing the operation.
+/// * `username` - The name of the user performing the operation.
 /// * `processes` - A vector of database process states to search for the relevant process.
-/// * `expressions` - A vector of string expressions containing encoded parameters and query types.
+/// * `expressions` - A vector of strings containing encoded parameters and query types.
 /// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting form data will be stored.
-/// * `connector` - A database client used for executing queries.
+/// * `connector` - A reference to a database client for executing queries.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the operation is successful and the form data is populated in the repository. Returns a `WeldsError` if any step fails or if the required data is not found.
+/// * `Ok(())` if the operation is successful and the form is found and populated.
+/// * `Err(WeldsError)` if any step fails, such as missing data or database errors.
 ///
 /// # Errors
 ///
-/// Returns `WeldsError::RowNowFound` if the required process or form cannot be found, or if any database query fails.
+/// Returns `WeldsError::RowNowFound` if the form or required data cannot be found.
+/// Returns other `WeldsError` variants for database or parsing errors.
 ///
 /// # Example
 ///
@@ -26,7 +32,7 @@
 ///     &processes,
 ///     &expressions,
 ///     &mut repository,
-///     connector,
+///     &connector,
 /// ).await;
 /// ```
 use crate::{
@@ -63,7 +69,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
     let parentFormValueId = parameter.as_ref().unwrap().0.trim().to_lowercase();
 
     parameter = parameter.as_ref().unwrap().1.split_once(':');
-    let mut childFormValueId = parameter.as_ref().unwrap().0.trim().to_lowercase();
+    let childFormValueId = parameter.as_ref().unwrap().0.trim().to_lowercase();
 
     parameter = parameter.as_ref().unwrap().1.split_once(':');
     let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
@@ -98,6 +104,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
         let processValueId = params[0].trim().to_lowercase().to_string();
         let mut processId = params[1].trim().to_lowercase().to_string();
         let formId = params[2].trim().to_lowercase().to_string();
+        let mut newChildFormValueId = childFormValueId.clone();
 
         if processValueId != "*" {
             let expression =
@@ -115,7 +122,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                 processId = processValue.processId.clone();
             }
 
-            if "*" == childFormValueId {
+            if "*" == newChildFormValueId {
                 let expression =
                     GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string())
                         .unwrap();
@@ -131,14 +138,14 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                         .into_iter()
                         .find(|f| f.formValueId.eq(&parentFormValueId.to_lowercase()));
                     if let Some(formValueResult) = foundFormFormValueResult.as_ref() {
-                        childFormValueId = formValueResult.childFormValueId.clone();
+                        newChildFormValueId = formValueResult.childFormValueId.clone();
                     }
                 }
             }
         }
 
-        if "*" == childFormValueId {
-            childFormValueId = uuid::Uuid::new_v4().to_string();
+        if "*" == newChildFormValueId {
+            newChildFormValueId = uuid::Uuid::new_v4().to_string();
         }
 
         let foundProcessOption = processes.into_iter().find(|s| s.id.eq(&processId));
@@ -192,7 +199,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                 form.form_label = Some(formResultData.form_label.clone());
                 form.form_position = formResultData.form_position;
                 form.parent_form_value_id = Some(parentFormValueId.clone());
-                form.child_form_value_id = Some(childFormValueId.clone());
+                form.child_form_value_id = Some(newChildFormValueId.clone());
                 form.active = Some(formResultData.active);
 
                 let mut fields = Vec::default();
@@ -217,7 +224,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                     let fieldType = fieldTypeResult.unwrap();
 
                     // get options for enumerations
-                    let mut readFormValueId = Some(childFormValueId.clone());
+                    let mut readFormValueId = Some(newChildFormValueId.clone());
                     let fieldId = field.field_id.as_ref().unwrap();
                     if KindOfFieldType::ENUM == fieldType {
                         field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
@@ -337,7 +344,26 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                         includeInactives,
                                         connector,
                                     ))
-                                    .await?
+                                    .await?;
+
+                                    if let Some(childs) = field.child_forms.as_ref() {
+                                        let parentForm = Some(form.as_ref());
+                                        if crate::Transformation::Query::HasErrors(
+                                            parentForm,
+                                            childs,
+                                            formValueId,
+                                        ) {
+                                            return Err(WeldsError::Database(
+                                                welds::connections::Error::ColumnNotFound(format!(
+                                                    "Possible form id {:?} matches not for parent form value id #{:?} and/or child form value id #{:?}",
+                                                    formId,
+                                                    parentFormValueId,
+                                                    childFormValueId,
+                                                ))
+                                                .into(),
+                                            ));
+                                        }
+                                    }
                                 }
                             }
                             _ => unimplemented!(),

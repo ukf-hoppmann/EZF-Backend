@@ -3,25 +3,21 @@
 /// This asynchronous function performs the following steps:
 /// 1. Retrieves the user by username from the database.
 /// 2. Parses the provided expressions to extract SQL write expressions for various database operations.
-/// 3. Decodes the first parameter (expected to be a base64-encoded JSON string).
-/// 4. Imports patient data using the decoded JSON and the relevant SQL expressions.
-/// 5. Imports process dataset data using the same JSON and additional SQL expressions.
+/// 3. Decodes the first expression parameter from base64 to JSON.
+/// 4. Imports patient data using the decoded JSON and the extracted SQL expressions.
+/// 5. Imports process dataset data using the same JSON and SQL expressions.
 ///
 /// # Arguments
 /// * `username` - The username of the user performing the import.
 /// * `expressions` - A vector of strings containing encoded parameters and SQL expression types.
-/// * `transaction` - A reference to a database client/transaction for executing queries.
+/// * `transaction` - A reference to a database transaction client.
 ///
 /// # Returns
 /// * `Ok(u64)` - The number of affected rows if the import is successful.
 /// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
 ///
 /// # Errors
-/// Returns an error if:
-/// - The user is not found in the database.
-/// - Any of the required SQL expressions cannot be retrieved.
-/// - Decoding or parsing the JSON fails.
-/// - Any database operation fails.
+/// Returns `WeldsError::InsertFailed` if the user is not found, or propagates any errors from database operations.
 ///
 /// # Example
 /// ```ignore
@@ -167,6 +163,8 @@ pub(crate) async fn DatasetImport(
     if let Ok(decodedJson) = encodedJson {
         let json = String::from_utf8(decodedJson).unwrap();
 
+        let loading = true;
+
         let ref mut patientId = ImportPatient(
             &json,
             userId,
@@ -181,6 +179,7 @@ pub(crate) async fn DatasetImport(
 
         ImportProcessDataset(
             &json,
+            loading,
             patientId,
             userId,
             insertProcessExpression,

@@ -75,6 +75,36 @@ custom_derive! {
     }
 }
 
+pub(crate) fn HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValueId: &str) -> bool {
+    let mut error = childs.is_empty();
+
+    if let Some(parent) = parentForm {
+        if parent.child_form_value_id.is_some() {
+            error = error || formValueId.ne(parent.child_form_value_id.as_ref().unwrap());
+        }
+
+        error = error
+            || parent
+                .parent_form_value_id
+                .as_ref()
+                .unwrap_or(&String::default())
+                .eq(parent
+                    .child_form_value_id
+                    .as_ref()
+                    .unwrap_or(&String::default()));
+    }
+
+    error = error
+        || childs.iter().any(|c| {
+            c.parent_form_value_id
+                .as_ref()
+                .unwrap_or(&String::default())
+                .eq(c.child_form_value_id.as_ref().unwrap_or(&String::default()))
+        });
+
+    error
+}
+
 pub(crate) async fn GetChildFormsRecursivly(
     username: &str,
     formId: &String,

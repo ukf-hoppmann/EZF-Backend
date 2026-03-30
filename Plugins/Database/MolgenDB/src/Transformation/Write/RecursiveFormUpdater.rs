@@ -1,42 +1,40 @@
-/// Inserts or updates a recursive form in the database for a given user.
+/// Inserts or updates a recursive form and its related data in the database.
 ///
-/// This function performs the following steps:
-/// - Retrieves the user by username from the database.
-/// - Parses the provided expressions to determine the SQL scripts for insert/update operations.
-/// - Decodes and deserializes the form data from a base64-encoded JSON string.
-/// - Inserts form values into the database using the appropriate SQL expressions.
-/// - Updates the repository with the persisted form data.
-/// - Returns the number of affected rows or an error if the operation fails.
+/// This asynchronous function performs the following steps:
+/// 1. Retrieves the user by username to ensure the operation is authorized.
+/// 2. Parses the provided expressions to determine which SQL scripts to use for various insert/update operations.
+/// 3. Decodes and deserializes the form data from a base64-encoded JSON string.
+/// 4. Validates the form structure, ensuring required fields are present.
+/// 5. Inserts or updates form fields and related values recursively using helper functions.
+/// 6. Updates the repository with the persisted form data.
 ///
 /// # Arguments
-/// * `username` - The name of the user for whom the operation is performed.
-/// * `expressions` - A vector of strings containing the expressions to determine SQL scripts.
-/// * `repository` - A mutable reference to the persistence data repository.
+/// * `username` - The name of the user performing the operation.
+/// * `expressions` - A vector of strings containing encoded SQL script instructions and parameters.
+/// * `repository` - A mutable reference to the persistence repository for storing the result.
 /// * `transaction` - A reference to the database transaction client.
 ///
 /// # Returns
-/// * `Ok(u64)` - The number of affected rows if the operation succeeds.
-/// * `Err(WeldsError)` - An error if the user is not found or if persisting data fails.
+/// Returns the number of affected rows on success, or a `WeldsError` if the operation fails.
 ///
 /// # Errors
-/// Returns `WeldsError::InsertFailed` if the user is not found or if one or more field values could not be set due to persisting data.
+/// Returns an error if:
+/// - The user is not found.
+/// - The form data is invalid or missing required fields.
+/// - Any database operation fails.
 ///
 /// # Example
-/// ```rust
+/// ```ignore
 /// let affected_rows = InsertOrUpdateRecursiveForm(
 ///     "username",
 ///     &expressions,
 ///     &mut repository,
-///     transaction,
+///     &transaction,
 /// ).await?;
 /// ```
 use crate::{
     DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{
-        users::DBUser,
-        Scheme::{ChildFormValueResultData, FormIdByFormValueIdResultData},
-    },
-    Transformation::Write::DBImport::ProcessDataset::InsertValues,
+    InternalData::{users::DBUser, Scheme::FormValueIdResultData},
 };
 use base64::{engine::general_purpose, Engine};
 use welds::{Client, WeldsError};
@@ -115,54 +113,77 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
         let encodedJson = general_purpose::STANDARD.decode(&params[4].to_string());
         if let Ok(decodedJson) = encodedJson {
             let json = String::from_utf8(decodedJson).unwrap();
-            let formResult = serde_json::from_str::<Form>(&json);
-            if let Ok(form) = formResult.as_ref() {
-                let formId = form.form_id.as_ref().unwrap();
-                let formValueId = form.parent_form_value_id.as_ref().unwrap();
-                let childFormValueId = Some(form.child_form_value_id.as_ref().unwrap());
+            let mut formResult = serde_json::from_str::<Form>(&json);
+
+            //////////////////////////////////////////////////////
+            if let Ok(form) = formResult.as_mut() {
+                let formId = form.form_id.as_ref().unwrap().clone();
+
+                let ref mut insertFormExpression = String::default();
+                let ref mut insertFieldExpression = String::default();
+                let ref mut insertEnumOptionExpression = String::default();
+                let ref mut insertFieldOptionExpression = String::default();
+                let ref mut insertFormFieldExpression = String::default();
+
+                *insertFormExpression =
+                    GetWriteExpression(&WriteToDBType::InsertForm.to_string()).unwrap();
+                *insertFieldExpression =
+                    GetWriteExpression(&WriteToDBType::InsertField.to_string()).unwrap();
+                *insertEnumOptionExpression =
+                    GetWriteExpression(&WriteToDBType::InsertEnumOption.to_string()).unwrap();
+                *insertFieldOptionExpression =
+                    GetWriteExpression(&WriteToDBType::InsertFieldOption.to_string()).unwrap();
+                *insertFormFieldExpression =
+                    GetWriteExpression(&WriteToDBType::InsertFormField.to_string()).unwrap();
+
+                let mut parentFormValueId = form.parent_form_value_id.clone();
+                let pivotFieldId = None;
 
                 let expression =
-                    GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string())
-                        .unwrap();
-                let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
+                    GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+                let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
-                    &[formId, patientId, processValueId, formValueId],
+                    &[patientId, processValueId, &formId],
+                    transaction,
+                )
+                .await?;
+                if !formValueIdResults.is_empty() {
+                    parentFormValueId = Some(formValueIdResults.first().unwrap().id.clone());
+                }
+
+                let ref formValueId = parentFormValueId.as_ref().unwrap().clone();
+
+                super::DBImport::ProcessDataset::InsertFields(
+                    loading,
+                    form,
+                    userId,
+                    affectedRows,
+                    patientId,
+                    processValueId,
+                    formValueId,
+                    insertFormExpression,
+                    insertFieldExpression,
+                    insertEnumOptionExpression,
+                    insertFieldOptionExpression,
+                    insertFormFieldExpression,
                     transaction,
                 )
                 .await?;
 
-                // TODO GKO here we assume that there is only one pivot field per form value, which is currently the case in the application. If there could be multiple pivot fields in the future, this logic would need to be adjusted to handle that scenario.
-                let pivotFieldId = match formFormValueResults.first() {
-                    Some(result) => Some(result.fieldId.clone()),
-                    None => None,
-                };
+                let parentFormId = Some(formId);
+                let childFormValueId = None;
 
-                let expression =
-                    GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string())
-                        .unwrap();
-                let formIdResultData = fetchDataAsync::<FormIdByFormValueIdResultData>(
-                    &expression,
-                    &[formValueId],
-                    transaction,
-                )
-                .await?;
-
-                let parentFormId = match formIdResultData.first() {
-                    Some(result) => Some(result.formId.clone()),
-                    None => None,
-                };
-
-                InsertValues(
+                super::DBImport::ProcessDataset::InsertValues(
                     loading, // Indicates if value inserting based on loader
                     &mut hasErrors,
                     form,
                     parentFormId.as_ref(),
-                    pivotFieldId.as_ref(),
+                    pivotFieldId,
                     userId,
                     patientId,
                     processValueId,
                     formValueId,
-                    childFormValueId,
+                    childFormValueId.as_ref(), // parentFormValueId is None for root forms
                     affectedRows,
                     transaction,
                 )
