@@ -60,33 +60,47 @@
 use crate::{
     ApiHelper::{
         ApiCalls::{
-            getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
-            processGetProcessById, processGetProcessListByPatientId,
-            processGetRecursiveFormByFormId, processGetRecursiveTemplateForm, processGetPatientCount,
-            processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
-            processGetViewByProcessIdRowCount, processImporter, processPersistPatient,
-            processPersistProcessForm, processPersistRecursiveProcessForm,
+            getProcessListByTemplate,
+            processGetFormByFormId,
+            processGetPatientList,
+            processGetProcessById,
+            processGetProcessListByPatientId,
+            processGetRecursiveFormByFormId,
+            processGetRecursiveTemplateForm,
+            processGetPatientCount,
+            processGetTemplateForm,
+            processGetTemplateProcess,
+            processGetViewByProcessId,
+            processGetViewByProcessIdRowCount,
+            processImporter,
+            processPersistPatient,
+            processPersistProcessForm,
+            processPersistRecursiveProcessForm,
         },
-        EntityWrapper::{WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess},
-        RequestGuards::{NetworkResponse::NetworkResponse, Redirector::Redirector},
+        EntityWrapper::{ WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess },
+        RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
     RestApi::LogFromUx,
 };
-use rocket::{get, options, post, serde::json::Json};
+use rocket::{ get, options, post, serde::json::Json };
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use std::process::Command;
 use Common::{
     Database::UriQueryKey,
-    Helper::Functions::{getHomeDir, to_static_str},
+    Helper::Functions::{ getHomeDir, to_static_str },
     Logging::Logger::Log,
     Net::getUrlQueryValueByKey,
 };
 use Entities::Data::{
-    Error::ErrorData, FormCore::Form, PatientCore::PatientCore, PersistCore::PersistData,
-    ProcessCore::Process, ViewByProcessCore::ViewByPatient,
+    Error::ErrorData,
+    FormCore::Form,
+    PatientCore::PatientCore,
+    PersistCore::PersistData,
+    ProcessCore::Process,
+    ViewByProcessCore::ViewByPatient,
 };
-use Infrastructure::{Datasource::VerifiedTables, MainSetup::MainConfigFactory};
+use Infrastructure::{ Datasource::VerifiedTables, MainSetup::MainConfigFactory };
 
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
 
@@ -98,7 +112,7 @@ pub struct QuerySearch {
 fn verifyValidTable(query: &'static str) -> Result<(), NetworkResponse> {
     let tablename = Common::Net::getUrlQueryValueByKey(
         query,
-        &Common::Database::UriQueryKey::Table.to_string(),
+        &Common::Database::UriQueryKey::Table.to_string()
     );
 
     let result;
@@ -106,15 +120,18 @@ fn verifyValidTable(query: &'static str) -> Result<(), NetworkResponse> {
         let tableResult = name.to_uppercase().parse::<VerifiedTables>();
         let table = match tableResult {
             Ok(VerifiedTables::PATIENTS) => Ok(()),
-            _ => Err(NetworkResponse::BadRequest(
-                "Only 'patients' table is supported for this operation".to_string(),
-            )),
+            _ =>
+                Err(
+                    NetworkResponse::BadRequest(
+                        "Only 'patients' table is supported for this operation".to_string()
+                    )
+                ),
         };
         result = table;
     } else {
-        result = Err(NetworkResponse::BadRequest(
-            "Table name is missing for this operation".to_string(),
-        ));
+        result = Err(
+            NetworkResponse::BadRequest("Table name is missing for this operation".to_string())
+        );
     }
 
     result
@@ -143,12 +160,14 @@ fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::
     };
 
     let encoded = urlencoding::encode(to_static_str(testQuery.unwrap_or_default()));
-    rocket::response::Redirect::to(format!(
-        "{}/{}?query={}",
-        baseUrlExtension,
-        extractFunctionNameFromTest(functionName),
-        encoded.to_string()
-    ))
+    rocket::response::Redirect::to(
+        format!(
+            "{}/{}?query={}",
+            baseUrlExtension,
+            extractFunctionNameFromTest(functionName),
+            encoded.to_string()
+        )
+    )
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -160,17 +179,14 @@ pub fn all_options() {}
 #[function_name::named]
 #[get("/version")]
 pub fn getVersion(
-    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>
 ) -> Result<String, NetworkResponse> {
     let token = key?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[
-            &format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,),
-            function_name!(),
-        ],
+        &[&format!("\x1b[31m{}\x1b[0m", token.0.0.0), function_name!()]
     );
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -203,19 +219,21 @@ pub fn getVersion() -> String {
 #[get("/authorize/<cookie>")]
 pub fn getAuthorize(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    cookie: &str,
+    cookie: &str
 ) -> Result<Redirector, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
-    let firstname = urlencoding::encode(token.0 .1 .1 .0).to_string();
-    let lastname = urlencoding::encode(token.0 .1 .1 .1).to_string();
+    let firstname = urlencoding::encode(token.0.1.1.0).to_string();
+    let lastname = urlencoding::encode(token.0.1.1.1).to_string();
 
     let url = format!(
         "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin, &firstname, &lastname
+        mainConfig.redirectafterlogin,
+        &firstname,
+        &lastname
     );
 
     Ok(Redirector::to(url))
@@ -231,24 +249,24 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
     let cookie = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Login(
         id_token,
         cookies,
-        &mainConfig.oiaudienceid,
+        &mainConfig.oiaudienceid
     );
 
     if cookie.is_some() {
         let regex = r"(S-\d(?:-\d+)+)(?:(?:;|%3B)([^;]*?))?(?:;|$)";
 
         let mut encodedSessionId = String::new();
-        let re = regex::Regex::new(
-            &(format!(r"\b{}={}", Common::User::SESSIONID.to_lowercase(), regex)),
-        )
-        .unwrap();
+        let re = regex::Regex
+            ::new(&format!(r"\b{}={}", Common::User::SESSIONID.to_lowercase(), regex))
+            .unwrap();
 
-        let c = urlencoding::decode(cookie.as_ref().unwrap())
-            .unwrap()
-            .to_string();
+        let c = urlencoding::decode(cookie.as_ref().unwrap()).unwrap().to_string();
 
         if let Some(caps) = re.captures(&c) {
-            let id = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+            let id = caps
+                .get(1)
+                .map(|m| m.as_str())
+                .unwrap_or("");
             if !id.is_empty() {
                 encodedSessionId = urlencoding::encode(id).to_string();
             }
@@ -256,14 +274,17 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
                 "Some other ID is found in cookie",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Warn,
-                &[],
+                &[]
             );
         }
 
         if encodedSessionId.is_empty() {
             let tmpCookie = format!(r"{}={}", Common::User::SESSIONID.to_lowercase(), &c);
             if let Some(caps) = re.captures(&tmpCookie) {
-                let id = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                let id = caps
+                    .get(1)
+                    .map(|m| m.as_str())
+                    .unwrap_or("");
                 if !id.is_empty() {
                     encodedSessionId = urlencoding::encode(id).to_string();
                 }
@@ -276,7 +297,7 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
 
         if !encodedSessionId.is_empty() {
             let uri = rocket::http::uri::Uri::parse::<rocket::http::uri::Origin>(
-                Common::Helper::Functions::to_static_str(format!("/{}", encodedSessionId)),
+                Common::Helper::Functions::to_static_str(format!("/{}", encodedSessionId))
             );
 
             if uri.is_ok() {
@@ -293,8 +314,9 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
 #[get("/getLoginUrl")]
 pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) -> Json<String> {
     Json(
-        crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization::loginurl()
-            .to_string(),
+        crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization
+            ::loginurl()
+            .to_string()
     )
 }
 
@@ -308,7 +330,9 @@ pub fn getLoginUrl() -> Redirector {
 
     let url = format!(
         "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin, &firstname, &lastname
+        mainConfig.redirectafterlogin,
+        &firstname,
+        &lastname
     );
 
     Redirector::to(url)
@@ -319,15 +343,18 @@ pub fn getLoginUrl() -> Redirector {
 #[openapi]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
-    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    Ok(Json(
-        crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization::logouturl()
-            .to_string(),
-    ))
+    Ok(
+        Json(
+            crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization
+                ::logouturl()
+                .to_string()
+        )
+    )
 }
 
 #[cfg(feature = "login_required")]
@@ -336,16 +363,16 @@ pub fn getLogoutUrl(
 #[get("/getlogout")]
 pub fn getLogout(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    cookies: &rocket::http::CookieJar<'_>,
+    cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     let mainConfig = MainConfigFactory::getConfig();
     crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Logout(
-        token.0 .0 .1,
+        token.0.0.1,
         cookies,
-        &mainConfig.oiaudienceid,
+        &mainConfig.oiaudienceid
     );
     Ok(())
 }
@@ -356,7 +383,7 @@ pub fn getLogout(
 #[get("/getTableRowCountTest?<query..>")]
 pub fn getTableRowCountTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -376,7 +403,7 @@ pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Red
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -387,11 +414,11 @@ pub fn getTableRowCount(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let result = processGetPatientCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -411,14 +438,14 @@ pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, Netw
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
 
-    let result = processGetTableCount(&userIdent, query.as_ref());
+    let result = processGetPatientCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),
@@ -433,7 +460,7 @@ pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, Netw
 #[get("/getPatientListTest?<query..>")]
 pub fn getPatientListTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -453,7 +480,7 @@ pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redir
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -464,11 +491,11 @@ pub fn getPatientList(
             "Patient list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let result = processGetPatientList(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -482,7 +509,7 @@ pub fn getPatientList(
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -490,7 +517,7 @@ pub fn getPatientList(
             "Patient list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -511,7 +538,7 @@ pub fn getPatientList(
 #[get("/getProcessListByIdTest?<query..>")]
 pub fn getProcessListByIdTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -531,7 +558,7 @@ pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::R
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -541,7 +568,7 @@ pub fn getProcessListById(
             "Process list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -550,37 +577,43 @@ pub fn getProcessListById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
 
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
+
         let result;
-        let ref userIdent = token.0 .0 .0.to_string();
+        let ref userIdent = token.0.0.0.to_string();
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
 
             result = getProcessListByTemplate(userIdent, isIncludeInactives);
         } else {
-            let ref id =
-                getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
-                    NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
-                })?;
+            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
+            })?;
 
             result = processGetProcessListByPatientId(userIdent, id);
         }
@@ -598,14 +631,14 @@ pub fn getProcessListById(
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
             "Process list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -614,38 +647,44 @@ pub fn getProcessListById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
+
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
 
         let result;
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
 
             result = getProcessListByTemplate(userIdent, isIncludeInactives);
         } else {
-            let ref id =
-                getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
-                    NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
-                })?;
+            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
+            })?;
 
             result = processGetProcessListByPatientId(userIdent, id);
         }
@@ -665,7 +704,7 @@ pub fn getProcessListById(
 #[get("/getProcessByIdTest?<query..>")]
 pub fn getProcessByIdTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -685,7 +724,7 @@ pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redir
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -695,7 +734,7 @@ pub fn getProcessById(
             "Process parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -704,35 +743,43 @@ pub fn getProcessById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
 
-        let ref userIdent = token.0 .0 .0.to_string();
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
+
+        let ref userIdent = token.0.0.0.to_string();
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
 
         let result;
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
 
             result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetProcessById(userIdent, id, false); // processValueId is meant
         }
@@ -755,7 +802,7 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
             "Process parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -764,36 +811,44 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
+
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
 
         let result;
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
             result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetProcessById(userIdent, id, false); // processValueId is meant
         }
@@ -813,7 +868,7 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
 #[get("/getFormByIdTest?<query..>")]
 pub fn getFormByIdTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -833,7 +888,7 @@ pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect
 #[get("/getFormById?<query..>")]
 pub fn getFormById(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -843,7 +898,7 @@ pub fn getFormById(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -852,38 +907,47 @@ pub fn getFormById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
 
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
+
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
+        )?;
 
         let result;
-        let ref userIdent = token.0 .0 .0.to_string();
+        let ref userIdent = token.0.0.0.to_string();
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
             result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetFormByFormId(userIdent, id, formId, false);
             // processValueId is meant
@@ -907,7 +971,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -916,39 +980,48 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-        let isTemplate = isTemplateStr.parse::<bool>().or_else(|_s| {
-            Err(NetworkResponse::BadRequest(
-                "Wrong template flag value ".to_string(),
-            ))
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
         })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let isTemplate = isTemplateStr
+            .parse::<bool>()
+            .or_else(|_s| {
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            })?;
 
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
+
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
+        )?;
 
         let result;
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
             result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetFormByFormId(userIdent, id, formId, false);
             // processValueId is meant
@@ -971,7 +1044,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
 #[get("/getRecursiveFormByIdTest?<query..>")]
 pub fn getRecursiveFormByIdTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -991,7 +1064,7 @@ pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response:
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -1001,7 +1074,7 @@ pub fn getRecursiveFormById(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -1010,55 +1083,66 @@ pub fn getRecursiveFormById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| false.to_string());
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| false.to_string());
 
         let isTemplate = isTemplateStr
             .as_ref()
             .unwrap()
             .parse::<bool>()
             .or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong template flag value ".to_string(),
-                ))
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
             })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
 
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
+        )?;
 
-        let ref parentFormValueId = getUrlQueryValueByKey(uri, &UriQueryKey::PFvId.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
-            })?;
+        let ref parentFormValueId = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::PFvId.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
+        })?;
 
-        let ref childFormValueId =
-            getUrlQueryValueByKey(uri, &UriQueryKey::CFvId.to_string()).unwrap_or("*".to_string());
+        let ref childFormValueId = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::CFvId.to_string()
+        ).unwrap_or("*".to_string());
 
         let result;
-        let ref userIdent = token.0 .0 .0.to_string();
+        let ref userIdent = token.0.0.0.to_string();
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
             result = processGetRecursiveTemplateForm(
                 userIdent,
                 id,
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                isIncludeInactives,
+                isIncludeInactives
             );
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetRecursiveFormByFormId(
                 userIdent,
@@ -1066,7 +1150,7 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                false,
+                false
             );
             // processValueId is meant
         }
@@ -1084,14 +1168,14 @@ pub fn getRecursiveFormById(
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -1100,56 +1184,67 @@ pub fn getRecursiveFormById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(uri, &UriQueryKey::Template.to_string())
-            .ok_or_else(|| false.to_string());
+        let ref isTemplateStr = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::Template.to_string()
+        ).ok_or_else(|| false.to_string());
 
         let isTemplate = isTemplateStr
             .as_ref()
             .unwrap()
             .parse::<bool>()
             .or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong template flag value ".to_string(),
-                ))
+                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
             })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing ID parameter".to_string()))?;
+        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing ID parameter".to_string())
+        )?;
 
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string())
-            .ok_or_else(|| NetworkResponse::BadRequest("Missing form ID parameter".to_string()))?;
+        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
+            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
+        )?;
 
-        let ref parentFormValueId = getUrlQueryValueByKey(uri, &UriQueryKey::PFvId.to_string())
-            .ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
-            })?;
+        let ref parentFormValueId = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::PFvId.to_string()
+        ).ok_or_else(|| {
+            NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
+        })?;
 
-        let ref childFormValueId =
-            getUrlQueryValueByKey(uri, &UriQueryKey::CFvId.to_string()).unwrap_or("*".to_string());
+        let ref childFormValueId = getUrlQueryValueByKey(
+            uri,
+            &UriQueryKey::CFvId.to_string()
+        ).unwrap_or("*".to_string());
 
         let result;
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
         if isTemplate {
-            let ref isIncludeinactivesStr =
-                getUrlQueryValueByKey(uri, &UriQueryKey::IncludeInactives.to_string())
-                    .unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::IncludeInactives.to_string()
+            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
 
-            let isIncludeInactives = isIncludeinactivesStr.parse::<bool>().or_else(|_s| {
-                Err(NetworkResponse::BadRequest(
-                    "Wrong include inactives flag value ".to_string(),
-                ))
-            })?;
+            let isIncludeInactives = isIncludeinactivesStr
+                .parse::<bool>()
+                .or_else(|_s| {
+                    Err(
+                        NetworkResponse::BadRequest(
+                            "Wrong include inactives flag value ".to_string()
+                        )
+                    )
+                })?;
             result = processGetRecursiveTemplateForm(
                 userIdent,
                 id,
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                isIncludeInactives,
+                isIncludeInactives
             );
-        // processId is meant
+            // processId is meant
         } else {
             result = processGetRecursiveFormByFormId(
                 userIdent,
@@ -1157,7 +1252,7 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                false,
+                false
             );
             // processValueId is meant
         }
@@ -1177,7 +1272,7 @@ pub fn getRecursiveFormById(
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
 pub fn getViewByProcessIdRowCountTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -1197,7 +1292,7 @@ pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::res
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -1208,11 +1303,11 @@ pub fn getViewByProcessIdRowCount(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1226,7 +1321,7 @@ pub fn getViewByProcessIdRowCount(
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     if query.is_some() {
         verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -1234,7 +1329,7 @@ pub fn getViewByProcessIdRowCount(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -1255,7 +1350,7 @@ pub fn getViewByProcessIdRowCount(
 #[get("/getViewByProcessIdTest?<query..>")]
 pub fn getViewByProcessIdTest(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>,
+    query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let _ = key?;
     Ok(redirectToApiCall(function_name!(), query))
@@ -1275,7 +1370,7 @@ pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::R
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
     let token = key?;
@@ -1287,11 +1382,11 @@ pub fn getViewByProcessId(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let result = processGetViewByProcessId(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1306,7 +1401,7 @@ pub fn getViewByProcessId(
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
-    query: Option<String>,
+    query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
 
@@ -1316,7 +1411,7 @@ pub fn getViewByProcessId(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()],
+            &[&query.as_ref().unwrap()]
         );
     }
 
@@ -1342,7 +1437,7 @@ pub fn getViewByProcessId(
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    message: Json<LogFromUx>,
+    message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
@@ -1360,70 +1455,70 @@ pub fn persistLogFromUi(
             "{}",
             Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
             levelFilter,
-            &[&format!("Wrong log level: {}", &logObjects.logLevel)],
+            &[&format!("Wrong log level: {}", &logObjects.logLevel)]
         );
     } else {
         if logObjects.action.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Action: \x1b[33m{}\x1b[0m",
-                token.0 .1 .0,
-                token.0 .1 .1 .0,
-                token.0 .1 .1 .1,
+                token.0.1.0,
+                token.0.1.1.0,
+                token.0.1.1.1,
                 logObjects.action.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
         if logObjects.element.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Element: \x1b[33m{}\x1b[0m",
-                token.0 .1 .0,
-                token.0 .1 .1 .0,
-                token.0 .1 .1 .1,
+                token.0.1.0,
+                token.0.1.1.0,
+                token.0.1.1.1,
                 logObjects.element.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
         if logObjects.message.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Message: \x1b[33m{}\x1b[0m",
-                token.0 .1 .0,
-                token.0 .1 .1 .0,
-                token.0 .1 .1 .1,
+                token.0.1.0,
+                token.0.1.1.0,
+                token.0.1.1.1,
                 logObjects.message.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
         if logObjects.logObject.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Object: \x1b[33m{}\x1b[0m",
-                token.0 .1 .0,
-                token.0 .1 .1 .0,
-                token.0 .1 .1 .1,
+                token.0.1.0,
+                token.0.1.1.0,
+                token.0.1.1.1,
                 logObjects.logObject.as_ref().unwrap().to_string()
             );
             Common::Logging::Logger::Log::Dump(
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
     }
@@ -1448,7 +1543,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
             "{}",
             Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
             levelFilter,
-            &[&format!("Wrong log level: {}", &logObjects.logLevel)],
+            &[&format!("Wrong log level: {}", &logObjects.logLevel)]
         );
     } else {
         if logObjects.action.is_some() {
@@ -1460,7 +1555,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
@@ -1473,7 +1568,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
@@ -1486,7 +1581,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
 
@@ -1499,7 +1594,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
                 "{}",
                 Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
                 levelFilter,
-                &[&logMessage],
+                &[&logMessage]
             );
         }
     }
@@ -1513,25 +1608,26 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    template: Json<serde_json::Value>,
+    template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
         Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
-        Err(e) => Some(ErrorData::new(
-            &format!(
-                "{} on {}.",
-                "Failed to load file into database",
-                chrono::Utc::now()
-                    .format("%Y-%m-%dT%H:%M:%S UTC")
-                    .to_string()
+        Err(e) =>
+            Some(
+                ErrorData::new(
+                    &format!(
+                        "{} on {}.",
+                        "Failed to load file into database",
+                        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC").to_string()
+                    ),
+                    Some(&e.to_string())
+                )
             ),
-            Some(&e.to_string()),
-        )),
     };
 
     Ok(Json(result))
@@ -1541,23 +1637,24 @@ pub fn persistProcessTemplate(
 #[openapi(skip = true)]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
-    template: Json<serde_json::Value>,
+    template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
         Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
-        Err(e) => Some(ErrorData::new(
-            &format!(
-                "{} on {}.",
-                "Failed to load file into database",
-                chrono::Utc::now()
-                    .format("%Y-%m-%dT%H:%M:%S UTC")
-                    .to_string()
+        Err(e) =>
+            Some(
+                ErrorData::new(
+                    &format!(
+                        "{} on {}.",
+                        "Failed to load file into database",
+                        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC").to_string()
+                    ),
+                    Some(&e.to_string())
+                )
             ),
-            Some(&e.to_string()),
-        )),
     };
 
     Ok(Json(result))
@@ -1569,12 +1666,12 @@ pub fn persistProcessTemplate(
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    process: Json<WrapupProcess>,
+    process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let data: WrapupProcess = process.into_inner();
     let result = processPersistProcessForm(
         &userIdent,
@@ -1582,7 +1679,7 @@ pub fn persistProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm,
+        &data.processForm
     );
 
     let value;
@@ -1605,12 +1702,12 @@ pub fn persistProcessForm(
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    process: Json<WrapupProcess>,
+    process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let data: WrapupProcess = process.into_inner();
     let result = processPersistRecursiveProcessForm(
         &userIdent,
@@ -1618,7 +1715,7 @@ pub fn persistRecursiveProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm,
+        &data.processForm
     );
 
     let value;
@@ -1639,7 +1736,7 @@ pub fn persistRecursiveProcessForm(
 #[openapi(skip = true)]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
-    process: Json<WrapupProcess>,
+    process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
@@ -1650,7 +1747,7 @@ pub fn persistProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm,
+        &data.processForm
     );
 
     let value;
@@ -1671,7 +1768,7 @@ pub fn persistProcessForm(
 #[openapi(skip = true)]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
-    process: Json<WrapupProcess>,
+    process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
@@ -1682,7 +1779,7 @@ pub fn persistRecursiveProcessForm(
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm,
+        &data.processForm
     );
 
     let value;
@@ -1705,12 +1802,12 @@ pub fn persistRecursiveProcessForm(
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    patient: Json<WrapupPatient>,
+    patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
-    let userIdent = token.0 .0 .0.to_string();
+    let userIdent = token.0.0.0.to_string();
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&userIdent, data.isNew, data.patient);
 
@@ -1732,7 +1829,7 @@ pub fn persistPatient(
 #[openapi(skip = true)]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
-    patient: Json<WrapupPatient>,
+    patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
