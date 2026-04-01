@@ -12,7 +12,7 @@
 /// - `processSystemtUser`: Persists a system user to the database.
 /// - `processInitUsergroupsConfiguration`: Initializes user group configuration in the database.
 /// - `processPersistUser`: Persists a user to the database, with support for system users.
-/// - `processGetTableCount`: Retrieves the row count for a specified table.
+/// - `processGetPatientCount`: Retrieves the row count for a specified table.
 /// - `processGetPatientList`: Retrieves a list of patients for a user.
 /// - `getProcessListByTemplate`: Retrieves a list of template processes.
 /// - `processGetTemplateProcess`: Retrieves a template process by its ID.
@@ -280,7 +280,7 @@ pub(crate) fn processPersistUser(
     Ok(response)
 }
 
-pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> Result<u32> {
+pub(crate) fn processGetPatientCount(userIdent: &str, query: Option<&String>) -> Result<u32> {
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
@@ -294,7 +294,7 @@ pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> R
             format!(
                 "{};{}{}",
                 userIdent,
-                QueryType::QueryTableRowCountResultData.to_string(),
+                QueryType::QueryPatientRowCountResultData.to_string(),
                 filter
             )
         ),
@@ -332,7 +332,7 @@ pub(crate) fn processGetPatientList(
             format!(
                 "{};{}{}",
                 userIdent,
-                QueryType::QueryPatientIdentifierListResultData.to_string(),
+                QueryType::QueryPatientRowResultData.to_string(),
                 filter,
             )
         ),

@@ -1,4 +1,3 @@
-DECLARE @processId UNIQUEIDENTIFIER = {};
 DECLARE @filterJson NVARCHAR(MAX) = N'[{{filterconditions}}]';
 
 --------------------------------------------------------
@@ -104,29 +103,13 @@ WITH baseValues AS (
 		)
 		ORDER BY fv.id  -- deterministisch; bei Bedarf ändern
 	) AS fv
-
-    -- CROSS APPLY (
-    --     SELECT TOP (1) fv.*
-    --     FROM form_values fv
-    --     WHERE
-    --         fv.process_value_id = pv.id
-    --         AND fv.form_id = pf.form_id
-    --         AND fv.patient_id = pv.patient_id
-    --         AND fv.active = 1	        
-    --         AND NOT EXISTS (
-    --             SELECT 1
-    --             FROM form_form_values ffv
-    --             WHERE ffv.child_form_value_id = fv.id
-    --         )
-    --     ORDER BY fv.id
-    -- ) AS fv
     
     LEFT JOIN text_values tv ON tv.form_value_id = fv.id AND tv.field_id = flds.id AND tv.active = 1
     LEFT JOIN number_values nv ON nv.form_value_id = fv.id AND nv.field_id = flds.id AND nv.active = 1
     LEFT JOIN boolean_values bv ON bv.form_value_id = fv.id AND bv.field_id = flds.id AND bv.active = 1
     LEFT JOIN datetime_values dtv ON dtv.form_value_id = fv.id AND dtv.field_id = flds.id AND dtv.active = 1
     WHERE pv.active = 1
-      AND pv.process_id = @processId
+      AND pv.process_id IN ({})
 ),
 
 --------------------------------------------------------
@@ -282,7 +265,7 @@ filteredPatients AS (
 --------------------------------------------------------
 aggregatedFieldValues AS (
     SELECT
-        av.processValueId,
+        av.processValueId AS Id,
         MAX(av.processId) AS processId,
         MAX(av.createdBy) AS createdBy,
         MAX(av.patientId) AS patientId,

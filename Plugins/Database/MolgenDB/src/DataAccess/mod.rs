@@ -52,7 +52,8 @@ pub(crate) mod SqlScripts {
     // Select ----------------------------
     const QUERY_USERBYID: &'static str = "userbyid.sql";
     const QUERY_USERBYNAME: &'static str = "userbyname.sql";
-    const QUERY_TAVLEROWCOUNTRESULTDATA: &'static str = "tablerowcountresultdata.sql";
+    const QUERY_PATIENTROWCOUNTRESULTDATA: &'static str = "patientRowCountResultData.sql";
+    const QUERY_PATIENTROWRESULTDATA: &'static str = "patientRowResultData.sql";
 
     const QUERY_PATIENTRESULTDATA: &'static str = "patientResultData.sql";
     const QUERY_PATIENTIDENTIFIERRESULTDATA: &'static str = "patientIdentifierResultData.sql";
@@ -84,9 +85,9 @@ pub(crate) mod SqlScripts {
 
     // new filter queries for new db views
     //**************************************
-    const QUERY_PROCESSVIEW_PIVOT_TABLE: &'static str = "ProcessViewPivotTable.sql";
-    const QUERY_PROCESSVIEW_PIVOT_COLUMNS: &'static str = "ProcessViewPivotColumns.sql";
-    const QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT: &'static str = "ProcessViewPivotTableCount.sql";
+    const QUERY_PROCESSVIEW_PIVOT_TABLE: &'static str = "processViewPivotTable.sql";
+    const QUERY_PROCESSVIEW_PIVOT_COLUMNS: &'static str = "processViewPivotColumns.sql";
+    const QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT: &'static str = "processViewPivotTableCount.sql";
     //**************************************
 
     const QUERY_ENUMOPTIONRESULTDATA: &'static str = "enumOptionResultData.sql";
@@ -159,8 +160,17 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryTableRowCountResultData => {
-                    let ref resourceOption = QueryAssets::get(QUERY_TAVLEROWCOUNTRESULTDATA);
+                QueryType::QueryPatientRowResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTROWRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryPatientRowCountResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_PATIENTROWCOUNTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str::from_utf8(resource.data.as_ref())
                             .unwrap()

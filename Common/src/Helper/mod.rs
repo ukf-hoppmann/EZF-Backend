@@ -36,17 +36,20 @@ pub mod Environment;
 pub mod EventHandling;
 
 #[macro_export]
-macro_rules! do_loop {(
-    $body:block while $cond:expr
-) => ({
+macro_rules! do_loop {
+    ($body:block while $cond:expr) => (
+        {
     let mut first = true;
     while ::core::mem::replace(&mut first, false) || $cond
         $body
-})}
+        }
+    );
+}
 
 #[macro_export]
 macro_rules! combine {
-    ($A:expr, $B:expr) => {{
+    ($A:expr, $B:expr) => {
+        {
         const A: &str = $A;
         const B: &str = $B;
         const LEN: usize = A.len() + B.len();
@@ -71,7 +74,8 @@ macro_rules! combine {
         // how bad is the assumption that `&str` and `&[u8]` have the same layout?
         const RESULT_STR: &str = unsafe { std::mem::transmute(RESULT) };
         RESULT_STR
-    }};
+        }
+    };
 }
 
 /// <summary>
@@ -92,26 +96,26 @@ pub const CRLF: &'static str = combine!(CR, LF);
 const HOMEPATH: &'static str = "EZFBACKEND_HOME";
 
 pub mod vectorize {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::{ Deserialize, Deserializer, Serialize, Serializer };
     use std::iter::FromIterator;
 
     pub fn serialize<'a, T, K, V, S>(target: T, ser: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-        T: IntoIterator<Item = (&'a K, &'a V)>,
-        K: Serialize + 'a,
-        V: Serialize + 'a,
+        where
+            S: Serializer,
+            T: IntoIterator<Item = (&'a K, &'a V)>,
+            K: Serialize + 'a,
+            V: Serialize + 'a
     {
         let container: Vec<_> = target.into_iter().collect();
         serde::Serialize::serialize(&container, ser)
     }
 
     pub fn deserialize<'de, T, K, V, D>(des: D) -> Result<T, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: FromIterator<(K, V)>,
-        K: Deserialize<'de>,
-        V: Deserialize<'de>,
+        where
+            D: Deserializer<'de>,
+            T: FromIterator<(K, V)>,
+            K: Deserialize<'de>,
+            V: Deserialize<'de>
     {
         let container: Vec<_> = serde::Deserialize::deserialize(des)?;
         Ok(T::from_iter(container.into_iter()))
@@ -122,18 +126,34 @@ pub mod vectorize {
  * This module is used to provide helper functions
  */
 pub mod Functions {
-    use crate::Logging::{self, Logger::Log};
+    use crate::Logging::{ self, Logger::Log };
     use anyhow::Result;
     use std::{
         collections::HashMap,
         env,
         fs::File,
-        io::{self, Read, Write},
+        io::{ self, Read, Write },
         ops::Deref,
-        path::{Path, PathBuf},
+        path::{ Path, PathBuf },
         sync::Mutex,
     };
     use strfmt::strfmt;
+
+    // This function is used to remove backslashes from a string, similar to PHP's `stripslashes`.
+    pub fn stripslashes(s: &str) -> Option<String> {
+        let mut n = String::new();
+
+        let mut chars = s.chars();
+
+        while let Some(c) = chars.next() {
+            n.push(match c {
+                '\\' => chars.next()?,
+                c => c,
+            });
+        }
+
+        Some(n)
+    }
 
     /*
      * This function is used to convert a string to a static string
@@ -244,7 +264,7 @@ pub mod Functions {
     pub fn getsubsituteplaceholder(
         inifile: PathBuf,
         placeholdertoken: &'static str,
-        configStr: &str,
+        configStr: &str
     ) -> anyhow::Result<String, ()> {
         let contentResult = readinifile(PathBuf::from(inifile));
         let result = contentResult.is_ok();
@@ -269,13 +289,9 @@ pub mod Functions {
         logfilename: &str,
         logconfig: &str,
         outputpath: &str,
-        level: &str,
+        level: &str
     ) -> bool {
-        let config = format!(
-            "{}={}",
-            Logging::LogConstants::PARAM_SERVER_LOGCONFIG,
-            logconfig
-        );
+        let config = format!("{}={}", Logging::LogConstants::PARAM_SERVER_LOGCONFIG, logconfig);
         let output = format!(
             "{}={}",
             Logging::LogConstants::PARAM_SERVER_LOGOUTPUTPATH,

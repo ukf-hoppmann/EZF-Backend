@@ -33,38 +33,40 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
+    Filtering::CachedFilterManager::ViewCacheFactory::{
+        SingletonReader,
+        createFilterManager,
+        getTableFilterResults,
     },
-    InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
+    InternalData::Scheme::{
+        AggregatedPatientsResultData,
+        PatientIdentifierListResultData,
+        PatientViewModel::SimplePatientRow,
+    },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
-use welds::{state::DbState, Client, WeldsError};
-use Common::{
-    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
-    Helper::Functions::to_static_str,
-    Net::getUrlQueryValueByKey,
-};
+use welds::{ Client, WeldsError };
+use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str };
 use Entities::{
-    Data::PatientCore::{Identifier, PatientCore, Sex},
+    Data::PatientCore::{ Identifier, PatientCore, Sex },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::Datasource::VerifiedTables;
 
 pub(crate) async fn CreatePatientlist(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
-    let mut filterUri = "";
-
+    connector: &dyn Client
+) -> anyhow::Result<(), WeldsError> {
+    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
+    let mut runFilters = false;
     let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref workingUser = options.iter().nth(0).unwrap().to_string();
-    let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let ref user = options.iter().nth(0).unwrap().to_string();
+    let ref sqlTableExpression = GetQueryExpression(
+        *options.iter().nth(1).as_ref().unwrap()
+    ).unwrap();
     let filter = options.into_iter().nth(2);
 
     let usergroupSupport =
@@ -73,65 +75,77 @@ pub(crate) async fn CreatePatientlist(
     if usergroupSupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
+    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
-    if filter.is_some() {
-        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
-        let _ = createFilterManager(&INSTANCE, filterUri);
+    let filterUri = match filter {
+        Some(uri) => to_static_str(uri.to_string()),
+        None => "",
+    };
+
+    if !filterUri.is_empty() {
+        runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
-    let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
-        .unwrap_or(VerifiedTables::PATIENTS.to_string().to_lowercase());
-    let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
-    let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
-    let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
-    let mut blankConditions = Vec::default();
+    let ref mut sqlQuery = sqlTableExpression.format(&[elements]);
 
-    let patients = getTableFilterResults::<PatientCore, DBPatient>(
+    let patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
         &INSTANCE,
-        None,
-        &sqlSelectionHeader,
-        &sqlExtension,
+        user,
+        sqlQuery,
+        runFilters,
         filterUri,
-        blankConditions.as_mut(),
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
 
-    for patient in patients.iter() {
-        let mut patientCore = PatientCore::default();
-        patientCore.id = Some(patient.id.clone());
-        patientCore.first_name = patient.first_name.as_ref().unwrap().clone();
-        patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
-        patientCore.primary_hospital_id = patient.primary_hospital_id.as_ref().unwrap().clone();
-        if patient.date_of_birth.is_some() {
-            patientCore.date_of_birth =
-                serde_json::Value::from(patient.date_of_birth.as_ref().unwrap().to_string());
-        }
-        match patient.sex.as_ref().unwrap().as_str() {
-            "f" => patientCore.sex = Sex::Female,
-            "m" => patientCore.sex = Sex::Male,
-            _ => patientCore.sex = Sex::Unknown,
-        }
-        let mut identifiers = Vec::new();
-        let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-            expression,
-            &[&patient.id],
-            connector,
-        )
-        .await?;
-        for patientIdentifier in patientIdentifiers.iter() {
-            identifiers.push(Identifier {
-                identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-            });
-        }
+    if !patientResult.is_empty() {
+        let patientsResult = serde_json::from_str::<Vec<SimplePatientRow>>(
+            &patientResult.first().as_ref().unwrap().resultJson
+        );
+        if let Ok(patients) = patientsResult.as_ref() {
+            for patient in patients.iter() {
+                let mut patientCore = PatientCore::default();
+                patientCore.id = Some(patient.patient_id.to_string());
+                patientCore.first_name = patient.first_name.clone();
+                patientCore.last_name = patient.last_name.clone();
+                patientCore.primary_hospital_id = patient.primary_hospital_id.clone();
+                patientCore.date_of_birth = serde_json::Value::from(patient.date_of_birth.clone());
+                match patient.sex.as_str() {
+                    "f" => {
+                        patientCore.sex = Sex::Female;
+                    }
+                    "m" => {
+                        patientCore.sex = Sex::Male;
+                    }
+                    _ => {
+                        patientCore.sex = Sex::Unknown;
+                    }
+                }
+                let mut identifiers = Vec::new();
+                let ref expression = GetQueryExpression(
+                    &QueryType::QueryPatientIdentifierListResultData.to_string()
+                ).unwrap();
+                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+                    expression,
+                    &[&patientCore.id], // is patient id
+                    connector
+                ).await?;
+                for patientIdentifier in patientIdentifiers.iter() {
+                    identifiers.push(Identifier {
+                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
+                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
+                    });
+                }
 
-        if !identifiers.is_empty() {
-            patientCore.identifiers = Some(identifiers.clone());
+                if !identifiers.is_empty() {
+                    patientCore.identifiers = Some(identifiers.clone());
+                }
+
+                repository.molgenDbData.push(Box::new(patientCore));
+            }
+
+            return Ok(());
         }
-        repository.molgenDbData.push(Box::new(patientCore));
     }
 
-    Ok(patients)
+    Err(WeldsError::RowNowFound)
 }

@@ -1,3 +1,4 @@
+use crate::Filtering::CachedFilterManager::CREATEDBY_COLUMN;
 /// Exports patient datasets to JSON files based on the provided expressions and user context.
 ///
 /// This asynchronous function retrieves patient data, their associated processes, and forms,
@@ -37,32 +38,39 @@
 /// println!("Exported {} datasets", count);
 /// ```
 use crate::Transformation::Query::DBExport::{
-    CreateRecursiveMappedChildFormData, Dataset, EnumOption, FieldOption, FormData, FormField,
+    CreateRecursiveMappedChildFormData,
+    Dataset,
+    EnumOption,
+    FieldOption,
+    FormData,
+    FormField,
     Process,
 };
 use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
 use crate::{
     DataAccess::{
         PatientReader::PatientReader::readPatientTable,
-        ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression,
+        ProcessReader::ProcessReader::readProcessTable,
+        SqlScripts::GetQueryExpression,
     },
-    Filtering::CachedFilterManager::CREATEDBY_COLUMN,
     InternalData::{
         users::DBUser,
-        Scheme::{FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData},
+        Scheme::{ FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData },
     },
     Transformation::Query::{
-        FormFieldsByFormId::CreateFormFieldsByFormId, UserGroups::CreateUserGroupIds,
+        FormFieldsByFormId::CreateFormFieldsByFormId,
+        UserGroups::CreateUserGroupIds,
     },
 };
 use uuid::Uuid;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FormCore::Form, Result::ResultData},
+    Data::{ FormCore::Form, Result::ResultData },
     Interfaces::IDataRepository::IDataRepository,
     Repositories::{
-        CoreDataRepository::CoreDataRepository, ResultDataRepository::ResultDataRepository,
+        CoreDataRepository::CoreDataRepository,
+        ResultDataRepository::ResultDataRepository,
     },
 };
 use Infrastructure::Datasource::QueryType;
@@ -71,31 +79,30 @@ pub(crate) async fn DatasetExport(
     username: &str,
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let userByNameExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userByNameExpression, &[&username.to_string()], transaction)
-            .await?;
+    let user = fetchDataAsync::<DBUser>(
+        &userByNameExpression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
     if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
+        return Err(WeldsError::InsertFailed(format!("- '{}' not found", username)));
     }
 
     let ref userId = user.first().unwrap().id;
     let parameters = expressions[0].split_once(":");
     if parameters.is_none() {
-        return Err(WeldsError::InsertFailed(
-            "- Invalid parameters for Dataset Exporter".to_string(),
-        ));
+        return Err(
+            WeldsError::InsertFailed("- Invalid parameters for Dataset Exporter".to_string())
+        );
     }
 
     let ref mut datasetResult = 0;
     let ref filePath = parameters.as_ref().unwrap().1.to_string();
-    let isTemplate = false; //parameters.as_ref().unwrap().0.parse::<bool>().unwrap();
+    let isTemplate = false;
 
     let ref elements = CreateUserGroupIds(false, username, transaction).await?;
     let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
@@ -109,25 +116,28 @@ pub(crate) async fn DatasetExport(
         let ref mut filename = format!("{}/PATIENT<{}>_{}.json", filePath, piz, processValueId);
 
         let userByIdExpression = GetQueryExpression(&QueryType::QueryUserById.to_string()).unwrap();
-        let userResult =
-            fetchDataAsync::<DBUser>(&userByIdExpression, &[&patient.created_by], transaction)
-                .await?;
+        let userResult = fetchDataAsync::<DBUser>(
+            &userByIdExpression,
+            &[&patient.created_by],
+            transaction
+        ).await?;
 
         let haveSystemUser = patient.created_by.eq(userId);
 
         let creator = userResult.first().unwrap();
         let assignedCreator = match haveSystemUser {
             true => None,
-            false => Some(Creator {
-                id: creator.id.to_string(),
-                username: creator.username.clone().unwrap(),
-                first_name: creator.first_name.clone().unwrap(),
-                last_name: creator.last_name.clone().unwrap(),
-                api_key: creator.api_key.clone(),
-                created_by: userId.clone(),
-                created_at: creator.created_at,
-                changed_at: creator.changed_at,
-            }),
+            false =>
+                Some(Creator {
+                    id: creator.id.to_string(),
+                    username: creator.username.clone().unwrap(),
+                    first_name: creator.first_name.clone().unwrap(),
+                    last_name: creator.last_name.clone().unwrap(),
+                    api_key: creator.api_key.clone(),
+                    created_by: userId.clone(),
+                    created_at: creator.created_at,
+                    changed_at: creator.changed_at,
+                }),
         };
 
         let mut dataset = Dataset {
@@ -141,22 +151,24 @@ pub(crate) async fn DatasetExport(
             process: None,
         };
 
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
-                .unwrap();
+        let expression = GetQueryExpression(
+            &QueryType::QueryProcessValueIdByPatientIdResultData.to_string()
+        ).unwrap();
         let processValues = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
             &expression,
             &[patientId],
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
 
         for processValue in processValues.iter() {
             *processId = processValue.processId.clone();
             *processValueId = processValue.id.clone();
             *filename = format!("{}/PATIENT<{}>_{}.json", filePath, piz, processValueId);
 
-            let dbProcessData = processes.iter().find(|p| p.id.eq(processId)).unwrap();
+            let dbProcessData = processes
+                .iter()
+                .find(|p| p.id.eq(processId))
+                .unwrap();
 
             let assignedProcessId = match isTemplate {
                 true => None,
@@ -174,15 +186,14 @@ pub(crate) async fn DatasetExport(
 
             dataset.process = Some(processData);
 
-            let formlistExpression =
-                GetQueryExpression(&QueryType::QueryFormListByProcessIdResultData.to_string())
-                    .unwrap();
+            let formlistExpression = GetQueryExpression(
+                &QueryType::QueryFormListByProcessIdResultData.to_string()
+            ).unwrap();
             let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
                 &formlistExpression,
                 &[&false, processId],
-                transaction,
-            )
-            .await?;
+                transaction
+            ).await?;
 
             let exportStarted = true;
             for formResult in formListResult.iter() {
@@ -194,7 +205,7 @@ pub(crate) async fn DatasetExport(
                     formId,
                     false.to_string(),
                     QueryType::QueryFormListByProcessIdResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string(),
+                    QueryType::QueryFieldListResultData.to_string()
                 );
 
                 let ref expressions = vec![params];
@@ -205,9 +216,8 @@ pub(crate) async fn DatasetExport(
                     processes,
                     expressions,
                     &mut formRepository,
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
 
                 if let Ok(json) = formRepository.to_json(true) {
                     let formsResult = serde_json::from_str::<Vec<Form>>(&json);
@@ -229,8 +239,7 @@ pub(crate) async fn DatasetExport(
                                 form_active: foundForm.active,
                                 parent_form_value_id: foundForm.parent_form_value_id.clone(),
                                 child_form_value_id: foundForm.child_form_value_id.clone(),
-                                form_fields: foundForm
-                                    .form_fields
+                                form_fields: foundForm.form_fields
                                     .as_ref()
                                     .unwrap()
                                     .iter()
@@ -252,15 +261,15 @@ pub(crate) async fn DatasetExport(
                                             child_forms: CreateRecursiveMappedChildFormData(
                                                 isTemplate,
                                                 exportStarted,
-                                                &field.child_forms,
+                                                &field.child_forms
                                             ),
-                                            enum_options: field.enum_options.as_ref().map(
-                                                |options| {
+                                            enum_options: field.enum_options
+                                                .as_ref()
+                                                .map(|options| {
                                                     options
                                                         .iter()
                                                         .map(|opt| {
-                                                            let assignedOptionId = match isTemplate
-                                                            {
+                                                            let assignedOptionId = match isTemplate {
                                                                 true => None,
                                                                 false => opt.id.clone(),
                                                             };
@@ -272,15 +281,14 @@ pub(crate) async fn DatasetExport(
                                                             }
                                                         })
                                                         .collect()
-                                                },
-                                            ),
-                                            field_options: field.field_options.as_ref().map(
-                                                |options| {
+                                                }),
+                                            field_options: field.field_options
+                                                .as_ref()
+                                                .map(|options| {
                                                     options
                                                         .iter()
                                                         .map(|opt| {
-                                                            let assignedOptionId = match isTemplate
-                                                            {
+                                                            let assignedOptionId = match isTemplate {
                                                                 true => None,
                                                                 false => opt.id.clone(),
                                                             };
@@ -291,8 +299,7 @@ pub(crate) async fn DatasetExport(
                                                             }
                                                         })
                                                         .collect()
-                                                },
-                                            ),
+                                                }),
                                         };
                                         formField
                                     })
@@ -320,19 +327,20 @@ pub(crate) async fn DatasetExport(
                     "{}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&fmt],
+                    &[&fmt]
                 );
             }
             Ok(_) => {
                 let fmt = format!(
                     "{:>6}. Exported file '{}' successfully.",
-                    *datasetResult, &filename
+                    *datasetResult,
+                    &filename
                 );
                 Common::Logging::Logger::Log::Dump(
                     "{}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Info,
-                    &[&fmt],
+                    &[&fmt]
                 );
             }
         }

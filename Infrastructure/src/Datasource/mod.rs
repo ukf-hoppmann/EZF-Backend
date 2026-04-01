@@ -48,7 +48,8 @@ custom_derive! {
         Unknown = 0x0,
         QueryUserById = 0x1,
         QueryUserByName = 0x2,
-        QueryTableRowCountResultData = 0x3,
+        QueryPatientRowResultData = 0x3,
+        QueryPatientRowCountResultData = 0x4,
         // -----------------------
         QueryPatientResultData = 0x10,
         QueryPatientIdentifierResultData = 0x11,

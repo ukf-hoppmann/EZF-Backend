@@ -5,23 +5,20 @@
 use crate::{
     DataAccess::{
         PatientReader::PatientReader::readPatientTable,
-        SqlScripts::{GetQueryExpression, GetWriteExpression},
+        SqlScripts::{ GetQueryExpression, GetWriteExpression },
     },
     Filtering::CachedFilterManager::CREATEDBY_COLUMN,
-    InternalData::{users::DBUser, Scheme::PatientIdentifierListResultData},
+    InternalData::{ Scheme::PatientIdentifierListResultData, users::DBUser },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
-use base64::{engine::general_purpose, Engine};
-use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
+use base64::{ engine::general_purpose, Engine };
+use welds::{ Client, WeldsError };
+use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
 use Entities::{
-    Data::{
-        PatientCore::{PatientCore, Sex},
-        PersistCore::PersistData,
-    },
+    Data::{ PatientCore::{ PatientCore, Sex }, PersistCore::PersistData },
     Repositories::PersistDataRepository::PersistDataRepository,
 };
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) async fn SavePatient(
     isNew: bool,
@@ -32,13 +29,19 @@ pub(crate) async fn SavePatient(
     insertPatientIdentifierExpression: &str,
     updatePatientIdentifierExpression: &str,
     affectedRows: &mut u64,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let sex;
     match patient.sex {
-        Sex::Male => sex = "m".to_string(),
-        Sex::Female => sex = "f".to_string(),
-        Sex::Unknown => sex = "u".to_string(),
+        Sex::Male => {
+            sex = "m".to_string();
+        }
+        Sex::Female => {
+            sex = "f".to_string();
+        }
+        Sex::Unknown => {
+            sex = "u".to_string();
+        }
     }
 
     let mut date = None;
@@ -50,7 +53,9 @@ pub(crate) async fn SavePatient(
         if date.is_none() {
             date = match chrono::NaiveDateTime::parse_from_str(dateStr, "%Y-%m-%dT%H:%M:%S%.fZ") {
                 Ok(date) => Some(date.date()),
-                Err(_) => return Err(WeldsError::InsertFailed("- Invalid date".to_string())),
+                Err(_) => {
+                    return Err(WeldsError::InsertFailed("- Invalid date".to_string()));
+                }
             };
         }
     }
@@ -67,9 +72,8 @@ pub(crate) async fn SavePatient(
                 &sex,
                 userId,
             ],
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
         *affectedRows += transactionResult.rows_affected();
     } else {
         let transactionResult = executeAsync(
@@ -82,32 +86,30 @@ pub(crate) async fn SavePatient(
                 &date,
                 &sex,
             ],
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
         *affectedRows += transactionResult.rows_affected();
     }
 
-    let expression =
-        GetQueryExpression(&QueryType::QueryPatientIdentifierListResultData.to_string()).unwrap();
+    let expression = GetQueryExpression(
+        &QueryType::QueryPatientIdentifierListResultData.to_string()
+    ).unwrap();
     let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
         &expression,
         &[patient.id.as_ref().unwrap()],
-        transaction,
-    )
-    .await?;
+        transaction
+    ).await?;
 
     if patient.identifiers.is_some() && !patient.identifiers.as_ref().unwrap().is_empty() {
         let patIdentifiers = patient.identifiers.as_ref().unwrap();
         for identifier in patIdentifiers.iter() {
             let transactionResult;
-            let foundPatientIdentifier = patientIdentifiers.iter().enumerate().find(|item| {
-                item.1
-                    .identifier_type
-                    .as_ref()
-                    .unwrap()
-                    .eq(&identifier.identifierType)
-            });
+            let foundPatientIdentifier = patientIdentifiers
+                .iter()
+                .enumerate()
+                .find(|item| {
+                    item.1.identifier_type.as_ref().unwrap().eq(&identifier.identifierType)
+                });
             if foundPatientIdentifier.is_none() {
                 transactionResult = executeAsync(
                     insertPatientIdentifierExpression,
@@ -117,20 +119,14 @@ pub(crate) async fn SavePatient(
                         &identifier.value,
                         userId,
                     ],
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
             } else {
                 transactionResult = executeAsync(
                     updatePatientIdentifierExpression,
-                    &[
-                        patient.id.as_ref().unwrap(),
-                        &identifier.identifierType,
-                        &identifier.value,
-                    ],
-                    transaction,
-                )
-                .await?;
+                    &[patient.id.as_ref().unwrap(), &identifier.identifierType, &identifier.value],
+                    transaction
+                ).await?;
             }
             *affectedRows += transactionResult.rows_affected();
         }
@@ -143,17 +139,17 @@ pub(crate) async fn InsertOrUpdatePatient(
     username: &str,
     expressions: &Vec<String>,
     repository: &mut Box<PersistDataRepository>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
+    let user = fetchDataAsync::<DBUser>(
+        &userExpression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
     if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
+        return Err(WeldsError::InsertFailed(format!("- '{}' not found", username)));
     }
 
     let ref userId = user.first().unwrap().id;
@@ -207,9 +203,8 @@ pub(crate) async fn InsertOrUpdatePatient(
                 insertPatientIdentifierExpression,
                 updatePatientIdentifierExpression,
                 affectedRows,
-                transaction,
-            )
-            .await?;
+                transaction
+            ).await?;
 
             let usergroupSupport =
                 Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
@@ -221,9 +216,7 @@ pub(crate) async fn InsertOrUpdatePatient(
             let ref elements = CreateUserGroupIds(usergroupSupport, username, transaction).await?;
             let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
 
-            let foundPatient = result
-                .iter()
-                .find(|p| p.id.eq(patient.id.as_ref().unwrap()));
+            let foundPatient = result.iter().find(|p| p.id.eq(patient.id.as_ref().unwrap()));
 
             if foundPatient.is_some() {
                 let persist = Box::new(PersistData {

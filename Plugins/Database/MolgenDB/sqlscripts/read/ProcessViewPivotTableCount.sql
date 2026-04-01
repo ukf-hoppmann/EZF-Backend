@@ -1,4 +1,3 @@
-DECLARE @processId UNIQUEIDENTIFIER = {};
 DECLARE @filterJson NVARCHAR(MAX) = N'[{{filterconditions}}]';
 
 --------------------------------------------------------
@@ -66,22 +65,6 @@ WITH baseValues AS (
 		ORDER BY fv.id  -- deterministisch; bei Bedarf ändern
 	) AS fv
 
-    -- CROSS APPLY (
-    --     SELECT TOP (1) fv.*
-    --     FROM form_values fv
-    --     WHERE
-    --         fv.process_value_id = pv.id
-    --         AND fv.form_id = pf.form_id
-    --         AND fv.patient_id = pv.patient_id
-    --         AND fv.active = 1	        
-    --         AND NOT EXISTS (
-    --             SELECT 1
-    --             FROM form_form_values ffv
-    --             WHERE ffv.child_form_value_id = fv.id
-    --         )
-    --     ORDER BY fv.id
-    -- ) AS fv
-
     LEFT JOIN text_values tv
         ON tv.form_value_id = fv.id
        AND tv.field_id = flds.id
@@ -103,7 +86,7 @@ WITH baseValues AS (
        AND ffv.field_id = flds.id
        AND ffv.active = 1
     WHERE pv.active = 1
-      AND pv.process_id = @processId
+      AND pv.process_id IN ({})
 ),
 
 --------------------------------------------------------

@@ -35,34 +35,37 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedViewFilterManager::ViewCacheFactory::{
-        createFilterManager, getTableFilterResults, SingletonReader,
+    Filtering::CachedFilterManager::ViewCacheFactory::{
+        SingletonReader,
+        createFilterManager,
+        getTableFilterResults,
     },
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientCountResultData,
+    InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
 use uuid::Uuid;
-use welds::{Client, WeldsError};
-use Common::{Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey};
+use welds::{ Client, WeldsError };
+use Common::{ Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey };
 use Entities::{
-    Data::Result::ResultData, Repositories::ResultDataRepository::ResultDataRepository,
+    Data::Result::ResultData,
+    Repositories::ResultDataRepository::ResultDataRepository,
 };
 
 pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     expressions: &Vec<String>,
     repository: &mut Box<ResultDataRepository>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<AggregatedPatientCountResultData>> = OnceLock::new();
     let mut runFilters = false;
-    let mut filterUri = "";
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref user = options.iter().nth(0).unwrap().to_string();
-    let ref sqlCountExpression =
-        GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
+    let ref sqlCountExpression = GetQueryExpression(
+        *options.iter().nth(1).as_ref().unwrap()
+    ).unwrap();
     let filter = options.into_iter().nth(2);
 
     let usergroupSupport =
@@ -73,27 +76,32 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     }
     let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
-    if filter.is_some() {
-        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
+    let filterUri = match filter {
+        Some(uri) => to_static_str(uri.to_string()),
+        None => "",
+    };
+
+    if !filterUri.is_empty() {
         runFilters = createFilterManager(&INSTANCE, filterUri);
     }
 
-    let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
-        .ok_or_else(|| {
-            WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
-        })?;
+    let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string()).ok_or_else(
+        || { WeldsError::Other(anyhow::anyhow!("No correct process id found in the query.")) }
+    )?;
 
     let ref mut sqlQuery = sqlCountExpression.format(&[&format!("'{}'", processId), elements]);
 
     let patientCountResult = getTableFilterResults::<AggregatedPatientCountResultData>(
-        &INSTANCE, user, sqlQuery, runFilters, filterUri, connector,
-    )
-    .await?;
+        &INSTANCE,
+        user,
+        sqlQuery,
+        runFilters,
+        filterUri,
+        connector
+    ).await?;
 
     if patientCountResult.is_empty() {
-        Err(WeldsError::Other(anyhow::anyhow!(
-            "No rows found for the specified table"
-        )))
+        Err(WeldsError::Other(anyhow::anyhow!("No rows found for the specified table")))
     } else {
         let result = patientCountResult.first().unwrap().totalCount.to_string();
         let resultData = Box::new(ResultData {

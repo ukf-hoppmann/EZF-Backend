@@ -62,7 +62,7 @@ use crate::{
         ApiCalls::{
             getProcessListByTemplate, processGetFormByFormId, processGetPatientList,
             processGetProcessById, processGetProcessListByPatientId,
-            processGetRecursiveFormByFormId, processGetRecursiveTemplateForm, processGetTableCount,
+            processGetRecursiveFormByFormId, processGetRecursiveTemplateForm, processGetPatientCount,
             processGetTemplateForm, processGetTemplateProcess, processGetViewByProcessId,
             processGetViewByProcessIdRowCount, processImporter, processPersistPatient,
             processPersistProcessForm, processPersistRecursiveProcessForm,
@@ -392,7 +392,7 @@ pub fn getTableRowCount(
     }
 
     let userIdent = token.0 .0 .0.to_string();
-    let result = processGetTableCount(&userIdent, query.as_ref());
+    let result = processGetPatientCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
         Err(_) => Json(None),

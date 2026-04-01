@@ -1,115 +1,56 @@
-//! # MsSql Module
+//! This module provides functionality for configuring and managing Microsoft SQL Server (MsSql) database connections.
 //!
-//! This module provides the core functionality for interacting with a Microsoft SQL Server database
-//! within the application. It includes configuration management, connection handling, query execution,
-//! and utility constants for building SQL statements.
+//! # Modules
 //!
-//! ## Modules
-//! - `Config`: Handles configuration structures and logic for MsSql connections.
-//! - `Connector`: Contains the implementation for establishing and managing database connections.
-//! - `Engine`: Provides query execution and transaction management.
-//! - `ViewEngine`: Handles view-specific database logic.
+//! - `Config`: Contains configuration structures and logic for MsSql connections.
+//! - `Connector`: Handles the low-level connection logic to MsSql.
+//! - `Engine`: Provides query and execution logic for MsSql.
 //!
-//! ## Constants
-//! Provides a set of SQL string fragments and patterns used for constructing queries, filters, sorting, and pagination.
+//! # MsSqlConfigFactory
 //!
-//! ## MsSqlConfigFactory
-//! Implements a singleton pattern for reading and storing MsSql configuration. Provides a thread-safe way to access and initialize configuration from a file or string.
+//! Provides a singleton-based configuration reader for MsSql. It ensures that configuration is read and instantiated only once per application lifecycle.
 //!
-//! ### Functions
-//! - `create`: Initializes the configuration singleton from a given path and JSON content.
+//! ## Functions
 //!
-//! ## MsSqlConnectionFactory (enabled with `db_mssql` feature)
-//! Implements a singleton pattern for managing the database connection. Provides methods for establishing, removing, and checking the connection, as well as executing queries and transactions.
+//! - `create(path: &str, json: &str) -> Result<Config, String>`: Creates and returns a `Config` instance from the given path and JSON contents, using a singleton pattern.
 //!
-//! ### Functions
-//! - `getInstance`: Returns the singleton instance of the connection handler.
-//! - `establishConnector`: Attempts to establish a connection to the database, retrying as configured.
-//! - `removeConnector`: Closes the database connection if open.
-//! - `fetchData`: Synchronously fetches data from the database using a transaction.
-//! - `fetchDataAsync`: Asynchronously fetches data from the database.
-//! - `execute`: Synchronously executes a SQL statement within a transaction.
-//! - `executeAsync`: Asynchronously executes a SQL statement.
-//! - `isConnected`: Checks if the database connection is currently established.
+//! # MsSqlConnectionFactory (enabled with `db_mssql` feature)
 //!
-//! ## Usage
-//! This module is intended to be used internally by the database abstraction layer. It is not intended for direct use in application code.
+//! Provides a singleton-based connection manager for MsSql, including connection establishment, removal, and data/query execution.
 //!
-//! ## Safety & Concurrency
-//! All singleton access is protected by `Mutex` to ensure thread safety. Blocking and async operations are handled appropriately to avoid deadlocks.
+//! ## Functions
 //!
-//! ## Errors
-//! Functions return `Result` types with appropriate error handling for configuration, connection, and query execution failures.
-use crate::combine;
+//! - `getInstance() -> &'static SingletonReader`: Returns the singleton instance managing the MsSql connection.
+//! - `establishConnector(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Attempts to establish a new MsSql connection using the provided configuration, retrying up to the configured maximum number of trials.
+//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current MsSql connection if it is open.
+//! - `fetchData<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Synchronously fetches data from the database using the provided SQL and parameters, within a transaction.
+//! - `fetchDataAsync<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Asynchronously fetches data from the database using the provided SQL and parameters.
+//! - `execute(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Synchronously executes a SQL statement within a transaction.
+//! - `executeAsync(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Asynchronously executes a SQL statement.
+//! - `isConnected() -> bool`: Returns whether the current MsSql connection is active.
+//!
+//! ## Internal Functions
+//!
+//! - `fetchMssqlConnection(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Internal async function to establish a new MsSql connection and update the connection state.
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
-pub(crate) mod ViewEngine;
-
-pub(crate) const VIEW_FIELD_ID_PART: &'static str = "f.id = '{}'";
-pub(crate) const VIEW_FORM_VALUE_PART: &'static str =
-    "'{}' IN (SELECT id FROM @filteredFields) AND {}";
-pub(crate) const VIEW_FORM_WHERECLAUSE_PART1: &'static str = "id IN (SELECT id FROM {})";
-pub(crate) const VIEW_FORM_WHERECLAUSE_PART2: &'static str =
-    "formvalueId IN (SELECT formvalueId FROM {})";
-
-pub(crate) const FILTER_CONTAINS_PART: &'static str = "LIKE '%{}%'";
-pub(crate) const FILTER_NOTCONTAINS_PART: &'static str = "NOT LIKE '%{}%'";
-pub(crate) const FILTER_EQUALS_PART: &'static str = "= '{}'";
-pub(crate) const FILTER_NOTEQUAL_PART: &'static str = "!= '{}'";
-pub(crate) const FILTER_STARTSWITH_PART: &'static str = "LIKE '{}%'";
-pub(crate) const FILTER_ENDSWITH_PART: &'static str = "LIKE '%{}'";
-pub(crate) const FILTER_LESS_PART: &'static str = "< '{}'";
-pub(crate) const FILTER_LESS_OR_EQUAL_PART: &'static str = "<= '{}'";
-pub(crate) const FILTER_GREATER_PART: &'static str = "> '{}'";
-pub(crate) const FILTER_GREATER_OR_EQUAL_PART: &'static str = ">= '{}'";
-pub(crate) const _FILTER_BLANK_PART: &'static str = "IS NULL";
-pub(crate) const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL";
-pub(crate) const STARTROW_PART: &'static str = "OFFSET {} ROWS";
-pub(crate) const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
-
-pub(crate) const ORDER_BY_PART: &'static str = "ORDER BY {}";
-pub(crate) const SORT_ASC_PART: &'static str = combine!(ORDER_BY_PART, " ASC");
-pub(crate) const SORT_DESC_PART: &'static str = combine!(ORDER_BY_PART, " DESC");
 
 pub(crate) mod MsSqlConfigFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
 
     pub(crate) struct SingletonReader {
         inner: Mutex<Config>,
     }
 
-    ///Function to create the singelton for the configuration
-    ///
-    /// # Arguemnts
-    ///
-    /// * `contents` - as `String` that is the content of the configuration-file
-    ///
-    /// # Return
-    ///
-    /// * `SingletonReader`
     fn getInstance(appdir: Option<&str>, contents: &str) -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(
-                Config::builder()
-                    .read_config(contents)
-                    .unwrap()
-                    .build(appdir),
-            ),
+            inner: Mutex::new(Config::builder().read_config(contents).unwrap().build(appdir)),
         })
     }
 
-    /// .
-    ///
-    /// # Panics
-    ///
-    /// Panics if .
-    ///
-    /// # Errors
-    ///
-    /// This function will return an error if .
     pub(crate) fn create(path: &str, json: &str) -> Result<Config, String> {
         let s = getInstance(Some(path), json);
         let config_mutex = s.inner.lock();
@@ -127,25 +68,16 @@ pub(crate) mod MsSqlConnectionFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Connector::MsSqlConnection::DbConnection;
     use crate::Database::MsSql::Engine::MsSqlQueryFactory;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
     use welds::state::DbState;
-    use welds::{Client, Row, TransactStart, WeldsError};
+    use welds::{ Client, Row, TransactStart, WeldsError };
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
 
-    /*
-     * This struct represents the singleton reader
-     */
     pub(crate) struct SingletonReader {
-        /*
-         * This field represents the inner
-         */
         pub inner: Mutex<DbConnection>,
     }
 
-    /*
-     * This function returns the instance
-     */
     pub(crate) fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
@@ -154,7 +86,7 @@ pub(crate) mod MsSqlConnectionFactory {
     }
 
     pub(crate) fn establishConnector(
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let mut counter: u16 = 0;
         let maxLoop = config.max_connection_trials;
@@ -172,10 +104,12 @@ pub(crate) mod MsSqlConnectionFactory {
 
             counter += 1;
             if counter >= maxLoop {
-                result = Err(welds_connections::Error::JsonParseError(
-                    "Error".to_string(),
-                    result.as_ref().err().as_ref().unwrap().to_string(),
-                ));
+                result = Err(
+                    welds_connections::Error::JsonParseError(
+                        "Error".to_string(),
+                        result.as_ref().err().as_ref().unwrap().to_string()
+                    )
+                );
                 break;
             }
         }
@@ -195,19 +129,13 @@ pub(crate) mod MsSqlConnectionFactory {
         Err("Database already closed.".to_string())
     }
 
-    /// Getter-function for database fetch data
-    ///
-    /// # Return
-    ///
-    /// * `connector` - as a MssqlConnection
     pub fn fetchData<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &mut MssqlClient
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
@@ -225,19 +153,13 @@ pub(crate) mod MsSqlConnectionFactory {
         result
     }
 
-    /// Getter-function for database fetch data asynchronous
-    ///
-    /// # Return
-    ///
-    /// * `connector` - as a MssqlConnection
     pub(crate) async fn fetchDataAsync<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
@@ -245,15 +167,10 @@ pub(crate) mod MsSqlConnectionFactory {
         result
     }
 
-    /// Execute function for database include transaction mechanism
-    ///
-    /// # Return
-    ///
-    /// * `connector` - as a MssqlConnection
     pub(crate) fn execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
+        connector: &mut MssqlClient
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
@@ -271,15 +188,10 @@ pub(crate) mod MsSqlConnectionFactory {
         result
     }
 
-    /// Execute function for database asynchronous
-    ///
-    /// # Return
-    ///s
-    /// * `connector` - as a MssqlConnection
     pub(crate) async fn executeAsync(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client,
+        connector: &dyn Client
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
@@ -293,13 +205,8 @@ pub(crate) mod MsSqlConnectionFactory {
         data.connected
     }
 
-    /// Getter-function for the database connection to read it from all over the code by calling the singelton
-    ///
-    /// # Return
-    ///
-    /// * `connection` - as a MssqlConnection
     async fn fetchMssqlConnection(
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         let s = getInstance();
         let mut data = s.inner.lock().unwrap();

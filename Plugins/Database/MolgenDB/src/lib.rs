@@ -38,37 +38,41 @@
 
 #[cfg(feature = "support_cache")]
 use crate::{
-    Filtering::CachedViewFilterManager::ViewCacheFactory::{
-        register_dataset_changed, SingletonReader,
-    },
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+    Filtering::CachedFilterManager::ViewCacheFactory::{ register_dataset_changed, SingletonReader },
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
-use std::{any::Any, path::PathBuf, sync::Arc};
-use welds::connections::{mssql::MssqlClient, Error};
+use std::{ any::Any, path::PathBuf, sync::Arc };
+use welds::connections::{ mssql::MssqlClient, Error };
 use Common::{
     Database::{
         MsSql::Config::MsSqlConfig::Config,
-        MsSqlWorker::{establishConnector, removeConnector},
+        MsSqlWorker::{ establishConnector, removeConnector },
     },
     Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Entities::{
-    Data::Error::ErrorData, Interfaces::KindOfUserFunction,
+    Data::Error::ErrorData,
+    Interfaces::KindOfUserFunction,
     Repositories::ErrorRepository::ErrorRepository,
 };
 use Infrastructure::{
-    BuildDatabaseRequestHandler, Datasource::KindOfDatabase, MainSetup::prepareStartup,
+    BuildDatabaseRequestHandler,
+    Datasource::KindOfDatabase,
+    MainSetup::prepareStartup,
     Responses::ErrorResponse::ErrorResponse,
 };
 use UseCases::{
     declare_plugin,
     Interfaces::{
-        IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
-        IRequest::IRequest, IResponse::IResponse,
+        IDataSource::IDataSource,
+        IDomain::IDomain,
+        IOperation::IOperation,
+        IPlugin::IPlugin,
+        IRequest::IRequest,
+        IResponse::IResponse,
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
@@ -90,14 +94,9 @@ pub(crate) mod Transformation;
 pub(crate) fn logErrorMessage(
     functionName: &str,
     userFunction: &KindOfUserFunction,
-    errorRepo: &Box<ErrorRepository>,
+    errorRepo: &Box<ErrorRepository>
 ) {
-    let errorData = errorRepo
-        .error
-        .as_ref()
-        .unwrap()
-        .downcast_ref::<ErrorData>()
-        .unwrap();
+    let errorData = errorRepo.error.as_ref().unwrap().downcast_ref::<ErrorData>().unwrap();
 
     Common::Logging::Logger::Log::Dump(
         "Internal {} -> function ID: {}, error: {}",
@@ -106,12 +105,11 @@ pub(crate) fn logErrorMessage(
         &[
             &functionName,
             &userFunction.to_string(),
-            errorData
-                .detailedMessage
+            errorData.detailedMessage
                 .as_ref()
                 .map(|s| s.as_str())
                 .unwrap_or(errorData.userMessage.as_str()),
-        ],
+        ]
     );
 }
 
@@ -207,7 +205,7 @@ impl IDomain for MolgenDb {
 
 /*
  * This implementation is used to implement the IPlugin trait
-*/
+ */
 impl IPlugin for MolgenDb {
     /*
      * This function returns the name of the plugin
@@ -222,8 +220,9 @@ impl IPlugin for MolgenDb {
     fn on_load(&mut self) -> bool {
         if !self.loaded {
             let path = UseCases::GetPluginDatabaseConfigPath(self.name());
-            let absolute_path =
-                path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
+            let absolute_path = path.join(
+                Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string()
+            );
             let configfile = absolute_path.to_str().unwrap().to_string();
 
             let readResult = Common::Helper::Functions::readfiletostring(&configfile);
@@ -233,10 +232,7 @@ impl IPlugin for MolgenDb {
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                self.config = Config::builder()
-                    .read_config(json)
-                    .unwrap()
-                    .build(Some(&path));
+                self.config = Config::builder().read_config(json).unwrap().build(Some(&path));
                 self.loaded = true;
             }
         }
@@ -297,7 +293,7 @@ impl IDataSource for MolgenDb {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("MolgenDB::".to_string() + function_name!())],
+            &[&("MolgenDB::".to_string() + function_name!())]
         );
 
         let request = self.getRequest();
@@ -306,7 +302,8 @@ impl IDataSource for MolgenDb {
         // #[cfg(feature = "support_cache")]
         // let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
         #[cfg(feature = "support_cache")]
-        static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
+        static INSTANCE: OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientsResultData>> =
+            OnceLock::new();
         #[cfg(feature = "support_cache")]
         register_dataset_changed(&INSTANCE, _user);
 
@@ -321,13 +318,13 @@ impl IDataSource for MolgenDb {
                         &INSTANCE,
                         connector,
                         &self.config,
-                        request.to_box(),
+                        request.to_box()
                     );
                     #[cfg(feature = "no_cache_support")]
                     let response = LoadResponse::LoadResponse::build(
                         connector,
                         &self.config,
-                        request.to_box(),
+                        request.to_box()
                     );
                     return Ok(Box::new(response));
                 } else if let Err(err) = connectorResult.as_ref() {
@@ -346,13 +343,13 @@ impl IDataSource for MolgenDb {
                         &INSTANCE,
                         connector,
                         &self.config,
-                        request.to_box(),
+                        request.to_box()
                     );
                     #[cfg(feature = "no_cache_support")]
                     let response = SaveResponse::SaveResponse::build(
                         connector,
                         &self.config,
-                        request.to_box(),
+                        request.to_box()
                     );
                     return Ok(Box::new(response));
                 } else if let Err(err) = connectorResult.as_ref() {
@@ -364,9 +361,11 @@ impl IDataSource for MolgenDb {
             _ => unimplemented!(),
         }
 
-        Err(anyhow::Error::new(
-            welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string()),
-        ))
+        Err(
+            anyhow::Error::new(
+                welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string())
+            )
+        )
     }
 
     /*

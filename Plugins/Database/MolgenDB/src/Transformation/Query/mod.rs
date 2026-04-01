@@ -43,7 +43,7 @@ pub(crate) mod Patientlist;
 pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod RecursiveFormFieldsByFormId;
-pub(crate) mod TableRowCount;
+pub(crate) mod PatientRowCount;
 pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;

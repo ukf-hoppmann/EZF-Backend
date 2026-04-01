@@ -29,27 +29,25 @@
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
-    Filtering::CachedViewFilterManager::ViewCacheFactory::{
-        notify_dataset_changed, SingletonReader,
-    },
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+    Filtering::CachedFilterManager::ViewCacheFactory::{ notify_dataset_changed, SingletonReader },
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
 use uuid::Uuid;
-use welds::{connections::mssql::MssqlClient, TransactStart};
+use welds::{ connections::mssql::MssqlClient, TransactStart };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
-    Data::{PersistCore::PersistData, Result::ResultData},
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
+    Data::{ PersistCore::PersistData, Result::ResultData },
+    Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction },
     Repositories::{
-        ErrorRepository::ErrorRepository, PersistDataRepository::PersistDataRepository,
+        ErrorRepository::ErrorRepository,
+        PersistDataRepository::PersistDataRepository,
         ResultDataRepository::ResultDataRepository,
     },
 };
 use UseCases::{
-    Interfaces::{IRequest::IRequest, IResponse::IResponse},
+    Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
 /*
@@ -75,25 +73,22 @@ impl IResponse for SaveResponse {
 impl SaveResponse {
     #[named]
     pub(crate) fn build(
-        #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
-            SingletonReader<AggregatedPatientsResultData>,
-        >,
+        #[cfg(
+            feature = "support_cache"
+        )] INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
         connector: &mut MssqlClient,
         _config: &Config,
-        requestRef: Box<dyn IRequest>,
+        requestRef: Box<dyn IRequest>
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("SaveResponse::".to_string() + function_name!())],
+            &[&("SaveResponse::".to_string() + function_name!())]
         );
 
         let mut this = SaveResponse::default();
-        let requestOption = requestRef
-            .as_ref()
-            .convert()
-            .downcast_ref::<SaveDatabaseRequest>();
+        let requestOption = requestRef.as_ref().convert().downcast_ref::<SaveDatabaseRequest>();
         if let Some(request) = requestOption {
             let params = request.queries[0].split_once(';').unwrap();
             let username = params.0.to_string();
@@ -110,13 +105,12 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                    crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                                        &username,
-                                        &queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
+                                        crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                                            &username,
+                                            &queries,
+                                            &mut repository,
+                                            &transaction
+                                        ).await;
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
@@ -129,19 +123,19 @@ impl SaveResponse {
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Error while persisting form data."
-                                                    .to_string(),
+                                                userMessage: "Error while persisting form data.".to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
                                         });
 
                                         let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                        errorRepo.error = Some(
+                                            Box::new(persist.error.as_ref().unwrap().clone())
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         repository.persistence = Some(persist);
@@ -151,25 +145,25 @@ impl SaveResponse {
                                     let persist = Box::new(PersistData {
                                         data: None,
                                         error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction."
-                                                .to_string(),
+                                            userMessage: "Error while starting transaction.".to_string(),
                                             detailedMessage: Some(
                                                 transactionResult
                                                     .as_ref()
                                                     .err()
                                                     .unwrap()
-                                                    .to_string(),
+                                                    .to_string()
                                             ),
                                         }),
                                     });
 
                                     let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                    errorRepo.error = Some(
+                                        Box::new(persist.error.as_ref().unwrap().clone())
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     repository.persistence = Some(persist);
@@ -183,13 +177,12 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                    crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
-                                        &username,
-                                        &queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
+                                        crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
+                                            &username,
+                                            &queries,
+                                            &mut repository,
+                                            &transaction
+                                        ).await;
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
@@ -202,20 +195,19 @@ impl SaveResponse {
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage:
-                                                    "Error while persisting recursive form data."
-                                                        .to_string(),
+                                                userMessage: "Error while persisting recursive form data.".to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
                                         });
 
                                         let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                        errorRepo.error = Some(
+                                            Box::new(persist.error.as_ref().unwrap().clone())
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         repository.persistence = Some(persist);
@@ -225,25 +217,25 @@ impl SaveResponse {
                                     let persist = Box::new(PersistData {
                                         data: None,
                                         error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction."
-                                                .to_string(),
+                                            userMessage: "Error while starting transaction.".to_string(),
                                             detailedMessage: Some(
                                                 transactionResult
                                                     .as_ref()
                                                     .err()
                                                     .unwrap()
-                                                    .to_string(),
+                                                    .to_string()
                                             ),
                                         }),
                                     });
 
                                     let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                    errorRepo.error = Some(
+                                        Box::new(persist.error.as_ref().unwrap().clone())
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     repository.persistence = Some(persist);
@@ -257,7 +249,12 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(&username, &queries, &mut repository, &transaction).await;
+                                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
+                                            &username,
+                                            &queries,
+                                            &mut repository,
+                                            &transaction
+                                        ).await;
                                     if updatingResult.is_ok() {
                                         let _ = transaction.commit().await;
                                         this.repository = Some(repository);
@@ -270,19 +267,19 @@ impl SaveResponse {
                                         let persist = Box::new(PersistData {
                                             data: None,
                                             error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Error while persisting patient data."
-                                                    .to_string(),
+                                                userMessage: "Error while persisting patient data.".to_string(),
                                                 detailedMessage: Some(errorResult.clone()),
                                             }),
                                         });
 
                                         let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error =
-                                            Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                        errorRepo.error = Some(
+                                            Box::new(persist.error.as_ref().unwrap().clone())
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         repository.persistence = Some(persist);
@@ -292,25 +289,25 @@ impl SaveResponse {
                                     let persist = Box::new(PersistData {
                                         data: None,
                                         error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction."
-                                                .to_string(),
+                                            userMessage: "Error while starting transaction.".to_string(),
                                             detailedMessage: Some(
                                                 transactionResult
                                                     .as_ref()
                                                     .err()
                                                     .unwrap()
-                                                    .to_string(),
+                                                    .to_string()
                                             ),
                                         }),
                                     });
 
                                     let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error =
-                                        Some(Box::new(persist.error.as_ref().unwrap().clone()));
+                                    errorRepo.error = Some(
+                                        Box::new(persist.error.as_ref().unwrap().clone())
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     repository.persistence = Some(persist);
@@ -320,10 +317,12 @@ impl SaveResponse {
                             });
                         }
                         KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
-                            let errorRepo = Box::new(ErrorRepository::new(
-                                "Analyse database feature has not been activated",
-                                None,
-                            ));
+                            let errorRepo = Box::new(
+                                ErrorRepository::new(
+                                    "Analyse database feature has not been activated",
+                                    None
+                                )
+                            );
                             logErrorMessage(function_name!(), &request.userFunction, &errorRepo);
                             this.repository = Some(errorRepo);
                         }
@@ -343,9 +342,8 @@ impl SaveResponse {
                                         crate::Transformation::Write::DBImport::DatasetImporter::DatasetImport(
                                             &username,
                                             &queries,
-                                            &transaction,
-                                        )
-                                        .await;
+                                            &transaction
+                                        ).await;
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
@@ -354,28 +352,35 @@ impl SaveResponse {
                                         //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while importing patient and process datasets",
-                                            Some(updatingResult.err().unwrap().to_string())
-                                                .as_ref(),
-                                        ));
+                                        let errorRepo = Box::new(
+                                            ErrorRepository::new(
+                                                "Error while importing patient and process datasets",
+                                                Some(
+                                                    updatingResult.err().unwrap().to_string()
+                                                ).as_ref()
+                                            )
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let errorRepo = Box::new(ErrorRepository::new(
-                                        "Error while starting transaction.",
-                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
-                                    ));
+                                    let errorRepo = Box::new(
+                                        ErrorRepository::new(
+                                            "Error while starting transaction.",
+                                            Some(
+                                                transactionResult.err().unwrap().to_string()
+                                            ).as_ref()
+                                        )
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     this.repository = Some(errorRepo);
@@ -392,9 +397,8 @@ impl SaveResponse {
                                         crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
                                             &username,
                                             &queries,
-                                            &transaction,
-                                        )
-                                        .await;
+                                            &transaction
+                                        ).await;
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
@@ -403,28 +407,35 @@ impl SaveResponse {
                                         //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while persisting process templates",
-                                            Some(updatingResult.err().unwrap().to_string())
-                                                .as_ref(),
-                                        ));
+                                        let errorRepo = Box::new(
+                                            ErrorRepository::new(
+                                                "Error while persisting process templates",
+                                                Some(
+                                                    updatingResult.err().unwrap().to_string()
+                                                ).as_ref()
+                                            )
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let errorRepo = Box::new(ErrorRepository::new(
-                                        "Error while starting transaction.",
-                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
-                                    ));
+                                    let errorRepo = Box::new(
+                                        ErrorRepository::new(
+                                            "Error while starting transaction.",
+                                            Some(
+                                                transactionResult.err().unwrap().to_string()
+                                            ).as_ref()
+                                        )
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     this.repository = Some(errorRepo);
@@ -438,7 +449,11 @@ impl SaveResponse {
                                 let transactionResult = connector.begin().await;
                                 if let Ok(transaction) = transactionResult {
                                     let updatingResult =
-                                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(&username, &queries, &transaction).await;
+                                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
+                                            &username,
+                                            &queries,
+                                            &transaction
+                                        ).await;
                                     if let Ok(updatedRows) = updatingResult {
                                         let _ = transaction.commit().await;
                                         affRows = updatedRows;
@@ -447,28 +462,35 @@ impl SaveResponse {
                                         //notify_dataset_changed(INSTANCE, &systemuser, true);
                                     } else {
                                         let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while persisting user",
-                                            Some(updatingResult.err().unwrap().to_string())
-                                                .as_ref(),
-                                        ));
+                                        let errorRepo = Box::new(
+                                            ErrorRepository::new(
+                                                "Error while persisting user",
+                                                Some(
+                                                    updatingResult.err().unwrap().to_string()
+                                                ).as_ref()
+                                            )
+                                        );
                                         logErrorMessage(
                                             function_name!(),
                                             &request.userFunction,
-                                            &errorRepo,
+                                            &errorRepo
                                         );
 
                                         this.repository = Some(errorRepo);
                                     }
                                 } else {
-                                    let errorRepo = Box::new(ErrorRepository::new(
-                                        "Error while starting transaction.",
-                                        Some(transactionResult.err().unwrap().to_string()).as_ref(),
-                                    ));
+                                    let errorRepo = Box::new(
+                                        ErrorRepository::new(
+                                            "Error while starting transaction.",
+                                            Some(
+                                                transactionResult.err().unwrap().to_string()
+                                            ).as_ref()
+                                        )
+                                    );
                                     logErrorMessage(
                                         function_name!(),
                                         &request.userFunction,
-                                        &errorRepo,
+                                        &errorRepo
                                     );
 
                                     this.repository = Some(errorRepo);

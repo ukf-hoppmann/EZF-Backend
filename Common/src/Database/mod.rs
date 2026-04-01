@@ -1,64 +1,57 @@
 //! # Database Module
 //!
 //! This module provides abstractions and utilities for interacting with different database backends,
-//! including MsSql, MySql, and Odbc. It defines common constants, enums, and worker modules for each
-//! supported database type, as well as utility functions for configuration, connection management, and
-//! query execution.
+//! including MsSql, MySql, and ODBC. It defines common constants, enums for filtering and sorting,
+//! and worker modules for each supported database type. The module is designed to be feature-gated
+//! so that only the required database backends are compiled and included.
 //!
 //! ## Modules
 //! - `Filter`: Filtering utilities and types.
-//! - `MsSql`: Microsoft SQL Server specific logic and configuration.
-//! - `MySql`: MySQL specific logic and configuration.
-//! - `Odbc`: ODBC generic database access logic and configuration.
+//! - `MsSql`: MsSql-specific configuration and connection logic.
+//! - `MySql`: MySql-specific configuration and connection logic.
+//! - `Odbc`: ODBC-specific configuration and connection logic.
 //!
 //! ## Constants
-//! - `WHERE`, `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common string constants used in database operations.
+//! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common database connection keys.
 //!
 //! ## Enums
-//! - `FilterTableKey`: Represents the type of filterable table columns (e.g., string, date, float, etc.).
-//! - `UriQueryKey`: Represents keys used in URI query parameters for database queries.
-//! - `PivotColumnType`: Represents the type of pivot column (unknown, name, or ID).
+//! - `FilterTableKey`: Represents the type of filterable table columns.
+//! - `UriQueryKey`: Represents keys used in URI queries for filtering and data selection.
+//! - `PivotColumnType`: Represents types of pivot columns.
 //! - `SortRule`: Represents sorting rules (ascending, descending, unknown).
-//! - `LogicalConjunctionKey`: Represents logical conjunctions (AND, OR, unknown) for filter expressions.
-//! - `FilterFunctionKey`: Represents filter functions (e.g., contains, equals, less than, etc.).
+//! - `LogicalConjunctionKey`: Represents logical conjunctions (AND, OR, unknown).
+//! - `FilterFunctionKey`: Represents filtering functions (e.g., CONTAINS, EQUALS, etc.).
 //!
 //! ## Worker Modules
 //!
-//! ### MsSqlWorker (enabled with `db_mssql` feature)
-//! Provides functions and types for working with Microsoft SQL Server, including:
-//! - Configuration and connection management
-//! - Query building and execution (sync and async)
-//! - Filter and sort rule parsing
-//! - Utility types for column sorting and filtering
+//! ### MsSqlWorker (feature = "db_mssql")
+//! Provides MsSql-specific connection management, query execution, and filter/sort utilities.
+//! - `ColumnSort`, `ColumnFilter`: Helper structs for sorting and filtering columns.
+//! - Functions for establishing/removing connectors, executing queries, and building filter/sort expressions.
 //!
-//! ### MySqlWorker (enabled with `db_mysql` feature)
-//! Provides functions for working with MySQL, including:
-//! - Configuration and connection management
-//! - Query building and execution
+//! ### MySqlWorker (feature = "db_mysql")
+//! Provides MySql-specific connection management and query execution utilities.
+//! - Functions for establishing/removing connectors, executing queries, and building SQL expressions.
 //!
-//! ### ODBClWorker (enabled with `db_odbc` feature)
-//! Provides functions for working with ODBC-compatible databases, including:
-//! - Configuration and connection management (autocommit on/off)
-//! - Query execution
+//! ### ODBClWorker (feature = "db_odbc")
+//! Provides ODBC-specific connection management and query execution utilities.
+//! - Functions for establishing connectors (autocommit on/off), executing queries, and checking connection status.
 //!
 //! ## Utility Functions
-//! - `testConnection`: Attempts to establish a connection to the configured database using the provided path and JSON configuration. Returns `true` if the connection is successful.
+//! - `testConnection`: Attempts to establish a connection to the configured database backend(s) and returns `true` if successful.
 //!
 //! ## Feature Flags
-//! - `db_mssql`: Enables MsSql support and related worker module.
-//! - `db_mysql`: Enables MySql support and related worker module.
-//! - `db_odbc`: Enables ODBC support and related worker module.
+//! - `db_mssql`: Enables MsSql support.
+//! - `db_mysql`: Enables MySql support.
+//! - `db_odbc`: Enables ODBC support.
 //!
 //! ## Usage
-//!
-//! Enable the desired database backend via Cargo features and use the corresponding worker module for database operations.
-//!
+//! Enable the desired database backend via Cargo features and use the corresponding worker module to manage connections and execute queries.
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
 
-pub(crate) const WHERE: &'static str = "WHERE";
 pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
@@ -73,7 +66,7 @@ custom_derive! {
         FLOAT = 0x4,
         BOOL = 0x5,
         ENUM = 0x6,
-        FORM = 0x7
+        FORM = 0x7,
     }
 }
 
@@ -87,7 +80,7 @@ custom_derive! {
         Template = 0x5,
         PFvId = 0x6,
         CFvId = 0x7,
-        IncludeInactives = 0x10
+        IncludeInactives = 0x10,
     }
 }
 
@@ -144,10 +137,10 @@ custom_derive! {
 pub mod MsSqlWorker {
     use crate::Database::Filter::FilterQuery::FilterRoot;
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::{FilterFunctionKey, LogicalConjunctionKey, SortRule};
+    use crate::Database::{ FilterFunctionKey, LogicalConjunctionKey, SortRule };
     use crate::Helper::Functions::to_static_str;
     use welds::state::DbState;
-    use welds::{Client, Row, WeldsError};
+    use welds::{ Client, Row, WeldsError };
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
 
@@ -155,7 +148,7 @@ pub mod MsSqlWorker {
     pub struct ColumnSort {
         pub type_field: String,
         pub columnName: String, // Column name with rule of sorting
-        pub rule: SortRule,     // rule: ascent, descent
+        pub rule: SortRule, // rule: ascent, descent
     }
 
     impl ColumnSort {
@@ -193,10 +186,7 @@ pub mod MsSqlWorker {
         pub index: usize,
         pub table: String,
         pub type_field: String,
-        pub rule: Vec<(
-            (String, Option<FilterFunctionKey>),
-            Option<LogicalConjunctionKey>,
-        )>, // filter regex and releated filtering function
+        pub rule: Vec<((String, Option<FilterFunctionKey>), Option<LogicalConjunctionKey>)>, // filter regex and releated filtering function
     }
 
     impl ColumnFilter {
@@ -204,7 +194,7 @@ pub mod MsSqlWorker {
             index: usize,
             table: &str,
             type_field: &str,
-            rules: &'static str,
+            rules: &'static str
         ) -> Option<Self> {
             let mut this = ColumnFilter::default();
             let mut rule = Vec::new();
@@ -269,7 +259,7 @@ pub mod MsSqlWorker {
     }
 
     pub fn establishConnector(
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
         super::MsSql::MsSqlConnectionFactory::establishConnector(config)
     }
@@ -281,11 +271,10 @@ pub mod MsSqlWorker {
     pub fn fetchData<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &mut MssqlClient
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         super::MsSql::MsSqlConnectionFactory::fetchData::<T>(sql, params, connector)
     }
@@ -293,11 +282,10 @@ pub mod MsSqlWorker {
     pub async fn fetchDataAsync<T>(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         super::MsSql::MsSqlConnectionFactory::fetchDataAsync::<T>(sql, params, connector).await
     }
@@ -305,7 +293,7 @@ pub mod MsSqlWorker {
     pub fn execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient,
+        connector: &mut MssqlClient
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         super::MsSql::MsSqlConnectionFactory::execute(sql, params, connector)
     }
@@ -313,7 +301,7 @@ pub mod MsSqlWorker {
     pub async fn executeAsync(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client,
+        connector: &dyn Client
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         super::MsSql::MsSqlConnectionFactory::executeAsync(sql, params, connector).await
     }
@@ -328,30 +316,31 @@ pub mod MsSqlWorker {
 
     pub fn getFilterruleQueryValueByColumn(
         filterRoot: &FilterRoot,
-        filterConjunctions: &mut Option<Vec<String>>,
+        filterConjunctions: &mut Option<Vec<String>>
     ) -> Option<Vec<(String, ColumnFilter)>> {
         if let Some(filtering) = filterRoot.tablefilterquery.properties.filtering.as_ref() {
             let ref filteringColumns = filtering.columns;
             if !filteringColumns.is_empty() {
                 let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
                 for column in filteringColumns.iter().enumerate() {
-                    if let Some(columnFilter) = ColumnFilter::build(
-                        column.0,
-                        &column.1.table,
-                        &column.1.type_field,
-                        to_static_str(column.1.expression.clone()),
-                    ) {
+                    if
+                        let Some(columnFilter) = ColumnFilter::build(
+                            column.0,
+                            &column.1.table,
+                            &column.1.type_field,
+                            to_static_str(column.1.expression.clone())
+                        )
+                    {
                         rules.push((column.1.pivot.clone(), columnFilter));
                     }
                 }
 
-                *filterConjunctions = filterRoot
-                    .tablefilterquery
-                    .properties
-                    .filtering
+                *filterConjunctions = filterRoot.tablefilterquery.properties.filtering
                     .as_ref()
                     .and_then(|f| {
-                        if f.conjunctions.is_some() && !f.conjunctions.as_ref().unwrap().is_empty()
+                        if
+                            f.conjunctions.is_some() &&
+                            !f.conjunctions.as_ref().unwrap().is_empty()
                         {
                             Some(f.conjunctions.as_ref().unwrap().clone())
                         } else {
@@ -368,71 +357,38 @@ pub mod MsSqlWorker {
 
     pub async fn ReadAllTableDataForUserGroup<T>(
         expression: &str,
-        connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let userResult = fetchDataAsync::<T>(&expression, &[], connector).await?;
         Ok(userResult)
     }
 
     pub async fn executeTableFilterQuery<T>(
-        expressionEnvelope: Option<&String>,
-        sqlSelectionHeader: &str,
-        sqlExtension: &str,
-        sortJoinigQuery: &str,
-        filterQuery: Option<&FilterRoot>,
-        blankConditions: &mut Vec<(String, Option<FilterFunctionKey>)>,
-        connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row>,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
-    {
-        let ref filterExpression =
-            crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery(
-                expressionEnvelope,
-                sqlSelectionHeader,
-                sqlExtension,
-                sortJoinigQuery,
-                filterQuery,
-                blankConditions,
-            )?;
-
-        crate::Logging::Logger::Log::Dump(
-            "Generated filter sql script: {}",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&filterExpression],
-        );
-
-        fetchDataAsync::<T>(filterExpression, &[], connector).await
-    }
-
-    pub async fn executeProcessViewFilterQuery<T>(
         sqlQuery: &mut String,
         runFilters: bool,
         filterQuery: Option<&FilterRoot>,
-        connector: &dyn Client,
-    ) -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-    where
-        T: TryFrom<Row> + Default + Clone + 'static,
-        WeldsError: From<<T as TryFrom<Row>>::Error>,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+        where
+            T: TryFrom<Row> + Default + Clone + 'static,
+            WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let ref filterExpression =
-            crate::Database::MsSql::ViewEngine::MsSqlQueryFactory::buildSqlTableFilterQuery(
+            crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery(
                 sqlQuery,
                 runFilters,
-                filterQuery,
+                filterQuery
             )?;
 
         crate::Logging::Logger::Log::Dump(
             "Generated filter sql script for process view: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&filterExpression],
+            &[&filterExpression]
         );
 
         fetchDataAsync::<T>(filterExpression, &[], connector).await
@@ -441,13 +397,13 @@ pub mod MsSqlWorker {
 
 #[cfg(feature = "db_mysql")]
 pub mod MySqlWorker {
-    use crate::Database::MySql::{Config::MySqlConfig::Config, Engine::MySqlQueryFactory};
+    use crate::Database::MySql::{ Config::MySqlConfig::Config, Engine::MySqlQueryFactory };
     use sqlx::FromRow;
     use welds_connections::mysql::MysqlClient;
 
     pub fn BuildSqlExpression(
         resourceOption: Option<&String>,
-        params: Vec<&str>,
+        params: Vec<&str>
     ) -> anyhow::Result<String, ()> {
         MySqlQueryFactory::BuildSqlExpression(resourceOption, params)
     }
@@ -457,7 +413,7 @@ pub mod MySqlWorker {
     }
 
     pub fn establishConnector(
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<MysqlClient, welds_connections::Error> {
         super::MySql::MySqlConnectionFactory::establishConnector(config)
     }
@@ -470,16 +426,15 @@ pub mod MySqlWorker {
         resourceOption: Option<&String>,
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,
-        connector: &mut MysqlClient,
+        connector: &mut MysqlClient
     ) -> anyhow::Result<Vec<T>, welds_connections::Error>
-    where
-        T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
+        where T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync
     {
         super::MySql::MySqlConnectionFactory::fetchData(
             resourceOption,
             sqlWhereclauseOption,
             sqlLimitOption,
-            connector,
+            connector
         )
     }
 
@@ -493,9 +448,9 @@ pub mod ODBClWorker {
     use std::error::Error;
 
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::Odbc::{self, OdbcSupportedType};
-    use odbc::safe::{AutocommitMode, AutocommitOff, AutocommitOn};
-    use odbc::{Connection, DiagnosticRecord, Environment, OdbcType, Version3};
+    use crate::Database::Odbc::{ self, OdbcSupportedType };
+    use odbc::safe::{ AutocommitMode, AutocommitOff, AutocommitOn };
+    use odbc::{ Connection, DiagnosticRecord, Environment, OdbcType, Version3 };
     use welds_connections::ExecuteResult;
 
     pub fn getConfig(path: &str, json: &str) -> Result<Config, String> {
@@ -504,14 +459,14 @@ pub mod ODBClWorker {
 
     pub fn establishConnectorAutocommitOn<'env>(
         enviro: &'env Environment<Version3>,
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
         Odbc::OdbcConnectionFactory::establishConnectorAutoCommitOn(enviro, config)
     }
 
     pub fn establishConnectorAutocommitOff<'env>(
         enviro: &'env Environment<Version3>,
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<Connection<'env, AutocommitOff>, DiagnosticRecord> {
         Odbc::OdbcConnectionFactory::establishConnectorAutoCommitOff(enviro, config)
     }
@@ -519,11 +474,10 @@ pub mod ODBClWorker {
     pub fn fetchData<T, AC>(
         sql: &str,
         params: &[&(impl OdbcType<'static> + Clone + 'static)],
-        connector: &Connection<'_, AC>,
-    ) -> anyhow::Result<Vec<T>, Box<dyn Error>>
-    where
-        T: OdbcSupportedType,
-        AC: AutocommitMode,
+        connector: &Connection<'_, AC>
+    )
+        -> anyhow::Result<Vec<T>, Box<dyn Error>>
+        where T: OdbcSupportedType, AC: AutocommitMode
     {
         Odbc::OdbcConnectionFactory::fetchData::<T, AC>(sql, params, connector)
     }
@@ -531,10 +485,9 @@ pub mod ODBClWorker {
     pub fn Execute<AC>(
         sql: &str,
         params: &[&(impl OdbcType<'static> + Clone + 'static)],
-        connector: &mut Connection<'_, AutocommitOff>,
+        connector: &mut Connection<'_, AutocommitOff>
     ) -> anyhow::Result<ExecuteResult, Box<dyn Error>>
-    where
-        AC: AutocommitMode,
+        where AC: AutocommitMode
     {
         Odbc::OdbcConnectionFactory::execute(sql, params, connector)
     }
@@ -549,7 +502,8 @@ pub fn testConnection(path: &str, json: &str) -> bool {
 
     #[cfg(feature = "db_odbc")]
     {
-        let ref config = MsSql::Config::MsSqlConfig::Config::builder()
+        let ref config = MsSql::Config::MsSqlConfig::Config
+            ::builder()
             .read_config(json)
             .unwrap()
             .build(Some(&path));
@@ -563,7 +517,8 @@ pub fn testConnection(path: &str, json: &str) -> bool {
     }
     #[cfg(feature = "db_mssql")]
     {
-        let ref config = MsSql::Config::MsSqlConfig::Config::builder()
+        let ref config = MsSql::Config::MsSqlConfig::Config
+            ::builder()
             .read_config(json)
             .unwrap()
             .build(Some(&path));
@@ -573,7 +528,8 @@ pub fn testConnection(path: &str, json: &str) -> bool {
     }
     #[cfg(feature = "db_mysql")]
     {
-        let ref config = MySql::Config::MySqlConfig::Config::builder()
+        let ref config = MySql::Config::MySqlConfig::Config
+            ::builder()
             .read_config(json)
             .unwrap()
             .build(Some(&path));
