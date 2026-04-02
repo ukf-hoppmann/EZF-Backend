@@ -183,7 +183,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
                 ).unwrap();
                 let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
                     expression,
-                    &[&patientCore.id], // is patient id
+                    &[patientCore.id.as_ref().unwrap()], // is patient id
                     connector
                 ).await?;
                 for patientIdentifier in patientIdentifiers.iter() {

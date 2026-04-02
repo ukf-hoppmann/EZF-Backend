@@ -1,13 +1,13 @@
-use super::transaction::{TransT, Transaction};
+use super::transaction::{ TransT, Transaction };
 use super::TransactStart;
-use super::{trace, Row};
-use super::{Client, Param};
+use super::{ trace, Row };
+use super::{ Client, Param };
 use crate::errors::Result;
 use crate::ExecuteResult;
 use async_trait::async_trait;
 use sqlx::mysql::MySqlArguments;
 use sqlx::query::Query;
-use sqlx::{MySql, MySqlPool};
+use sqlx::{ MySql, MySqlPool };
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -69,13 +69,16 @@ impl Client for MysqlClient {
             query = MysqlParam::add_param(*param, query);
         }
         let mut raw_rows = trace::db_error(query.fetch_all(&*self.pool).await)?;
-        let rows: Vec<Row> = raw_rows.drain(..).map(Row::from).collect();
+        let rows: Vec<Row> = raw_rows
+            .drain(..)
+            .map(Row::from)
+            .collect();
         Ok(rows)
     }
 
     async fn fetch_many<'s, 'args, 't>(
         &self,
-        fetches: &[crate::Fetch<'s, 'args, 't>],
+        fetches: &[crate::Fetch<'s, 'args, 't>]
     ) -> Result<Vec<Vec<Row>>> {
         let mut datasets = Vec::default();
         let mut conn = self.pool.acquire().await?;
@@ -88,7 +91,10 @@ impl Client for MysqlClient {
                 query = MysqlParam::add_param(*param, query);
             }
             let mut raw_rows = trace::db_error(query.fetch_all(&mut *conn).await)?;
-            let rows: Vec<Row> = raw_rows.drain(..).map(Row::from).collect();
+            let rows: Vec<Row> = raw_rows
+                .drain(..)
+                .map(Row::from)
+                .collect();
             datasets.push(rows);
         }
         Ok(datasets)
@@ -102,18 +108,19 @@ impl Client for MysqlClient {
 pub trait MysqlParam {
     fn add_param<'q>(
         &'q self,
-        query: Query<'q, MySql, MySqlArguments>,
+        query: Query<'q, MySql, MySqlArguments>
     ) -> Query<'q, MySql, MySqlArguments>;
 }
 
-impl<T> MysqlParam for T
-where
-    for<'a> T: 'a + Send + Encode<'a, MySql> + Type<MySql>,
-    for<'a> &'a T: Send,
+impl<T> MysqlParam
+    for T
+    where
+        for<'a> T: 'a + Clone + Sync + Send + Encode<'a, MySql> + Type<MySql>,
+        for<'a> &'a T: Clone + Sync + Send
 {
     fn add_param<'q>(
         &'q self,
-        query: Query<'q, MySql, MySqlArguments>,
+        query: Query<'q, MySql, MySqlArguments>
     ) -> Query<'q, MySql, MySqlArguments> {
         query.bind(self)
     }

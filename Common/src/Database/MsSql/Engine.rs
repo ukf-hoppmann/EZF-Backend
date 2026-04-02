@@ -1,32 +1,46 @@
-//! MsSqlQueryFactory module provides utilities for building and executing SQL queries
-//! specifically tailored for Microsoft SQL Server (MsSQL) databases. It includes
-//! functions for loading data, executing queries, and dynamically constructing
-//! filter and sort conditions based on user-defined rules and filter structures.
+//! MsSql Query Factory Module
+//!
+//! This module provides core logic for building and executing SQL queries for Microsoft SQL Server
+//! using the `welds` ORM and custom filter/sort/pagination logic. It is enabled with the `db_mssql` feature.
 //!
 //! # Features
-//! - Dynamic SQL query generation with support for filtering, sorting, and pagination.
-//! - Serialization of filter conditions into JSON for flexible query construction.
-//! - Error handling for invalid filter and sort rules.
+//! - Constants for SQL template parts and keys
+//! - Public API for loading data and executing queries asynchronously
+//! - Query builder logic for filters, sorting, and pagination
+//! - Helper functions for mapping filter functions and resolving value types
 //!
-//! # Main Components
-//! - `FilterStruct` and `Condition`: Data structures representing filter logic and conditions.
-//! - `LoadData`: Asynchronously loads data from the database using a generated SQL query.
-//! - `Execute`: Executes a SQL command and returns the result.
-//! - `buildSqlTableFilterQuery`: Constructs the SQL query string by applying filters, sorting, and row limitations.
-//! - Helper functions for building filter conditions and handling different column types.
+//! # Main Functions
+//! - `load_data`: Loads data from the database using a given `SqlBuilder` and connection client.
+//! - `execute`: Executes a SQL command using a given `SqlBuilder` and connection client.
+//! - `build_query`: Builds a `SqlBuilder` with optional filters, sorting, and pagination.
 //!
-//! # Usage
-//! This module is intended to be used internally by the database abstraction layer
-//! when the `db_mssql` feature is enabled. It relies on types and traits from the
-//! `welds` and `welds_connections` crates, as well as custom filter and sort rule
-//! enums and structs defined elsewhere in the codebase.
+//! # Internal Helpers
+//! - `build_filters_json`: Serializes filter rules into JSON for SQL injection.
+//! - `build_conditions`: Maps filter rules to SQL conditions.
+//! - `map_filter_function`: Maps filter function keys to SQL template strings.
+//! - `resolve_value_type`: Resolves the value type for a filter column.
+//! - `apply_filter_conditions_builder`: Injects filter conditions into the SQL builder.
+//! - `apply_sorting_builder`: Injects sorting logic into the SQL builder.
+//! - `apply_pagination_builder`: Injects pagination logic into the SQL builder.
+//!
+//! # Types Used
+//! - `SqlBuilder`: Structure for building parameterized SQL queries.
+//! - `FilterRoot`: Root structure for filter queries.
+//! - `ColumnFilter`, `ColumnSort`: Structures for column-based filtering and sorting.
+//! - `PivotColumnType`, `ValueType`: Enum types for column and value types.
+//! - `FilterFunctionKey`, `FilterTableKey`, `LogicalConjunctionKey`: Enum types for filter logic.
+//! - `DbState`, `Row`, `WeldsError`: Types from the `welds` ORM.
+//! - `ExecuteResult`, `Param`: Types for query execution and parameters.
 //!
 //! # Errors
-//! Returns `WeldsError` for invalid filter or sort rules, mismatched filter conditions,
-//! or invalid row limitations.
+//! All functions return `anyhow::Result` with `WeldsError` for error handling.
+//!
+//! # Usage
+//! This module is intended for internal use within the database abstraction layer and is not
+//! exposed as a public API.
 #[cfg(feature = "db_mssql")]
-pub(crate) mod MsSqlQueryFactory {
-    use crate::combine;
+pub(crate) mod ms_sql_query_factory {
+    use crate::Database::{ Condition, FilterStruct, SqlBuilder, ValueType };
     use crate::Database::{
         Filter::{ FilterQuery::FilterRoot },
         FilterFunctionKey,
@@ -36,17 +50,13 @@ pub(crate) mod MsSqlQueryFactory {
         PivotColumnType,
         SortRule,
     };
-    use dyn_fmt::AsStrFormatExt;
-    use serde::{ Deserialize, Serialize };
     use welds::{ Client, Row, WeldsError, state::DbState };
     use welds_connections::ExecuteResult;
+    use welds_connections::{ Param };
 
-    const TEXT_VALUE: &'static str = "textValue";
-    const BOOL_VALUE: &'static str = "boolValue";
-    const NUMBER_VALUE: &'static str = "numberValue";
-    const ENUM_VALUE: &'static str = "enumValue";
-    const DATETIME_VALUE: &'static str = "dateValue";
-    const FORMFORM_VALUE: &'static str = "formFormValue";
+    // =========================
+    // Constants
+    // =========================
 
     const DEFAULT_ORDER_COLUMN: &'static str = "Id";
     const ROW_LIMITATION_KEY: &'static str = "rowlimitation";
@@ -67,449 +77,269 @@ pub(crate) mod MsSqlQueryFactory {
     const FILTER_BLANK_PART: &'static str = "IS NULL|";
     const FILTER_NOTBLANK_PART: &'static str = "IS NOT NULL|";
 
-    const STARTROW_PART: &'static str = "OFFSET {} ROWS";
-    const ENDROW_PART: &'static str = "FETCH NEXT {} ROWS ONLY";
+    // =========================
+    // Public API
+    // =========================
 
-    const ORDER_BY_PART: &'static str = "ORDER BY {}";
-    const SORT_ASC_PART: &'static str = combine!(ORDER_BY_PART, " ASC");
-    const SORT_DESC_PART: &'static str = combine!(ORDER_BY_PART, " DESC");
-
-    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    pub(crate) struct FilterStruct {
-        pub column_label: String,
-        pub logic: Option<String>,
-        pub conditions: Vec<Condition>,
-    }
-
-    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    pub(crate) struct Condition {
-        pub json_key: String,
-        pub operator: String,
-        pub value: Option<String>,
-    }
-
-    pub(crate) async fn LoadData<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
+    pub(crate) async fn load_data<T>(
+        builder: &SqlBuilder,
         connector: &dyn Client
     )
         -> anyhow::Result<Vec<DbState<T>>, WeldsError>
         where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
-        let rows = connector.fetch_rows(sql, params).await?;
-        let mut objs = Vec::default();
-        for row in rows {
-            let obj = T::try_from(row)?;
-            objs.push(DbState::db_loaded(obj));
-        }
-        Ok(objs)
+        let params: Vec<&(dyn Param + Sync)> = builder.params
+            .iter()
+            .map(|p| p.as_ref() as &(dyn Param + Sync))
+            .collect();
+
+        let rows = connector.fetch_rows(&builder.sql, &params).await?;
+
+        rows.into_iter()
+            .map(|r| T::try_from(r).map(DbState::db_loaded).map_err(WeldsError::from))
+            .collect()
     }
 
-    pub(crate) async fn Execute(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
+    pub(crate) async fn execute(
+        builder: &SqlBuilder,
         client: &dyn Client
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        let result = client.execute(sql, params).await?;
+        let params: Vec<&(dyn Param + Sync)> = builder.params
+            .iter()
+            .map(|p| p.as_ref() as &(dyn Param + Sync))
+            .collect();
+        let result = client.execute(&builder.sql, &params).await?;
         Ok(result)
     }
 
-    fn buildFilterQuerySequence(sqlQuery: &mut String, key: &'static str, value: Option<&str>) {
-        if value.is_none() {
-            *sqlQuery = sqlQuery.replace(&format!("{{{}}}", key), "");
-        } else {
-            *sqlQuery = sqlQuery.replace(&format!("{{{}}}", key), &value.as_ref().unwrap());
+    pub(crate) fn build_query(
+        base_sql: &str,
+        run_filters: bool,
+        filter_query: Option<&FilterRoot>
+    ) -> anyhow::Result<SqlBuilder, WeldsError> {
+        let mut builder = SqlBuilder::new(base_sql);
+
+        if !run_filters {
+            return Ok(builder);
         }
+
+        let root = match filter_query {
+            Some(r) => r,
+            None => {
+                return Ok(builder);
+            }
+        };
+
+        let mut conjunctions = None;
+        let rules = getFilterruleQueryValueByColumn(root, &mut conjunctions);
+
+        let ref filter_json = match rules.as_ref() {
+            Some(rules) => {
+                let filters = build_filters_json(rules, conjunctions.as_deref())?;
+                let valueOption = if filters.is_empty() { None } else { Some(filters.join(",")) };
+                let value = match valueOption {
+                    Some(v) => v,
+                    None => String::default(),
+                };
+                value
+            }
+            None => String::default(),
+        };
+
+        apply_filter_conditions_builder(&mut builder, filter_json);
+        apply_sorting_builder(&mut builder, root)?;
+        apply_pagination_builder(&mut builder, root)?;
+
+        Ok(builder)
     }
 
-    fn buildFilterFunctionConditions(
-        filterrules: &Vec<((String, Option<FilterFunctionKey>), Option<LogicalConjunctionKey>)>,
-        valueType: &str,
-        filterStruct: &mut FilterStruct
-    ) -> anyhow::Result<(), WeldsError> {
-        let mut index = 0;
-        for (key, logical) in filterrules.iter() {
-            let filterPart = match key.1 {
-                Some(FilterFunctionKey::CONTAINS) => FILTER_CONTAINS_PART,
-                Some(FilterFunctionKey::NOTCONTAINS) => FILTER_NOTCONTAINS_PART,
-                Some(FilterFunctionKey::EQUALS) => FILTER_EQUALS_PART,
-                Some(FilterFunctionKey::NOTEQUAL) => FILTER_NOTEQUAL_PART,
-                Some(FilterFunctionKey::STARTSWITH) => FILTER_STARTSWITH_PART,
-                Some(FilterFunctionKey::ENDSWITH) => FILTER_ENDSWITH_PART,
-                Some(FilterFunctionKey::LESSTHAN) => FILTER_LESS_PART,
-                Some(FilterFunctionKey::LESSTHANOREQUAL) => FILTER_LESS_OR_EQUAL_PART,
-                Some(FilterFunctionKey::GREATERTHAN) => FILTER_GREATER_PART,
-                Some(FilterFunctionKey::GREATERTHANOREQUAL) => FILTER_GREATER_OR_EQUAL_PART,
-                Some(FilterFunctionKey::BLANK) => FILTER_BLANK_PART,
-                Some(FilterFunctionKey::NOTBLANK) => FILTER_NOTBLANK_PART,
-                _ => {
-                    return Err(
-                        WeldsError::Other(
-                            anyhow::anyhow!("Filter function key is invalid: {:?}", key.1)
-                        )
-                    );
-                } // fire an error if the key is not recognized
+    // =========================
+    // Core logic
+    // =========================
+
+    fn build_filters_json(
+        rules: &[(String, ColumnFilter)],
+        conjunctions: Option<&[String]>
+    ) -> anyhow::Result<Vec<String>, WeldsError> {
+        let mut vec = Vec::with_capacity(rules.len());
+
+        for (index, (column_label, filter)) in rules.iter().enumerate() {
+            let mut fs = FilterStruct::default();
+
+            let filter_type = filter.type_field.to_uppercase();
+
+            fs.column_label = if filter_type == PivotColumnType::NAME.to_string().to_uppercase() {
+                "STATIC".into()
+            } else {
+                column_label.clone()
             };
 
-            let partoptions = filterPart.split_once('|');
-            if let Some(parts) = partoptions.as_ref() {
-                let mut condition = Condition::default();
-                condition.json_key = valueType.to_string();
-                let substituteValue;
-                if filterStruct.column_label.eq("STATIC") {
-                    substituteValue = key.0.as_str();
-                } else {
-                    substituteValue = match condition.json_key.as_str() {
-                        BOOL_VALUE =>
-                            match &key.0[..] {
-                                "true" => "1",
-                                "false" => "0",
-                                _ => {
-                                    return Err(
-                                        WeldsError::Other(
-                                            anyhow::anyhow!("Boolean value is invalid: {}", key.0)
-                                        )
-                                    );
-                                }
-                            }
-                        FORMFORM_VALUE | TEXT_VALUE | DATETIME_VALUE | NUMBER_VALUE | ENUM_VALUE =>
-                            &key.0,
-                        _ => &key.0,
-                    };
+            fs.logic = conjunctions.and_then(|c| c.get(index.saturating_sub(1)).cloned());
+
+            let filter_type = filter.type_field.parse::<PivotColumnType>();
+            let value_type = resolve_value_type(
+                filter_type.unwrap_or(PivotColumnType::Unknown),
+                column_label,
+                &filter.table
+            )?;
+
+            build_conditions(&filter.rule, value_type.as_str(), &mut fs)?;
+
+            let value = match serde_json::to_string(&fs) {
+                Ok(it) => it,
+                Err(err) => {
+                    return Err(WeldsError::InsertFailed(err.to_string()));
                 }
-                condition.operator = parts.0.to_string();
-                if parts.1.is_empty() {
-                    condition.value = None;
-                } else {
-                    condition.value = Some(parts.1.format(&[substituteValue]));
-                }
-                filterStruct.conditions.push(condition);
-            }
-            if index > 0 {
-                if let Some(logicalConjunction) = logical.as_ref() {
-                    filterStruct.logic = Some(match logicalConjunction {
-                        LogicalConjunctionKey::AND => "AND".to_string(),
-                        LogicalConjunctionKey::OR => "OR".to_string(),
-                        _ => {
-                            return Err(
-                                WeldsError::Other(
-                                    anyhow::anyhow!(
-                                        "Logical conjunction key is invalid: {:?}",
-                                        logicalConjunction
-                                    )
-                                )
-                            );
-                        }
-                    });
-                }
-            }
-            index += 1;
+            };
+
+            vec.push(value);
+        }
+
+        Ok(vec)
+    }
+
+    fn build_conditions(
+        rules: &Vec<((String, Option<FilterFunctionKey>), Option<LogicalConjunctionKey>)>,
+        value_type: &str,
+        fs: &mut FilterStruct
+    ) -> anyhow::Result<(), WeldsError> {
+        for (value, _) in rules.iter() {
+            let (raw, key) = value;
+
+            let filter = key
+                .as_ref()
+                .ok_or_else(|| WeldsError::Other(anyhow::anyhow!("Missing filter function")))?;
+
+            let template = map_filter_function(filter)?;
+            let (op, pattern) = template
+                .split_once('|')
+                .ok_or_else(|| WeldsError::Other(anyhow::anyhow!("Invalid filter template")))?;
+
+            let mut cond = Condition::default();
+            cond.json_key = value_type.to_string();
+            cond.operator = op.to_string();
+
+            cond.value = if pattern.is_empty() { None } else { Some(pattern.replace("{}", raw)) };
+
+            fs.conditions.push(cond);
         }
 
         Ok(())
     }
 
-    fn buildSqlTableFilterQueryById(
-        rootRules: &Vec<(String, ColumnFilter)>,
-        filterConjunctions: Option<&Vec<String>>,
-        filters: &mut Vec<String>
-    ) -> anyhow::Result<bool, WeldsError> {
-        let foundFilterRules = rootRules
-            .iter()
-            .filter(|x| { x.1.type_field.eq(&PivotColumnType::Id.to_string().to_lowercase()) })
-            .collect::<Vec<_>>();
-
-        if !foundFilterRules.is_empty() {
-            if
-                filterConjunctions.is_some() &&
-                rootRules.len() - 1 != filterConjunctions.as_ref().unwrap().len()
-            {
-                return Err(
-                    WeldsError::Other(
-                        anyhow::anyhow!(
-                            "The number of filter conditions does not match the number of filter rules"
-                        )
-                    )
-                );
+    fn map_filter_function(key: &FilterFunctionKey) -> anyhow::Result<&'static str, WeldsError> {
+        Ok(match key {
+            FilterFunctionKey::CONTAINS => FILTER_CONTAINS_PART,
+            FilterFunctionKey::NOTCONTAINS => FILTER_NOTCONTAINS_PART,
+            FilterFunctionKey::EQUALS => FILTER_EQUALS_PART,
+            FilterFunctionKey::NOTEQUAL => FILTER_NOTEQUAL_PART,
+            FilterFunctionKey::STARTSWITH => FILTER_STARTSWITH_PART,
+            FilterFunctionKey::ENDSWITH => FILTER_ENDSWITH_PART,
+            FilterFunctionKey::LESSTHAN => FILTER_LESS_PART,
+            FilterFunctionKey::LESSTHANOREQUAL => FILTER_LESS_OR_EQUAL_PART,
+            FilterFunctionKey::GREATERTHAN => FILTER_GREATER_PART,
+            FilterFunctionKey::GREATERTHANOREQUAL => FILTER_GREATER_OR_EQUAL_PART,
+            FilterFunctionKey::BLANK => FILTER_BLANK_PART,
+            FilterFunctionKey::NOTBLANK => FILTER_NOTBLANK_PART,
+            _ => {
+                return Err(WeldsError::Other(anyhow::anyhow!("Invalid filter function")));
             }
-
-            if !foundFilterRules.is_empty() {
-                let mut index = 0;
-                for (columnLabel, filter) in foundFilterRules.iter() {
-                    let ref mut filterStruct = FilterStruct::default();
-                    filterStruct.column_label = columnLabel.clone();
-                    if
-                        filterConjunctions.is_some() &&
-                        !filterConjunctions.as_ref().unwrap().is_empty()
-                    {
-                        let logic;
-                        if 0 == index {
-                            logic = match filterConjunctions.as_ref().unwrap().iter().nth(0) {
-                                Some(logical) => Some(logical.clone()),
-                                None => None,
-                            };
-                        } else {
-                            logic = match
-                                filterConjunctions
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .nth(index - 1)
-                            {
-                                Some(logical) => Some(logical.clone()),
-                                None => None,
-                            };
-                        }
-
-                        filterStruct.logic = logic;
-                    }
-
-                    let tableCode = filter.table.to_uppercase().parse::<FilterTableKey>();
-                    let valueType = match tableCode {
-                        Ok(FilterTableKey::STR) => TEXT_VALUE,
-                        Ok(FilterTableKey::DATE) => DATETIME_VALUE,
-                        Ok(FilterTableKey::BOOL) => BOOL_VALUE,
-                        Ok(FilterTableKey::INTEGER) => NUMBER_VALUE,
-                        Ok(FilterTableKey::FLOAT) => NUMBER_VALUE,
-                        Ok(FilterTableKey::ENUM) => ENUM_VALUE,
-                        Ok(FilterTableKey::FORM) => FORMFORM_VALUE,
-                        _ => {
-                            return Err(
-                                WeldsError::Other(
-                                    anyhow::anyhow!(
-                                        "Filter table key is invalid: {:?}",
-                                        filter.table
-                                    )
-                                )
-                            );
-                        }
-                    };
-
-                    buildFilterFunctionConditions(&filter.rule, valueType, filterStruct)?;
-                    let strRepresentation = serde_json::to_string(filterStruct);
-                    if let Ok(representation) = strRepresentation.as_ref() {
-                        filters.push(representation.clone());
-                    }
-
-                    index += 1;
-                }
-            }
-        }
-
-        Ok(!foundFilterRules.is_empty())
+        })
     }
 
-    fn buildSqlTableFilterQueryByName(
-        rootRules: &Vec<(String, ColumnFilter)>,
-        filterConjunctions: Option<&Vec<String>>,
-        filters: &mut Vec<String>
-    ) -> anyhow::Result<bool, WeldsError> {
-        let foundFilterRules = rootRules
-            .iter()
-            .filter(|x| { x.1.type_field.eq(&PivotColumnType::Name.to_string().to_lowercase()) })
-            .collect::<Vec<_>>();
-
-        if !foundFilterRules.is_empty() {
-            if
-                filterConjunctions.is_some() &&
-                rootRules.len() - 1 != filterConjunctions.as_ref().unwrap().len()
-            {
-                return Err(
-                    WeldsError::Other(
-                        anyhow::anyhow!(
-                            "The number of id filter conditions does not match the number of filter rules"
-                        )
-                    )
-                );
+    fn resolve_value_type(
+        filter_type: PivotColumnType,
+        column_label: &str,
+        table: &str
+    ) -> anyhow::Result<ValueType, WeldsError> {
+        let result = match filter_type {
+            PivotColumnType::NAME => Ok(ValueType::Static(column_label.to_string())),
+            PivotColumnType::ID => {
+                let table_code = table.to_uppercase().parse::<FilterTableKey>();
+                let result = match table_code {
+                    Ok(FilterTableKey::STR) => Ok(ValueType::Text),
+                    Ok(FilterTableKey::DATE) => Ok(ValueType::DateTime),
+                    Ok(FilterTableKey::BOOL) => Ok(ValueType::Bool),
+                    Ok(FilterTableKey::INTEGER | FilterTableKey::FLOAT) => Ok(ValueType::Number),
+                    Ok(FilterTableKey::ENUM) => Ok(ValueType::Enum),
+                    Ok(FilterTableKey::FORM) => Ok(ValueType::Form),
+                    _ => Err(WeldsError::Other(anyhow::anyhow!("Invalid table key: {}", table))),
+                };
+                result
             }
+            PivotColumnType::Unknown =>
+                Err(WeldsError::Other(anyhow::anyhow!("Unknown filter type"))),
+        };
 
-            if !foundFilterRules.is_empty() {
-                let mut index = 0;
-                for (columnLabel, filter) in foundFilterRules.iter() {
-                    let valueType = columnLabel.to_string();
-                    let ref mut filterStruct = FilterStruct::default();
-                    filterStruct.column_label = "STATIC".to_string();
-                    if
-                        filterConjunctions.is_some() &&
-                        !filterConjunctions.as_ref().unwrap().is_empty()
-                    {
-                        let logic;
-                        if 0 == index {
-                            logic = match filterConjunctions.as_ref().unwrap().iter().nth(0) {
-                                Some(logical) => Some(logical.clone()),
-                                None => None,
-                            };
-                        } else {
-                            logic = match
-                                filterConjunctions
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .nth(index - 1)
-                            {
-                                Some(logical) => Some(logical.clone()),
-                                None => None,
-                            };
-                        }
-
-                        filterStruct.logic = logic;
-                    }
-
-                    buildFilterFunctionConditions(&filter.rule, &valueType, filterStruct)?;
-                    let strRepresentation = serde_json::to_string(filterStruct);
-                    if let Ok(representation) = strRepresentation.as_ref() {
-                        filters.push(representation.clone());
-                    }
-                    index += 1;
-                }
-            }
-        }
-
-        Ok(!foundFilterRules.is_empty())
+        result
     }
 
-    pub(crate) fn buildSqlTableFilterQuery(
-        sqlQuery: &mut String,
-        runFilters: bool,
-        filterQuery: Option<&FilterRoot>
-    ) -> anyhow::Result<String, WeldsError> {
-        let mut filterConjunctions = None;
-        let mut filterrules = None;
+    // =========================
+    // SQL Helpers
+    // =========================
+    fn apply_filter_conditions_builder(builder: &mut SqlBuilder, value: &str) {
+        builder.replace(FILTER_CONDITION_KEY, value);
+    }
 
-        if runFilters && filterQuery.is_some() {
-            filterrules = getFilterruleQueryValueByColumn(
-                filterQuery.unwrap(),
-                &mut filterConjunctions
-            );
+    fn apply_sorting_builder(
+        builder: &mut SqlBuilder,
+        root: &FilterRoot
+    ) -> anyhow::Result<(), WeldsError> {
+        let order = root.tablefilterquery.properties.sorting
+            .as_ref()
+            .and_then(|s| {
+                ColumnSort::build(&s.type_field, &format!("{}+{}", s.column, s.order))
+            })
+            .map(|sort| {
+                let direction = match sort.rule {
+                    SortRule::ASC => "ASC",
+                    SortRule::DESC => "DESC",
+                    _ => {
+                        return None;
+                    }
+                };
+
+                if sort.type_field.eq(&PivotColumnType::ID.to_string().to_lowercase()) {
+                    Some(
+                        format!(
+                            "ORDER BY {}.{} {}",
+                            VALUE_PREFIX,
+                            format!("[{}]", sort.columnName),
+                            direction
+                        )
+                    )
+                } else {
+                    Some(format!("ORDER BY {}.{} {}", VALUE_PREFIX, sort.columnName, direction))
+                }
+            })
+            .flatten();
+
+        let fallback = format!("{}.{}", VALUE_PREFIX, DEFAULT_ORDER_COLUMN);
+
+        builder.replace(
+            ORDERING_KEY,
+            order.unwrap_or_else(|| format!("ORDER BY {}", fallback)).as_str()
+        );
+
+        Ok(())
+    }
+
+    fn apply_pagination_builder(
+        builder: &mut SqlBuilder,
+        root: &FilterRoot
+    ) -> anyhow::Result<(), WeldsError> {
+        let mut sql = String::new();
+
+        if let Some(start) = &root.tablefilterquery.properties.startrow {
+            sql.push_str(&format!("OFFSET {} ROWS\n", start.minimum));
         }
 
-        if runFilters {
-            if let Some(filterRoot) = filterQuery {
-                let ref mut filters = Vec::new();
-                let mut hasBuildFilterrulesQuery = 0;
-                if let Some(filterRules) = filterrules.as_ref() {
-                    let hasFilterById = buildSqlTableFilterQueryById(
-                        &filterRules,
-                        filterConjunctions.as_ref(),
-                        filters
-                    )?;
-
-                    hasBuildFilterrulesQuery += hasFilterById as usize;
-
-                    let hasFilterByName = buildSqlTableFilterQueryByName(
-                        &filterRules,
-                        filterConjunctions.as_ref(),
-                        filters
-                    )?;
-
-                    hasBuildFilterrulesQuery += hasFilterByName as usize;
-                }
-
-                if hasBuildFilterrulesQuery > 0 {
-                    let filterConditions = filters
-                        .iter()
-                        .map(|x| x.clone())
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    buildFilterQuerySequence(
-                        sqlQuery,
-                        FILTER_CONDITION_KEY,
-                        Some(&filterConditions)
-                    );
-                } else {
-                    buildFilterQuerySequence(sqlQuery, FILTER_CONDITION_KEY, None);
-                }
-
-                let mut sortColumn: Option<ColumnSort> = None;
-                let ref mut orderingBy = String::default();
-                if let Some(sorting) = filterRoot.tablefilterquery.properties.sorting.as_ref() {
-                    sortColumn = ColumnSort::build(
-                        &sorting.type_field,
-                        &format!("{}+{}", sorting.column, sorting.order)
-                    );
-                    if let Some(sort) = sortColumn.as_ref() {
-                        let sortRule = match sort.rule {
-                            SortRule::ASC => SORT_ASC_PART,
-                            SortRule::DESC => SORT_DESC_PART,
-                            _ => {
-                                return Err(
-                                    WeldsError::Other(
-                                        anyhow::anyhow!("Sort rule was invalid: is {}", sort.rule)
-                                    )
-                                );
-                            }
-                        };
-                        *orderingBy = sortRule.format(
-                            &[format!("{}.{}", VALUE_PREFIX, &sort.columnName)]
-                        );
-                        if sort.type_field.eq(&PivotColumnType::Id.to_string().to_lowercase()) {
-                            *orderingBy = sortRule.format(
-                                &[format!("{}.[{}]", VALUE_PREFIX, &sort.columnName)]
-                            );
-                        }
-                    }
-                }
-
-                let mut rowLimitations = string_builder::Builder::default();
-                let mut startrow = 1;
-                if let Some(start) = filterRoot.tablefilterquery.properties.startrow.as_ref() {
-                    startrow = start.minimum;
-                    if startrow < 1 {
-                        startrow = 1;
-                    }
-
-                    if startrow >= 1 {
-                        let offset = STARTROW_PART.format(&[&(startrow - 1).to_string()]);
-                        rowLimitations.append(format!("{}\n", offset));
-                    } else {
-                        return Err(
-                            WeldsError::Other(
-                                anyhow::anyhow!(
-                                    "Start row must not less then 1 but is {}",
-                                    startrow
-                                )
-                            )
-                        );
-                    }
-                }
-
-                if let Some(endrow) = filterRoot.tablefilterquery.properties.endrow.as_ref() {
-                    if endrow.maximum >= startrow {
-                        let fetchNext = ENDROW_PART.format(
-                            &[&(endrow.maximum - startrow + 1).to_string()]
-                        );
-                        rowLimitations.append(format!("\t\t{}\n", fetchNext));
-                    } else {
-                        return Err(
-                            WeldsError::Other(
-                                anyhow::anyhow!(
-                                    "End row must not less then startrow but is {}",
-                                    endrow.maximum
-                                )
-                            )
-                        );
-                    }
-                }
-
-                if sortColumn.is_some() {
-                    buildFilterQuerySequence(sqlQuery, ORDERING_KEY, Some(orderingBy));
-                } else {
-                    let ref orderBy = ORDER_BY_PART.format(
-                        &[format!("{}.{}", VALUE_PREFIX, &DEFAULT_ORDER_COLUMN)]
-                    );
-                    buildFilterQuerySequence(sqlQuery, ORDERING_KEY, Some(orderBy));
-                }
-
-                buildFilterQuerySequence(
-                    sqlQuery,
-                    ROW_LIMITATION_KEY,
-                    Some(&rowLimitations.string().unwrap_or_default())
-                );
-            }
+        if let Some(end) = &root.tablefilterquery.properties.endrow {
+            sql.push_str(&format!("FETCH NEXT {} ROWS ONLY", end.maximum));
         }
 
-        Ok(sqlQuery.clone())
+        builder.replace(ROW_LIMITATION_KEY, &sql);
+
+        Ok(())
     }
 }

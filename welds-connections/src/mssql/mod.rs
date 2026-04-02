@@ -1,13 +1,13 @@
-use super::transaction::{TransT, Transaction};
+use super::transaction::{ TransT, Transaction };
 use super::Row;
 use super::TransactStart;
-use super::{Client, Param};
+use super::{ Client, Param };
 use crate::errors::Result;
 use crate::ExecuteResult;
 use async_trait::async_trait;
 use std::sync::Arc;
 
-use tiberius::{Config, ToSql};
+use tiberius::{ Config, ToSql };
 mod pool;
 use pool::Pool;
 
@@ -65,7 +65,7 @@ impl Client for MssqlClient {
 
     async fn fetch_many<'s, 'args, 't>(
         &self,
-        args: &[crate::Fetch<'s, 'args, 't>],
+        args: &[crate::Fetch<'s, 'args, 't>]
     ) -> Result<Vec<Vec<Row>>> {
         let conn = self.pool.get().await?;
         conn.fetch_many(args).await
@@ -80,10 +80,7 @@ pub trait MssqlParam {
     fn add_param<'a>(&'a self, args: Vec<&'a dyn ToSql>) -> Vec<&'a dyn ToSql>;
 }
 
-impl<T> MssqlParam for T
-where
-    T: 'static + ToSql,
-{
+impl<T> MssqlParam for T where T: Clone + 'static + ToSql {
     fn add_param<'a>(&'a self, mut args: Vec<&'a dyn ToSql>) -> Vec<&'a dyn ToSql> {
         args.push(self);
         args

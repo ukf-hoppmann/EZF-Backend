@@ -1,61 +1,83 @@
 //! # Database Module
 //!
-//! This module provides abstractions and utilities for interacting with different database backends,
-//! including MsSql, MySql, and ODBC. It defines common constants, enums for filtering and sorting,
-//! and worker modules for each supported database type. The module is designed to be feature-gated
-//! so that only the required database backends are compiled and included.
+//! This module provides abstractions and utilities for interacting with various database backends,
+//! including MsSql, MySql, and Odbc. It defines common constants, enums, data structures, and
+//! builder patterns for constructing SQL queries and managing database connections.
 //!
-//! ## Modules
-//! - `Filter`: Filtering utilities and types.
-//! - `MsSql`: MsSql-specific configuration and connection logic.
-//! - `MySql`: MySql-specific configuration and connection logic.
-//! - `Odbc`: ODBC-specific configuration and connection logic.
+//! ## Submodules
+//! - `Filter`: Filtering logic and types.
+//! - `MsSql`: Microsoft SQL Server specific logic and connection management.
+//! - `MySql`: MySQL specific logic and connection management.
+//! - `Odbc`: ODBC generic database connection logic.
 //!
 //! ## Constants
 //! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common database connection keys.
+//! - `TEXT_VALUE`, `BOOL_VALUE`, `NUMBER_VALUE`, `ENUM_VALUE`, `DATETIME_VALUE`, `FORMFORM_VALUE`: Value type keys for serialization and query building.
 //!
 //! ## Enums
-//! - `FilterTableKey`: Represents the type of filterable table columns.
-//! - `UriQueryKey`: Represents keys used in URI queries for filtering and data selection.
-//! - `PivotColumnType`: Represents types of pivot columns.
-//! - `SortRule`: Represents sorting rules (ascending, descending, unknown).
-//! - `LogicalConjunctionKey`: Represents logical conjunctions (AND, OR, unknown).
-//! - `FilterFunctionKey`: Represents filtering functions (e.g., CONTAINS, EQUALS, etc.).
+//! - `FilterTableKey`: Represents filterable table column types.
+//! - `UriQueryKey`: Represents keys used in URI queries.
+//! - `PivotColumnType`: Types of pivot columns.
+//! - `SortRule`: Sorting rules (ASC, DESC, Unknown).
+//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, Unknown).
+//! - `FilterFunctionKey`: Filtering functions (CONTAINS, EQUALS, etc.).
+//! - `ValueType`: Represents the type of a value in a filter or query.
 //!
-//! ## Worker Modules
+//! ## Data Structures
+//! - `FilterStruct`: Represents a filter with a column label, logic, and conditions.
+//! - `Condition`: Represents a single filter condition.
+//! - `SqlBuilder`: Utility for building SQL queries with parameter substitution.
 //!
-//! ### MsSqlWorker (feature = "db_mssql")
-//! Provides MsSql-specific connection management, query execution, and filter/sort utilities.
-//! - `ColumnSort`, `ColumnFilter`: Helper structs for sorting and filtering columns.
-//! - Functions for establishing/removing connectors, executing queries, and building filter/sort expressions.
+//! ## MsSqlWorker (feature = "db_mssql")
+//! Provides functions and types for working with Microsoft SQL Server, including:
+//! - Connection management
+//! - Query building and execution (sync and async)
+//! - Filter and sort rule parsing
+//! - Data fetching utilities
 //!
-//! ### MySqlWorker (feature = "db_mysql")
-//! Provides MySql-specific connection management and query execution utilities.
-//! - Functions for establishing/removing connectors, executing queries, and building SQL expressions.
+//! ## MySqlWorker (feature = "db_mysql")
+//! Provides functions for working with MySQL, including:
+//! - Connection management
+//! - Query building and execution
+//! - Data fetching utilities
 //!
-//! ### ODBClWorker (feature = "db_odbc")
-//! Provides ODBC-specific connection management and query execution utilities.
-//! - Functions for establishing connectors (autocommit on/off), executing queries, and checking connection status.
+//! ## ODBClWorker (feature = "db_odbc")
+//! Provides functions for working with ODBC-compatible databases, including:
+//! - Connection management (autocommit on/off)
+//! - Query execution and data fetching
 //!
 //! ## Utility Functions
-//! - `testConnection`: Attempts to establish a connection to the configured database backend(s) and returns `true` if successful.
+//! - `testConnection`: Attempts to establish a connection to the configured database backend(s) and returns whether the connection was successful.
 //!
-//! ## Feature Flags
-//! - `db_mssql`: Enables MsSql support.
-//! - `db_mysql`: Enables MySql support.
-//! - `db_odbc`: Enables ODBC support.
+//! ## Features
+//! - Conditional compilation is used to include/exclude code for specific database backends via Cargo features: `db_mssql`, `db_mysql`, `db_odbc`.
+//!
+//! ## Dependencies
+//! - `serde`: For serialization and deserialization of filter structures.
+//! - `welds_connections`: For database parameter and connection abstractions.
+//! - `sqlx`, `odbc`: For backend-specific database operations.
 //!
 //! ## Usage
-//! Enable the desired database backend via Cargo features and use the corresponding worker module to manage connections and execute queries.
+//! Import the relevant submodule and use the provided connection factories and query builders to interact with your database backend of choice.
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
 
+use serde::{ Deserialize, Serialize };
+use welds_connections::{ Param };
+
 pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
+
+pub(crate) const TEXT_VALUE: &'static str = "textValue";
+pub(crate) const BOOL_VALUE: &'static str = "boolValue";
+pub(crate) const NUMBER_VALUE: &'static str = "numberValue";
+pub(crate) const ENUM_VALUE: &'static str = "enumValue";
+pub(crate) const DATETIME_VALUE: &'static str = "dateValue";
+pub(crate) const FORMFORM_VALUE: &'static str = "formFormValue";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -88,8 +110,8 @@ custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum PivotColumnType {
         Unknown = 0x0,
-        Name = 0x1,
-        Id = 0x2,
+        NAME = 0x1,
+        ID = 0x2,
     }
 }
 
@@ -130,6 +152,68 @@ custom_derive! {
         GREATERTHANOREQUAL = 0x10,
         BLANK = 0x11,
         NOTBLANK = 0x12,
+    }
+}
+
+#[derive(Debug, Clone, Hash, Eq, PartialEq)]
+pub(crate) enum ValueType {
+    Text,
+    Bool,
+    Number,
+    Enum,
+    DateTime,
+    Form,
+    Static(String),
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FilterStruct {
+    pub column_label: String,
+    pub logic: Option<String>,
+    pub conditions: Vec<Condition>,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Condition {
+    pub json_key: String,
+    pub operator: String,
+    pub value: Option<String>,
+}
+
+impl ValueType {
+    fn as_str(&self) -> &str {
+        match self {
+            ValueType::Text => TEXT_VALUE,
+            ValueType::Bool => BOOL_VALUE,
+            ValueType::Number => NUMBER_VALUE,
+            ValueType::Enum => ENUM_VALUE,
+            ValueType::DateTime => DATETIME_VALUE,
+            ValueType::Form => FORMFORM_VALUE,
+            ValueType::Static(v) => v,
+        }
+    }
+}
+
+pub(crate) struct SqlBuilder {
+    pub sql: String,
+    pub params: Vec<Box<dyn Param + Sync>>,
+}
+
+impl SqlBuilder {
+    pub(crate) fn new(base: &str) -> Self {
+        Self { sql: base.to_string(), params: Vec::new() }
+    }
+
+    pub(crate) fn push_param(&mut self, value: Box<dyn Param + Sync>) -> String {
+        self.params.push(value);
+        format!("@p{}", self.params.len())
+    }
+
+    pub(crate) fn replace(&mut self, key: &str, value: &str) {
+        let token = format!("{{{}}}", key);
+        self.sql = self.sql.replace(&token, value);
     }
 }
 
@@ -201,7 +285,7 @@ pub mod MsSqlWorker {
 
             this.index = index;
             this.table = table.to_lowercase();
-            this.type_field = type_field.to_lowercase();
+            this.type_field = type_field.to_uppercase();
             let mut logicalKey = LogicalConjunctionKey::Unknown;
             if rules.contains(&LogicalConjunctionKey::AND.to_string().to_uppercase()) {
                 logicalKey = LogicalConjunctionKey::AND;
@@ -378,7 +462,7 @@ pub mod MsSqlWorker {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let ref filterExpression =
-            crate::Database::MsSql::Engine::MsSqlQueryFactory::buildSqlTableFilterQuery(
+            crate::Database::MsSql::Engine::ms_sql_query_factory::build_query(
                 sqlQuery,
                 runFilters,
                 filterQuery
@@ -388,10 +472,10 @@ pub mod MsSqlWorker {
             "Generated filter sql script for process view: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&filterExpression]
+            &[&filterExpression.sql]
         );
 
-        fetchDataAsync::<T>(filterExpression, &[], connector).await
+        fetchDataAsync::<T>(&filterExpression.sql, &[], connector).await
     }
 }
 

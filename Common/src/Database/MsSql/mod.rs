@@ -67,7 +67,8 @@ pub(crate) mod MsSqlConfigFactory {
 pub(crate) mod MsSqlConnectionFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Connector::MsSqlConnection::DbConnection;
-    use crate::Database::MsSql::Engine::MsSqlQueryFactory;
+    use crate::Database::MsSql::Engine::ms_sql_query_factory::{ self };
+    use crate::Database::SqlBuilder;
     use std::sync::{ Mutex, OnceLock };
     use welds::state::DbState;
     use welds::{ Client, Row, TransactStart, WeldsError };
@@ -141,7 +142,13 @@ pub(crate) mod MsSqlConnectionFactory {
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
-            let result = MsSqlQueryFactory::LoadData::<T>(sql, params, connector).await;
+
+            let mut builder = SqlBuilder::new(sql);
+            for param in params.into_iter() {
+                builder.push_param(param.clone_box());
+            }
+
+            let result = ms_sql_query_factory::load_data::<T>(&builder, connector).await;
             if result.is_ok() {
                 transaction.commit().await?;
             } else {
@@ -163,7 +170,13 @@ pub(crate) mod MsSqlConnectionFactory {
     {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
-        let result = MsSqlQueryFactory::LoadData::<T>(sql, params, connector).await;
+
+        let mut builder = SqlBuilder::new(sql);
+        for param in params.into_iter() {
+            builder.push_param(param.clone_box());
+        }
+
+        let result = ms_sql_query_factory::load_data::<T>(&builder, connector).await;
         result
     }
 
@@ -176,7 +189,13 @@ pub(crate) mod MsSqlConnectionFactory {
         let _data = s.inner.lock().unwrap();
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
-            let result = MsSqlQueryFactory::Execute(sql, params, &transaction).await;
+
+            let mut builder = SqlBuilder::new(sql);
+            for param in params.into_iter() {
+                builder.push_param(param.clone_box());
+            }
+
+            let result = ms_sql_query_factory::execute(&builder, &transaction).await;
             if result.is_ok() {
                 transaction.commit().await?;
             } else {
@@ -195,7 +214,13 @@ pub(crate) mod MsSqlConnectionFactory {
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
         let s = getInstance();
         let _data = s.inner.lock().unwrap();
-        let result = MsSqlQueryFactory::Execute(sql, params, connector).await;
+
+        let mut builder = SqlBuilder::new(sql);
+        for param in params.into_iter() {
+            builder.push_param(param.clone_box());
+        }
+
+        let result = ms_sql_query_factory::execute(&builder, connector).await;
         result
     }
 
