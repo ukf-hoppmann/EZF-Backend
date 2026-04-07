@@ -40,18 +40,18 @@
 ///
 /// Uses the application's logging system to output debug and error information during the validation process.
 use crate::Interfaces::IDynamic::IDynamic;
-use base64::{
-    engine::general_purpose::{self},
-    Engine as _,
-};
+use base64::{ engine::general_purpose::{ self }, Engine as _ };
 use jsonwebtoken::{
-    decode, decode_header,
+    decode,
+    decode_header,
     errors::ErrorKind,
-    jwk::{AlgorithmParameters, JwkSet},
-    DecodingKey, TokenData, Validation,
+    jwk::{ AlgorithmParameters, JwkSet },
+    DecodingKey,
+    TokenData,
+    Validation,
 };
-use serde_json::{json, Value};
-use std::{any::Any, collections::HashMap};
+use serde_json::{ json, Value };
+use std::{ any::Any, collections::HashMap };
 
 #[derive(Default)]
 pub struct UserAuthManager {}
@@ -90,7 +90,7 @@ impl UserAuthManager {
     pub fn decoder(
         jwt: &str,
         audienceId: &str,
-        publickey: &str,
+        publickey: &str
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
         let splitter = jwt.split_once('=');
         let mut signature = None;
@@ -112,11 +112,15 @@ impl UserAuthManager {
                                     .collect();
                                 signature = Some(signature_hex_str);
                             }
-                            Err(e) => return Err(ErrorKind::Base64(e)),
+                            Err(e) => {
+                                return Err(ErrorKind::Base64(e));
+                            }
                         }
                     }
                 }
-                Err(e) => return Err(e.into_kind()),
+                Err(e) => {
+                    return Err(e.into_kind());
+                }
             }
 
             return UserAuthManager::validator(TOKEN, audienceId, signature.as_ref(), publickey);
@@ -129,18 +133,20 @@ impl UserAuthManager {
         token: &str,
         audienceId: &str,
         signature: Option<&String>,
-        publickey: &str,
+        publickey: &str
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
         crate::Logging::Logger::Log::Dump(
             "JWT signature: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&format!("\x1b[34m{}\x1b[0m", signature.unwrap(),)],
+            &[&format!("\x1b[34m{}\x1b[0m", signature.unwrap())]
         );
 
         let header = match decode_header(token) {
             Ok(hdr) => hdr,
-            Err(e) => return Err(e.into_kind()),
+            Err(e) => {
+                return Err(e.into_kind());
+            }
         };
 
         let Some(kid) = header.kid else {
@@ -151,16 +157,20 @@ impl UserAuthManager {
             return Err(ErrorKind::InvalidKeyFormat);
         };
 
-        let jwks: JwkSet = match serde_json::from_value(json!({
+        let jwks: JwkSet = match
+            serde_json::from_value(
+                json!({
             "keys": [{ "kty": "RSA", "alg": "RS256", "kid": kid, "e" : "AQAB", "n" : x5t}]
-        })) {
+        })
+            )
+        {
             Ok(jwks) => jwks,
             Err(e) => {
                 crate::Logging::Logger::Log::Dump(
                     "Error parsing JWK set: {}",
                     crate::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&format!("\x1b[31m{}\x1b[0m", e,)],
+                    &[&format!("\x1b[31m{}\x1b[0m", e)]
                 );
                 return Err(ErrorKind::InvalidAlgorithm);
             }
@@ -174,30 +184,67 @@ impl UserAuthManager {
         validation.set_audience(&[audienceId]);
         validation.validate_exp = false;
 
-        let pem = format!(
-            "-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----",
-            publickey
-        );
+        let pem = format!("-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----", publickey);
 
         let decodingkey = DecodingKey::from_rsa_pem(pem.as_bytes()).map_err(|e| e.into_kind())?;
-        if decode::<HashMap<String, serde_json::Value>>(token, &decodingkey, &validation).is_ok() {
-            let decoding_key_result = match &jwk.algorithm {
-                AlgorithmParameters::RSA(rsa) => DecodingKey::from_rsa_components(&rsa.n, &rsa.e),
-                _ => unreachable!("algorithm should be a RSA"),
-            };
-
-            if let Ok(decoding_key) = decoding_key_result {
-                validation.insecure_disable_signature_validation();
-                let jwtTokenResult =
-                    decode::<HashMap<String, serde_json::Value>>(token, &decoding_key, &validation);
-                if let Ok(parsedToken) = jwtTokenResult {
-                    return Ok(parsedToken);
-                } else {
-                    return Err(ErrorKind::InvalidToken);
-                }
+        let _ = match
+            decode::<HashMap<String, serde_json::Value>>(token, &decodingkey, &validation)
+        {
+            Ok(data) => {
+                crate::Logging::Logger::Log::Dump(
+                    "Decoded token data result: {}",
+                    crate::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Debug,
+                    &[&format!("\x1b[35m{:?}\x1b[0m", data)]
+                );
+                data
             }
-        }
+            Err(e) => {
+                crate::Logging::Logger::Log::Dump(
+                    "Error decoding JWT: {}",
+                    crate::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&format!("\x1b[31m{}\x1b[0m", e)]
+                );
+                return Err(e.into_kind());
+            }
+        };
 
-        Err(ErrorKind::InvalidAlgorithmName)
+        let decoding_key_result = match &jwk.algorithm {
+            AlgorithmParameters::RSA(rsa) => DecodingKey::from_rsa_components(&rsa.n, &rsa.e),
+            _ => unreachable!("algorithm should be a RSA"),
+        };
+
+        let decoding_key = match decoding_key_result {
+            Ok(key) => key,
+            Err(e) => {
+                crate::Logging::Logger::Log::Dump(
+                    "Error creating decoding key: {}",
+                    crate::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&format!("\x1b[31m{}\x1b[0m", e)]
+                );
+                return Err(e.into_kind());
+            }
+        };
+
+        validation.insecure_disable_signature_validation();
+
+        let parsedToken = match
+            decode::<HashMap<String, serde_json::Value>>(token, &decoding_key, &validation)
+        {
+            Ok(data) => data,
+            Err(e) => {
+                crate::Logging::Logger::Log::Dump(
+                    "Error validating decoding key: {}",
+                    crate::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&format!("\x1b[31m{}\x1b[0m", e)]
+                );
+                return Err(e.into_kind());
+            }
+        };
+
+        Ok(parsedToken)
     }
 }
