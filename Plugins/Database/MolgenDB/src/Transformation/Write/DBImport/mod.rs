@@ -1,472 +1,416 @@
-//! This module provides functions for importing and managing form values, process values, enum options, and field options in the database.
+//! This module provides functionality for importing and managing datasets, patients, and process templates
+//! in the MolgenDB database. It includes helper functions for constructing and executing database queries
+//! and write expressions, as well as utilities for handling form values, enum options, and field options.
 //!
 //! # Modules
 //! - `DatasetImporter`: Handles dataset import logic.
-//! - `Patient`: Handles patient-related database operations.
-//! - `ProcessDataset`: Handles processing of datasets.
-//! - `ProcessTemplatesLoader`: Loads process templates.
+//! - `Patient`: Manages patient-related database operations.
+//! - `ProcessDataset`: Handles process dataset operations.
+//! - `ProcessTemplatesLoader`: Loads process templates into the database.
+//!
+//! # Structs
+//! - `ValueContext`: Context for value operations, including user, patient, process, and transaction information.
+//! - `Creator`: Represents a creator entity with metadata such as username, API key, and timestamps.
 //!
 //! # Functions
-//!
-//! ## `CreateFormValueTuples`
-//! Converts a `DbState<FormValueIdResultData>` into a tuple containing form value ID, creator, and timestamps.
-//!
-//! ## `FetchFormValueId`
-//! Extracts the form value ID from a tuple returned by `CreateFormValueTuples`.
-//!
-//! ## `FetchFormValueData`
-//! Fetches or creates process and form value IDs as needed, updating or inserting records in the database as appropriate. Handles transaction logic for process and form values, including step management and timestamping.
-//!
-//! ## `InsertFormFormValues`
-//! Inserts child form values for a given field, handling field options and ensuring correct relationships between parent and child form values.
-//!
-//! ## `ImportEnumOptions`
-//! Imports enum options for a field, inserting new options if they do not exist and updating their active status as needed.
-//!
-//! ## `ImportFieldOptions`
-//! Imports field options for a field, inserting new options if they do not exist and updating their active status as needed.
+//! - `get_query_expression`: Retrieves a query expression string for a given query type.
+//! - `get_write_expression`: Retrieves a write expression string for a given write type.
+//! - `create_form_value_tuple`: Constructs a tuple from form value result data.
+//! - `fetch_form_value_id`: Extracts the form value ID from a tuple.
+//! - `current_utc_naive`: Returns the current UTC time as a `NaiveDateTime`.
+//! - `fetch_form_value_data`: Fetches or inserts form value data, updating process values as needed.
+//! - `insert_form_form_values`: Inserts form-form value relationships, handling parent-child associations.
+//! - `import_enum_options`: Imports enum options for a field, inserting new options as needed.
+//! - `import_field_options`: Imports field options for a field, inserting new options as needed.
 //!
 //! # Dependencies
 //! - Uses `chrono` for date and time handling.
-//! - Uses `welds` for database state and client management.
-//! - Relies on custom modules for data access, entities, and infrastructure.
+//! - Uses `serde` for serialization and deserialization.
+//! - Relies on the `welds` crate for database state and error handling.
+//! - Integrates with custom modules for database access, entities, and infrastructure.
 //!
 //! # Errors
-//! Functions return `anyhow::Result` with `WeldsError` for error handling, particularly for database operation failures.
+//! Functions return `WeldsError` on failure, typically when required data is missing or database operations fail.
 pub(crate) mod DatasetImporter;
 pub(crate) mod Patient;
 pub(crate) mod ProcessDataset;
 pub(crate) mod ProcessTemplatesLoader;
 
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::Scheme::{
-        EnumOptionsResultData, FieldOptionsByFieldIdResultData, FormIdByFormValueIdResultData,
-        FormValueIdResultData, ProcessValueIdByPatientIdAndProcessIdResultData,
+        EnumOptionsResultData,
+        FieldOptionsByFieldIdResultData,
+        FormIdByFormValueIdResultData,
+        FormValueIdResultData,
+        ProcessValueIdByPatientIdAndProcessIdResultData,
     },
 };
-use chrono::{NaiveDateTime, Timelike};
-use welds::{state::DbState, Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
-use Entities::Data::FieldCore::{EnumOption, FieldOption};
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use chrono::{ NaiveDateTime, Timelike };
+use serde::{ Deserialize, Serialize };
+use welds::{ state::DbState, Client, WeldsError };
+use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
+use Entities::Data::FieldCore::{ EnumOption, FieldOption };
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
-fn CreateFormValueTuples(
-    data: &DbState<FormValueIdResultData>,
-) -> (String, (String, (NaiveDateTime, NaiveDateTime))) {
-    (
-        data.id.clone(),
-        (data.createdBy.clone(), (data.createdAt, data.changedAt)),
-    )
+pub(crate) struct ValueContext<'a> {
+    pub user_id: &'a str,
+    pub patient_id: &'a mut String,
+    pub process_value_id: &'a str,
+    pub form_value_id: &'a str,
+    pub child_form_value_id: Option<&'a String>,
+    pub affected_rows: &'a mut u64,
+    pub transaction: &'a dyn Client,
 }
 
-pub(crate) fn FetchFormValueId(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime))),
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Creator {
+    pub id: String,
+    #[serde(rename = "username")]
+    pub username: String,
+    #[serde(rename = "first_name")]
+    pub first_name: String,
+    #[serde(rename = "last_name")]
+    pub last_name: String,
+    #[serde(rename = "api_key")]
+    pub api_key: Option<String>,
+    #[serde(rename = "created_by")]
+    pub created_by: String,
+    #[serde(rename = "created_at")]
+    pub created_at: NaiveDateTime,
+    #[serde(rename = "changed_at")]
+    pub changed_at: NaiveDateTime,
+}
+
+fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
+    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
+    })
+}
+
+fn get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
+    GetWriteExpression(&write_type.to_string()).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("- missing write expression for {}", write_type))
+    })
+}
+
+fn create_form_value_tuple(
+    data: &DbState<FormValueIdResultData>
+) -> (String, (String, (NaiveDateTime, NaiveDateTime))) {
+    (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
+}
+
+pub(crate) fn fetch_form_value_id(
+    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
 ) -> String {
     data.0.clone()
 }
 
-pub(crate) async fn FetchFormValueData(
+fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
+    let utc = chrono::Utc::now();
+    let time = chrono::NaiveTime
+        ::from_hms_milli_opt(utc.hour(), utc.minute(), utc.second(), utc.nanosecond() / 1_000_000)
+        .ok_or_else(||
+            WeldsError::InsertFailed("- failed to construct current UTC time".to_string())
+        )?;
+
+    Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
+}
+
+pub(crate) async fn fetch_form_value_data(
     new: bool,
     loading: bool,
-    affectedRows: &mut u64,
-    formId: &String,
-    formPosition: i32,
-    userId: &String,
-    processId: &mut String,
-    patientId: &mut String,
-    processValueId: &mut String,
-    insertFormvaluesExpression: &str,
-    insertProcessValuesExpression: &str,
-    updateProcessValuesExpression: &str,
-    transaction: &dyn Client,
+    affected_rows: &mut u64,
+    form_id: &str,
+    form_position: i32,
+    user_id: &str,
+    process_id: &mut String,
+    patient_id: &mut String,
+    process_value_id: &mut String,
+    insert_form_values_expression: &str,
+    insert_process_values_expression: &str,
+    update_process_values_expression: &str,
+    transaction: &dyn Client
 ) -> anyhow::Result<(String, (String, (NaiveDateTime, NaiveDateTime))), WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData.to_string(),
-    )
-    .unwrap();
-    let processValueIdResults = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-        &expression,
-        &[patientId, processId],
-        transaction,
-    )
-    .await?;
+    let process_value_query = get_query_expression(
+        QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
+    )?;
 
-    let foundProcessValueIdOption = processValueIdResults
-        .iter()
-        .enumerate()
-        .find(|s| s.1.id.eq(processValueId));
-    if let Some(foundProcessValueId) = foundProcessValueIdOption {
-        *processValueId = foundProcessValueId.1.id.clone();
+    let process_value_results = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
+        &process_value_query,
+        &[patient_id, process_id],
+        transaction
+    ).await?;
+
+    let found_process_value = process_value_results.iter().find(|row| row.id.eq(process_value_id));
+
+    if let Some(found) = found_process_value {
+        *process_value_id = found.id.clone();
     }
 
-    let ref mut created_at = None;
-    let isNew = new || foundProcessValueIdOption.is_none();
-    if isNew {
-        let utc = chrono::Utc::now();
-        let t = chrono::NaiveTime::from_hms_milli_opt(
-            utc.hour(),
-            utc.minute(),
-            utc.second(),
-            utc.nanosecond() / 1_000_000,
-        )
-        .unwrap();
-        *created_at = Some(chrono::NaiveDateTime::new(utc.date_naive(), t));
-        let transactionResult = executeAsync(
-            insertProcessValuesExpression,
-            &[
-                processValueId,
-                patientId,
-                processId,
-                &1, // current step
-                userId,
-                &created_at.unwrap(),
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows = transactionResult.rows_affected();
-        let processValueIdResults =
-            fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-                &expression,
-                &[patientId, processId],
-                transaction,
-            )
-            .await?;
-        let foundProcessValueIdOption = processValueIdResults
-            .iter()
-            .enumerate()
-            .find(|s| s.1.id.eq(processValueId));
-        if let Some(foundProcessValueId) = foundProcessValueIdOption {
-            *processValueId = foundProcessValueId.1.id.clone();
+    let user_id = &user_id.to_string();
+    let form_id = &form_id.to_string();
+
+    let is_new = new || found_process_value.is_none();
+
+    if is_new {
+        let created_at = current_utc_naive()?;
+
+        let result = executeAsync(
+            insert_process_values_expression,
+            &[process_value_id, patient_id, process_id, &1, user_id, &created_at],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
+
+        let refreshed = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
+            &process_value_query,
+            &[patient_id, process_id],
+            transaction
+        ).await?;
+
+        if let Some(found) = refreshed.iter().find(|row| row.id.eq(process_value_id)) {
+            *process_value_id = found.id.clone();
         }
-    } else {
-        let foundProcessValueIdOption = processValueIdResults
-            .iter()
-            .enumerate()
-            .find(|s| s.1.id.eq(processValueId));
-        if let Some(foundProcessValueId) = foundProcessValueIdOption {
-            *processValueId = foundProcessValueId.1.id.clone();
-            *patientId = foundProcessValueId.1.patientId.clone();
-            *processId = foundProcessValueId.1.processId.clone();
-            *created_at = Some(foundProcessValueId.1.createdAt);
-            if loading {
-                let currentStep = foundProcessValueId.1.currentStep;
-                let transactionResult = executeAsync(
-                    &updateProcessValuesExpression,
-                    &[processValueId, patientId, processId, &currentStep],
-                    transaction,
-                )
-                .await?;
-                *affectedRows = transactionResult.rows_affected();
-            } else {
-                let currentStep = formPosition + 1;
+    } else if let Some(found) = found_process_value {
+        *process_value_id = found.id.clone();
+        *patient_id = found.patientId.clone();
+        *process_id = found.processId.clone();
 
-                let transactionResult = executeAsync(
-                    &updateProcessValuesExpression,
-                    &[processValueId, patientId, processId, &currentStep],
-                    transaction,
-                )
-                .await?;
-                *affectedRows = transactionResult.rows_affected();
+        let current_step = if loading { found.currentStep } else { form_position + 1 };
 
-                let transactionResult = executeAsync(
-                    &insertProcessValuesExpression,
-                    &[
-                        processValueId,
-                        patientId,
-                        processId,
-                        &currentStep,
-                        userId,
-                        &created_at.unwrap(),
-                    ],
-                    transaction,
-                )
-                .await?;
-                *affectedRows += transactionResult.rows_affected();
-            }
+        let result = executeAsync(
+            update_process_values_expression,
+            &[process_value_id, patient_id, process_id, &current_step],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
+
+        if !loading {
+            let result = executeAsync(
+                insert_process_values_expression,
+                &[
+                    process_value_id,
+                    patient_id,
+                    process_id,
+                    &current_step,
+                    user_id,
+                    &found.createdAt,
+                ],
+                transaction
+            ).await?;
+            *affected_rows += result.rows_affected();
         }
     }
 
-    let expression =
-        GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
-    let mut formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
-        &expression,
-        &[patientId, processValueId, formId],
-        transaction,
-    )
-    .await?;
+    let form_value_query = get_query_expression(QueryType::QueryFormValueIdResultData)?;
+    let mut form_value_results = fetchDataAsync::<FormValueIdResultData>(
+        &form_value_query,
+        &[patient_id, process_value_id, form_id],
+        transaction
+    ).await?;
 
-    if formValueIdResults.is_empty() {
-        let transactionResult = executeAsync(
-            insertFormvaluesExpression,
-            &[processValueId, formId, patientId, userId],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+    if form_value_results.is_empty() {
+        let result = executeAsync(
+            insert_form_values_expression,
+            &[process_value_id, form_id, patient_id, user_id],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
 
-        formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
-            &expression,
-            &[patientId, processValueId, formId],
-            transaction,
-        )
-        .await?;
+        form_value_results = fetchDataAsync::<FormValueIdResultData>(
+            &form_value_query,
+            &[patient_id, process_value_id, form_id],
+            transaction
+        ).await?;
     }
 
-    let mut formValueResult = None;
-    if !formValueIdResults.is_empty() {
-        formValueResult = Some(formValueIdResults.first().unwrap());
-    }
+    let form_value = form_value_results
+        .first()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed("- form value ID not found after insertion".to_string())
+        })?;
 
-    if let Some(formValue) = formValueResult.as_ref() {
-        let resultData = formValue;
-        Ok(CreateFormValueTuples(resultData))
-    } else {
-        Err(WeldsError::InsertFailed(
-            "- Form value ID not found after insertion".to_string(),
-        ))
-    }
+    Ok(create_form_value_tuple(form_value))
 }
 
-pub(crate) async fn _InsertFormValuesById(
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    formValueId: &String,
-    userId: &String,
-    transaction: &dyn Client,
+pub(crate) async fn insert_form_form_values(
+    patient_id: &str,
+    process_value_id: &str,
+    form_id: &str,
+    parent_form_id: Option<&String>,
+    field_id: &str,
+    form_value_id: &str,
+    child_form_value_id: &str,
+    user_id: &str,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut affectedRows = 0;
+    let mut affected_rows = 0;
 
-    let expression =
-        GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
-    let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
-        &expression,
-        &[patientId, processValueId, formId],
-        transaction,
-    )
-    .await?;
+    if let Some(parent_form_id) = parent_form_id {
+        let insert_form_values_by_id_expression = get_write_expression(
+            WriteToDBType::InsertFormValuesById
+        )?;
 
-    let ref foundFormValueId = match formValueIdResults
-        .iter()
-        .find(|f| f.id.eq(&formValueId.to_lowercase()))
-    {
-        Some(f) => f.id.clone(),
-        None => formValueId.clone(),
-    };
+        let user_id = &user_id.to_string();
+        let form_id = &form_id.to_string();
+        let field_id = &field_id.to_string();
+        let patient_id = &patient_id.to_string();
+        let form_value_id = &form_value_id.to_string();
+        let process_value_id = &process_value_id.to_string();
+        let child_form_value_id = &child_form_value_id.to_string();
 
-    let insertFormValuesById =
-        GetWriteExpression(&WriteToDBType::InsertFormValuesById.to_string()).unwrap();
+        let result = executeAsync(
+            &insert_form_values_by_id_expression,
+            &[form_value_id, process_value_id, parent_form_id, patient_id, user_id],
+            transaction
+        ).await?;
+        affected_rows += result.rows_affected();
 
-    let transactionResult = executeAsync(
-        &insertFormValuesById,
-        &[foundFormValueId, processValueId, formId, patientId, userId],
-        transaction,
-    )
-    .await?;
-    affectedRows += transactionResult.rows_affected();
+        let query = get_query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
+        let form_id_result_data = fetchDataAsync::<FormIdByFormValueIdResultData>(
+            &query,
+            &[form_value_id],
+            transaction
+        ).await?;
 
-    Ok(affectedRows)
-}
-
-pub(crate) async fn InsertFormFormValues(
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    parentFormId: Option<&String>,
-    fieldId: &String,
-    formValueId: &String,
-    childFormValueId: &String,
-    userId: &String,
-    transaction: &dyn Client,
-) -> anyhow::Result<u64, WeldsError> {
-    let mut affectedRows = 0;
-
-    if let Some(parent_form_id) = parentFormId {
-        let insertFormValuesByIdExpression =
-            GetWriteExpression(&WriteToDBType::InsertFormValuesById.to_string()).unwrap();
-        let transactionResult = executeAsync(
-            &insertFormValuesByIdExpression,
-            &[
-                formValueId,
-                processValueId,
-                parent_form_id,
-                patientId,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        affectedRows += transactionResult.rows_affected();
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string()).unwrap();
-        let formIdResultData = fetchDataAsync::<FormIdByFormValueIdResultData>(
-            &expression,
-            &[formValueId],
-            transaction,
-        )
-        .await?;
-        let parentFormId = formIdResultData
+        let confirmed_parent_form_id = &form_id_result_data
             .iter()
             .find(|f| f.formId.eq(parent_form_id))
-            .unwrap()
-            .formId
-            .clone();
+            .map(|f| f.formId.clone())
+            .ok_or_else(|| {
+                WeldsError::InsertFailed(
+                    format!(
+                        "- parent form '{}' not found for form value '{}'",
+                        parent_form_id,
+                        form_value_id
+                    )
+                )
+            })?;
 
-        let childFormId = formId.clone();
+        let insert_form_form_values_expression = get_write_expression(
+            WriteToDBType::InsertFormFormValues
+        )?;
 
-        let insertFormFormValuesExpression =
-            GetWriteExpression(&WriteToDBType::InsertFormFormValues.to_string()).unwrap();
-
-        let transactionResult = executeAsync(
-            &insertFormFormValuesExpression,
+        let result = executeAsync(
+            &insert_form_form_values_expression,
             &[
-                formValueId,
-                &parentFormId,
-                childFormValueId,
-                &childFormId,
-                processValueId,
-                patientId,
-                fieldId,
-                userId,
+                form_value_id,
+                confirmed_parent_form_id,
+                child_form_value_id,
+                form_id,
+                process_value_id,
+                patient_id,
+                field_id,
+                user_id,
             ],
-            transaction,
-        )
-        .await?;
-        affectedRows += transactionResult.rows_affected();
+            transaction
+        ).await?;
+        affected_rows += result.rows_affected();
     }
 
-    Ok(affectedRows)
+    Ok(affected_rows)
 }
 
-pub(crate) async fn ImportEnumOptions(
-    insertEnumOptionExpression: &str,
-    fieldId: &String,
-    formId: &String,
-    userId: &String,
-    enumOptions: Option<&mut Vec<EnumOption>>,
-    transaction: &dyn Client,
+pub(crate) async fn import_enum_options(
+    insert_enum_option_expression: &str,
+    field_id: &str,
+    form_id: &str,
+    user_id: &str,
+    enum_options: Option<&mut Vec<EnumOption>>,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut affectedRows = 0;
-    match enumOptions {
-        Some(enums) => {
-            let expression =
-                GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
-            let optionResult = fetchDataAsync::<EnumOptionsResultData>(
-                &expression,
-                &[&false, fieldId, formId],
-                transaction,
-            )
-            .await?;
+    let mut affected_rows = 0;
 
-            for enumOption in enums.into_iter() {
-                let enumOptionId;
-                let foundEnumOptionId = optionResult
-                    .iter()
-                    .find(|s| s.id.eq(enumOption.id.as_ref().unwrap_or(&String::new())));
-                if foundEnumOptionId.is_none() {
-                    if enumOption.id.is_none() {
-                        enumOptionId = uuid::Uuid::new_v4().to_string();
-                    } else {
-                        enumOptionId = enumOption.id.as_ref().unwrap().clone();
-                    }
-                } else {
-                    enumOptionId = foundEnumOptionId.unwrap().id.clone();
-                }
+    let Some(enum_options) = enum_options else {
+        return Ok(affected_rows);
+    };
 
-                let active = match enumOption.active {
-                    Some(a) => a,
-                    None => {
-                        enumOption.active = Some(true);
-                        true
-                    }
-                };
+    let user_id = &user_id.to_string();
+    let form_id = &form_id.to_string();
+    let field_id = &field_id.to_string();
 
-                let transactionResult = executeAsync(
-                    insertEnumOptionExpression,
-                    &[
-                        &enumOptionId,
-                        fieldId,
-                        &enumOption.option,
-                        enumOption.position.as_ref().unwrap(),
-                        &active,
-                        userId,
-                    ],
-                    transaction,
+    let expression = get_query_expression(QueryType::QueryEnumOptionsResultData)?;
+    let option_result = fetchDataAsync::<EnumOptionsResultData>(
+        &expression,
+        &[&false, field_id, form_id],
+        transaction
+    ).await?;
+
+    for enum_option in enum_options.iter_mut() {
+        let enum_option_id = option_result
+            .iter()
+            .find(|row| row.id.eq(enum_option.id.as_ref().unwrap_or(&String::new())))
+            .map(|row| row.id.clone())
+            .unwrap_or_else(|| {
+                enum_option.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+            });
+
+        let active = *enum_option.active.get_or_insert(true);
+
+        let position = enum_option.position
+            .as_ref()
+            .ok_or_else(|| {
+                WeldsError::InsertFailed(
+                    format!("- enum option '{}' is missing position", enum_option.option)
                 )
-                .await?;
-                affectedRows += transactionResult.rows_affected();
-            }
-        }
-        _ => (),
+            })?;
+
+        let result = executeAsync(
+            insert_enum_option_expression,
+            &[&enum_option_id, field_id, &enum_option.option, position, &active, user_id],
+            transaction
+        ).await?;
+        affected_rows += result.rows_affected();
     }
 
-    Ok(affectedRows)
+    Ok(affected_rows)
 }
 
-pub(crate) async fn ImportFieldOptions(
-    insertFieldOptionExpression: &str,
-    fieldId: &String,
-    formId: &String,
-    userId: &String,
-    fieldOptions: Option<&mut Vec<FieldOption>>,
-    transaction: &dyn Client,
+pub(crate) async fn import_field_options(
+    insert_field_option_expression: &str,
+    field_id: &str,
+    form_id: &str,
+    user_id: &str,
+    field_options: Option<&mut Vec<FieldOption>>,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut affectedRows = 0;
-    match fieldOptions {
-        Some(fields) => {
-            let expression =
-                GetQueryExpression(&QueryType::QueryFieldOptionsByFieldIdResultData.to_string())
-                    .unwrap(); // GKO - TODO: Create separate query and result data for field options
-            let optionResult = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
-                &expression,
-                &[&false, fieldId, formId],
-                transaction,
-            )
-            .await?;
+    let mut affected_rows = 0;
 
-            for fieldOption in fields.into_iter() {
-                let fieldOptionId;
-                let foundFieldOptionId = optionResult
-                    .iter()
-                    .find(|s| s.id.eq(fieldOption.id.as_ref().unwrap_or(&String::new())));
-                if foundFieldOptionId.is_none() {
-                    if fieldOption.id.is_none() {
-                        fieldOptionId = uuid::Uuid::new_v4().to_string();
-                    } else {
-                        fieldOptionId = fieldOption.id.as_ref().unwrap().clone();
-                    }
-                } else {
-                    fieldOptionId = foundFieldOptionId.unwrap().id.clone();
-                }
+    let Some(field_options) = field_options else {
+        return Ok(affected_rows);
+    };
 
-                let active = match fieldOption.active {
-                    Some(a) => a,
-                    None => {
-                        fieldOption.active = Some(true);
-                        true
-                    }
-                };
+    let user_id = &user_id.to_string();
+    let form_id = &form_id.to_string();
+    let field_id = &field_id.to_string();
 
-                let transactionResult = executeAsync(
-                    insertFieldOptionExpression,
-                    &[
-                        &fieldOptionId,
-                        fieldId,
-                        &fieldOption.option,
-                        &active,
-                        userId,
-                    ],
-                    transaction,
-                )
-                .await?;
-                affectedRows += transactionResult.rows_affected();
-            }
-        }
-        _ => (),
+    let expression = get_query_expression(QueryType::QueryFieldOptionsByFieldIdResultData)?;
+    let option_result = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
+        &expression,
+        &[&false, field_id, form_id],
+        transaction
+    ).await?;
+
+    for field_option in field_options.iter_mut() {
+        let field_option_id = option_result
+            .iter()
+            .find(|row| row.id.eq(field_option.id.as_ref().unwrap_or(&String::new())))
+            .map(|row| row.id.clone())
+            .unwrap_or_else(|| {
+                field_option.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+            });
+
+        let active = *field_option.active.get_or_insert(true);
+
+        let result = executeAsync(
+            insert_field_option_expression,
+            &[&field_option_id, field_id, &field_option.option, &active, user_id],
+            transaction
+        ).await?;
+        affected_rows += result.rows_affected();
     }
 
-    Ok(affectedRows)
+    Ok(affected_rows)
 }

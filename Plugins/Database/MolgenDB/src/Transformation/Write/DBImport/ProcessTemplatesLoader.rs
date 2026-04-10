@@ -29,469 +29,392 @@
 /// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::{
-        users::DBUser,
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData, FormIdByFormNameResultData, ProcessformByIdResultData,
+            FieldIdByFieldNameResultData,
+            FormIdByFormNameResultData,
+            ProcessformByIdResultData,
         },
+        users::DBUser,
     },
-    Transformation::Write::DBImport::{
-        ImportEnumOptions, ImportFieldOptions, ProcessDataset::InsertOrUpdateProcess,
-    },
+    Transformation::Write::DBImport::{ ProcessDataset::insert_or_update_process },
 };
-use base64::{engine::general_purpose, Engine};
-use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
+use base64::{ engine::general_purpose, Engine };
+use welds::{ Client, WeldsError };
+use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
 use Entities::Data::{
-    FieldCore::{EnumOption, FieldOption},
+    FieldCore::{ EnumOption, FieldOption },
     FormCore::Form,
     ProcessCore::Process,
 };
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 type Root = Vec<Process>;
 
-async fn InsertTemplates(
+struct InsertExpressions {
+    insert_form: String,
+    insert_field: String,
+    insert_process: String,
+    insert_enum_option: String,
+    insert_field_option: String,
+    insert_form_field: String,
+    insert_process_forms: String,
+}
+
+fn require_expression(name: &str, value: Option<String>) -> Result<String, WeldsError> {
+    value.ok_or_else(|| WeldsError::InsertFailed(format!("- missing SQL expression for {}", name)))
+}
+
+fn parse_insert_expressions(
+    expressions: &[String]
+) -> Result<(String, InsertExpressions), WeldsError> {
+    let first = expressions
+        .first()
+        .and_then(|s| s.split_once(':'))
+        .ok_or_else(|| WeldsError::InsertFailed("- invalid expressions payload".to_string()))?;
+
+    let encoded_json = first.0.trim().to_string();
+    let sql_scripts: Vec<_> = first.1.split(':').collect();
+
+    let mut insert_form = None;
+    let mut insert_field = None;
+    let mut insert_process = None;
+    let mut insert_enum_option = None;
+    let mut insert_field_option = None;
+    let mut insert_form_field = None;
+    let mut insert_process_forms = None;
+
+    for expression in sql_scripts {
+        if let Ok(expr) = expression.parse::<WriteToDBType>() {
+            let sql = GetWriteExpression(expression).ok_or_else(|| {
+                WeldsError::InsertFailed(format!("- GetWriteExpression failed for {}", expression))
+            })?;
+
+            match expr {
+                WriteToDBType::InsertForm => {
+                    insert_form = Some(sql);
+                }
+                WriteToDBType::InsertProcess => {
+                    insert_process = Some(sql);
+                }
+                WriteToDBType::InsertField => {
+                    insert_field = Some(sql);
+                }
+                WriteToDBType::InsertEnumOption => {
+                    insert_enum_option = Some(sql);
+                }
+                WriteToDBType::InsertFieldOption => {
+                    insert_field_option = Some(sql);
+                }
+                WriteToDBType::InsertFormField => {
+                    insert_form_field = Some(sql);
+                }
+                WriteToDBType::InsertProcessForms => {
+                    insert_process_forms = Some(sql);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let parsed = InsertExpressions {
+        insert_form: require_expression("InsertForm", insert_form)?,
+        insert_field: require_expression("InsertField", insert_field)?,
+        insert_process: require_expression("InsertProcess", insert_process)?,
+        insert_enum_option: require_expression("InsertEnumOption", insert_enum_option)?,
+        insert_field_option: require_expression("InsertFieldOption", insert_field_option)?,
+        insert_form_field: require_expression("InsertFormField", insert_form_field)?,
+        insert_process_forms: require_expression("InsertProcessForms", insert_process_forms)?,
+    };
+
+    Ok((encoded_json, parsed))
+}
+
+fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
+    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
+    })
+}
+
+async fn upsert_form(
+    form: &mut Form,
+    user_id: &str,
+    affected_rows: &mut u64,
+    insert_form_expression: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<String, WeldsError> {
+    let form_name = form.form_name.clone();
+    let form_label = form.form_label.get_or_insert_with(|| form_name.clone()).clone();
+    let active = *form.active.get_or_insert(true);
+
+    let expression = get_query_expression(QueryType::QueryFormIdByFormNameResultData)?;
+    let forms = fetchDataAsync::<FormIdByFormNameResultData>(
+        &expression,
+        &[&form_name],
+        transaction
+    ).await?;
+
+    let form_id = if let Some(existing) = forms.first() {
+        existing.id.clone()
+    } else {
+        form.form_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+    };
+
+    form.form_id = Some(form_id.clone());
+
+    let transaction_result = executeAsync(
+        insert_form_expression,
+        &[&form_id, &form_name, &form_label, &active, &user_id.to_string()],
+        transaction
+    ).await?;
+    *affected_rows += transaction_result.rows_affected();
+
+    Ok(form_id)
+}
+
+async fn insert_templates(
     processes: &mut Vec<Process>,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertProcessExpression: &str,
-    insertFormExpression: &str,
-    insertProcessFormsExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFieldOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    transaction: &dyn Client,
+    user_id: &str,
+    affected_rows: &mut u64,
+    sql: &InsertExpressions,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     for process in processes.iter_mut() {
-        InsertOrUpdateProcess(
+        insert_or_update_process(
             process,
-            userId,
-            affectedRows,
-            insertProcessExpression,
-            transaction,
-        )
-        .await?;
+            &user_id.to_string(),
+            affected_rows,
+            &sql.insert_process,
+            transaction
+        ).await?;
 
-        InsertForms(
-            process,
-            userId,
-            affectedRows,
-            insertFormExpression,
-            insertProcessFormsExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFieldOptionExpression,
-            insertFormFieldExpression,
-            transaction,
-        )
-        .await?;
+        insert_forms_for_process(process, user_id, affected_rows, sql, transaction).await?;
     }
 
-    Ok(*affectedRows)
+    Ok(*affected_rows)
 }
 
-async fn InsertChildForms(
+async fn insert_child_forms(
     forms: &mut Vec<Form>,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertFormExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFieldOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    transaction: &dyn Client,
+    user_id: &str,
+    affected_rows: &mut u64,
+    sql: &InsertExpressions,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    for form in forms.into_iter() {
-        let ref formName = form.form_name;
-        if form.form_label.is_none() {
-            form.form_label = Some(formName.clone());
-        }
+    for form in forms.iter_mut() {
+        upsert_form(form, user_id, affected_rows, &sql.insert_form, transaction).await?;
 
-        let active = match form.active {
-            Some(a) => a,
-            None => {
-                form.active = Some(true);
-                form.active.unwrap()
-            }
-        };
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
-        let formsResult =
-            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
-                .await?;
-
-        if formsResult.is_empty() {
-            if form.form_id.is_none() {
-                form.form_id = Some(uuid::Uuid::new_v4().to_string());
-            }
-        } else {
-            form.form_id = Some(formsResult.first().unwrap().id.clone());
-        }
-
-        let formId = form.form_id.as_ref().unwrap();
-
-        let transactionResult = executeAsync(
-            insertFormExpression,
-            &[
-                formId,
-                formName,
-                form.form_label.as_ref().unwrap(),
-                &active,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        InsertFields(
-            form,
-            userId,
-            affectedRows,
-            insertFormExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFieldOptionExpression,
-            insertFormFieldExpression,
-            transaction,
-        )
-        .await?;
+        insert_fields(form, user_id, affected_rows, sql, transaction).await?;
     }
-    Ok(*affectedRows)
+
+    Ok(*affected_rows)
 }
 
-async fn InsertForms(
+async fn insert_forms_for_process(
     process: &mut Process,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertFormExpression: &str,
-    insertProcessFormsExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFieldOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    transaction: &dyn Client,
+    user_id: &str,
+    affected_rows: &mut u64,
+    sql: &InsertExpressions,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let processId = process.process_id.as_ref().unwrap();
-    for form in process.forms.as_mut().unwrap().iter_mut() {
-        let ref formName = form.form_name;
-        if form.form_label.is_none() {
-            form.form_label = Some(formName.clone());
-        }
+    let process_id = process.process_id
+        .as_ref()
+        .ok_or_else(|| WeldsError::InsertFailed("- missing process_id".to_string()))?
+        .clone();
 
-        let active = match form.active {
-            Some(a) => a,
-            None => {
-                form.active = Some(true);
-                form.active.unwrap()
-            }
-        };
+    let forms = process.forms
+        .as_mut()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(format!("- process '{}' has no forms", process.process_name))
+        })?;
 
-        let expression =
-            GetQueryExpression(&QueryType::QueryFormIdByFormNameResultData.to_string()).unwrap();
-        let forms =
-            fetchDataAsync::<FormIdByFormNameResultData>(&expression, &[formName], transaction)
-                .await?;
+    for form in forms.iter_mut() {
+        let form_id = upsert_form(
+            form,
+            user_id,
+            affected_rows,
+            &sql.insert_form,
+            transaction
+        ).await?;
 
-        if forms.is_empty() {
-            if form.form_id.is_none() {
-                form.form_id = Some(uuid::Uuid::new_v4().to_string());
-            }
-        } else {
-            form.form_id = Some(forms.first().unwrap().id.clone());
-        }
+        let form_position = form.form_position;
+        let processform_expression = get_query_expression(
+            QueryType::QueryProcessFormByIdResultData
+        )?;
 
-        let formId = form.form_id.as_ref().unwrap();
-        let formPosition = form.form_position;
-
-        let transactionResult = executeAsync(
-            insertFormExpression,
-            &[
-                formId,
-                formName,
-                form.form_label.as_ref().unwrap(),
-                &active,
-                userId,
-            ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        let processformexpression =
-            GetQueryExpression(&QueryType::QueryProcessFormByIdResultData.to_string()).unwrap();
         let processform = fetchDataAsync::<ProcessformByIdResultData>(
-            &processformexpression,
-            &[processId, formId, &formPosition],
-            transaction,
-        )
-        .await?;
+            &processform_expression,
+            &[&process_id, &form_id, &form_position],
+            transaction
+        ).await?;
+
+        let active = *form.active.get_or_insert(true);
 
         if processform.is_empty() {
-            let transactionResult = executeAsync(
-                insertProcessFormsExpression,
-                &[processId, formId, &formPosition, &active, userId],
-                transaction,
-            )
-            .await?;
-            *affectedRows += transactionResult.rows_affected();
+            let transaction_result = executeAsync(
+                &sql.insert_process_forms,
+                &[&process_id, &form_id, &form_position, &active, &user_id.to_string()],
+                transaction
+            ).await?;
+            *affected_rows += transaction_result.rows_affected();
         }
 
-        InsertFields(
-            form,
-            userId,
-            affectedRows,
-            insertFormExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFieldOptionExpression,
-            insertFormFieldExpression,
-            transaction,
-        )
-        .await?;
+        insert_fields(form, user_id, affected_rows, sql, transaction).await?;
     }
 
-    Ok(*affectedRows)
+    Ok(*affected_rows)
 }
 
-async fn InsertFields(
+async fn insert_fields(
     form: &mut Form,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertFormExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFieldOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    transaction: &dyn Client,
+    user_id: &str,
+    affected_rows: &mut u64,
+    sql: &InsertExpressions,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut fieldPosition = 0;
-    let mut fieldMandatory: bool = false;
-    let mut enumOptions: Option<Vec<EnumOption>> = None;
-    let mut fieldOptions: Option<Vec<FieldOption>> = None;
-    let formId = form.form_id.as_ref().unwrap();
+    let form_id = form.form_id
+        .as_ref()
+        .ok_or_else(|| WeldsError::InsertFailed("- missing form_id".to_string()))?
+        .clone();
 
-    for field in form.form_fields.as_mut().unwrap().iter_mut() {
-        let fieldId;
-        let fieldName = field.field_name.clone();
+    let form_fields = form.form_fields
+        .as_mut()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(format!("- form '{}' has no form_fields", form.form_name))
+        })?;
 
-        let mut fieldLabel = field.field_label.clone();
-        if fieldLabel.is_none() {
-            fieldLabel = Some(fieldName.clone());
-        }
+    for (field_position, field) in form_fields.iter_mut().enumerate() {
+        let field_name = field.field_name.clone();
+        let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
+        let field_type = field.field_type.clone();
+        let field_abbreviation = field.field_abbreviation
+            .clone()
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-        let fieldType = field.field_type.clone();
-        let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
+        let field_mandatory = field.field_mandatory.unwrap_or(false);
+        let active = *field.active.get_or_insert(true);
 
-        if field.field_abbreviation.is_some() {
-            fieldAbbreviation = field.field_abbreviation.as_ref().unwrap().clone();
-        }
-        if field.enum_options.is_some() {
-            enumOptions = field.enum_options.clone();
-        }
-        if field.field_options.is_some() {
-            fieldOptions = field.field_options.clone();
-        }
-        if field.field_mandatory.is_some() {
-            fieldMandatory = field.field_mandatory.unwrap();
-        }
+        let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
+        let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
-        let active = match field.active {
-            Some(a) => a,
-            None => {
-                field.active = Some(true);
-                true
-            }
-        };
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryFieldIdByFieldNameResultData.to_string()).unwrap();
+        let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
         let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
             &expression,
-            &[&fieldName, &fieldType],
-            transaction,
-        )
-        .await?;
+            &[&field_name, &field_type],
+            transaction
+        ).await?;
 
-        if fields.is_empty() {
-            if field.field_id.is_none() {
-                field.field_id = Some(uuid::Uuid::new_v4().to_string());
-            }
+        let field_id = if let Some(existing) = fields.first() {
+            existing.id.clone()
         } else {
-            field.field_id = Some(fields.first().unwrap().id.clone());
-        }
+            field.field_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        };
 
-        fieldId = field.field_id.as_ref().unwrap();
-        let transactionResult = executeAsync(
-            insertFieldExpression,
+        field.field_id = Some(field_id.clone());
+
+        let transaction_result = executeAsync(
+            &sql.insert_field,
             &[
-                fieldId,
-                &fieldName,
-                fieldLabel.as_ref().unwrap(),
-                &fieldAbbreviation,
-                &fieldType,
+                &field_id,
+                &field_name,
+                &field_label,
+                &field_abbreviation,
+                &field_type,
                 &active,
-                userId,
+                &user_id.to_string(),
             ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
+            transaction
+        ).await?;
+        *affected_rows += transaction_result.rows_affected();
 
-        let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
-            match fieldEnumType {
+        if let Ok(field_enum_type) = field_type.to_uppercase().parse::<KindOfFieldType>() {
+            match field_enum_type {
                 KindOfFieldType::ENUM => {
-                    *affectedRows += ImportEnumOptions(
-                        insertEnumOptionExpression,
-                        fieldId,
-                        formId,
-                        userId,
-                        enumOptions.as_mut(),
-                        transaction,
-                    )
-                    .await?;
+                    *affected_rows += super::import_enum_options(
+                        &sql.insert_enum_option,
+                        &field_id,
+                        &form_id,
+                        &user_id.to_string(),
+                        enum_options.as_mut(),
+                        transaction
+                    ).await?;
                 }
                 KindOfFieldType::FORM => {
-                    *affectedRows += ImportFieldOptions(
-                        insertFieldOptionExpression,
-                        fieldId,
-                        formId,
-                        userId,
-                        fieldOptions.as_mut(),
-                        transaction,
-                    )
-                    .await?;
+                    *affected_rows += super::import_field_options(
+                        &sql.insert_field_option,
+                        &field_id,
+                        &form_id,
+                        &user_id.to_string(),
+                        field_options.as_mut(),
+                        transaction
+                    ).await?;
 
-                    if field.child_forms.is_some() {
-                        let forms = field.child_forms.as_mut().unwrap();
-                        Box::pin(InsertChildForms(
-                            forms,
-                            userId,
-                            affectedRows,
-                            insertFormExpression,
-                            insertFieldExpression,
-                            insertEnumOptionExpression,
-                            insertFieldOptionExpression,
-                            insertFormFieldExpression,
-                            transaction,
-                        ))
-                        .await?;
+                    if let Some(forms) = field.child_forms.as_mut() {
+                        // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
+                        Box::pin(
+                            insert_child_forms(forms, user_id, affected_rows, sql, transaction)
+                        ).await?;
                     }
                 }
                 _ => {}
             }
         }
 
-        let transactionResult = executeAsync(
-            insertFormFieldExpression,
+        let field_position = field_position as i32;
+        let transaction_result = executeAsync(
+            &sql.insert_form_field,
             &[
-                formId,
-                fieldId,
-                &fieldMandatory,
-                &fieldPosition,
+                &form_id,
+                &field_id,
+                &field_mandatory,
+                &field_position,
                 &active,
-                userId,
+                &user_id.to_string(),
             ],
-            transaction,
-        )
-        .await?;
-        *affectedRows += transactionResult.rows_affected();
-        fieldPosition += 1;
+            transaction
+        ).await?;
+        *affected_rows += transaction_result.rows_affected();
     }
 
-    Ok(*affectedRows)
+    Ok(*affected_rows)
 }
 
 pub(crate) async fn LoadProcessTemplates(
     username: &str,
-    expressions: &Vec<String>,
-    transaction: &dyn Client,
+    expressions: &[String],
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
+    let user_expression = get_query_expression(QueryType::QueryUserByName)?;
+    let users = fetchDataAsync::<DBUser>(
+        &user_expression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
-    if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
-    }
+    let user_id = users
+        .first()
+        .map(|u| u.id.clone())
+        .ok_or_else(|| WeldsError::InsertFailed(format!("- '{}' not found", username)))?;
 
-    let ref mut affectedRows = 0;
-    let ref mut insertFormExpression = String::default();
-    let ref mut insertFieldExpression = String::default();
-    let ref mut insertProcessExpression = String::default();
-    let ref mut insertEnumOptionExpression = String::default();
-    let ref mut insertFieldOptionExpression = String::default();
-    let ref mut insertFormFieldExpression = String::default();
-    let ref mut insertProcessFormsExpression = String::default();
+    let (encoded_json, sql) = parse_insert_expressions(expressions)?;
 
-    let ref userId = user.first().unwrap().id;
-    let firstOption = expressions[0].split_once(':');
-    let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
+    let decoded_json = general_purpose::STANDARD
+        .decode(&encoded_json)
+        .map_err(|e| WeldsError::InsertFailed(format!("- base64 decode failed: {}", e)))?;
 
-    for expression in sqlScripts.iter() {
-        let expressionEnum = expression.parse::<WriteToDBType>();
-        if let Ok(expr) = expressionEnum {
-            match expr {
-                WriteToDBType::InsertForm => {
-                    *insertFormExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcess => {
-                    *insertProcessExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertField => {
-                    *insertFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertEnumOption => {
-                    *insertEnumOptionExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertFieldOption => {
-                    *insertFieldOptionExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertFormField => {
-                    *insertFormFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcessForms => {
-                    *insertProcessFormsExpression = GetWriteExpression(expression).unwrap();
-                }
-                _ => unimplemented!(),
-            }
-        }
-    }
+    let json = String::from_utf8(decoded_json).map_err(|e|
+        WeldsError::InsertFailed(format!("- utf8 decode failed: {}", e))
+    )?;
 
-    let param = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&param);
-    if let Ok(decodedJson) = encodedJson {
-        let json = String::from_utf8(decodedJson).unwrap();
-        let mut rootResult = serde_json::from_str::<Root>(&json);
-        if let Ok(processes) = rootResult.as_mut() {
-            InsertTemplates(
-                processes,
-                userId,
-                affectedRows,
-                insertProcessExpression,
-                insertFormExpression,
-                insertProcessFormsExpression,
-                insertFieldExpression,
-                insertEnumOptionExpression,
-                insertFieldOptionExpression,
-                insertFormFieldExpression,
-                transaction,
-            )
-            .await?;
-        } else if let Err(e) = rootResult {
-            return Err(WeldsError::InsertFailed(format!("- {}", e)));
-        }
-    }
+    let mut processes: Root = serde_json
+        ::from_str(&json)
+        .map_err(|e| WeldsError::InsertFailed(format!("- {}", e)))?;
 
-    Ok(*affectedRows)
+    let mut affected_rows = 0;
+
+    insert_templates(&mut processes, &user_id, &mut affected_rows, &sql, transaction).await?;
+
+    Ok(affected_rows)
 }

@@ -1,41 +1,69 @@
-/// Represents the response from a database save operation.
-///
-/// This struct is used to encapsulate the result of a save operation to the database,
-/// including any repository that was affected or created as a result of the operation.
-/// It implements the `IResponse` trait, allowing consumers to check for the presence
-/// of a repository and retrieve it if available.
-///
-/// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`, representing
-///   the repository affected by the save operation.
-///
-/// # Methods
-/// - `build`: Constructs a `SaveResponse` based on the provided request, database connector,
-///   and configuration. Handles different repository types and user functions, performing
-///   the appropriate database operations (such as inserting or updating forms, patients,
-///   users, or importing datasets). Handles transaction management, error logging, and
-///   cache notification (if enabled).
+/// The `SaveResponse` struct and its associated implementation provide a unified response type for
+/// save operations in the MolgenDB plugin. It encapsulates the result of a database save operation,
+/// which may be a repository containing persisted data, result data, or error information.
 ///
 /// # Features
-/// - If the `support_cache` feature is enabled, cache invalidation is triggered after
-///   successful data modifications.
+/// - Supports both cache-enabled and cache-disabled builds via conditional compilation.
+/// - Handles different user functions and repository types, delegating to the appropriate
+///   transaction logic and transformation modules.
+/// - Provides error handling and logging for failed operations, including transaction management.
 ///
-/// # Errors
-/// - In case of errors during database operations or transaction management, the response
-///   will contain an error repository with detailed error information.
+/// # Key Components
+/// - `SaveResponse`: Holds an optional boxed `IDataRepository` trait object, representing the result
+///   of a save operation.
+/// - `build`: Main entry point for constructing a `SaveResponse` based on the incoming request,
+///   repository type, and user function.
+/// - Transaction Macros: `run_persist_transaction!` and `run_result_transaction!` encapsulate
+///   transaction logic for persist and result operations, handling commit/rollback and error
+///   reporting.
+/// - Helper Functions: For error repository construction and user query parsing.
 ///
 /// # Usage
-/// Typically used internally by the save use case to return the outcome of a save request.
+/// The `SaveResponse::build` function is called with the necessary context (cache instance,
+/// database connector, configuration, and request) to execute the appropriate save logic and
+/// return a response containing the result or error.
+///
+/// # Conditional Compilation
+/// - When the `support_cache` feature is enabled, cache invalidation and notification logic is
+///   included.
+/// - When the `no_cache_support` feature is enabled, cache-related code is omitted.
+///
+/// # Error Handling
+/// - Errors during transaction start, commit, or the save operation itself are captured and
+///   returned as error repositories, with detailed logging.
+///
+/// # Extensibility
+/// - New user functions and repository types can be added by extending the match arms in
+///   `build_persist_repo` and `build_result_repo`.
+///
+/// # Safety
+/// - The code expects that the request types and user functions are validated upstream; otherwise,
+///   error repositories are returned.
+///
+/// # Example
+/// ```ignore
+/// let response = SaveResponse::build(
+///     #[cfg(feature = "support_cache")]
+///     INSTANCE,
+///     &mut connector,
+///     &config,
+///     request
+/// );
+/// if response.hasRepository() {
+///     let repo = response.getRepository();
+///     // Handle repository result...
+/// }
+/// ```
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
-    Filtering::CachedFilterManager::ViewCacheFactory::{ notify_dataset_changed, SingletonReader },
+    Filtering::CachedFilterManager::CacheFactory::{ notify_dataset_changed, SingletonReader },
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
 use uuid::Uuid;
-use welds::{ connections::mssql::MssqlClient, TransactStart };
+use welds::{ connections::mssql::MssqlClient, TransactStart, WeldsError };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Data::{ PersistCore::PersistData, Result::ResultData },
@@ -50,9 +78,7 @@ use UseCases::{
     Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::SaveDatabaseRequest::SaveDatabaseRequest,
 };
-/*
- * This struct represents the database response
- */
+
 #[repr(C)]
 #[derive(Default)]
 pub(crate) struct SaveResponse {
@@ -65,9 +91,61 @@ impl IResponse for SaveResponse {
     }
 
     fn getRepository(&self) -> &dyn IDataRepository {
-        let response = self.repository.as_ref().unwrap();
-        response.as_ref()
+        self.repository.as_deref().expect("SaveResponse does not contain a repository")
     }
+}
+
+fn parse_user_query(queries: &[String]) -> Result<(String, Vec<String>), WeldsError> {
+    let first = queries
+        .first()
+        .ok_or_else(|| WeldsError::MigrationError("Missing query".to_string()))?;
+
+    let (username, query) = first
+        .split_once(';')
+        .ok_or_else(|| {
+            WeldsError::MigrationError("Expected query format 'username;query'".to_string())
+        })?;
+
+    Ok((username.to_string(), vec![query.to_string()]))
+}
+
+fn make_error_repo(
+    fn_name: &str,
+    user_function: &KindOfUserFunction,
+    message: &'static str,
+    err: impl std::fmt::Display
+) -> Box<dyn IDataRepository> {
+    let repo = Box::new(ErrorRepository::new(message, Some(&err.to_string())));
+    logErrorMessage(fn_name, user_function, &repo);
+    repo
+}
+
+fn make_simple_error_repo(message: &'static str) -> Box<dyn IDataRepository> {
+    Box::new(ErrorRepository::new(message, None))
+}
+
+fn build_persist_error_repo(
+    fn_name: &str,
+    user_function: &KindOfUserFunction,
+    user_message: &'static str,
+    err: impl std::fmt::Display,
+    repository: &mut PersistDataRepository
+) {
+    let persist = Box::new(PersistData {
+        data: None,
+        error: Some(Entities::Data::Error::ErrorData {
+            userMessage: user_message.to_string(),
+            detailedMessage: Some(err.to_string()),
+        }),
+    });
+
+    let mut error_repo = Box::new(ErrorRepository::default());
+    error_repo.error = Some(
+        Box::new(persist.error.as_ref().expect("PersistData error should exist").clone())
+    );
+
+    logErrorMessage(fn_name, user_function, &error_repo);
+    repository.persistence = Some(persist);
 }
 
 impl SaveResponse {
@@ -78,7 +156,7 @@ impl SaveResponse {
         )] INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
         connector: &mut MssqlClient,
         _config: &Config,
-        requestRef: Box<dyn IRequest>
+        request_ref: Box<dyn IRequest>
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
@@ -87,433 +165,353 @@ impl SaveResponse {
             &[&("SaveResponse::".to_string() + function_name!())]
         );
 
-        let mut this = SaveResponse::default();
-        let requestOption = requestRef.as_ref().convert().downcast_ref::<SaveDatabaseRequest>();
-        if let Some(request) = requestOption {
-            let params = request.queries[0].split_once(';').unwrap();
-            let username = params.0.to_string();
-            let queries = vec![params.1.to_string()];
-            // #[cfg(feature = "support_cache")]
-            // let systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
-
-            match request.repository {
-                KindOfRepoType::PERSISTREPO => {
-                    let mut repository = Box::new(PersistDataRepository::default());
-                    match request.userFunction {
-                        KindOfUserFunction::FORMBYPATIENTID => {
-                            this = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
-                                            &username,
-                                            &queries,
-                                            &mut repository,
-                                            &transaction
-                                        ).await;
-                                    if updatingResult.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorResult = updatingResult.err().unwrap().to_string();
-                                        let persist = Box::new(PersistData {
-                                            data: None,
-                                            error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Error while persisting form data.".to_string(),
-                                                detailedMessage: Some(errorResult.clone()),
-                                            }),
-                                        });
-
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error = Some(
-                                            Box::new(persist.error.as_ref().unwrap().clone())
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
-
-                                        repository.persistence = Some(persist);
-                                        this.repository = Some(repository);
-                                    }
-                                } else {
-                                    let persist = Box::new(PersistData {
-                                        data: None,
-                                        error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction.".to_string(),
-                                            detailedMessage: Some(
-                                                transactionResult
-                                                    .as_ref()
-                                                    .err()
-                                                    .unwrap()
-                                                    .to_string()
-                                            ),
-                                        }),
-                                    });
-
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error = Some(
-                                        Box::new(persist.error.as_ref().unwrap().clone())
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
-
-                                    repository.persistence = Some(persist);
-                                    this.repository = Some(repository);
+        let repository = match request_ref.as_ref().convert().downcast_ref::<SaveDatabaseRequest>() {
+            Some(request) =>
+                match parse_user_query(&request.queries) {
+                    Ok((username, queries)) =>
+                        match request.repository {
+                            KindOfRepoType::PERSISTREPO => {
+                                #[cfg(feature = "support_cache")]
+                                {
+                                    Self::build_persist_repo(
+                                        INSTANCE,
+                                        connector,
+                                        request,
+                                        &username,
+                                        &queries
+                                    )
                                 }
-                                this
-                            });
-                        }
-                        KindOfUserFunction::RECURSIVEFORMBYPATIENTID => {
-                            this = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
-                                            &username,
-                                            &queries,
-                                            &mut repository,
-                                            &transaction
-                                        ).await;
-                                    if updatingResult.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorResult = updatingResult.err().unwrap().to_string();
-                                        let persist = Box::new(PersistData {
-                                            data: None,
-                                            error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Error while persisting recursive form data.".to_string(),
-                                                detailedMessage: Some(errorResult.clone()),
-                                            }),
-                                        });
-
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error = Some(
-                                            Box::new(persist.error.as_ref().unwrap().clone())
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
-
-                                        repository.persistence = Some(persist);
-                                        this.repository = Some(repository);
-                                    }
-                                } else {
-                                    let persist = Box::new(PersistData {
-                                        data: None,
-                                        error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction.".to_string(),
-                                            detailedMessage: Some(
-                                                transactionResult
-                                                    .as_ref()
-                                                    .err()
-                                                    .unwrap()
-                                                    .to_string()
-                                            ),
-                                        }),
-                                    });
-
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error = Some(
-                                        Box::new(persist.error.as_ref().unwrap().clone())
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
-
-                                    repository.persistence = Some(persist);
-                                    this.repository = Some(repository);
+                                #[cfg(feature = "no_cache_support")]
+                                {
+                                    Self::build_persist_repo(
+                                        connector,
+                                        request,
+                                        &username,
+                                        &queries
+                                    )
                                 }
-                                this
-                            });
-                        }
-                        KindOfUserFunction::SINGLEPATIENT => {
-                            this = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
-                                            &username,
-                                            &queries,
-                                            &mut repository,
-                                            &transaction
-                                        ).await;
-                                    if updatingResult.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorResult = updatingResult.err().unwrap().to_string();
-                                        let persist = Box::new(PersistData {
-                                            data: None,
-                                            error: Some(Entities::Data::Error::ErrorData {
-                                                userMessage: "Error while persisting patient data.".to_string(),
-                                                detailedMessage: Some(errorResult.clone()),
-                                            }),
-                                        });
-
-                                        let mut errorRepo = Box::new(ErrorRepository::default());
-                                        errorRepo.error = Some(
-                                            Box::new(persist.error.as_ref().unwrap().clone())
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
-
-                                        repository.persistence = Some(persist);
-                                        this.repository = Some(repository);
-                                    }
-                                } else {
-                                    let persist = Box::new(PersistData {
-                                        data: None,
-                                        error: Some(Entities::Data::Error::ErrorData {
-                                            userMessage: "Error while starting transaction.".to_string(),
-                                            detailedMessage: Some(
-                                                transactionResult
-                                                    .as_ref()
-                                                    .err()
-                                                    .unwrap()
-                                                    .to_string()
-                                            ),
-                                        }),
-                                    });
-
-                                    let mut errorRepo = Box::new(ErrorRepository::default());
-                                    errorRepo.error = Some(
-                                        Box::new(persist.error.as_ref().unwrap().clone())
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
-
-                                    repository.persistence = Some(persist);
-                                    this.repository = Some(repository);
+                            }
+                            KindOfRepoType::RESULTREPO => {
+                                #[cfg(feature = "support_cache")]
+                                {
+                                    Self::build_result_repo(
+                                        INSTANCE,
+                                        connector,
+                                        request,
+                                        &username,
+                                        &queries
+                                    )
                                 }
-                                this
-                            });
+                                #[cfg(feature = "no_cache_support")]
+                                {
+                                    Self::build_result_repo(connector, request, &username, &queries)
+                                }
+                            }
+                            _ => Some(make_simple_error_repo("Repository type not implemented")),
                         }
-                        KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
-                            let errorRepo = Box::new(
-                                ErrorRepository::new(
-                                    "Analyse database feature has not been activated",
-                                    None
-                                )
-                            );
-                            logErrorMessage(function_name!(), &request.userFunction, &errorRepo);
-                            this.repository = Some(errorRepo);
-                        }
-                        _ => unimplemented!(),
-                    }
+                    Err(err) =>
+                        Some(
+                            make_error_repo(
+                                function_name!(),
+                                &request.userFunction,
+                                "Invalid save query payload",
+                                err
+                            )
+                        ),
                 }
-                KindOfRepoType::RESULTREPO => {
-                    let affectedRows;
-                    let mut repository = Box::new(ResultDataRepository::default());
-                    match request.userFunction {
-                        KindOfUserFunction::DATASETIMPORTER => {
-                            affectedRows = async_std::task::block_on(async {
-                                let mut affRows = 0xffffffff;
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::DBImport::DatasetImporter::DatasetImport(
-                                            &username,
-                                            &queries,
-                                            &transaction
-                                        ).await;
-                                    if let Ok(updatedRows) = updatingResult {
-                                        let _ = transaction.commit().await;
-                                        affRows = updatedRows;
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(
-                                            ErrorRepository::new(
-                                                "Error while importing patient and process datasets",
-                                                Some(
-                                                    updatingResult.err().unwrap().to_string()
-                                                ).as_ref()
-                                            )
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
+            None => Some(make_simple_error_repo("Invalid request type for SaveResponse")),
+        };
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                } else {
-                                    let errorRepo = Box::new(
-                                        ErrorRepository::new(
-                                            "Error while starting transaction.",
-                                            Some(
-                                                transactionResult.err().unwrap().to_string()
-                                            ).as_ref()
-                                        )
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
+        SaveResponse { repository }
+    }
 
-                                    this.repository = Some(errorRepo);
-                                }
-                                affRows
-                            });
-                        }
-                        KindOfUserFunction::PROCSSTEMPLATEIMPORTER => {
-                            affectedRows = async_std::task::block_on(async {
-                                let mut affRows = 0xffffffff;
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
-                                            &username,
-                                            &queries,
-                                            &transaction
-                                        ).await;
-                                    if let Ok(updatedRows) = updatingResult {
-                                        let _ = transaction.commit().await;
-                                        affRows = updatedRows;
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(
-                                            ErrorRepository::new(
-                                                "Error while persisting process templates",
-                                                Some(
-                                                    updatingResult.err().unwrap().to_string()
-                                                ).as_ref()
-                                            )
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
+    #[cfg(feature = "no_cache_support")]
+    #[named]
+    fn build_persist_repo(
+        connector: &mut MssqlClient,
+        request: &SaveDatabaseRequest,
+        username: &str,
+        queries: &[String]
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::FORMBYPATIENTID =>
+                Common::run_persist_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting form data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                } else {
-                                    let errorRepo = Box::new(
-                                        ErrorRepository::new(
-                                            "Error while starting transaction.",
-                                            Some(
-                                                transactionResult.err().unwrap().to_string()
-                                            ).as_ref()
-                                        )
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
+            KindOfUserFunction::RECURSIVEFORMBYPATIENTID =>
+                Common::run_persist_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting recursive form data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
 
-                                    this.repository = Some(errorRepo);
-                                }
-                                affRows
-                            });
-                        }
-                        KindOfUserFunction::SINGLEUSER => {
-                            affectedRows = async_std::task::block_on(async {
-                                let mut affRows = 0xffffffff;
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let updatingResult =
-                                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
-                                            &username,
-                                            &queries,
-                                            &transaction
-                                        ).await;
-                                    if let Ok(updatedRows) = updatingResult {
-                                        let _ = transaction.commit().await;
-                                        affRows = updatedRows;
-                                        #[cfg(feature = "support_cache")]
-                                        notify_dataset_changed(INSTANCE, &username, true);
-                                        //notify_dataset_changed(INSTANCE, &systemuser, true);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(
-                                            ErrorRepository::new(
-                                                "Error while persisting user",
-                                                Some(
-                                                    updatingResult.err().unwrap().to_string()
-                                                ).as_ref()
-                                            )
-                                        );
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo
-                                        );
+            KindOfUserFunction::SINGLEPATIENT =>
+                Common::run_persist_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting patient data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                } else {
-                                    let errorRepo = Box::new(
-                                        ErrorRepository::new(
-                                            "Error while starting transaction.",
-                                            Some(
-                                                transactionResult.err().unwrap().to_string()
-                                            ).as_ref()
-                                        )
-                                    );
-                                    logErrorMessage(
-                                        function_name!(),
-                                        &request.userFunction,
-                                        &errorRepo
-                                    );
-
-                                    this.repository = Some(errorRepo);
-                                }
-                                affRows
-                            });
-                        }
-                        _ => unimplemented!(),
-                    }
-
-                    if affectedRows != 0xffffffff {
-                        let resultData = Box::new(ResultData {
-                            id: Uuid::default(),
-                            result: format!("{} rows affected.", affectedRows),
-                        });
-                        repository.result = Some(resultData);
-                        this.repository = Some(repository);
-                    }
-                }
-                _ => unimplemented!(),
+            KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
+                let error_repo = Box::new(
+                    ErrorRepository::new("Analyse database feature has not been activated", None)
+                );
+                logErrorMessage(function_name!(), &request.userFunction, &error_repo);
+                Some(error_repo)
             }
-        }
 
-        this
+            _ =>
+                Some(
+                    make_simple_error_repo(
+                        "User function not implemented for PersistDataRepository"
+                    )
+                ),
+        }
+    }
+
+    #[cfg(feature = "support_cache")]
+    #[named]
+    fn build_persist_repo(
+        INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        connector: &mut MssqlClient,
+        request: &SaveDatabaseRequest,
+        username: &str,
+        queries: &[String]
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::FORMBYPATIENTID =>
+                Common::run_persist_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting form data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::FormUpdater::InsertOrUpdateForm(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::RECURSIVEFORMBYPATIENTID =>
+                Common::run_persist_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting recursive form data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::SINGLEPATIENT =>
+                Common::run_persist_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "Error while persisting patient data.",
+                    |repository, transaction|
+                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
+                            username,
+                            &queries.to_vec(),
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
+                let error_repo = Box::new(
+                    ErrorRepository::new("Analyse database feature has not been activated", None)
+                );
+                logErrorMessage(function_name!(), &request.userFunction, &error_repo);
+                Some(error_repo)
+            }
+
+            _ =>
+                Some(
+                    make_simple_error_repo(
+                        "User function not implemented for PersistDataRepository"
+                    )
+                ),
+        }
+    }
+
+    #[cfg(feature = "no_cache_support")]
+    #[named]
+    fn build_result_repo(
+        connector: &mut MssqlClient,
+        request: &SaveDatabaseRequest,
+        username: &str,
+        queries: &[String]
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::DATASETIMPORTER =>
+                Common::run_result_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while importing patient and process datasets",
+                    |transaction|
+                        crate::Transformation::Write::DBImport::DatasetImporter::DatasetImport(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::PROCSSTEMPLATEIMPORTER =>
+                Common::run_result_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while persisting process templates",
+                    |transaction|
+                        crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::SINGLEUSER =>
+                Common::run_result_repo_transaction!(
+                    cache = none,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while persisting user",
+                    |transaction|
+                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for ResultDataRepository")
+                ),
+        }
+    }
+
+    #[cfg(feature = "support_cache")]
+    #[named]
+    fn build_result_repo(
+        INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        connector: &mut MssqlClient,
+        request: &SaveDatabaseRequest,
+        username: &str,
+        queries: &[String]
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::DATASETIMPORTER =>
+                Common::run_result_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while importing patient and process datasets",
+                    |transaction|
+                        crate::Transformation::Write::DBImport::DatasetImporter::DatasetImport(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::PROCSSTEMPLATEIMPORTER =>
+                Common::run_result_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while persisting process templates",
+                    |transaction|
+                        crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::SINGLEUSER =>
+                Common::run_result_repo_transaction!(
+                    cache = INSTANCE,
+                    function_name!(),
+                    connector,
+                    request,
+                    username,
+                    "{} rows affected.",
+                    "Error while persisting user",
+                    |transaction|
+                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
+                            username,
+                            &queries.to_vec(),
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for ResultDataRepository")
+                ),
+        }
     }
 }

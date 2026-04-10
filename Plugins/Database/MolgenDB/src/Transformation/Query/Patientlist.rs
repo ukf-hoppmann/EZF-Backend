@@ -1,39 +1,33 @@
-/// Asynchronously creates a patient list based on provided filter expressions and user context.
+/// Asynchronously creates a patient list by querying the database with the provided expressions,
+/// applying user group and filter logic, and populating the given repository with patient data.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A vector of strings containing filter expressions and user information.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where patient data will be stored.
+/// * `expressions` - A slice of strings containing query parameters. The first element is expected to be the user,
+///   the second is a SQL template, and the third (optional) is a filter URI.
+/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting patient data will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing a vector of `DbState<DBPatient>` on success, or a `WeldsError` on failure.
-///
-/// # Details
-///
-/// - Parses the `expressions` vector to extract the working user, query expression, and optional filter.
-/// - Handles user group support and reorganizes user groups if enabled in the configuration.
-/// - Creates user group IDs for filtering if user group support is enabled.
-/// - If a filter is provided, initializes a filter manager and determines the table name for the query.
-/// - Constructs SQL query parts dynamically based on the table name and user group elements.
-/// - Retrieves filtered patient results from the database.
-/// - For each patient, constructs a `PatientCore` object, populates its fields, and fetches associated identifiers.
-/// - Populates the provided repository with the constructed patient data.
-/// - Returns the list of patients retrieved from the database.
+/// * `Result<(), WeldsError>` - Returns `Ok(())` if the patient list was successfully created and stored in the repository,
+///   or a `WeldsError` if any step fails (e.g., missing data, query failure, or deserialization error).
 ///
 /// # Errors
 ///
-/// Returns an error if any database operation fails or if required data is missing in the expressions vector.
+/// Returns `WeldsError::RowNowFound` if required data is missing or cannot be found,
+/// or propagates errors from database operations and deserialization.
 ///
-/// # Example
+/// # Behavior
 ///
-/// ```ignore
-/// let patients = CreatePatientlist(&expressions, &mut repository, connector).await?;
-/// ```
+/// - Retrieves configuration and user group information.
+/// - Optionally applies filters based on the provided filter URI.
+/// - Executes a SQL query to fetch aggregated patient results.
+/// - Deserializes patient data and fetches additional identifiers for each patient.
+/// - Populates the repository with enriched patient core data.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::ViewCacheFactory::{
+    Filtering::CachedFilterManager::CacheFactory::{
         SingletonReader,
         createFilterManager,
         getTableFilterResults,
@@ -56,96 +50,100 @@ use Entities::{
 };
 
 pub(crate) async fn CreatePatientlist(
-    expressions: &Vec<String>,
+    expressions: &[String],
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client
-) -> anyhow::Result<(), WeldsError> {
+) -> Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
-    let mut runFilters = false;
-    let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref user = options.iter().nth(0).unwrap().to_string();
-    let ref sqlTableExpression = GetQueryExpression(
-        *options.iter().nth(1).as_ref().unwrap()
-    ).unwrap();
-    let filter = options.into_iter().nth(2);
 
-    let usergroupSupport =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+    let options: Vec<&str> = expressions
+        .first()
+        .ok_or(WeldsError::RowNowFound)
+        ? // safer
+        .split(';')
+        .collect();
 
-    if usergroupSupport {
+    let user = options.get(0).ok_or(WeldsError::RowNowFound)?;
+    let sql_template = GetQueryExpression(
+        options.get(1).ok_or(WeldsError::RowNowFound)?
+    ).unwrap_or_default();
+
+    let filter_uri = options.get(2).unwrap_or(&"").to_string();
+
+    let config = Infrastructure::MainSetup::MainConfigFactory::getConfig();
+    if config.usergroupsupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
-    let filterUri = match filter {
-        Some(uri) => to_static_str(uri.to_string()),
-        None => "",
+    let elements = CreateUserGroupIds(config.usergroupsupport, user, connector).await?;
+
+    let run_filters = if filter_uri.is_empty() {
+        false
+    } else {
+        createFilterManager(&INSTANCE, to_static_str(filter_uri.clone()))
     };
 
-    if !filterUri.is_empty() {
-        runFilters = createFilterManager(&INSTANCE, filterUri);
-    }
+    let mut sql_query = sql_template.format(&[elements]);
 
-    let ref mut sqlQuery = sqlTableExpression.format(&[elements]);
-
-    let patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
+    let patient_result = getTableFilterResults::<AggregatedPatientsResultData>(
         &INSTANCE,
         user,
-        sqlQuery,
-        runFilters,
-        filterUri,
+        &mut sql_query,
+        run_filters,
+        to_static_str(filter_uri),
         connector
     ).await?;
 
-    if !patientResult.is_empty() {
-        let patientsResult = serde_json::from_str::<Vec<SimplePatientRow>>(
-            &patientResult.first().as_ref().unwrap().resultJson
-        );
-        if let Ok(patients) = patientsResult.as_ref() {
-            for patient in patients.iter() {
-                let mut patientCore = PatientCore::default();
-                patientCore.id = Some(patient.patient_id.to_string());
-                patientCore.first_name = patient.first_name.clone();
-                patientCore.last_name = patient.last_name.clone();
-                patientCore.primary_hospital_id = patient.primary_hospital_id.clone();
-                patientCore.date_of_birth = serde_json::Value::from(patient.date_of_birth.clone());
-                match patient.sex.as_str() {
-                    "f" => {
-                        patientCore.sex = Sex::Female;
-                    }
-                    "m" => {
-                        patientCore.sex = Sex::Male;
-                    }
-                    _ => {
-                        patientCore.sex = Sex::Unknown;
-                    }
-                }
-                let mut identifiers = Vec::new();
-                let ref expression = GetQueryExpression(
-                    &QueryType::QueryPatientIdentifierListResultData.to_string()
-                ).unwrap();
-                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                    expression,
-                    &[patientCore.id.as_ref().unwrap()], // is patient id
-                    connector
-                ).await?;
-                for patientIdentifier in patientIdentifiers.iter() {
-                    identifiers.push(Identifier {
-                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-                    });
-                }
-
-                if !identifiers.is_empty() {
-                    patientCore.identifiers = Some(identifiers.clone());
-                }
-
-                repository.molgenDbData.push(Box::new(patientCore));
-            }
-
-            return Ok(());
+    let first = match patient_result.first() {
+        Some(v) => v,
+        None => {
+            return Err(WeldsError::RowNowFound);
         }
+    };
+
+    let patients: Vec<SimplePatientRow> = serde_json
+        ::from_str(&first.resultJson)
+        .map_err(|_| WeldsError::RowNowFound)?;
+
+    let identifier_query = GetQueryExpression(
+        &QueryType::QueryPatientIdentifierListResultData.to_string()
+    );
+
+    for patient in patients {
+        let mut patient_core = PatientCore::default();
+
+        patient_core.id = Some(patient.patient_id.to_string());
+        patient_core.first_name = patient.first_name;
+        patient_core.last_name = patient.last_name;
+        patient_core.primary_hospital_id = patient.primary_hospital_id;
+        patient_core.date_of_birth = serde_json::Value::from(patient.date_of_birth);
+
+        patient_core.sex = match patient.sex.as_str() {
+            "f" => Sex::Female,
+            "m" => Sex::Male,
+            _ => Sex::Unknown,
+        };
+
+        let identifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+            identifier_query.as_ref().unwrap(),
+            &[&patient_core.id.as_deref().unwrap_or_default().to_string()],
+            connector
+        ).await?
+            .into_iter()
+            .filter_map(|i| {
+                Some(Identifier {
+                    identifierType: i.identifier_type.as_ref().unwrap().clone(),
+                    value: i.identifier_value.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+
+        if !identifiers.is_empty() {
+            patient_core.identifiers = Some(identifiers);
+        }
+
+        repository.molgenDbData.push(Box::new(patient_core));
     }
 
-    Err(WeldsError::RowNowFound)
+    Ok(())
 }

@@ -1,76 +1,61 @@
 /// Imports a dataset into the database for a given user.
 ///
 /// This asynchronous function performs the following steps:
-/// 1. Retrieves the user by username from the database.
-/// 2. Parses the provided expressions to extract SQL write expressions for various database operations.
-/// 3. Decodes the first expression parameter from base64 to JSON.
-/// 4. Imports patient data using the decoded JSON and the extracted SQL expressions.
-/// 5. Imports process dataset data using the same JSON and SQL expressions.
+/// 1. Retrieves the user from the database using the provided `username`.
+/// 2. Parses the first expression in `expressions` to determine the required SQL write operations.
+/// 3. For each recognized `WriteToDBType`, retrieves the corresponding SQL script.
+/// 4. Decodes the first parameter (expected to be a base64-encoded JSON string).
+/// 5. Imports the patient data using the decoded JSON and the prepared SQL scripts.
+/// 6. Imports the process dataset associated with the patient.
+/// 7. Returns the number of affected rows.
 ///
 /// # Arguments
-/// * `username` - The username of the user performing the import.
-/// * `expressions` - A vector of strings containing encoded parameters and SQL expression types.
-/// * `transaction` - A reference to a database transaction client.
+/// * `username` - The name of the user performing the import.
+/// * `expressions` - A vector of strings containing import expressions and parameters.
+/// * `transaction` - A reference to the database client/transaction.
 ///
 /// # Returns
 /// * `Ok(u64)` - The number of affected rows if the import is successful.
-/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
+/// * `Err(WeldsError)` - If the user is not found or any database operation fails.
 ///
 /// # Errors
-/// Returns `WeldsError::InsertFailed` if the user is not found, or propagates any errors from database operations.
+/// Returns an error if:
+/// - The user is not found in the database.
+/// - Any of the required SQL scripts cannot be retrieved.
+/// - The base64 decoding or JSON parsing fails.
+/// - Any database operation fails.
 ///
 /// # Example
 /// ```ignore
-/// let affected_rows = DatasetImport("alice", &expressions, &transaction).await?;
+/// let affected = DatasetImport("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::users::DBUser,
     Transformation::Write::DBImport::{
-        Patient::ImportPatient, ProcessDataset::ImportProcessDataset,
+        Patient::ImportPatient,
+        ProcessDataset::import_process_dataset,
     },
 };
-use base64::{engine::general_purpose, Engine};
-use chrono::NaiveDateTime;
-use serde::{Deserialize, Serialize};
-use welds::{Client, WeldsError};
+use base64::{ engine::general_purpose, Engine };
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Creator {
-    pub id: String,
-    #[serde(rename = "username")]
-    pub username: String,
-    #[serde(rename = "first_name")]
-    pub first_name: String,
-    #[serde(rename = "last_name")]
-    pub last_name: String,
-    #[serde(rename = "api_key")]
-    pub api_key: Option<String>,
-    #[serde(rename = "created_by")]
-    pub created_by: String,
-    #[serde(rename = "created_at")]
-    pub created_at: NaiveDateTime,
-    #[serde(rename = "changed_at")]
-    pub changed_at: NaiveDateTime,
-}
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) async fn DatasetImport(
     username: &str,
     expressions: &Vec<String>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
+    let user = fetchDataAsync::<DBUser>(
+        &userExpression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
     if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
+        return Err(WeldsError::InsertFailed(format!("- '{}' not found", username)));
     }
 
     let ref mut affectedRows = 0;
@@ -173,11 +158,10 @@ pub(crate) async fn DatasetImport(
             insertPatientIdentifierExpression,
             updatePatientIdentifierExpression,
             affectedRows,
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
 
-        ImportProcessDataset(
+        import_process_dataset(
             &json,
             loading,
             patientId,
@@ -193,9 +177,8 @@ pub(crate) async fn DatasetImport(
             insertProcessValuesExpression,
             updateProcessValuesExpression,
             affectedRows,
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
     }
 
     Ok(*affectedRows)

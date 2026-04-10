@@ -23,7 +23,7 @@ use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 pub(crate) async fn SavePatient(
     isNew: bool,
     patient: &mut PatientCore,
-    userId: &String,
+    userId: &str,
     insertPatientExpression: &str,
     updatePatientExpression: &str,
     insertPatientIdentifierExpression: &str,
@@ -43,6 +43,8 @@ pub(crate) async fn SavePatient(
             sex = "u".to_string();
         }
     }
+
+    let user_id = &userId.to_string();
 
     let mut date = None;
     if let Some(dateStr) = patient.date_of_birth.as_str() {
@@ -70,7 +72,7 @@ pub(crate) async fn SavePatient(
                 &patient.primary_hospital_id,
                 date.as_ref().unwrap(),
                 &sex,
-                userId,
+                user_id,
             ],
             transaction
         ).await?;
@@ -117,7 +119,7 @@ pub(crate) async fn SavePatient(
                         patient.id.as_ref().unwrap(),
                         &identifier.identifierType,
                         &identifier.value,
-                        userId,
+                        user_id,
                     ],
                     transaction
                 ).await?;

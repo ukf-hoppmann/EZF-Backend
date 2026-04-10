@@ -1,67 +1,67 @@
-/// Inserts or updates a form in the database based on the provided expressions and parameters.
+/// Inserts or updates a form in the database based on the provided expressions and user context.
 ///
-/// This function performs the following steps:
-/// - Retrieves the user by username from the database.
-/// - Parses the provided expressions to determine the SQL scripts for insert/update operations.
-/// - Decodes and deserializes the form data from a base64-encoded JSON string.
-/// - Fetches necessary form value data and IDs.
-/// - Inserts or updates form values and related data in the database.
-/// - Updates the repository with the persisted form data.
+/// This asynchronous function performs the following steps:
+/// 1. Retrieves the user by username from the database. Returns an error if the user is not found.
+/// 2. Parses the first expression to extract SQL script types and assigns the corresponding SQL write expressions.
+/// 3. Parses parameters from the expression, including flags for new entries, process and patient IDs, and a base64-encoded JSON string representing the form.
+/// 4. Decodes and deserializes the form JSON, then fetches or generates necessary form value data.
+/// 5. Inserts or updates form values in the database using the provided transaction context.
+/// 6. Updates the repository with the persisted form data.
 ///
 /// # Arguments
 /// * `username` - The name of the user performing the operation.
-/// * `expressions` - A vector of strings containing operation expressions and parameters.
-/// * `repository` - A mutable reference to the persistence repository for storing results.
-/// * `transaction` - A database transaction client.
+/// * `expressions` - A vector of strings containing SQL script types and parameters.
+/// * `repository` - A mutable reference to a boxed `PersistDataRepository` for persisting form data.
+/// * `transaction` - A reference to the database transaction client.
 ///
 /// # Returns
-/// Returns the number of affected rows on success, or a `WeldsError` on failure.
+/// Returns the number of affected rows as `Ok(u64)` on success, or a `WeldsError` wrapped in `anyhow::Result` on failure.
 ///
 /// # Errors
 /// Returns an error if:
-/// - The user is not found.
-/// - Any insert/update operation fails.
-/// - The form data cannot be decoded or deserialized.
-/// - One or more field values could not be persisted.
+/// - The user is not found in the database.
+/// - Any of the required expressions or parameters are missing or invalid.
+/// - Decoding or deserialization of the form JSON fails.
+/// - Any database operation fails.
 ///
 /// # Example
-/// ```rust
+/// ```ignore
 /// let affected_rows = InsertOrUpdateForm(
 ///     "username",
-///     &expressions,
+///     &vec!["param1:param2:...".to_string()],
 ///     &mut repository,
-///     transaction,
+///     &transaction
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::users::DBUser,
-    Transformation::Write::DBImport::ProcessDataset::InsertValues,
+    Transformation::Write::DBImport::{ ProcessDataset::insert_values, ValueContext },
 };
-use base64::{engine::general_purpose, Engine};
-use welds::{Client, WeldsError};
+use base64::{ engine::general_purpose, Engine };
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FormCore::Form, PersistCore::PersistData},
+    Data::{ FormCore::Form, PersistCore::PersistData },
     Repositories::PersistDataRepository::PersistDataRepository,
 };
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) async fn InsertOrUpdateForm(
     username: &str,
     expressions: &Vec<String>,
     repository: &mut Box<PersistDataRepository>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
+    let user = fetchDataAsync::<DBUser>(
+        &userExpression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
     if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
+        return Err(WeldsError::InsertFailed(format!("- '{}' not found", username)));
     }
 
     let ref userId = user.first().unwrap().id;
@@ -106,7 +106,6 @@ pub(crate) async fn InsertOrUpdateForm(
     }
 
     let loading = false;
-    let mut hasErrors = false;
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 5 == params.len() {
@@ -122,7 +121,7 @@ pub(crate) async fn InsertOrUpdateForm(
                 let ref formId = form.form_id.as_ref().unwrap().clone();
                 let formPosition = form.form_position;
 
-                let ref formValueData = crate::Transformation::Write::DBImport::FetchFormValueData(
+                let ref formValueData = super::DBImport::fetch_form_value_data(
                     new,
                     loading,
                     affectedRows,
@@ -135,9 +134,8 @@ pub(crate) async fn InsertOrUpdateForm(
                     insertFormValuesExpression,
                     insertProcessValuesExpression,
                     updateProcessValuesExpression,
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
 
                 let pivotFieldId = None;
                 let parentFormId = None;
@@ -145,24 +143,26 @@ pub(crate) async fn InsertOrUpdateForm(
 
                 let ref formValueId = match form.parent_form_value_id.as_ref() {
                     Some(formValueId) => formValueId.clone(),
-                    None => crate::Transformation::Write::DBImport::FetchFormValueId(formValueData),
+                    None => super::DBImport::fetch_form_value_id(formValueData),
                 };
 
-                InsertValues(
+                let mut value_ctx = ValueContext {
+                    user_id: userId,
+                    patient_id: patientId,
+                    process_value_id: processValueId,
+                    form_value_id: formValueId,
+                    child_form_value_id: childformValueId,
+                    affected_rows: affectedRows,
+                    transaction,
+                };
+
+                insert_values(
                     loading, // Indicates if value inserting based on loader
-                    &mut hasErrors,
                     form,
                     parentFormId,
                     pivotFieldId,
-                    userId,
-                    patientId,
-                    processValueId,
-                    formValueId,
-                    childformValueId,
-                    affectedRows,
-                    transaction,
-                )
-                .await?;
+                    &mut value_ctx
+                ).await?;
 
                 let persist = Box::new(PersistData {
                     data: Some(Box::new(form.clone())),
@@ -171,12 +171,6 @@ pub(crate) async fn InsertOrUpdateForm(
                 repository.persistence = Some(persist);
             }
         }
-    }
-
-    if hasErrors {
-        return Err(WeldsError::InsertFailed(
-            "- One or more field values could not be set due persisting data".to_string(),
-        ));
     }
 
     Ok(*affectedRows)

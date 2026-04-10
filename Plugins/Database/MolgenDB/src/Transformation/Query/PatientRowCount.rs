@@ -1,30 +1,35 @@
-/// Asynchronously retrieves the row count for a specified table, applying optional filters and user group restrictions.
+/// Asynchronously retrieves the patient row count based on the provided filter expressions and user group settings,
+/// and stores the result in the given repository.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A vector of strings containing query parameters:
-///     - The first element is the working user identifier.
-///     - The second element is the query expression envelope.
-///     - The third element (optional) is the filter URI.
+/// * `expressions` - A slice of strings containing filter and configuration options. The first element is expected to be the user,
+///   the second is the SQL template key, and the third (optional) is the filter URI.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// * `connector` - A reference to a type implementing the `Client` trait, used for database access.
 ///
 /// # Returns
 ///
-/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
-/// * `Err(WeldsError)` if an error occurs, such as missing rows or invalid filters.
+/// * `Ok(())` if the operation was successful and the result was stored in the repository.
+/// * `Err(WeldsError)` if any error occurs during the process, such as missing expressions, database errors, or no results found.
 ///
 /// # Errors
 ///
-/// Returns an error if:
+/// Returns a `WeldsError` if:
+/// - Required expressions are missing.
+/// - The SQL template cannot be retrieved.
 /// - No rows are found for the specified table.
-/// - The filter is invalid or missing.
-/// - Any underlying database or infrastructure error occurs.
+/// - Any database or filter operation fails.
+///
+/// # Side Effects
+///
+/// - May reorganize user groups if user group support is enabled in the configuration.
+/// - Updates the `repository` with the patient count result.
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// let result = GetTableRowCount(&expressions, &mut repository, &connector).await;
+/// ```ignore
+/// let result = GetPatientRowCount(&expressions, &mut repository, connector).await;
 /// ```
 use dyn_fmt::AsStrFormatExt;
 use std::sync::OnceLock;
@@ -37,7 +42,7 @@ use Entities::{
 };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::ViewCacheFactory::{
+    Filtering::CachedFilterManager::CacheFactory::{
         SingletonReader,
         createFilterManager,
         getTableFilterResults,
@@ -47,58 +52,62 @@ use crate::{
 };
 
 pub(crate) async fn GetPatientRowCount(
-    expressions: &Vec<String>,
+    expressions: &[String],
     repository: &mut Box<ResultDataRepository>,
     connector: &dyn Client
-) -> anyhow::Result<(), WeldsError> {
+) -> Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<AggregatedPatientCountResultData>> = OnceLock::new();
-    let mut runFilters = false;
 
-    let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref user = options.iter().nth(0).unwrap().to_string();
-    let ref sqlCountExpression = GetQueryExpression(
-        *options.iter().nth(1).as_ref().unwrap()
-    ).unwrap();
-    let filter = options.into_iter().nth(2);
+    let options: Vec<&str> = expressions
+        .first()
+        .ok_or(WeldsError::RowNowFound)?
+        .split(';')
+        .collect();
 
-    let usergroupSupport =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+    let user = options.get(0).ok_or(WeldsError::RowNowFound)?;
+    let sql_template = GetQueryExpression(
+        options.get(1).ok_or(WeldsError::RowNowFound)?
+    ).unwrap_or_default();
 
-    if usergroupSupport {
+    let filter_uri = options.get(2).unwrap_or(&"").to_string();
+
+    let config = Infrastructure::MainSetup::MainConfigFactory::getConfig();
+    if config.usergroupsupport {
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
 
-    let filterUri = match filter {
-        Some(uri) => to_static_str(uri.to_string()),
-        None => "",
+    let elements = CreateUserGroupIds(config.usergroupsupport, user, connector).await?;
+
+    let run_filters = if filter_uri.is_empty() {
+        false
+    } else {
+        createFilterManager(&INSTANCE, to_static_str((*filter_uri).to_string()))
     };
 
-    if !filterUri.is_empty() {
-        runFilters = createFilterManager(&INSTANCE, filterUri);
-    }
+    let mut sql_query = sql_template.format(&[elements]);
 
-    let ref mut sqlQuery = sqlCountExpression.format(&[elements]);
-
-    let patientCountResult = getTableFilterResults::<AggregatedPatientCountResultData>(
+    let patient_count_result = getTableFilterResults::<AggregatedPatientCountResultData>(
         &INSTANCE,
         user,
-        sqlQuery,
-        runFilters,
-        filterUri,
+        &mut sql_query,
+        run_filters,
+        to_static_str(filter_uri),
         connector
     ).await?;
 
-    if patientCountResult.is_empty() {
-        Err(WeldsError::Other(anyhow::anyhow!("No rows found for the specified table")))
-    } else {
-        let result = patientCountResult.first().unwrap().totalCount.to_string();
-        let resultData = Box::new(ResultData {
-            id: Uuid::default(),
-            result,
-        });
+    let first = match patient_count_result.first() {
+        Some(v) => v,
+        None => {
+            return Err(WeldsError::RowNowFound);
+        }
+    };
 
-        repository.result = Some(resultData);
-        Ok(())
-    }
+    repository.result = Some(
+        Box::new(ResultData {
+            id: Uuid::default(),
+            result: first.totalCount.to_string(),
+        })
+    );
+
+    Ok(())
 }

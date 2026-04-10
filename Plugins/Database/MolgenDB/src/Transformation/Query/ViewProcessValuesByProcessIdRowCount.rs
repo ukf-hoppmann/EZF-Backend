@@ -35,7 +35,7 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::ViewCacheFactory::{
+    Filtering::CachedFilterManager::CacheFactory::{
         SingletonReader,
         createFilterManager,
         getTableFilterResults,

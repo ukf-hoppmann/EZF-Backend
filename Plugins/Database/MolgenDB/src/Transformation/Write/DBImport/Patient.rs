@@ -35,7 +35,6 @@
 /// - Returns the patient ID on success.
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use crate::InternalData::users::DBUser;
-use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::PatientResultData,
@@ -46,6 +45,7 @@ use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
 use Entities::Data::PatientCore::PatientCore;
 use Infrastructure::Datasource::{ QueryType, WriteToDBType };
+use crate::Transformation::Write::DBImport::Creator;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

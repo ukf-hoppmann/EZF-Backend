@@ -1,14 +1,15 @@
 //! # Database Module
 //!
-//! This module provides abstractions and utilities for interacting with various database backends,
-//! including MsSql, MySql, and Odbc. It defines common constants, enums, data structures, and
-//! builder patterns for constructing SQL queries and managing database connections.
+//! This module provides abstractions and utilities for interacting with different database backends,
+//! including MsSql, MySql, and ODBC. It defines common constants, enums, structs, and builder patterns
+//! for constructing SQL queries and managing database connections.
 //!
 //! ## Submodules
-//! - `Filter`: Filtering logic and types.
-//! - `MsSql`: Microsoft SQL Server specific logic and connection management.
-//! - `MySql`: MySQL specific logic and connection management.
-//! - `Odbc`: ODBC generic database connection logic.
+//! - `Filter`: Filtering utilities and types.
+//! - `MsSql`: MsSql-specific implementations and configuration.
+//! - `MySql`: MySql-specific implementations and configuration.
+//! - `Odbc`: ODBC-specific implementations and configuration.
+//! - `Transactions`: Transaction management utilities.
 //!
 //! ## Constants
 //! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common database connection keys.
@@ -17,52 +18,49 @@
 //! ## Enums
 //! - `FilterTableKey`: Represents filterable table column types.
 //! - `UriQueryKey`: Represents keys used in URI queries.
-//! - `PivotColumnType`: Types of pivot columns.
-//! - `SortRule`: Sorting rules (ASC, DESC, Unknown).
-//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, Unknown).
-//! - `FilterFunctionKey`: Filtering functions (CONTAINS, EQUALS, etc.).
+//! - `PivotColumnType`: Represents types of pivot columns.
+//! - `SortRule`: Sorting rules (ascending, descending, unknown).
+//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, unknown).
+//! - `FilterFunctionKey`: Filtering functions (e.g., CONTAINS, EQUALS, etc.).
 //! - `ValueType`: Represents the type of a value in a filter or query.
 //!
-//! ## Data Structures
+//! ## Structs
 //! - `FilterStruct`: Represents a filter with a column label, logic, and conditions.
 //! - `Condition`: Represents a single filter condition.
 //! - `SqlBuilder`: Utility for building SQL queries with parameter substitution.
 //!
 //! ## MsSqlWorker (feature = "db_mssql")
-//! Provides functions and types for working with Microsoft SQL Server, including:
-//! - Connection management
-//! - Query building and execution (sync and async)
-//! - Filter and sort rule parsing
-//! - Data fetching utilities
+//! Provides MsSql-specific query building, connection management, and data fetching utilities.
+//! - `ColumnSort`: Represents sorting configuration for a column.
+//! - `ColumnFilter`: Represents filtering configuration for a column.
+//! - Functions for configuration, connection, data fetching, and executing queries.
 //!
 //! ## MySqlWorker (feature = "db_mysql")
-//! Provides functions for working with MySQL, including:
-//! - Connection management
-//! - Query building and execution
-//! - Data fetching utilities
+//! Provides MySql-specific query building, connection management, and data fetching utilities.
 //!
 //! ## ODBClWorker (feature = "db_odbc")
-//! Provides functions for working with ODBC-compatible databases, including:
-//! - Connection management (autocommit on/off)
-//! - Query execution and data fetching
+//! Provides ODBC-specific connection management and data fetching utilities.
 //!
 //! ## Utility Functions
-//! - `testConnection`: Attempts to establish a connection to the configured database backend(s) and returns whether the connection was successful.
+//! - `testConnection`: Tests the database connection for the enabled backend(s).
 //!
 //! ## Features
-//! - Conditional compilation is used to include/exclude code for specific database backends via Cargo features: `db_mssql`, `db_mysql`, `db_odbc`.
-//!
-//! ## Dependencies
-//! - `serde`: For serialization and deserialization of filter structures.
-//! - `welds_connections`: For database parameter and connection abstractions.
-//! - `sqlx`, `odbc`: For backend-specific database operations.
+//! - `db_mssql`: Enables MsSql support.
+//! - `db_mysql`: Enables MySql support.
+//! - `db_odbc`: Enables ODBC support.
 //!
 //! ## Usage
-//! Import the relevant submodule and use the provided connection factories and query builders to interact with your database backend of choice.
+//! Import the relevant submodule and use the provided functions and types to interact with your database backend.
+//!
+//! ## Dependencies
+//! - `serde`: For serialization and deserialization.
+//! - `welds_connections`: For database connection abstractions.
+//! - Backend-specific crates (e.g., `sqlx`, `odbc`).
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
+pub mod Transactions;
 
 use serde::{ Deserialize, Serialize };
 use welds_connections::{ Param };

@@ -33,33 +33,37 @@
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
-    InternalData::{users::DBUser, Scheme::FormValueIdResultData},
+    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    InternalData::{ Scheme::FormValueIdResultData, users::DBUser },
+    Transformation::Write::DBImport::{
+        ProcessDataset::{ insert_fields, insert_values },
+        ValueContext,
+    },
 };
-use base64::{engine::general_purpose, Engine};
-use welds::{Client, WeldsError};
+use base64::{ engine::general_purpose, Engine };
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FormCore::Form, PersistCore::PersistData},
+    Data::{ FormCore::Form, PersistCore::PersistData },
     Repositories::PersistDataRepository::PersistDataRepository,
 };
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) async fn InsertOrUpdateRecursiveForm(
     username: &str,
     expressions: &Vec<String>,
     repository: &mut Box<PersistDataRepository>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
+    let user = fetchDataAsync::<DBUser>(
+        &userExpression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
 
     if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
+        return Err(WeldsError::InsertFailed(format!("- '{}' not found", username)));
     }
 
     let ref userId = user.first().unwrap().id;
@@ -104,7 +108,6 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
     }
 
     let loading = false;
-    let mut hasErrors = false;
     let paramStr = first.0.trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 5 == params.len() {
@@ -125,35 +128,40 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 let ref mut insertFieldOptionExpression = String::default();
                 let ref mut insertFormFieldExpression = String::default();
 
-                *insertFormExpression =
-                    GetWriteExpression(&WriteToDBType::InsertForm.to_string()).unwrap();
-                *insertFieldExpression =
-                    GetWriteExpression(&WriteToDBType::InsertField.to_string()).unwrap();
-                *insertEnumOptionExpression =
-                    GetWriteExpression(&WriteToDBType::InsertEnumOption.to_string()).unwrap();
-                *insertFieldOptionExpression =
-                    GetWriteExpression(&WriteToDBType::InsertFieldOption.to_string()).unwrap();
-                *insertFormFieldExpression =
-                    GetWriteExpression(&WriteToDBType::InsertFormField.to_string()).unwrap();
+                *insertFormExpression = GetWriteExpression(
+                    &WriteToDBType::InsertForm.to_string()
+                ).unwrap();
+                *insertFieldExpression = GetWriteExpression(
+                    &WriteToDBType::InsertField.to_string()
+                ).unwrap();
+                *insertEnumOptionExpression = GetWriteExpression(
+                    &WriteToDBType::InsertEnumOption.to_string()
+                ).unwrap();
+                *insertFieldOptionExpression = GetWriteExpression(
+                    &WriteToDBType::InsertFieldOption.to_string()
+                ).unwrap();
+                *insertFormFieldExpression = GetWriteExpression(
+                    &WriteToDBType::InsertFormField.to_string()
+                ).unwrap();
 
                 let mut parentFormValueId = form.parent_form_value_id.clone();
                 let pivotFieldId = None;
 
-                let expression =
-                    GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+                let expression = GetQueryExpression(
+                    &QueryType::QueryFormValueIdResultData.to_string()
+                ).unwrap();
                 let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
                     &[patientId, processValueId, &formId],
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
                 if !formValueIdResults.is_empty() {
                     parentFormValueId = Some(formValueIdResults.first().unwrap().id.clone());
                 }
 
                 let ref formValueId = parentFormValueId.as_ref().unwrap().clone();
 
-                super::DBImport::ProcessDataset::InsertFields(
+                insert_fields(
                     loading,
                     form,
                     userId,
@@ -166,28 +174,29 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                     insertEnumOptionExpression,
                     insertFieldOptionExpression,
                     insertFormFieldExpression,
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
 
                 let parentFormId = Some(formId);
                 let childFormValueId = None;
 
-                super::DBImport::ProcessDataset::InsertValues(
+                let mut value_ctx = ValueContext {
+                    user_id: userId,
+                    patient_id: patientId,
+                    process_value_id: processValueId,
+                    form_value_id: formValueId,
+                    child_form_value_id: childFormValueId,
+                    affected_rows: affectedRows,
+                    transaction,
+                };
+
+                insert_values(
                     loading, // Indicates if value inserting based on loader
-                    &mut hasErrors,
                     form,
                     parentFormId.as_ref(),
                     pivotFieldId,
-                    userId,
-                    patientId,
-                    processValueId,
-                    formValueId,
-                    childFormValueId.as_ref(), // parentFormValueId is None for root forms
-                    affectedRows,
-                    transaction,
-                )
-                .await?;
+                    &mut value_ctx
+                ).await?;
 
                 let persist = Box::new(PersistData {
                     data: Some(Box::new(form.clone())),
@@ -196,12 +205,6 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 repository.persistence = Some(persist);
             }
         }
-    }
-
-    if hasErrors {
-        return Err(WeldsError::InsertFailed(
-            "- One or more field values could not be set due persisting data".to_string(),
-        ));
     }
 
     Ok(*affectedRows)

@@ -1,46 +1,35 @@
-/// Manages cached filtering for database queries, supporting per-user cache and filter deserialization.
+/// Manages cached filtering for database queries, supporting filter parsing, cache management,
+/// and event-driven cache invalidation. The `ViewFilterManager` struct encapsulates filter state,
+/// cache storage, and (optionally) dataset change event handling. The `CacheFactory` module provides
+/// singleton access, cache operations, and filter execution utilities.
 ///
 /// # Features
-/// - Optional cache support via the `support_cache` feature.
-/// - Handles filter queries encoded in base64 and deserializes them into `FilterRoot`.
-/// - Maintains a cache of query results per user and row, keyed by filter URI.
-/// - Emits and handles dataset change events to clear or reset cache as needed.
+/// - Supports optional cache via the `support_cache` feature.
+/// - Handles filter parsing from URI, including base64 decoding and JSON deserialization.
+/// - Provides thread-safe singleton access to filter managers per type.
+/// - Emits and handles dataset change events to invalidate caches as needed.
+///
+/// # Key Components
+/// - `ViewFilterManager<T>`: Stores filter state, parsed queries, and cached data per user/row.
+/// - `DatasetChangedEvent`: Event structure for cache invalidation notifications.
+/// - `CacheFactory`: Module with singleton management, cache access, and query execution functions.
+///
+/// # Usage
+/// - Use `CacheFactory::createFilterManager` to initialize or update a filter manager.
+/// - Use `CacheFactory::getCachedData` to retrieve cached results if available.
+/// - Use `CacheFactory::getTableFilterResults` to execute filtered queries and update cache.
+/// - Register and notify dataset changes to keep cache consistent with data updates.
+///
+/// # Safety
+/// - `ViewFilterManager<T>` is marked as `Send` and `Sync` for safe concurrent access.
+/// - Internal cache is protected by a `Mutex`.
 ///
 /// # Type Parameters
 /// - `T`: The data type for query results, must implement `TryFrom<Row>`, `Default`, `Clone`, and `'static`.
 ///
-/// # Fields
-/// - `filterUri`: The URI string representing the current filter.
-/// - `filterQuery`: The deserialized filter query, if available.
-/// - `_cachedData`: The cache of query results, indexed by user and row.
-/// - `on_dataset_changed`: (If `support_cache`) Event emitter for dataset change notifications.
-///
-/// # Methods
-/// - `reset`: Resets the filter URI and query.
-/// - `build`: Constructs a new manager from a filter string.
-/// - `rebuild`: Rebuilds the filter manager with a new filter, decoding and deserializing as needed.
-/// - `mustFilterd`: Determines if filtering is required based on table name or filter query.
-/// - `notify_dataset_changed`: (If `support_cache`) Notifies listeners of dataset changes and clears cache.
-/// - `register_dataset_changed`: (If `support_cache`) Registers a handler for dataset change events.
-///
-/// # Module: `ViewCacheFactory`
-/// Provides singleton management and cache operations for `ViewFilterManager`.
-///
-/// - `SingletonReader`: Thread-safe wrapper for `ViewFilterManager`.
-/// - `getInstance`: Returns or initializes a singleton instance.
-/// - `addDataToCache`: (If `support_cache`) Adds data to the cache for a user and row.
-/// - `notify_dataset_changed`: (If `support_cache`) Notifies of dataset changes for a user.
-/// - `register_dataset_changed`: (If `support_cache`) Registers dataset change event handlers.
-/// - `getCachedData`: Retrieves cached data for a user and filter URI, or resets cache if invalid.
-/// - `createFilterManager`: Initializes or rebuilds a filter manager for a given filter URI.
-/// - `getTableFilterResults`: Executes the filter query and returns results, updating cache if enabled.
-///
-/// # Safety
-/// - Implements `Send` and `Sync` for thread safety, as required for concurrent access.
-///
-/// # Usage
-/// Use this manager to efficiently filter and cache database query results, especially in multi-user environments
-/// where filter queries and results may vary per user and session.
+/// # Conditional Compilation
+/// - Cache and event features are enabled with the `support_cache` feature.
+/// - Fallbacks are provided for builds without cache support.
 use base64::{ engine::general_purpose, Engine };
 use std::collections::HashMap;
 use welds::{ Row, WeldsError };
@@ -63,7 +52,7 @@ pub(crate) struct DatasetChangedEvent {
 }
 
 #[derive(Default)]
-pub(crate) struct ViewFilterManager<T>
+struct FilterManager<T>
     where
         T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error> {
@@ -72,22 +61,22 @@ pub(crate) struct ViewFilterManager<T>
     _cachedData: HashMap<String, HashMap<i64, (String, Vec<T>)>>, // Cache for data objects indexed by row
 
     #[cfg(feature = "support_cache")]
-    pub(crate) on_dataset_changed: EventEmitter<DatasetChangedEvent, DatasetAction>,
+    on_dataset_changed: EventEmitter<DatasetChangedEvent, DatasetAction>,
 }
 
 unsafe impl<T> Send
-    for ViewFilterManager<T>
+    for FilterManager<T>
     where
         T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error> {}
 
 unsafe impl<T> Sync
-    for ViewFilterManager<T>
+    for FilterManager<T>
     where
         T: TryFrom<Row> + Default + Clone + 'static,
         WeldsError: From<<T as TryFrom<Row>>::Error> {}
 
-impl<T> ViewFilterManager<T>
+impl<T> FilterManager<T>
     where T: TryFrom<Row> + Default + Clone + 'static, WeldsError: From<<T as TryFrom<Row>>::Error>
 {
     fn reset(&mut self) {
@@ -96,7 +85,7 @@ impl<T> ViewFilterManager<T>
     }
 
     fn build(filter: &str) -> Self {
-        let mut this = ViewFilterManager::<T>::default();
+        let mut this = FilterManager::<T>::default();
         this.rebuild(filter);
         this
     }
@@ -171,8 +160,8 @@ impl<T> ViewFilterManager<T>
     }
 }
 
-pub(crate) mod ViewCacheFactory {
-    use crate::Filtering::CachedFilterManager::ViewFilterManager;
+pub(crate) mod CacheFactory {
+    use crate::Filtering::CachedFilterManager::FilterManager;
     #[cfg(feature = "no_cache_support")]
     use std::sync::{ Mutex, OnceLock };
     #[cfg(feature = "support_cache")]
@@ -187,7 +176,7 @@ pub(crate) mod ViewCacheFactory {
         where
             T: TryFrom<Row> + Default + Clone + 'static,
             WeldsError: From<<T as TryFrom<Row>>::Error> {
-        pub inner: Mutex<ViewFilterManager<T>>,
+        inner: Mutex<FilterManager<T>>,
     }
 
     fn getInstance<T>(
@@ -200,12 +189,12 @@ pub(crate) mod ViewCacheFactory {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         instance.get_or_init(|| SingletonReader::<T> {
-            inner: Mutex::new(ViewFilterManager::<T>::build(uri.unwrap_or_default())),
+            inner: Mutex::new(FilterManager::<T>::build(uri.unwrap_or_default())),
         })
     }
 
     #[cfg(feature = "support_cache")]
-    fn addDataToCache<T>(this: &mut ViewFilterManager<T>, user: &str, row: i64, data: &Vec<T>)
+    fn addDataToCache<T>(this: &mut FilterManager<T>, user: &str, row: i64, data: &Vec<T>)
         where
             T: TryFrom<Row> + Default + Clone + 'static,
             WeldsError: From<<T as TryFrom<Row>>::Error>
