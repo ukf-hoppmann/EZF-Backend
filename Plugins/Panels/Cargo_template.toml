@@ -1,6 +1,6 @@
 [package]
 name = "Panels"
-version = "1.11.139"
+version = "1.11.140"
 edition = "2021"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]

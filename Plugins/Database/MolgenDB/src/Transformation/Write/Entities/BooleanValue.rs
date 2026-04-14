@@ -5,7 +5,7 @@
 /// which may be utilized for constructing or formatting SQL statements for database operations.
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
@@ -14,18 +14,18 @@ pub(crate) async fn SetBoolValue(
     fieldId: &String,
     userId: &String,
     value: &Value,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(boolValue) = value.as_bool() {
-        let expression =
-            GetWriteExpression(&WriteToDBType::InsertOrUpdateBooleanValue.to_string()).unwrap();
+        let expression = GetWriteExpression(
+            &WriteToDBType::InsertOrUpdateBooleanValue.to_string()
+        ).unwrap();
         let transactionResult = executeAsync(
             &expression,
             &[formValueId, fieldId, &boolValue, userId],
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
 
         affectedRows += transactionResult.rows_affected();
     }
@@ -33,17 +33,21 @@ pub(crate) async fn SetBoolValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn InvalidateBooleanValue(
+pub(crate) async fn _InvalidateBooleanValue(
     formValueId: &String,
     fieldId: &String,
     userId: &String,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression =
-        GetWriteExpression(&WriteToDBType::DeactivateBooleanValue.to_string()).unwrap();
-    let transactionResult =
-        executeAsync(&expression, &[formValueId, fieldId, userId], transaction).await?;
+    let expression = GetWriteExpression(
+        &WriteToDBType::DeactivateBooleanValue.to_string()
+    ).unwrap();
+    let transactionResult = executeAsync(
+        &expression,
+        &[formValueId, fieldId, userId],
+        transaction
+    ).await?;
     affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)
