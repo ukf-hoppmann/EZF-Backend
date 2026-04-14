@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 /// Removes backslashes from a string, similar to PHP's `stripslashes`.
 /// Returns `None` if an escape sequence is incomplete.
 ///
@@ -11,10 +12,9 @@
 use odbc::safe::AutocommitMode;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
-use std::collections::HashMap;
-use std::error::Error;
-use welds::WeldsModel;
-use Common::Database::Odbc::OdbcSupportedType;
+use std::{ collections::HashMap, error::Error };
+use welds::{ WeldsModel, connections::row::MssqlRowWrapper };
+use Common::Database::{ MsSql::SequentiallyData, Odbc::OdbcSupportedType };
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FieldValue {
@@ -75,6 +75,56 @@ pub(crate) struct ComplexPatientRow {
     // ─────────────────────────
     #[serde(flatten)]
     pub fields: HashMap<String, Value>,
+}
+
+impl SequentiallyData<MssqlRowWrapper> for ComplexPatientRow {
+    type Error = welds::connections::Error;
+
+    fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
+        let mut this = ComplexPatientRow::default();
+        let mut iter = row.cells().into_iter();
+        while let Some(cell) = iter.next() {
+            let name = cell.column().name();
+            match name {
+                "Id" => {
+                    this.process_value_id = row.try_get(name)?;
+                }
+                "processId" => {
+                    this.process_id = row.try_get(name)?;
+                }
+                "createdBy" => {
+                    this.created_by = row.try_get(name)?;
+                }
+                "patientId" => {
+                    this.patient_id = row.try_get(name)?;
+                }
+                "primary_hospital_id" => {
+                    this.primary_hospital_id = row.try_get(name)?;
+                }
+                "first_name" => {
+                    this.first_name = row.try_get(name)?;
+                }
+                "last_name" => {
+                    this.last_name = row.try_get(name)?;
+                }
+                "date_of_birth" => {
+                    let data = row.try_get::<Option<NaiveDate>>(name)?;
+                    this.date_of_birth = match data {
+                        Some(date) => date.format("%Y-%m-%d").to_string(),
+                        None => String::new(),
+                    };
+                }
+                "sex" => {
+                    this.sex = row.try_get(name)?;
+                }
+                _ => {
+                    let val: String = row.try_get(name)?;
+                    this.fields.insert(name.to_string(), Value::from(val.as_str()));
+                }
+            }
+        }
+        Ok(this)
+    }
 }
 
 #[derive(Default, Debug, WeldsModel)]

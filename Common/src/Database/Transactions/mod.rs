@@ -83,7 +83,8 @@ pub mod database_writing_transactions {
     #[macro_export]
     macro_rules! run_persist_repo_transaction {
         (
-            cache = $instance:expr,
+            cache1 = $instance1:expr,
+            cache2 = $instance2:expr,
             $fn_name:expr,
             $connector:expr,
             $request:expr,
@@ -102,7 +103,9 @@ pub mod database_writing_transactions {
                         Ok(_) => {
                             let _ = $transaction.commit().await;
                             #[cfg(feature = "support_cache")]
-                            notify_dataset_changed($instance, $username, true);
+                            crate::Filtering::CachedFilterManager::CacheFactory::notify_dataset_changed($instance1, $username, true);
+                            #[cfg(feature = "support_cache")]
+                            crate::Filtering::CachedFilterManager::RawCacheFactory::notify_dataset_changed($instance2, $username, true);
                             Some($repository as Box<dyn IDataRepository>)
                         }
                         Err(err) => {
@@ -137,7 +140,8 @@ pub mod database_writing_transactions {
     #[macro_export]
     macro_rules! run_result_repo_transaction {
         (
-            cache = $instance:expr,
+            cache1 = $instance1:expr,
+            cache2 = $instance2:expr,
             $fn_name:expr,
             $connector:expr,
             $request:expr,
@@ -153,7 +157,9 @@ pub mod database_writing_transactions {
                     Ok(affected_rows) => {
                         let _ = $transaction.commit().await;
                         #[cfg(feature = "support_cache")]
-                        notify_dataset_changed($instance, $username, true);
+                        crate::Filtering::CachedFilterManager::CacheFactory::notify_dataset_changed($instance1, $username, true);
+                        #[cfg(feature = "support_cache")]
+                        crate::Filtering::CachedFilterManager::RawCacheFactory::notify_dataset_changed($instance2, $username, true);
 
                         let mut repository = Box::new(ResultDataRepository::default());
                         repository.result = Some(Box::new(ResultData {

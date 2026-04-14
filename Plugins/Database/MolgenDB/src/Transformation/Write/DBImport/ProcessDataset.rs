@@ -91,7 +91,7 @@ fn should_set(loading: bool, exists: bool) -> bool {
     !loading || !exists
 }
 
-fn is_empty_value(v: &serde_json::Value) -> bool {
+fn _is_empty_value(v: &serde_json::Value) -> bool {
     v.is_null() ||
         v
             .as_str()
@@ -382,7 +382,7 @@ async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, Invalid
     affected_rows: &mut u64,
     getter: GetFn,
     setter: SetFn,
-    invalidator: InvalidateFn,
+    _invalidator: InvalidateFn,
     treat_as_empty: bool
 )
     -> Result<(), WeldsError>
@@ -399,8 +399,8 @@ async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, Invalid
     if should_set(loading, !exists.is_null()) {
         if !treat_as_empty {
             *affected_rows += setter().await?;
-        } else {
-            *affected_rows += invalidator().await?;
+            // } else {
+            //     *affected_rows += invalidator().await?;
         }
     }
 
@@ -659,7 +659,7 @@ pub(crate) async fn insert_values(
 
         let value = &field.field_value;
         let is_null = value.is_null();
-        let is_empty = is_empty_value(value);
+        //let is_empty = _is_empty_value(value);
 
         match field_type {
             KindOfFieldType::ENUM => {
@@ -728,7 +728,7 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    is_empty
+                    is_null
                 ).await?;
             }
 

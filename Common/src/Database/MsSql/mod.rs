@@ -4,7 +4,7 @@
 //!
 //! - `Config`: Contains configuration structures and logic for MsSql connections.
 //! - `Connector`: Handles the low-level connection logic to MsSql.
-//! - `Engine`: Provides query and execution logic for MsSql.
+//! - `Engine`: Provides query execution and transaction management for MsSql.
 //!
 //! # MsSqlConfigFactory
 //!
@@ -12,29 +12,43 @@
 //!
 //! ## Functions
 //!
-//! - `create(path: &str, json: &str) -> Result<Config, String>`: Creates and returns a `Config` instance from the given path and JSON contents, using a singleton pattern.
+//! - `create(path: &str, json: &str) -> Result<Config, String>`: Creates and returns a `Config` instance from the provided path and JSON content.
 //!
-//! # MsSqlConnectionFactory (enabled with `db_mssql` feature)
+//! # MsSqlConnectionFactory
 //!
-//! Provides a singleton-based connection manager for MsSql, including connection establishment, removal, and data/query execution.
+//! (Enabled with the `db_mssql` feature)
+//!
+//! Provides a singleton-based connection manager for MsSql. Handles connection establishment, removal, and query execution (both synchronous and asynchronous).
 //!
 //! ## Functions
 //!
-//! - `getInstance() -> &'static SingletonReader`: Returns the singleton instance managing the MsSql connection.
-//! - `establishConnector(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Attempts to establish a new MsSql connection using the provided configuration, retrying up to the configured maximum number of trials.
-//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current MsSql connection if it is open.
-//! - `fetchData<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Synchronously fetches data from the database using the provided SQL and parameters, within a transaction.
-//! - `fetchDataAsync<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Asynchronously fetches data from the database using the provided SQL and parameters.
-//! - `execute(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Synchronously executes a SQL statement within a transaction.
-//! - `executeAsync(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Asynchronously executes a SQL statement.
-//! - `isConnected() -> bool`: Returns whether the current MsSql connection is active.
+//! - `getInstance() -> &'static SingletonReader`: Returns a singleton instance managing the MsSql connection.
+//! - `establishConnector(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Attempts to establish a new MsSql connection, retrying up to the configured maximum number of trials.
+//! - `removeConnector() -> anyhow::Result<(), String>`: Closes the current MsSql connection if open.
+//! - `fetchData<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Executes a query and returns typed results within a transaction (synchronous).
+//! - `fetchDataAsync<T>(...) -> anyhow::Result<Vec<DbState<T>>, WeldsError>`: Executes a query and returns typed results within a transaction (asynchronous).
+//! - `fetchDataSequentially(...) -> anyhow::Result<Vec<Row>, WeldsError>`: Executes a query and returns rows sequentially (synchronous).
+//! - `fetchDataSequentiallyAsync(...) -> anyhow::Result<Vec<Row>, WeldsError>`: Executes a query and returns rows sequentially (asynchronous).
+//! - `execute(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a non-query SQL command within a transaction (synchronous).
+//! - `executeAsync(...) -> anyhow::Result<ExecuteResult, WeldsError>`: Executes a non-query SQL command within a transaction (asynchronous).
+//! - `isConnected() -> bool`: Returns whether the MsSql connection is currently established.
 //!
 //! ## Internal Functions
 //!
-//! - `fetchMssqlConnection(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Internal async function to establish a new MsSql connection and update the connection state.
+//! - `fetchMssqlConnection(config: &Config) -> anyhow::Result<MssqlClient, welds_connections::Error>`: Internal async function to establish a new MsSql connection and update the singleton state.
+
+use welds::WeldsError;
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
+
+pub trait SequentiallyData<T>: Sized {
+    type Error;
+    fn try_from(row: &T) -> anyhow::Result<Self, Self::Error>;
+    fn from(err: welds_connections::Error) -> WeldsError {
+        WeldsError::Database(err)
+    }
+}
 
 pub(crate) mod MsSqlConfigFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
@@ -68,12 +82,14 @@ pub(crate) mod MsSqlConnectionFactory {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::Connector::MsSqlConnection::DbConnection;
     use crate::Database::MsSql::Engine::ms_sql_query_factory::{ self };
+    use crate::Database::MsSql::SequentiallyData;
     use crate::Database::SqlBuilder;
     use std::sync::{ Mutex, OnceLock };
     use welds::state::DbState;
     use welds::{ Client, Row, TransactStart, WeldsError };
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
+    use welds_connections::row::MssqlRowWrapper;
 
     pub(crate) struct SingletonReader {
         pub inner: Mutex<DbConnection>,
@@ -148,7 +164,7 @@ pub(crate) mod MsSqlConnectionFactory {
                 builder.push_param(param.clone_box());
             }
 
-            let result = ms_sql_query_factory::load_data::<T>(&builder, connector).await;
+            let result = ms_sql_query_factory::load_data::<T>(&builder, &transaction).await;
             if result.is_ok() {
                 transaction.commit().await?;
             } else {
@@ -177,6 +193,63 @@ pub(crate) mod MsSqlConnectionFactory {
         }
 
         let result = ms_sql_query_factory::load_data::<T>(&builder, connector).await;
+        result
+    }
+
+    pub(crate) fn fetchDataSequentially<T>(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &mut MssqlClient
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper>,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+        let result = async_std::task::block_on(async {
+            let transaction = connector.begin().await?;
+
+            let mut builder = SqlBuilder::new(sql);
+            for param in params.into_iter() {
+                builder.push_param(param.clone_box());
+            }
+
+            let result = ms_sql_query_factory::load_data_sequentially::<T>(
+                &builder,
+                &transaction
+            ).await;
+            if result.is_ok() {
+                transaction.commit().await?;
+            } else {
+                transaction.rollback().await?;
+            }
+
+            result
+        });
+        result
+    }
+
+    pub(crate) async fn fetchDataSequentiallyAsync<T>(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper>,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        let s = getInstance();
+        let _data = s.inner.lock().unwrap();
+
+        let mut builder = SqlBuilder::new(sql);
+        for param in params.into_iter() {
+            builder.push_param(param.clone_box());
+        }
+
+        let result = ms_sql_query_factory::load_data_sequentially::<T>(&builder, connector).await;
         result
     }
 

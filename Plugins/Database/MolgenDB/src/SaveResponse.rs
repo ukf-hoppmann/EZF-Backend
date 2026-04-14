@@ -57,7 +57,8 @@
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
-    Filtering::CachedFilterManager::CacheFactory::{ notify_dataset_changed, SingletonReader },
+    Filtering::CachedFilterManager::CacheFactory::{ SingletonReader },
+    Filtering::CachedFilterManager::RawCacheFactory::{ SingletonRawReader },
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
@@ -153,7 +154,10 @@ impl SaveResponse {
     pub(crate) fn build(
         #[cfg(
             feature = "support_cache"
-        )] INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        )] instance1: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        #[cfg(
+            feature = "support_cache"
+        )] instance2: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         _config: &Config,
         request_ref: Box<dyn IRequest>
@@ -174,7 +178,8 @@ impl SaveResponse {
                                 #[cfg(feature = "support_cache")]
                                 {
                                     Self::build_persist_repo(
-                                        INSTANCE,
+                                        instance1,
+                                        instance2,
                                         connector,
                                         request,
                                         &username,
@@ -195,7 +200,8 @@ impl SaveResponse {
                                 #[cfg(feature = "support_cache")]
                                 {
                                     Self::build_result_repo(
-                                        INSTANCE,
+                                        instance1,
+                                        instance2,
                                         connector,
                                         request,
                                         &username,
@@ -236,7 +242,8 @@ impl SaveResponse {
         match request.userFunction {
             KindOfUserFunction::FORMBYPATIENTID =>
                 Common::run_persist_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -253,7 +260,8 @@ impl SaveResponse {
 
             KindOfUserFunction::RECURSIVEFORMBYPATIENTID =>
                 Common::run_persist_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -270,7 +278,8 @@ impl SaveResponse {
 
             KindOfUserFunction::SINGLEPATIENT =>
                 Common::run_persist_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -305,7 +314,8 @@ impl SaveResponse {
     #[cfg(feature = "support_cache")]
     #[named]
     fn build_persist_repo(
-        INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        instance1: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        instance2: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         request: &SaveDatabaseRequest,
         username: &str,
@@ -314,7 +324,8 @@ impl SaveResponse {
         match request.userFunction {
             KindOfUserFunction::FORMBYPATIENTID =>
                 Common::run_persist_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,
@@ -331,7 +342,8 @@ impl SaveResponse {
 
             KindOfUserFunction::RECURSIVEFORMBYPATIENTID =>
                 Common::run_persist_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,
@@ -348,7 +360,8 @@ impl SaveResponse {
 
             KindOfUserFunction::SINGLEPATIENT =>
                 Common::run_persist_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,
@@ -391,7 +404,8 @@ impl SaveResponse {
         match request.userFunction {
             KindOfUserFunction::DATASETIMPORTER =>
                 Common::run_result_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -408,7 +422,8 @@ impl SaveResponse {
 
             KindOfUserFunction::PROCSSTEMPLATEIMPORTER =>
                 Common::run_result_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -425,7 +440,8 @@ impl SaveResponse {
 
             KindOfUserFunction::SINGLEUSER =>
                 Common::run_result_repo_transaction!(
-                    cache = none,
+                    cache1 = none,
+                    cache2 = none,
                     function_name!(),
                     connector,
                     request,
@@ -450,7 +466,8 @@ impl SaveResponse {
     #[cfg(feature = "support_cache")]
     #[named]
     fn build_result_repo(
-        INSTANCE: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        instance1: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        instance2: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         request: &SaveDatabaseRequest,
         username: &str,
@@ -459,7 +476,8 @@ impl SaveResponse {
         match request.userFunction {
             KindOfUserFunction::DATASETIMPORTER =>
                 Common::run_result_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,
@@ -476,7 +494,8 @@ impl SaveResponse {
 
             KindOfUserFunction::PROCSSTEMPLATEIMPORTER =>
                 Common::run_result_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,
@@ -493,7 +512,8 @@ impl SaveResponse {
 
             KindOfUserFunction::SINGLEUSER =>
                 Common::run_result_repo_transaction!(
-                    cache = INSTANCE,
+                    cache1 = instance1,
+                    cache2 = instance2,
                     function_name!(),
                     connector,
                     request,

@@ -35,6 +35,7 @@ use crate::{
     logErrorMessage,
     DataAccess::ProcessReader::ProcessReader::readProcessTable,
     Filtering::CachedFilterManager::CacheFactory::SingletonReader,
+    Filtering::CachedFilterManager::RawCacheFactory::SingletonRawReader,
 };
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
@@ -172,7 +173,10 @@ impl LoadResponse {
     pub(crate) fn build(
         #[cfg(
             feature = "support_cache"
-        )] instance: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        )] instance1: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        #[cfg(
+            feature = "support_cache"
+        )] instance2: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         _config: &Config,
         request_ref: Box<dyn IRequest>
@@ -195,7 +199,7 @@ impl LoadResponse {
                         {
                             Self::build_core_data_repo(
                                 function_name!(),
-                                instance,
+                                instance2,
                                 connector,
                                 request
                             )
@@ -206,7 +210,14 @@ impl LoadResponse {
                         }
                     }
                     KindOfRepoType::RESULTREPO => {
-                        Self::build_result_repo(function_name!(), connector, request)
+                        #[cfg(feature = "support_cache")]
+                        {
+                            Self::build_result_repo(function_name!(), instance1, connector, request)
+                        }
+                        #[cfg(feature = "no_cache_support")]
+                        {
+                            Self::build_result_repo(function_name!(), connector, request)
+                        }
                     }
                     _ => Some(make_simple_error_repo("Repository type not implemented")),
                 }
@@ -361,7 +372,7 @@ impl LoadResponse {
     #[named]
     fn build_core_data_repo(
         _fn_name: &str,
-        instance: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientsResultData>>,
+        instance: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         request: &LoadDatabaseRequest
     ) -> Option<Box<dyn IDataRepository>> {
@@ -471,6 +482,7 @@ impl LoadResponse {
         }
     }
 
+    #[cfg(feature = "no_cache_support")]
     #[named]
     fn build_result_repo(
         _fn_name: &str,
@@ -512,6 +524,63 @@ impl LoadResponse {
                     "Error while loading patient list",
                     |repository, transaction|
                         crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for ResultDataRepository")
+                ),
+        }
+    }
+
+    #[cfg(feature = "support_cache")]
+    #[named]
+    fn build_result_repo(
+        _fn_name: &str,
+        instance: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        connector: &mut MssqlClient,
+        request: &LoadDatabaseRequest
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::DATASETEXPORTER =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while exporting dataset",
+                    |repository, transaction| export_dataset(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::TABLEROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::PatientRowCount::GetPatientRowCount(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
+                            instance,
                             &request.queries,
                             &mut repository,
                             &transaction

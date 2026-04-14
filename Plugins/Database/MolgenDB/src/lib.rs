@@ -43,8 +43,9 @@
 //! - EZF-Backend Team
 #![allow(non_snake_case)]
 #[cfg(feature = "support_cache")]
-use crate::{
-    Filtering::CachedFilterManager::CacheFactory::{ register_dataset_changed, SingletonReader },
+use crate::Filtering::CachedFilterManager::{
+    CacheFactory::SingletonReader,
+    RawCacheFactory::SingletonRawReader,
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
@@ -100,7 +101,11 @@ mod SaveResponse;
 pub(crate) mod Transformation;
 
 #[cfg(feature = "support_cache")]
-static CACHE_INSTANCE: OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientsResultData>> =
+static CACHE_INSTANCE_1: OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>> =
+    OnceLock::new();
+
+#[cfg(feature = "support_cache")]
+static CACHE_INSTANCE_2: OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>> =
     OnceLock::new();
 
 static TOKIO_RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
@@ -301,7 +306,16 @@ impl IDataSource for MolgenDb {
         let operation = request.getOperation();
 
         #[cfg(feature = "support_cache")]
-        register_dataset_changed(&CACHE_INSTANCE, _user);
+        Filtering::CachedFilterManager::CacheFactory::register_dataset_changed(
+            &CACHE_INSTANCE_1,
+            _user
+        );
+
+        #[cfg(feature = "support_cache")]
+        Filtering::CachedFilterManager::RawCacheFactory::register_dataset_changed(
+            &CACHE_INSTANCE_2,
+            _user
+        );
 
         let _entered = runtime().enter();
 
@@ -310,7 +324,8 @@ impl IDataSource for MolgenDb {
         let response: Box<dyn IResponse> = match connector_result.as_mut() {
             Ok(connector) =>
                 self.build_response(
-                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE,
+                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_1,
+                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_2,
                     connector,
                     request.to_box(),
                     operation
@@ -342,7 +357,10 @@ impl MolgenDb {
         &self,
         #[cfg(
             feature = "support_cache"
-        )] instance: &'static OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientsResultData>>,
+        )] instance1: &'static OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>>,
+        #[cfg(
+            feature = "support_cache"
+        )] instance2: &'static OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         request: Box<dyn IRequest>,
         operation: KindOfOperation
@@ -351,7 +369,8 @@ impl MolgenDb {
             KindOfOperation::Load => {
                 #[cfg(feature = "support_cache")]
                 let response = LoadResponse::LoadResponse::build(
-                    instance,
+                    instance1,
+                    instance2,
                     connector,
                     &self.config,
                     request
@@ -365,7 +384,8 @@ impl MolgenDb {
             KindOfOperation::Save => {
                 #[cfg(feature = "support_cache")]
                 let response = SaveResponse::SaveResponse::build(
-                    instance,
+                    instance1,
+                    instance2,
                     connector,
                     &self.config,
                     request

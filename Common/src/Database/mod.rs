@@ -1,14 +1,14 @@
 //! # Database Module
 //!
-//! This module provides abstractions and utilities for interacting with different database backends,
-//! including MsSql, MySql, and ODBC. It defines common constants, enums, structs, and builder patterns
-//! for constructing SQL queries and managing database connections.
+//! This module provides abstractions and utilities for interacting with various database backends,
+//! including MsSql, MySql, and ODBC. It defines common constants, enums, data structures, and
+//! builder patterns to facilitate database operations such as filtering, sorting, and query construction.
 //!
-//! ## Submodules
+//! ## Modules
 //! - `Filter`: Filtering utilities and types.
-//! - `MsSql`: MsSql-specific implementations and configuration.
-//! - `MySql`: MySql-specific implementations and configuration.
-//! - `Odbc`: ODBC-specific implementations and configuration.
+//! - `MsSql`: Microsoft SQL Server specific implementations.
+//! - `MySql`: MySQL specific implementations.
+//! - `Odbc`: ODBC generic database support.
 //! - `Transactions`: Transaction management utilities.
 //!
 //! ## Constants
@@ -16,13 +16,13 @@
 //! - `TEXT_VALUE`, `BOOL_VALUE`, `NUMBER_VALUE`, `ENUM_VALUE`, `DATETIME_VALUE`, `FORMFORM_VALUE`: Value type keys for serialization and query building.
 //!
 //! ## Enums
-//! - `FilterTableKey`: Represents filterable table column types.
-//! - `UriQueryKey`: Represents keys used in URI queries.
-//! - `PivotColumnType`: Represents types of pivot columns.
+//! - `FilterTableKey`: Represents the type of filterable table columns.
+//! - `UriQueryKey`: Keys used in URI query parameters.
+//! - `PivotColumnType`: Types of pivot columns.
 //! - `SortRule`: Sorting rules (ascending, descending, unknown).
-//! - `LogicalConjunctionKey`: Logical conjunctions (AND, OR, unknown).
-//! - `FilterFunctionKey`: Filtering functions (e.g., CONTAINS, EQUALS, etc.).
-//! - `ValueType`: Represents the type of a value in a filter or query.
+//! - `LogicalConjunctionKey`: Logical conjunctions for filter expressions (AND, OR, unknown).
+//! - `FilterFunctionKey`: Supported filter functions (e.g., CONTAINS, EQUALS, etc.).
+//! - `ValueType`: Represents the type of value in a filter or query.
 //!
 //! ## Structs
 //! - `FilterStruct`: Represents a filter with a column label, logic, and conditions.
@@ -31,9 +31,9 @@
 //!
 //! ## MsSqlWorker (feature = "db_mssql")
 //! Provides MsSql-specific query building, connection management, and data fetching utilities.
-//! - `ColumnSort`: Represents sorting configuration for a column.
-//! - `ColumnFilter`: Represents filtering configuration for a column.
-//! - Functions for configuration, connection, data fetching, and executing queries.
+//! - `ColumnSort`: Represents sorting information for a column.
+//! - `ColumnFilter`: Represents filtering information for a column.
+//! - Functions for configuration, connection, data fetching (sync/async), and query execution.
 //!
 //! ## MySqlWorker (feature = "db_mysql")
 //! Provides MySql-specific query building, connection management, and data fetching utilities.
@@ -49,13 +49,15 @@
 //! - `db_mysql`: Enables MySql support.
 //! - `db_odbc`: Enables ODBC support.
 //!
-//! ## Usage
-//! Import the relevant submodule and use the provided functions and types to interact with your database backend.
-//!
 //! ## Dependencies
 //! - `serde`: For serialization and deserialization.
 //! - `welds_connections`: For database connection abstractions.
-//! - Backend-specific crates (e.g., `sqlx`, `odbc`).
+//! - `sqlx`: For MySql row mapping (when enabled).
+//! - `odbc`: For ODBC support (when enabled).
+//!
+//! ## Usage
+//! Import the desired worker module based on the enabled feature and use the provided functions to
+//! establish connections, build queries, and fetch data from the database.
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
@@ -219,12 +221,14 @@ impl SqlBuilder {
 pub mod MsSqlWorker {
     use crate::Database::Filter::FilterQuery::FilterRoot;
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
+    use crate::Database::MsSql::SequentiallyData;
     use crate::Database::{ FilterFunctionKey, LogicalConjunctionKey, SortRule };
     use crate::Helper::Functions::to_static_str;
     use welds::state::DbState;
     use welds::{ Client, Row, WeldsError };
     use welds_connections::mssql::MssqlClient;
     use welds_connections::ExecuteResult;
+    use welds_connections::row::MssqlRowWrapper;
 
     #[derive(Default)]
     pub struct ColumnSort {
@@ -372,6 +376,36 @@ pub mod MsSqlWorker {
         super::MsSql::MsSqlConnectionFactory::fetchDataAsync::<T>(sql, params, connector).await
     }
 
+    pub fn fetchDataSequentially<T>(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &mut MssqlClient
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper>,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        super::MsSql::MsSqlConnectionFactory::fetchDataSequentially::<T>(sql, params, connector)
+    }
+
+    pub async fn fetchDataSequentiallyAsync<T>(
+        sql: &str,
+        params: &[&(dyn welds_connections::Param + Sync)],
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper>,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        super::MsSql::MsSqlConnectionFactory::fetchDataSequentiallyAsync::<T>(
+            sql,
+            params,
+            connector
+        ).await
+    }
+
     pub fn execute(
         sql: &str,
         params: &[&(dyn welds_connections::Param + Sync)],
@@ -467,7 +501,7 @@ pub mod MsSqlWorker {
             )?;
 
         crate::Logging::Logger::Log::Dump(
-            "Generated filter sql script for process view: {}",
+            "Generated filter sql script for deserialized results in process view: {}",
             crate::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
             &[&filterExpression.sql]
@@ -475,8 +509,35 @@ pub mod MsSqlWorker {
 
         fetchDataAsync::<T>(&filterExpression.sql, &[], connector).await
     }
-}
 
+    pub async fn executeTableFilterRawQuery<T>(
+        sqlQuery: &mut String,
+        runFilters: bool,
+        filterQuery: Option<&FilterRoot>,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper> + Default + Clone + 'static,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        let ref filterExpression =
+            crate::Database::MsSql::Engine::ms_sql_query_factory::build_query(
+                sqlQuery,
+                runFilters,
+                filterQuery
+            )?;
+
+        crate::Logging::Logger::Log::Dump(
+            "Generated filter sql script for raw results in process view: {}",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&filterExpression.sql]
+        );
+
+        fetchDataSequentiallyAsync::<T>(&filterExpression.sql, &[], connector).await
+    }
+}
 #[cfg(feature = "db_mysql")]
 pub mod MySqlWorker {
     use crate::Database::MySql::{ Config::MySqlConfig::Config, Engine::MySqlQueryFactory };

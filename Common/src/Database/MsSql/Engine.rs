@@ -1,45 +1,39 @@
 //! MsSql Query Factory Module
 //!
-//! This module provides core logic for building and executing SQL queries for Microsoft SQL Server
-//! using the `welds` ORM and custom filter/sort/pagination logic. It is enabled with the `db_mssql` feature.
+//! This module provides functions and helpers for building and executing SQL queries
+//! against a Microsoft SQL Server database using the `welds` and `welds_connections` crates.
 //!
 //! # Features
-//! - Constants for SQL template parts and keys
-//! - Public API for loading data and executing queries asynchronously
-//! - Query builder logic for filters, sorting, and pagination
-//! - Helper functions for mapping filter functions and resolving value types
+//! - Query building with dynamic filters, sorting, and pagination
+//! - Execution of queries and retrieval of results as typed or raw rows
+//! - Mapping of filter functions and value types for flexible query construction
 //!
-//! # Main Functions
-//! - `load_data`: Loads data from the database using a given `SqlBuilder` and connection client.
-//! - `execute`: Executes a SQL command using a given `SqlBuilder` and connection client.
-//! - `build_query`: Builds a `SqlBuilder` with optional filters, sorting, and pagination.
+//! # Constants
+//! - Default column names, filter templates, and SQL placeholders for query construction
 //!
-//! # Internal Helpers
-//! - `build_filters_json`: Serializes filter rules into JSON for SQL injection.
-//! - `build_conditions`: Maps filter rules to SQL conditions.
-//! - `map_filter_function`: Maps filter function keys to SQL template strings.
-//! - `resolve_value_type`: Resolves the value type for a filter column.
-//! - `apply_filter_conditions_builder`: Injects filter conditions into the SQL builder.
-//! - `apply_sorting_builder`: Injects sorting logic into the SQL builder.
-//! - `apply_pagination_builder`: Injects pagination logic into the SQL builder.
+//! # Public API
+//! - `load_data`: Executes a query and returns deserialized results
+//! - `load_data_sequentially`: Executes a query and returns raw rows
+//! - `execute`: Executes a query and returns the execution result
+//! - `build_query`: Builds a SQL query with optional filters, sorting, and pagination
 //!
-//! # Types Used
-//! - `SqlBuilder`: Structure for building parameterized SQL queries.
-//! - `FilterRoot`: Root structure for filter queries.
-//! - `ColumnFilter`, `ColumnSort`: Structures for column-based filtering and sorting.
-//! - `PivotColumnType`, `ValueType`: Enum types for column and value types.
-//! - `FilterFunctionKey`, `FilterTableKey`, `LogicalConjunctionKey`: Enum types for filter logic.
-//! - `DbState`, `Row`, `WeldsError`: Types from the `welds` ORM.
-//! - `ExecuteResult`, `Param`: Types for query execution and parameters.
+//! # Core Logic
+//! - `build_filters_json`: Serializes filter rules into JSON for SQL parameterization
+//! - `build_conditions`: Constructs filter conditions for queries
+//! - `map_filter_function`: Maps filter function keys to SQL templates
+//! - `resolve_value_type`: Determines the value type for a filter based on column and table
 //!
-//! # Errors
-//! All functions return `anyhow::Result` with `WeldsError` for error handling.
+//! # SQL Helpers
+//! - `apply_filter_conditions_builder`: Injects filter conditions into the SQL builder
+//! - `apply_sorting_builder`: Injects sorting logic into the SQL builder
+//! - `apply_pagination_builder`: Injects pagination logic into the SQL builder
 //!
 //! # Usage
-//! This module is intended for internal use within the database abstraction layer and is not
-//! exposed as a public API.
+//! This module is intended for internal use within the database abstraction layer and
+//! should be used with the `db_mssql` feature enabled.
 #[cfg(feature = "db_mssql")]
 pub(crate) mod ms_sql_query_factory {
+    use crate::Database::MsSql::SequentiallyData;
     use crate::Database::{ Condition, FilterStruct, SqlBuilder, ValueType };
     use crate::Database::{
         Filter::{ FilterQuery::FilterRoot },
@@ -52,6 +46,7 @@ pub(crate) mod ms_sql_query_factory {
     };
     use welds::{ Client, Row, WeldsError, state::DbState };
     use welds_connections::ExecuteResult;
+    use welds_connections::row::MssqlRowWrapper;
     use welds_connections::{ Param };
 
     // =========================
@@ -97,6 +92,26 @@ pub(crate) mod ms_sql_query_factory {
 
         rows.into_iter()
             .map(|r| T::try_from(r).map(DbState::db_loaded).map_err(WeldsError::from))
+            .collect()
+    }
+
+    pub(crate) async fn load_data_sequentially<T>(
+        builder: &SqlBuilder,
+        connector: &dyn Client
+    )
+        -> anyhow::Result<Vec<T>, WeldsError>
+        where
+            T: SequentiallyData<MssqlRowWrapper>,
+            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+    {
+        let params: Vec<&(dyn Param + Sync)> = builder.params
+            .iter()
+            .map(|p| p.as_ref() as &(dyn Param + Sync))
+            .collect();
+
+        let rows = connector.fetch_rows(&builder.sql, &params).await?;
+        rows.into_iter()
+            .map(|r| T::try_from(r.as_mssql_row().as_ref().unwrap()).map_err(|e| e.into()))
             .collect()
     }
 

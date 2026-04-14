@@ -26,14 +26,10 @@ pub use mssql_row_wrapper::MssqlRowWrapper;
 
 /// all kinds of rows
 pub enum RowInner {
-    #[cfg(feature = "sqlite")]
-    Sqlite(SqliteRow),
-    #[cfg(feature = "mssql")]
-    Mssql(MssqlRowWrapper),
-    #[cfg(feature = "postgres")]
-    Postgres(PgRow),
-    #[cfg(feature = "mysql")]
-    Mysql(MySqlRow),
+    #[cfg(feature = "sqlite")] Sqlite(SqliteRow),
+    #[cfg(feature = "mssql")] Mssql(MssqlRowWrapper),
+    #[cfg(feature = "postgres")] Postgres(PgRow),
+    #[cfg(feature = "mysql")] Mysql(MySqlRow),
 }
 
 #[cfg(feature = "sqlite")]
