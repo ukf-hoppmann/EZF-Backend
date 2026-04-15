@@ -1,37 +1,41 @@
-//! Helper module providing utility functions and macros for the EZF-Backend.
+//! # Helper Module
 //!
-//! # Modules
-//! - `Environment`: Environment-specific helpers.
-//! - `vectorize`: Serialization and deserialization helpers for collections.
-//! - `Functions`: Common file and string manipulation utilities.
+//! This module provides various helper utilities and macros for the EZF-Backend project.
 //!
-//! # Macros
-//! - `do_loop!`: A macro for executing a block at least once and then looping while a condition is true.
-//! - `combine!`: A macro for concatenating two string constants at compile time.
+//! ## Modules
+//! - `Environment`: Environment-related helpers.
+//! - `EventHandling`: Event handling utilities.
 //!
-//! # Constants
-//! - `LF`: Line feed character (`\n`).
+//! ## Macros
+//! - `do_loop!`: A macro for creating a do-while loop.
+//! - `combine!`: A macro for concatenating two string literals at compile time.
+//!
+//! ## Constants
+//! - `LF`: Linefeed character (`\n`).
 //! - `CR`: Carriage return character (`\r`).
-//! - `CRLF`: Carriage return + line feed (`\r\n`).
-//! - `HOMEPATH`: Environment variable name for the backend home directory.
+//! - `CRLF`: Carriage return + linefeed (`\r\n`).
+//! - `HOMEPATH`: Name of the environment variable for the backend home directory.
 //!
-//! # Functions (in `Functions` module)
-//! - `to_static_str`: Converts a `String` to a `'static str` by leaking memory.
-//! - `getHomeDir`: Returns the backend home directory as a static string.
-//! - `getPluginRootDir`: Returns the plugin root directory as a static string.
-//! - `readfiletobytes`: Reads a file and returns its contents as a `Vec<u8>`.
-//! - `readfiletostring`: Reads a file and returns its contents as a `String`.
-//! - `writefilefrombytes`: Writes a byte slice to a file.
+//! ## Submodules
+//! - `vectorize`: Serialization and deserialization helpers for collections.
+//! - `Functions`: General-purpose helper functions, including file I/O, string manipulation, and logger registration.
+//!
+//! ## Notable Functions (in `Functions`)
+//! - `stripslashes`: Removes backslashes from a string, similar to PHP's `stripslashes`.
+//! - `is_empty_json_value`: Checks if a `serde_json::Value` is null or an empty string.
+//! - `to_static_str`: Converts a `String` to a static string slice.
+//! - `getHomeDir`: Retrieves the backend home directory from the environment.
+//! - `getPluginRootDir`: Gets the plugin root directory based on the home directory and build mode.
+//! - `readfiletobytes`: Reads a file into a byte vector.
+//! - `readfiletostring`: Reads a file into a string.
+//! - `writefilefrombytes`: Writes a byte vector to a file.
 //! - `writefilefromstring`: Writes a string to a file.
-//! - `readinifile`: Reads an INI-like file and returns a `HashMap` of key-value pairs.
-//! - `getsubsituteplaceholder`: Substitutes a placeholder in a config string using values from an INI file.
-//! - `RegisterLogger`: Registers a logger with the provided configuration.
+//! - `readinifile`: Reads an INI-like file into a `HashMap`.
+//! - `getsubsituteplaceholder`: Substitutes placeholders in a configuration string using values from an INI file.
+//! - `RegisterLogger`: Registers a logger with the specified configuration.
 //!
-//! # Notes
-//! - Some functions use `Box::leak` to convert owned strings to static references. This leaks memory intentionally for the lifetime of the program.
-//! - File operations use `Mutex` for thread safety, though this may be unnecessary for single-threaded usage.
-//! - The `combine!` macro uses unsafe code to transmute between `&[u8]` and `&str`.
-//! - Platform-specific line endings are handled via conditional compilation.
+//! ## Usage
+//! Import the required functions, macros, or constants from this module as needed in your project.
 pub mod Environment;
 pub mod EventHandling;
 
@@ -153,6 +157,17 @@ pub mod Functions {
         }
 
         Some(n)
+    }
+
+    /*
+     * This function is used to check if a serde_json::Value is null or an empty string.
+     */
+    pub fn is_empty_json_value(v: &serde_json::Value) -> bool {
+        v.is_null() ||
+            v
+                .as_str()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(false)
     }
 
     /*

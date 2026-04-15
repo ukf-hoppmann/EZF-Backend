@@ -1,102 +1,52 @@
+/// Asynchronously sets the value of an enum field in the database for a given form value and field.
+///
+/// If the provided `value` is a string (representing the enum ID), this function constructs
+/// an insert or update SQL expression and executes it using the provided transaction context.
+/// The number of affected rows is returned.
+///
+/// # Arguments
+/// * `formValueId` - The identifier of the form value to update.
+/// * `fieldId` - The identifier of the field whose value is being set.
+/// * `userId` - The identifier of the user performing the operation.
+/// * `value` - The new value to set, expected to be a JSON string representing the enum ID.
+/// * `transaction` - The database transaction context to use for executing the operation.
+///
+/// # Returns
+/// Returns the number of affected rows on success, or a `WeldsError` wrapped in `anyhow::Result` on failure.
+///
+/// # Errors
+/// Returns an error if the SQL expression cannot be retrieved or if the database operation fails.
+///
+/// # Example
+/// ```ignore
+/// let affected = SetEnumValue(&form_value_id, &field_id, &user_id, &json_value, transaction).await?;
+/// ```
 use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
-
-// pub(crate) async fn SetEnumValue(
-//     patientId: &String,
-//     processValueId: &String,
-//     formId: &String,
-//     formValueId: &String,
-//     fieldId: &String,
-//     userId: &String,
-//     value: &Value,
-//     transaction: &dyn Client,
-// ) -> anyhow::Result<u64, WeldsError> {
-//     InvalidateEnumValue(
-//         patientId,
-//         processValueId,
-//         formId,
-//         formValueId,
-//         fieldId,
-//         transaction,
-//     )
-//     .await?;
-
-//     // then get the enum id of the enum option
-//     // that is selected in the form
-//     let mut affectedRows = 0;
-//     let expression =
-//         GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
-//     let enumOptionsResult =
-//         fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], transaction)
-//             .await?;
-
-//     if let Some(enumOption) = value.as_str() {
-//         let enumValue = enumOption.to_lowercase();
-//         let enumOptionResultData = enumOptionsResult
-//             .iter()
-//             .enumerate()
-//             .find(|s| s.1.enum_option.to_lowercase().eq(&enumValue));
-
-//         if let Some(enumOption) = enumOptionResultData.as_ref() {
-//             let expression =
-//                 GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValue.to_string()).unwrap();
-
-//             let transactionResult = executeAsync(
-//                 &expression,
-//                 &[formValueId, &enumOption.1.id, fieldId, userId],
-//                 transaction,
-//             )
-//             .await?;
-//             affectedRows += transactionResult.rows_affected();
-//         }
-//     } else {
-//         return Err(WeldsError::Other(anyhow::anyhow!(
-//             "Invalid enum value format: {:?}",
-//             value
-//         )));
-//     }
-
-//     Ok(affectedRows)
-// }
 
 pub(crate) async fn SetEnumValue(
     formValueId: &String,
     fieldId: &String,
     userId: &String,
     value: &Value,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(enumId) = value.as_str() {
-        let expression =
-            GetWriteExpression(&WriteToDBType::InsertOrUpdateEnumValue.to_string()).unwrap();
+        let expression = GetWriteExpression(
+            &WriteToDBType::InsertOrUpdateEnumValue.to_string()
+        ).unwrap();
 
         let transactionResult = executeAsync(
             &expression,
             &[formValueId, fieldId, &enumId.to_string(), userId],
-            transaction,
-        )
-        .await?;
+            transaction
+        ).await?;
         affectedRows += transactionResult.rows_affected();
     }
-
-    Ok(affectedRows)
-}
-
-pub(crate) async fn InvalidateEnumValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
-    transaction: &dyn Client,
-) -> anyhow::Result<u64, WeldsError> {
-    let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
-    let transactionResult =
-        executeAsync(&expression, &[formValueId, fieldId, userId], transaction).await?;
-    affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)
 }

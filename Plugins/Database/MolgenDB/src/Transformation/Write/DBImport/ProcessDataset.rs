@@ -43,10 +43,7 @@ use crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId
 use crate::Transformation::Query::Entities::NumberValue::{ GetFloatValue, GetIntValue };
 use crate::Transformation::Query::Entities::TextValue::GetTextValue;
 use crate::Transformation::Write::DBImport::ValueContext;
-use crate::Transformation::Write::Entities::FieldOptionValue::{
-    InvalidateFieldOptionValue,
-    SetFieldOptionValue,
-};
+use crate::Transformation::Write::Entities::FieldOptionValue::SetFieldOptionValue;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -58,14 +55,12 @@ use crate::{
             ProcessformByIdResultData,
         },
     },
-    Transformation::Write::{
-        Entities::{
-            BooleanValue::{ InvalidateBooleanValue, SetBoolValue },
-            DatetimeValue::{ InvalidateDatetimeValue, SetDateValue, SetDatetimeValue },
-            EnumValue::{ InvalidateEnumValue, SetEnumValue },
-            NumberValue::{ InvalidateNumberValue, SetFloatValue, SetIntValue },
-            TextValue::{ InvalidateTextValue, SetTextValue },
-        },
+    Transformation::Write::Entities::{
+        BooleanValue::SetBoolValue,
+        DatetimeValue::{ SetDateValue, SetDatetimeValue },
+        EnumValue::SetEnumValue,
+        NumberValue::{ SetFloatValue, SetIntValue },
+        TextValue::SetTextValue,
     },
 };
 use serde::{ Deserialize, Serialize };
@@ -377,30 +372,25 @@ async fn insert_forms(
     Ok(*affected_rows)
 }
 
-async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
+async fn apply_value_change<GetFut, SetFut, GetFn, SetFn>(
     loading: bool,
     affected_rows: &mut u64,
     getter: GetFn,
     setter: SetFn,
-    _invalidator: InvalidateFn,
     treat_as_empty: bool
 )
     -> Result<(), WeldsError>
     where
         GetFn: FnOnce() -> GetFut,
         SetFn: FnOnce() -> SetFut,
-        InvalidateFn: FnOnce() -> InvalidateFut,
         GetFut: Future<Output = Result<serde_json::Value, WeldsError>>,
-        SetFut: Future<Output = Result<u64, WeldsError>>,
-        InvalidateFut: Future<Output = Result<u64, WeldsError>>
+        SetFut: Future<Output = Result<u64, WeldsError>>
 {
     let exists = getter().await?;
 
     if should_set(loading, !exists.is_null()) {
         if !treat_as_empty {
             *affected_rows += setter().await?;
-            // } else {
-            //     *affected_rows += invalidator().await?;
         }
     }
 
@@ -659,7 +649,6 @@ pub(crate) async fn insert_values(
 
         let value = &field.field_value;
         let is_null = value.is_null();
-        //let is_empty = _is_empty_value(value);
 
         match field_type {
             KindOfFieldType::ENUM => {
@@ -682,14 +671,6 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            ctx.transaction
-                        ).await
-                    },
-                    || async {
-                        InvalidateEnumValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
                             ctx.transaction
                         ).await
                     },
@@ -720,14 +701,6 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    || async {
-                        InvalidateTextValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
-                            ctx.transaction
-                        ).await
-                    },
                     is_null
                 ).await?;
             }
@@ -752,14 +725,6 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            ctx.transaction
-                        ).await
-                    },
-                    || async {
-                        InvalidateDatetimeValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
                             ctx.transaction
                         ).await
                     },
@@ -790,14 +755,6 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    || async {
-                        InvalidateDatetimeValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
-                            ctx.transaction
-                        ).await
-                    },
                     is_null
                 ).await?;
             }
@@ -822,14 +779,6 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            ctx.transaction
-                        ).await
-                    },
-                    || async {
-                        InvalidateBooleanValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
                             ctx.transaction
                         ).await
                     },
@@ -860,14 +809,6 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    || async {
-                        InvalidateNumberValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
-                            ctx.transaction
-                        ).await
-                    },
                     is_null
                 ).await?;
             }
@@ -895,14 +836,6 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    || async {
-                        InvalidateNumberValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
-                            ctx.transaction
-                        ).await
-                    },
                     is_null
                 ).await?;
             }
@@ -918,14 +851,6 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            ctx.transaction
-                        ).await
-                    },
-                    || async {
-                        InvalidateFieldOptionValue(
-                            form_id,
-                            field_id,
-                            &user_id_string,
                             ctx.transaction
                         ).await
                     },
