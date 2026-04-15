@@ -198,7 +198,7 @@ pub(crate) mod ms_sql_query_factory {
                 &filter.table
             )?;
 
-            build_conditions(&filter.rule, value_type.as_str(), &mut fs)?;
+            build_conditions(&filter.rule, &value_type, &mut fs)?;
 
             let value = match serde_json::to_string(&fs) {
                 Ok(it) => it,
@@ -215,7 +215,7 @@ pub(crate) mod ms_sql_query_factory {
 
     fn build_conditions(
         rules: &Vec<((String, Option<FilterFunctionKey>), Option<LogicalConjunctionKey>)>,
-        value_type: &str,
+        value_type: &ValueType,
         fs: &mut FilterStruct
     ) -> anyhow::Result<(), WeldsError> {
         for (value, _) in rules.iter() {
@@ -231,10 +231,29 @@ pub(crate) mod ms_sql_query_factory {
                 .ok_or_else(|| WeldsError::Other(anyhow::anyhow!("Invalid filter template")))?;
 
             let mut cond = Condition::default();
-            cond.json_key = value_type.to_string();
+            cond.json_key = value_type.as_str().to_string();
             cond.operator = op.to_string();
 
-            cond.value = if pattern.is_empty() { None } else { Some(pattern.replace("{}", raw)) };
+            let transformed_value = match value_type {
+                ValueType::Bool => {
+                    match raw.to_lowercase().as_str() {
+                        "true" => "1".to_string(),
+                        "false" => "0".to_string(),
+                        _ => {
+                            return Err(
+                                WeldsError::Other(anyhow::anyhow!("Invalid boolean value: {}", raw))
+                            );
+                        }
+                    }
+                }
+                _ => raw.clone(),
+            };
+
+            cond.value = if pattern.is_empty() {
+                None
+            } else {
+                Some(pattern.replace("{}", &transformed_value))
+            };
 
             fs.conditions.push(cond);
         }

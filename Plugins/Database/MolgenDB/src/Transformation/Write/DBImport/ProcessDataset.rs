@@ -885,28 +885,30 @@ pub(crate) async fn import_process_dataset(
     affected_rows: &mut u64,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut dataset: Dataset = serde_json
-        ::from_str(json)
-        .map_err(|e| WeldsError::InsertFailed(format!("- invalid dataset json: {}", e)))?;
+    let result = match serde_json::from_str::<Dataset>(json).as_mut() {
+        Ok(dataset) => {
+            insert_dataset(
+                loading,
+                &mut dataset.process,
+                user_id,
+                affected_rows,
+                patient_id,
+                insert_process_expression,
+                insert_form_expression,
+                insert_process_forms_expression,
+                insert_field_expression,
+                insert_enum_option_expression,
+                insert_field_option_expression,
+                insert_form_field_expression,
+                insert_form_values_expression,
+                insert_process_values_expression,
+                update_process_values_expression,
+                transaction
+            ).await?;
+            *affected_rows
+        }
+        Err(_) => 0,
+    };
 
-    insert_dataset(
-        loading,
-        &mut dataset.process,
-        user_id,
-        affected_rows,
-        patient_id,
-        insert_process_expression,
-        insert_form_expression,
-        insert_process_forms_expression,
-        insert_field_expression,
-        insert_enum_option_expression,
-        insert_field_option_expression,
-        insert_form_field_expression,
-        insert_form_values_expression,
-        insert_process_values_expression,
-        update_process_values_expression,
-        transaction
-    ).await?;
-
-    Ok(*affected_rows)
+    Ok(result)
 }
