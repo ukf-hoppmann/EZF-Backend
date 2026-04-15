@@ -42,10 +42,10 @@ use Entities::{
 };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::CacheFactory::{
+    Filtering::CachedFilterManager::cache_factory::{
         SingletonReader,
-        createFilterManager,
-        getTableFilterResults,
+        create_filter_manager,
+        get_table_filter_results,
     },
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
@@ -81,14 +81,14 @@ pub(crate) async fn GetPatientRowCount(
     let run_filters = if filter_uri.is_empty() {
         false
     } else {
-        createFilterManager(&INSTANCE, to_static_str((*filter_uri).to_string()))
+        create_filter_manager(&INSTANCE, to_static_str((*filter_uri).to_string()))
     };
 
     let mut sql_query = sql_template.format(&[elements]);
 
-    let patient_count_result = getTableFilterResults::<AggregatedPatientCountResultData>(
+    let patient_count_result = get_table_filter_results::<AggregatedPatientCountResultData>(
         &INSTANCE,
-        user,
+        #[cfg(feature = "support_cache")] user,
         &mut sql_query,
         run_filters,
         to_static_str(filter_uri),

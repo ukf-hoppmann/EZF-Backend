@@ -34,8 +34,8 @@ use crate::{ logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProc
 use crate::{
     logErrorMessage,
     DataAccess::ProcessReader::ProcessReader::readProcessTable,
-    Filtering::CachedFilterManager::CacheFactory::SingletonReader,
-    Filtering::CachedFilterManager::RawCacheFactory::SingletonRawReader,
+    Filtering::CachedFilterManager::cache_factory::SingletonReader,
+    Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader,
 };
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;

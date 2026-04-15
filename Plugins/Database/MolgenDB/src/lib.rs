@@ -44,8 +44,8 @@
 #![allow(non_snake_case)]
 #[cfg(feature = "support_cache")]
 use crate::Filtering::CachedFilterManager::{
-    CacheFactory::SingletonReader,
-    RawCacheFactory::SingletonRawReader,
+    cache_factory::SingletonReader,
+    raw_cache_factory::SingletonRawReader,
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]
@@ -306,13 +306,13 @@ impl IDataSource for MolgenDb {
         let operation = request.getOperation();
 
         #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::CacheFactory::register_dataset_changed(
+        Filtering::CachedFilterManager::cache_factory::register_dataset_changed(
             &CACHE_INSTANCE_1,
             _user
         );
 
         #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::RawCacheFactory::register_dataset_changed(
+        Filtering::CachedFilterManager::raw_cache_factory::register_dataset_changed(
             &CACHE_INSTANCE_2,
             _user
         );

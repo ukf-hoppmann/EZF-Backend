@@ -57,8 +57,8 @@
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
-    Filtering::CachedFilterManager::CacheFactory::{ SingletonReader },
-    Filtering::CachedFilterManager::RawCacheFactory::{ SingletonRawReader },
+    Filtering::CachedFilterManager::cache_factory::{ SingletonReader },
+    Filtering::CachedFilterManager::raw_cache_factory::{ SingletonRawReader },
 };
 use function_name::named;
 #[cfg(feature = "support_cache")]

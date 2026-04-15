@@ -1,3 +1,4 @@
+use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// Exports datasets for patients accessible by the given user, writing each dataset as a JSON file.
 ///
 /// This function performs the following steps:
@@ -35,7 +36,6 @@
 /// let count = dataset_export("user1", &["export:/tmp"], &mut repo, &transaction).await?;
 /// println!("Exported {} datasets", count);
 /// ```
-use crate::Filtering::CachedFilterManager::CREATEDBY_COLUMN;
 use crate::InternalData::patient::DBPatient;
 use crate::InternalData::process::DBProcess;
 use crate::Transformation::Write::DBImport::Creator;
@@ -508,7 +508,7 @@ pub(crate) async fn dataset_export(
     let user_id = &user.first().ok_or_else(|| WeldsError::RowNowFound)?.id;
 
     let elements = CreateUserGroupIds(false, username, transaction).await?;
-    let patients = readPatientTable(CREATEDBY_COLUMN, &elements, transaction).await?;
+    let patients = readPatientTable(CREATED_BY_COLUMN, &elements, transaction).await?;
     let processes = readProcessTable(transaction).await?;
 
     let mut dataset_count = 0;

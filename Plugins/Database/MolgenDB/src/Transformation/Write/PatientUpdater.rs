@@ -7,7 +7,7 @@ use crate::{
         PatientReader::PatientReader::readPatientTable,
         SqlScripts::{ GetQueryExpression, GetWriteExpression },
     },
-    Filtering::CachedFilterManager::CREATEDBY_COLUMN,
+    Filtering::CachedFilterManager::CREATED_BY_COLUMN,
     InternalData::{ Scheme::PatientIdentifierListResultData, users::DBUser },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
@@ -216,7 +216,7 @@ pub(crate) async fn InsertOrUpdatePatient(
             }
 
             let ref elements = CreateUserGroupIds(usergroupSupport, username, transaction).await?;
-            let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
+            let result = readPatientTable(CREATED_BY_COLUMN, elements, transaction).await?;
 
             let foundPatient = result.iter().find(|p| p.id.eq(patient.id.as_ref().unwrap()));
 

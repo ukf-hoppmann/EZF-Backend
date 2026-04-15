@@ -103,9 +103,9 @@ pub mod database_writing_transactions {
                         Ok(_) => {
                             let _ = $transaction.commit().await;
                             #[cfg(feature = "support_cache")]
-                            crate::Filtering::CachedFilterManager::CacheFactory::notify_dataset_changed($instance1, $username, true);
+                            crate::Filtering::CachedFilterManager::cache_factory::notify_dataset_changed($instance1, $username, true);
                             #[cfg(feature = "support_cache")]
-                            crate::Filtering::CachedFilterManager::RawCacheFactory::notify_dataset_changed($instance2, $username, true);
+                            crate::Filtering::CachedFilterManager::raw_cache_factory::notify_dataset_changed($instance2, $username, true);
                             Some($repository as Box<dyn IDataRepository>)
                         }
                         Err(err) => {
@@ -157,9 +157,9 @@ pub mod database_writing_transactions {
                     Ok(affected_rows) => {
                         let _ = $transaction.commit().await;
                         #[cfg(feature = "support_cache")]
-                        crate::Filtering::CachedFilterManager::CacheFactory::notify_dataset_changed($instance1, $username, true);
+                        crate::Filtering::CachedFilterManager::cache_factory::notify_dataset_changed($instance1, $username, true);
                         #[cfg(feature = "support_cache")]
-                        crate::Filtering::CachedFilterManager::RawCacheFactory::notify_dataset_changed($instance2, $username, true);
+                        crate::Filtering::CachedFilterManager::raw_cache_factory::notify_dataset_changed($instance2, $username, true);
 
                         let mut repository = Box::new(ResultDataRepository::default());
                         repository.result = Some(Box::new(ResultData {

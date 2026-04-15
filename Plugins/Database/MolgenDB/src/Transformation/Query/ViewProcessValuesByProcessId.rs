@@ -1,7 +1,3 @@
-#[cfg(feature = "support_cache")]
-use crate::Filtering::CachedFilterManager::RawCacheFactory::SingletonRawReader;
-#[cfg(feature = "no_cache_support")]
-use crate::Filtering::CachedFilterManager::RawCacheFactory::SingletonRawReader;
 /// Retrieves and processes patient data associated with a specific process ID, applying optional filtering and caching mechanisms.
 ///
 /// # Parameters
@@ -40,15 +36,15 @@ use crate::Filtering::CachedFilterManager::RawCacheFactory::SingletonRawReader;
 /// ```ignore
 /// let result = GetViewProcessValuesByProcessId(&INSTANCE, &expressions, &mut repository, &connector).await;
 /// ```
+use crate::Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::RawCacheFactory::{
-        createFilterManager,
-        getCachedData,
-        getTableFilterRawResults,
+    Filtering::CachedFilterManager::raw_cache_factory::{
+        create_filter_manager,
+        get_cached_data,
+        get_table_filter_raw_results,
     },
     InternalData::Scheme::{
-        //AggregatedPatientsResultData,
         PatientIdentifierListResultData,
         ProcessViewModels::{ AggregatedPivotColumns, ComplexPatientRow, FieldValue },
     },
@@ -103,11 +99,11 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     };
 
     if !filterUri.is_empty() {
-        runFilters = createFilterManager(&INSTANCE, filterUri);
+        runFilters = create_filter_manager(&INSTANCE, filterUri);
     }
 
     let patientsResult;
-    let cachedData = getCachedData(&INSTANCE, user, filterUri);
+    let cachedData = get_cached_data(&INSTANCE, user, filterUri);
     if let Some(cache) = cachedData {
         patientsResult = cache;
     } else {
@@ -139,9 +135,9 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
             &[&format!("'{}'", processId), elements, pivotColumns]
         );
 
-        patientsResult = getTableFilterRawResults::<ComplexPatientRow>(
+        patientsResult = get_table_filter_raw_results::<ComplexPatientRow>(
             &INSTANCE,
-            user,
+            #[cfg(feature = "support_cache")] user,
             sqlQuery,
             runFilters,
             filterUri,

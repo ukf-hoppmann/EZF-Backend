@@ -33,13 +33,13 @@
 /// ```ignore
 /// let result = GetViewProcessValuesByProcessIdRowCount(&expressions, &mut repository, &connector).await;
 /// ```
+use crate::Filtering::CachedFilterManager::cache_factory::SingletonReader;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::CacheFactory::{
-        SingletonReader,
-        createFilterManager,
-        getCachedData,
-        getTableFilterResults,
+    Filtering::CachedFilterManager::cache_factory::{
+        create_filter_manager,
+        get_cached_data,
+        get_table_filter_results,
     },
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
@@ -85,11 +85,11 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     };
 
     if !filterUri.is_empty() {
-        runFilters = createFilterManager(&INSTANCE, filterUri);
+        runFilters = create_filter_manager(&INSTANCE, filterUri);
     }
 
     let patientResult;
-    let cachedData = getCachedData(&INSTANCE, user, filterUri);
+    let cachedData = get_cached_data(&INSTANCE, user, filterUri);
     if let Some(cache) = cachedData {
         patientResult = cache.len() as i32;
     } else {
@@ -102,9 +102,9 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
 
         let ref mut sqlQuery = sqlCountExpression.format(&[&format!("'{}'", processId), elements]);
 
-        let patientCountResult = getTableFilterResults::<AggregatedPatientCountResultData>(
+        let patientCountResult = get_table_filter_results::<AggregatedPatientCountResultData>(
             &INSTANCE,
-            user,
+            #[cfg(feature = "support_cache")] user,
             sqlQuery,
             runFilters,
             filterUri,

@@ -27,10 +27,10 @@
 /// - Populates the repository with enriched patient core data.
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::CacheFactory::{
+    Filtering::CachedFilterManager::cache_factory::{
         SingletonReader,
-        createFilterManager,
-        getTableFilterResults,
+        create_filter_manager,
+        get_table_filter_results,
     },
     InternalData::Scheme::{
         AggregatedPatientsResultData,
@@ -80,14 +80,14 @@ pub(crate) async fn CreatePatientlist(
     let run_filters = if filter_uri.is_empty() {
         false
     } else {
-        createFilterManager(&INSTANCE, to_static_str(filter_uri.clone()))
+        create_filter_manager(&INSTANCE, to_static_str(filter_uri.clone()))
     };
 
     let mut sql_query = sql_template.format(&[elements]);
 
-    let patient_result = getTableFilterResults::<AggregatedPatientsResultData>(
+    let patient_result = get_table_filter_results::<AggregatedPatientsResultData>(
         &INSTANCE,
-        user,
+        #[cfg(feature = "support_cache")] user,
         &mut sql_query,
         run_filters,
         to_static_str(filter_uri),

@@ -538,6 +538,7 @@ pub mod MsSqlWorker {
         fetchDataSequentiallyAsync::<T>(&filterExpression.sql, &[], connector).await
     }
 }
+
 #[cfg(feature = "db_mysql")]
 pub mod MySqlWorker {
     use crate::Database::MySql::{ Config::MySqlConfig::Config, Engine::MySqlQueryFactory };
