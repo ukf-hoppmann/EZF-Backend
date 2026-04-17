@@ -1,37 +1,35 @@
-/// Asynchronously retrieves the patient row count based on the provided filter expressions and user group settings,
-/// and stores the result in the given repository.
+/// Retrieves the patient row count based on the provided query expressions and updates the given repository with the result.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A slice of strings containing filter and configuration options. The first element is expected to be the user,
-///   the second is the SQL template key, and the third (optional) is the filter URI.
+/// * `expressions` - A slice of strings containing the query parameters. The first element is the user identifier,
+///   the second is the SQL template, and the third (optional) is the filter URI.
 /// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
 /// * `connector` - A reference to a type implementing the `Client` trait, used for database access.
 ///
 /// # Returns
 ///
-/// * `Ok(())` if the operation was successful and the result was stored in the repository.
-/// * `Err(WeldsError)` if any error occurs during the process, such as missing expressions, database errors, or no results found.
+/// * `Ok(())` if the operation was successful and the repository was updated.
+/// * `Err(WeldsError)` if any error occurs during the process, such as missing data or database errors.
 ///
 /// # Errors
 ///
-/// Returns a `WeldsError` if:
-/// - Required expressions are missing.
-/// - The SQL template cannot be retrieved.
-/// - No rows are found for the specified table.
-/// - Any database or filter operation fails.
+/// Returns `WeldsError::RowNowFound` if required data is missing from the expressions or if no patient count result is found.
+/// Propagates any errors encountered during database access or user group creation.
 ///
-/// # Side Effects
+/// # Notes
 ///
-/// - May reorganize user groups if user group support is enabled in the configuration.
-/// - Updates the `repository` with the patient count result.
+/// - Supports optional user group filtering and caching, depending on configuration and feature flags.
+/// - Uses a singleton cache for filter results to improve performance when enabled.
+/// - The function is asynchronous and should be awaited.
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```rust
 /// let result = GetPatientRowCount(&expressions, &mut repository, connector).await;
 /// ```
 use dyn_fmt::AsStrFormatExt;
+use function_name::named;
 use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{ Client, WeldsError };
@@ -51,6 +49,8 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 
+#[allow(unused)]
+#[named]
 pub(crate) async fn GetPatientRowCount(
     expressions: &[String],
     repository: &mut Box<ResultDataRepository>,
@@ -89,6 +89,7 @@ pub(crate) async fn GetPatientRowCount(
     let patient_count_result = get_table_filter_results::<AggregatedPatientCountResultData>(
         &INSTANCE,
         #[cfg(feature = "support_cache")] user,
+        #[cfg(feature = "support_cache")] function_name!(),
         &mut sql_query,
         run_filters,
         to_static_str(filter_uri),

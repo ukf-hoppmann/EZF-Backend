@@ -1,42 +1,40 @@
-/// Retrieves and processes patient data associated with a specific process ID, applying optional filtering and caching mechanisms.
+/// Retrieves and processes patient data for a given process ID, applying optional filters and user group support.
+///
+/// This asynchronous function fetches and aggregates patient data associated with a specific process,
+/// optionally utilizing cached results and applying filters as specified by the input expressions.
+/// It supports user group-based access control and dynamically constructs queries for pivot columns and patient data.
+/// The resulting data is structured into view models suitable for further processing or API responses.
 ///
 /// # Parameters
-/// - `INSTANCE`: (Feature-dependent) A static or provided instance of `OnceLock<SingletonReader<AggregatedPatientsResultData>>` used for caching.
-/// - `expressions`: A vector of strings containing query parameters:
-///     - User identifier
-///     - SQL expression for pivot columns
-///     - SQL expression for the main table
-///     - Optional filter URI
-/// - `repository`: A mutable reference to a boxed `CoreDataRepository` where the resulting data will be stored.
+/// - `INSTANCE`: (feature-dependent) A singleton cache reader for `ComplexPatientRow` data.
+/// - `expressions`: A vector of strings containing user, SQL expressions, and optional filter information.
+/// - `repository`: A mutable reference to a boxed `CoreDataRepository` where the result will be stored.
 /// - `connector`: A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
-/// - `Ok(())` if the operation is successful and data is stored in the repository.
-/// - `Err(WeldsError)` if any error occurs during the process, such as missing process ID, SQL errors, or data parsing issues.
-///
-/// # Behavior
-/// 1. Parses the input expressions to extract user, SQL queries, and filter information.
-/// 2. Handles user group support and reorganizes user groups if enabled.
-/// 3. Applies filter management and attempts to retrieve cached data if available.
-/// 4. If no cache is found, fetches pivot columns and patient data from the database.
-/// 5. Processes and transforms the patient data, including parsing fields and identifiers.
-/// 6. Organizes the data into forms and fields, sorts them, and stores the result in the repository.
-/// 7. Returns an error if no data is found or if any step fails.
-///
-/// # Features
-/// - Supports optional caching and filtering based on compile-time features.
-/// - Handles user group logic and dynamic SQL query formatting.
-/// - Robust error handling and data transformation.
+/// - `Ok(())` if the data was successfully retrieved and processed.
+/// - `Err(WeldsError)` if any error occurs during data retrieval, parsing, or processing.
 ///
 /// # Errors
-/// - Returns `WeldsError::Other` for various data and parsing errors.
-/// - Returns `WeldsError::RowNowFound` if no relevant data is found.
+/// Returns a `WeldsError` if:
+/// - The process ID or pivot columns cannot be found or parsed.
+/// - Database queries fail.
+/// - Data parsing fails at any stage.
+/// - No matching rows are found (`RowNowFound`).
+///
+/// # Features
+/// - Supports optional caching via the `support_cache` feature.
+/// - Handles user group-based filtering and access control.
+///
+/// # Side Effects
+/// - Populates the `molgenDbData` field of the provided `repository` with the processed results.
 ///
 /// # Example
 /// ```ignore
 /// let result = GetViewProcessValuesByProcessId(&INSTANCE, &expressions, &mut repository, &connector).await;
 /// ```
 use crate::Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader;
+use crate::Transformation::Query::STATIC_COLUMN_LABEL;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::raw_cache_factory::{
@@ -51,6 +49,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
+use function_name::named;
 use ordermap::OrderMap;
 use std::sync::OnceLock;
 use welds::{ Client, WeldsError };
@@ -65,8 +64,7 @@ use Entities::{
 };
 use Infrastructure::Datasource::QueryType;
 
-const STATIC_COLUMN_LABEL: &'static str = "STATIC";
-
+#[named]
 pub(crate) async fn GetViewProcessValuesByProcessId(
     #[cfg(
         feature = "support_cache"
@@ -103,7 +101,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
     }
 
     let patientsResult;
-    let cachedData = get_cached_data(&INSTANCE, user, filterUri);
+    let cachedData = get_cached_data(&INSTANCE, user, function_name!(), filterUri);
     if let Some(cache) = cachedData {
         patientsResult = cache;
     } else {
@@ -138,6 +136,7 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
         patientsResult = get_table_filter_raw_results::<ComplexPatientRow>(
             &INSTANCE,
             #[cfg(feature = "support_cache")] user,
+            #[cfg(feature = "support_cache")] function_name!(),
             sqlQuery,
             runFilters,
             filterUri,

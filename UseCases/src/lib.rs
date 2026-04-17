@@ -30,13 +30,9 @@ pub mod Plugin;
 pub mod Protocol;
 pub mod Requests;
 
-use std::{
-    io::{Error, ErrorKind},
-    path::PathBuf,
-    sync::{Mutex, OnceLock},
-};
+use std::{ io::{ Error, ErrorKind }, path::PathBuf, sync::{ Mutex, OnceLock } };
 use Common::Helper::Functions::getPluginRootDir;
-use Interfaces::{IDomain::IDomain, IResponse::IResponse};
+use Interfaces::{ IDomain::IDomain, IResponse::IResponse };
 use Plugin::Factory::BuildOperationHandling;
 
 #[macro_use]
@@ -62,17 +58,18 @@ pub mod ModuleLoader {
 
         false
     }
+
+    pub fn Unload() -> bool {
+        crate::Plugin::Factory::UnloadPlugins()
+    }
 }
 
 pub mod GeneralFunctionFactory {
     use crate::{
         Operation::KindOfOperation,
-        Protocol::{
-            Builder::{Protocol, ProtocolBuilder},
-            GeneralFuncton,
-        },
+        Protocol::{ Builder::{ Protocol, ProtocolBuilder }, GeneralFuncton },
     };
-    use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+    use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
 
     fn BuildTableRowCountFromDatabase(params: &str) -> Protocol {
         ProtocolBuilder::new(
@@ -80,9 +77,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildTableRowCountFromFiles(params: &str) -> Protocol {
@@ -91,9 +87,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientListFromDatabase(params: &str) -> Protocol {
@@ -102,9 +97,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientListFromFiles(params: &str) -> Protocol {
@@ -113,9 +107,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildMainConfig(params: &str) -> Protocol {
@@ -124,9 +117,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::CONFIGREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     // this is a temporary solution for human genetic department (GKO)
@@ -136,9 +128,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::CONFIGUSERGROUPREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     // this is a temporary solution for human genetic department (GKO)
@@ -148,9 +139,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::CONFIGUSERGROUPREPO,
             KindOfDataAccessType::FILES,
             operation,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientToFile(params: &str) -> Protocol {
@@ -159,9 +149,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientToDatabase(params: &str) -> Protocol {
@@ -170,9 +159,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildUserToFile(params: &str) -> Protocol {
@@ -181,9 +169,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildUserToDatabase(params: &str) -> Protocol {
@@ -192,9 +179,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     pub fn CreateProtocol(function: &str, params: &str) -> Protocol {
@@ -271,7 +257,7 @@ pub fn ApplyPatientManager(
     user: &str,
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
-    callbackHandler: BuildOperationHandling,
+    callbackHandler: BuildOperationHandling
 ) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
     let s = getInstance();
     let seqManager = s.inner.lock().unwrap();

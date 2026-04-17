@@ -1,30 +1,40 @@
-/// Asynchronously creates a patient list by querying the database with the provided expressions,
-/// applying user group and filter logic, and populating the given repository with patient data.
+/// Asynchronously creates a patient list by executing a query with optional filtering and user group support.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A slice of strings containing query parameters. The first element is expected to be the user,
-///   the second is a SQL template, and the third (optional) is a filter URI.
+/// * `expressions` - A slice of strings containing query parameters:
+///     - The user identifier.
+///     - The SQL template or query expression.
+///     - An optional filter URI.
 /// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting patient data will be stored.
 /// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// * `Result<(), WeldsError>` - Returns `Ok(())` if the patient list was successfully created and stored in the repository,
-///   or a `WeldsError` if any step fails (e.g., missing data, query failure, or deserialization error).
+/// Returns `Ok(())` if the patient list was successfully created and stored in the repository, or a `WeldsError` if an error occurred during the process.
 ///
 /// # Errors
 ///
-/// Returns `WeldsError::RowNowFound` if required data is missing or cannot be found,
-/// or propagates errors from database operations and deserialization.
+/// Returns `WeldsError::RowNowFound` if required data is missing or cannot be parsed, or if no patient results are found.
+/// Returns other `WeldsError` variants if database operations fail.
 ///
-/// # Behavior
+/// # Details
 ///
-/// - Retrieves configuration and user group information.
-/// - Optionally applies filters based on the provided filter URI.
-/// - Executes a SQL query to fetch aggregated patient results.
-/// - Deserializes patient data and fetches additional identifiers for each patient.
-/// - Populates the repository with enriched patient core data.
+/// - Retrieves configuration and user group information if enabled.
+/// - Applies optional filters to the query if a filter URI is provided.
+/// - Executes the query and parses the resulting patient data.
+/// - For each patient, fetches their identifiers and populates the `CoreDataRepository`.
+///
+/// # Features
+///
+/// - Supports optional caching and filtering via feature flags.
+/// - Handles user group reorganization if configured.
+///
+/// # Example
+///
+/// ```ignore
+/// let result = CreatePatientlist(&expressions, &mut repository, connector).await;
+/// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::cache_factory::{
@@ -41,6 +51,7 @@ use crate::{
 };
 use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
+use function_name::named;
 use std::sync::OnceLock;
 use welds::{ Client, WeldsError };
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str };
@@ -49,6 +60,8 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 
+#[allow(unused)]
+#[named]
 pub(crate) async fn CreatePatientlist(
     expressions: &[String],
     repository: &mut Box<CoreDataRepository>,
@@ -88,6 +101,7 @@ pub(crate) async fn CreatePatientlist(
     let patient_result = get_table_filter_results::<AggregatedPatientsResultData>(
         &INSTANCE,
         #[cfg(feature = "support_cache")] user,
+        #[cfg(feature = "support_cache")] function_name!(),
         &mut sql_query,
         run_filters,
         to_static_str(filter_uri),

@@ -1,37 +1,35 @@
 /// Retrieves the row count of process values for a given process ID, applying optional filters and user group support.
 ///
-/// # Arguments
-///
-/// * `expressions` - A vector of strings containing query options:
-///     - The first element is the user identifier.
-///     - The second element is the SQL count expression template.
-///     - The third (optional) element is the filter URI.
-/// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// # Parameters
+/// - `INSTANCE`: (Only with `support_cache` feature) A reference to a singleton cache reader for `AggregatedPatientCountResultData`.
+/// - `expressions`: A vector of strings containing:
+///     - The user identifier (index 0).
+///     - The SQL count expression (index 1).
+///     - An optional filter URI (index 2).
+/// - `repository`: A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
+/// - `connector`: A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
+/// Returns `Ok(())` on success, or an `Err(WeldsError)` if an error occurs (e.g., missing process ID, no rows found).
 ///
-/// * `Ok(())` if the row count was successfully retrieved and stored in the repository.
-/// * `Err(WeldsError)` if an error occurs, such as missing process ID, no rows found, or database errors.
+/// # Features
+/// - If the `support_cache` feature is enabled, uses caching for filter results.
+/// - If the `no_cache_support` feature is enabled, uses a static instance for caching.
 ///
 /// # Errors
+/// - Returns an error if no valid process ID is found in the filter URI.
+/// - Returns an error if no rows are found for the specified table.
 ///
-/// Returns an error if:
-/// - The process ID cannot be extracted from the filter URI.
-/// - No rows are found for the specified table.
-/// - Any database or query execution error occurs.
+/// # Side Effects
+/// - May reorganize user groups if user group support is enabled.
+/// - Updates the provided `repository` with the resulting row count as a string.
 ///
-/// # Behavior
-///
-/// - Optionally reorganizes user groups if user group support is enabled.
-/// - Applies filters if a filter URI is provided.
-/// - Formats the SQL count expression with the process ID and user group elements.
-/// - Executes the query and stores the result in the provided repository.
+/// # Async
+/// This function is asynchronous and should be awaited.
 ///
 /// # Example
-///
 /// ```ignore
-/// let result = GetViewProcessValuesByProcessIdRowCount(&expressions, &mut repository, &connector).await;
+/// let result = GetViewProcessValuesByProcessIdRowCount(&INSTANCE, &expressions, &mut repository, &connector).await;
 /// ```
 use crate::Filtering::CachedFilterManager::cache_factory::SingletonReader;
 use crate::{
@@ -45,6 +43,7 @@ use crate::{
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use dyn_fmt::AsStrFormatExt;
+use function_name::named;
 use std::sync::OnceLock;
 use uuid::Uuid;
 use welds::{ Client, WeldsError };
@@ -54,6 +53,7 @@ use Entities::{
     Repositories::ResultDataRepository::ResultDataRepository,
 };
 
+#[named]
 pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     #[cfg(
         feature = "support_cache"
@@ -89,9 +89,17 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     }
 
     let patientResult;
-    let cachedData = get_cached_data(&INSTANCE, user, filterUri);
-    if let Some(cache) = cachedData {
-        patientResult = cache.len() as i32;
+    let cachedData = get_cached_data(&INSTANCE, user, function_name!(), filterUri);
+    if let Some(patientCountResult) = cachedData {
+        if patientCountResult.is_empty() {
+            return Err(
+                WeldsError::Other(
+                    anyhow::anyhow!("No rows found for the specified table reading from cache")
+                )
+            );
+        } else {
+            patientResult = patientCountResult.first().unwrap().totalCount;
+        }
     } else {
         let ref processId = getUrlQueryValueByKey(
             filterUri,
@@ -105,6 +113,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
         let patientCountResult = get_table_filter_results::<AggregatedPatientCountResultData>(
             &INSTANCE,
             #[cfg(feature = "support_cache")] user,
+            #[cfg(feature = "support_cache")] function_name!(),
             sqlQuery,
             runFilters,
             filterUri,
@@ -112,7 +121,11 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
         ).await?;
 
         if patientCountResult.is_empty() {
-            return Err(WeldsError::Other(anyhow::anyhow!("No rows found for the specified table")));
+            return Err(
+                WeldsError::Other(
+                    anyhow::anyhow!("No rows found for the specified table reading from database")
+                )
+            );
         } else {
             patientResult = patientCountResult.first().unwrap().totalCount;
         }

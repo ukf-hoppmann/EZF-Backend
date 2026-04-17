@@ -19,7 +19,7 @@
 /// ```
 pub mod SecureHttp;
 
-pub fn getUrlQueryValueByKey(queryUri: &'static str, key: &str) -> Option<String> {
+pub fn getUrlQueryValueByKey(queryUri: &str, key: &str) -> Option<String> {
     queryUri
         .trim()
         .split('&')

@@ -13,8 +13,8 @@ macro_rules! declare_plugin {
         /*
          * This function is used to instantiate the plugin
          */
-        #[no_mangle]
-        pub fn Instantiate() -> Box<dyn IPlugin> {
+        #[unsafe(no_mangle)]
+        pub unsafe fn Instantiate() -> Box<dyn IPlugin> {
             let constructor: fn() -> Box<dyn IPlugin> = $constructor;
             let plugin = constructor();
             plugin

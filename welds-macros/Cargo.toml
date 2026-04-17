@@ -1,8 +1,8 @@
 [package]
 name = "welds-macros"
 authors = ["Lex Childs <lexchilds@gmail.com>"]
-version = "1.14.14"
-edition = "2021"
+version = "1.15.1"
+edition = "2024"
 license = "BSD-3-Clause"
 categories = ["database"]
 keywords = ["orm", "postgres", "mssql", "mysql", "sqlite"]

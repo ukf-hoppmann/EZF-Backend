@@ -19,9 +19,9 @@ members = [
 resolver = "2"
 
 [workspace.package]
-edition = "2021"
+edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "1.14.14"
+version = "1.15.1"
 
 [profile.dev]
 opt-level = 0

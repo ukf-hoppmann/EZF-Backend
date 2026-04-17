@@ -49,10 +49,11 @@ pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 
 use ::Entities::{
-    Data::FormCore::Form, Interfaces::IDataRepository::IDataRepository,
+    Data::FormCore::Form,
+    Interfaces::IDataRepository::IDataRepository,
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use welds::{state::DbState, Client, WeldsError};
+use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -60,10 +61,20 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
-        Scheme::{ChildFormValueResultData, FormIdByFormValueIdResultData},
+        Scheme::{ ChildFormValueResultData, FormIdByFormValueIdResultData },
     },
     Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId,
 };
+
+pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum CounterFunctions {
+        GetViewProcessValuesByProcessIdRowCount = 0x1,
+        GetPatientRowCount = 0x2,
+    }
+}
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -83,24 +94,24 @@ pub(crate) fn HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValue
             error = error || formValueId.ne(parent.child_form_value_id.as_ref().unwrap());
         }
 
-        error = error
-            || parent
-                .parent_form_value_id
+        error =
+            error ||
+            parent.parent_form_value_id
                 .as_ref()
                 .unwrap_or(&String::default())
-                .eq(parent
-                    .child_form_value_id
-                    .as_ref()
-                    .unwrap_or(&String::default()));
+                .eq(parent.child_form_value_id.as_ref().unwrap_or(&String::default()));
     }
 
-    error = error
-        || childs.iter().any(|c| {
-            c.parent_form_value_id
-                .as_ref()
-                .unwrap_or(&String::default())
-                .eq(c.child_form_value_id.as_ref().unwrap_or(&String::default()))
-        });
+    error =
+        error ||
+        childs
+            .iter()
+            .any(|c| {
+                c.parent_form_value_id
+                    .as_ref()
+                    .unwrap_or(&String::default())
+                    .eq(c.child_form_value_id.as_ref().unwrap_or(&String::default()))
+            });
 
     error
 }
@@ -113,28 +124,28 @@ pub(crate) async fn GetChildFormsRecursivly(
     processValueId: &String,
     processes: &Vec<DbState<DBProcess>>,
     includeInactives: bool,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Form>>, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryChildFormValueResultData.to_string()).unwrap();
+    let expression = GetQueryExpression(
+        &QueryType::QueryChildFormValueResultData.to_string()
+    ).unwrap();
     let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
         &expression,
         &[formId, patientId, processValueId, formValueId],
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
 
     let mut result = Vec::default();
     for formFormValueResult in formFormValueResults {
         let ref childFormValueId = formFormValueResult.childFormValueId;
-        let expression =
-            GetQueryExpression(&QueryType::QueryFormIdByFormValueIdResultData.to_string()).unwrap();
+        let expression = GetQueryExpression(
+            &QueryType::QueryFormIdByFormValueIdResultData.to_string()
+        ).unwrap();
         let childFormIdResults = fetchDataAsync::<FormIdByFormValueIdResultData>(
             &expression,
             &[childFormValueId],
-            connector,
-        )
-        .await?;
+            connector
+        ).await?;
 
         if !childFormIdResults.is_empty() {
             let childFormId = childFormIdResults.first().unwrap().formId.clone();
@@ -147,7 +158,7 @@ pub(crate) async fn GetChildFormsRecursivly(
                 childFormValueId,
                 includeInactives,
                 QueryType::QueryFormListByProcessIdResultData.to_string(),
-                QueryType::QueryFieldListResultData.to_string(),
+                QueryType::QueryFieldListResultData.to_string()
             );
 
             let ref expressions = vec![params];
@@ -158,9 +169,8 @@ pub(crate) async fn GetChildFormsRecursivly(
                 processes,
                 expressions,
                 &mut formRepository,
-                connector,
-            )
-            .await?;
+                connector
+            ).await?;
 
             let foundForm = match formRepository.to_json(true) {
                 Ok(json) => {

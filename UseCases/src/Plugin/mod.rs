@@ -32,37 +32,21 @@
 //! plugin implementations conform to the expected interfaces (`IPlugin`, `IOperation`, `IResponse`).
 pub mod PluginManager;
 
-/*
- * This struct represents the plugin manager factory
- */
 pub mod Factory {
     use Common::Helper::Functions::getPluginRootDir;
-
     use super::PluginManager::PluginManager;
     use crate::{
-        Interfaces::{IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse},
+        Interfaces::{ IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse },
         Protocol::Builder::Protocol,
     };
-    use std::{
-        io::{Error, ErrorKind},
-        sync::{Mutex, OnceLock},
-    };
+    use std::{ io::{ Error, ErrorKind }, sync::{ Mutex, OnceLock } };
 
     pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
-    /*
-     * This struct represents the singleton reader
-     */
     struct SingletonReader {
-        /*
-         * This field represents the inner
-         */
         inner: Mutex<PluginManager>,
     }
 
-    /*
-     * This function returns the instance
-     */
     fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
@@ -70,43 +54,32 @@ pub mod Factory {
         })
     }
 
-    /*
-     * This function is used to load the plugins
-     */
     pub fn LoadPlugins(pluginpath: &'static str) -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
         manager.LoadPlugins(pluginpath)
     }
 
-    /*
-     * This function is used to unload the plugins
-     */
     pub fn UnloadPlugins() -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
         manager.UnloadPlugins()
     }
 
-    /*
-     * This function is used to fetch the plugin
-     */
     pub fn FetchPluginByName(pluginname: &'static str) -> Option<&'static mut dyn IPlugin> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let itemRef = manager.plugins.iter().find_map(|(_, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(pluginname) {
-                Some(val)
-            } else {
-                None
-            }
+            if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(val) } else { None }
         });
 
         if let Some(item) = itemRef {
-            let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
-                as *mut dyn IPlugin;
-            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+            let pluginRef = item.plugin
+                .as_ref()
+                .unwrap()
+                .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+            if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
                 return Some(plugin);
             }
         }
@@ -114,18 +87,17 @@ pub mod Factory {
         None
     }
 
-    /*
-     * This function is used to fetch all the plugins
-     */
     pub fn FetchAllPlugins() -> Option<Vec<&'static mut dyn IPlugin>> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let mut plugins = Vec::default();
         for item in manager.plugins.iter() {
-            let pluginRef = item.1.plugin.as_ref().unwrap().as_ref().as_ref() as *const dyn IPlugin
-                as *mut dyn IPlugin;
-            if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+            let pluginRef = item.1.plugin
+                .as_ref()
+                .unwrap()
+                .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+            if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
                 plugins.push(plugin);
             }
         }
@@ -142,23 +114,21 @@ pub mod Factory {
         pluginname: &'static str,
         path: Option<&str>,
         function: &str,
-        params: &str,
+        params: &str
     ) -> anyhow::Result<Box<dyn IResponse>> {
         if isPluginLoaded(pluginname, getPluginRootDir()) {
             let s = getInstance();
             let mut manager = s.inner.lock().unwrap();
             let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
-                if val.plugin.as_ref().unwrap().name().eq(pluginname) {
-                    Some(val)
-                } else {
-                    None
-                }
+                if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(val) } else { None }
             });
 
             if let Some(item) = itemRef {
-                let pluginRef = item.plugin.as_ref().unwrap().as_ref().as_ref()
-                    as *const dyn IPlugin as *mut dyn IPlugin;
-                if let Some(plugin) = unsafe { pluginRef.as_mut() } {
+                let pluginRef = item.plugin
+                    .as_ref()
+                    .unwrap()
+                    .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+                if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
                     let protocol = plugin.buildProtocol(function, params);
                     plugin.domainSetup(path, &protocol);
                     let responseResult = plugin.getDomain().apply(user);
@@ -172,19 +142,12 @@ pub mod Factory {
         Err(Error::from(ErrorKind::PermissionDenied).into())
     }
 
-    /*
-     * This function is used to find the id by name
-     */
     pub fn FindIdByName(pluginname: &'static str) -> Option<i64> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let itemRef = manager.plugins.iter().find_map(|(key, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(pluginname) {
-                Some(key)
-            } else {
-                None
-            }
+            if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(key) } else { None }
         });
 
         if let Some(item) = itemRef {
