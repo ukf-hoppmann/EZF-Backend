@@ -5,7 +5,7 @@ use function_name::named;
 use glob::{ glob, GlobError };
 use libloading::{ Library, Symbol };
 use log::LevelFilter;
-use std::{ collections::HashMap, error::Error as StdError, fmt, path::{ Path, PathBuf } };
+use std::{ collections::HashMap, path::{ Path, PathBuf } };
 
 const PLUGIN_AREA_ID: i64 = 0x00ff_ffff;
 
@@ -41,44 +41,6 @@ pub(crate) struct PluginManager {
     pub(crate) paths: HashMap<PathBuf, i64>,
     pub(crate) plugins: HashMap<i64, PluginItem>,
 }
-
-impl fmt::Display for PluginManagerError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidPluginPath(path) => {
-                write!(f, "invalid plugin path: '{}'", path.display())
-            }
-            Self::InvalidGlobPattern { pattern, source } => {
-                write!(f, "invalid glob pattern '{}': {}", pattern, source)
-            }
-            Self::LibraryLoad { path, source } => {
-                write!(f, "failed to load library '{}': {}", path.display(), source)
-            }
-            Self::ConstructorLoad { path, symbol, source } => {
-                write!(
-                    f,
-                    "failed to load symbol '{}' from '{}': {}",
-                    symbol,
-                    path.display(),
-                    source
-                )
-            }
-            Self::PluginInitializationFailed { path } => {
-                write!(f, "plugin '{}' rejected initialization", path.display())
-            }
-            Self::PluginAlreadyLoaded { path, id } => {
-                write!(f, "plugin '{}' is already loaded with id {}", path.display(), id)
-            }
-            Self::PluginNotFound { id } => { write!(f, "plugin with id {} not found", id) }
-            Self::PluginUnloadFailed { id } => {
-                write!(f, "plugin with id {} rejected unload", id)
-            }
-        }
-    }
-}
-
-impl StdError for PluginManagerError {}
-
 #[derive(Debug, Default)]
 pub(crate) struct LoadPluginsReport {
     pub(crate) loaded_ids: Vec<i64>,

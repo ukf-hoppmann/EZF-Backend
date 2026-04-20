@@ -1,51 +1,19 @@
-//! This module provides a factory for managing plugins using a singleton pattern.
-//!
-//! # Overview
-//!
-//! The `Factory` module encapsulates the logic for loading, unloading, fetching, and applying plugins
-//! in a thread-safe manner. It uses a singleton `PluginManager` protected by a `Mutex` to ensure
-//! safe concurrent access. The module exposes several functions to interact with plugins by name or
-//! to operate on all loaded plugins.
-//!
-//! # Key Components
-//!
-//! - **SingletonReader**: Internal struct holding a `Mutex<PluginManager>` to ensure only one instance
-//!   of the plugin manager exists throughout the application.
-//! - **getInstance**: Returns a reference to the singleton `SingletonReader`.
-//! - **LoadPlugins**: Loads plugins from a specified path into the manager.
-//! - **UnloadPlugins**: Unloads all currently loaded plugins.
-//! - **FetchPluginByName**: Retrieves a mutable reference to a plugin by its name, if loaded.
-//! - **FetchAllPlugins**: Retrieves mutable references to all loaded plugins.
-//! - **ApplyPlugin**: Applies a function of a plugin by name, with specified parameters, and returns a response.
-//! - **FindIdByName**: Finds the internal ID of a plugin by its name.
-//! - **isPluginLoaded**: Checks if a plugin is loaded, and loads it if not already present.
-//!
-//! # Safety
-//!
-//! Some functions use `unsafe` code to cast references to mutable references with `'static` lifetime.
-//! This is necessary due to the plugin storage and API requirements, but care must be taken to avoid
-//! data races or undefined behavior.
-//!
-//! # Usage
-//!
-//! Use the provided functions to manage plugins in a thread-safe, singleton context. Ensure that
-//! plugin implementations conform to the expected interfaces (`IPlugin`, `IOperation`, `IResponse`).
 pub mod PluginManager;
 
 pub mod Factory {
-    use Common::Helper::Functions::getPluginRootDir;
-    use glob::PatternError;
-    use super::PluginManager::PluginManager;
+    use super::PluginManager::{ PluginManager };
     use crate::{
         Interfaces::{ IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse },
         Protocol::Builder::Protocol,
     };
-    use std::{ io::{ Error, ErrorKind }, path::PathBuf, sync::{ Mutex, OnceLock } };
+    use Common::Helper::Functions::getPluginRootDir;
+    use glob::PatternError;
+    use std::{ io::{ Error, ErrorKind }, path::{ Path, PathBuf }, sync::{ Mutex, OnceLock } };
 
     pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     #[derive(Debug)]
-    pub(crate) enum PluginManagerError {
+    pub enum PluginManagerError {
         InvalidPluginPath(PathBuf),
         InvalidGlobPattern {
             pattern: String,
@@ -75,117 +43,200 @@ pub mod Factory {
         },
     }
 
+    impl std::fmt::Display for PluginManagerError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                PluginManagerError::InvalidPluginPath(path) =>
+                    write!(f, "Invalid plugin path: {:?}", path),
+                PluginManagerError::InvalidGlobPattern { pattern, source } =>
+                    write!(f, "Invalid glob pattern '{}': {}", pattern, source),
+                PluginManagerError::LibraryLoad { path, source } =>
+                    write!(f, "Failed to load library at {:?}: {}", path, source),
+                PluginManagerError::ConstructorLoad { path, symbol, source } =>
+                    write!(f, "Failed to load constructor '{}' at {:?}: {}", symbol, path, source),
+                PluginManagerError::PluginInitializationFailed { path } =>
+                    write!(f, "Plugin initialization failed at {:?}", path),
+                PluginManagerError::PluginAlreadyLoaded { path, id } =>
+                    write!(f, "Plugin already loaded at {:?} with id {}", path, id),
+                PluginManagerError::PluginNotFound { id } =>
+                    write!(f, "Plugin not found with id {}", id),
+                PluginManagerError::PluginUnloadFailed { id } =>
+                    write!(f, "Failed to unload plugin with id {}", id),
+            }
+        }
+    }
+
+    impl std::error::Error for PluginManagerError {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            match self {
+                PluginManagerError::InvalidGlobPattern { source, .. } => Some(source),
+                PluginManagerError::LibraryLoad { source, .. } => Some(source),
+                PluginManagerError::ConstructorLoad { source, .. } => Some(source),
+                _ => None,
+            }
+        }
+    }
+
     struct SingletonReader {
         inner: Mutex<PluginManager>,
     }
 
-    fn getInstance() -> &'static SingletonReader {
+    fn instance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(PluginManager::new()),
         })
     }
 
-    pub fn LoadPlugins(plugin_path: &str) -> bool {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
-        manager.load_plugins(plugin_path).is_ok()
+    pub fn load_plugins(plugin_path: &str) -> Result<usize, PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        let report = manager.load_plugins(plugin_path)?;
+        Ok(report.loaded_count())
     }
 
-    pub fn UnloadPlugins() -> bool {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
-        manager.unload_plugins().is_ok()
+    pub(crate) fn unload_plugins() -> Result<usize, PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        let report = manager.unload_plugins()?;
+        Ok(report.unloaded_count())
     }
 
-    pub fn FetchPluginByName(plugin_name: &str) -> Option<&mut dyn IPlugin> {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
+    pub fn find_id_by_name(plugin_name: &str) -> Option<i64> {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
 
-        let itemRef = manager.plugins.iter_mut().find_map(|(_, val)| {
-            if val.plugin().name().eq(plugin_name) { Some(val.plugin_mut()) } else { None }
-        });
+        manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+    }
 
-        if let Some(item) = itemRef {
-            let pluginRef = item as *const dyn IPlugin as *mut dyn IPlugin;
-            #[allow(unused_parens)]
-            if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
-                return Some(plugin);
+    pub(crate) fn is_plugin_loaded(
+        plugin_name: &str,
+        plugin_path: &str
+    ) -> Result<bool, PluginManagerError> {
+        if find_id_by_name(plugin_name).is_some() {
+            return Ok(true);
+        }
+
+        let _ = load_plugins(plugin_path)?;
+        Ok(find_id_by_name(plugin_name).is_some())
+    }
+
+    pub fn load_plugin_if_missing(
+        plugin_name: &str,
+        plugin_path: &str
+    ) -> Result<bool, PluginManagerError> {
+        is_plugin_loaded(plugin_name, plugin_path)
+    }
+
+    pub fn with_plugin_by_name<R, F>(plugin_name: &str, func: F) -> Option<R>
+        where F: FnOnce(&mut dyn IPlugin) -> R
+    {
+        if plugin_name.is_empty() {
+            return None;
+        }
+
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+
+        let id = manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))?;
+
+        let plugin = manager.get_plugin_mut(id)?;
+        Some(func(plugin))
+    }
+
+    pub fn with_all_plugins<R, F>(func: F) -> Option<Vec<R>> where F: Fn(&mut dyn IPlugin) -> R {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+
+        let ids = manager.plugin_ids();
+        if ids.is_empty() {
+            return None;
+        }
+
+        let mut results = Vec::with_capacity(ids.len());
+
+        for id in ids {
+            if let Some(plugin) = manager.get_plugin_mut(id) {
+                results.push(func(plugin));
             }
         }
 
-        None
+        Some(results)
     }
 
-    pub fn FetchAllPlugins() -> Option<Vec<Box<dyn IPlugin>>> {
-        let s = getInstance();
-        let mut manager = s.inner.lock().unwrap();
-
-        let mut plugins = Vec::default();
-        for item in manager.plugins.iter_mut() {
-            let plugin = item.1.plugin_mut();
-            plugins.push(plugin.to_box());
-        }
-
-        if !plugins.is_empty() {
-            return Some(plugins);
-        }
-
-        None
-    }
-
-    pub fn ApplyPlugin(
+    pub fn apply_plugin(
         user: &str,
-        pluginname: &str,
+        plugin_name: &str,
         path: Option<&str>,
         function: &str,
         params: &str
     ) -> anyhow::Result<Box<dyn IResponse>> {
-        if isPluginLoaded(pluginname, getPluginRootDir()) {
-            let s = getInstance();
-            let mut manager = s.inner.lock().unwrap();
-            let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
-                if val.plugin().name().eq(pluginname) { Some(val) } else { None }
-            });
-
-            if let Some(item) = itemRef {
-                let pluginRef = item.plugin() as *const dyn IPlugin as *mut dyn IPlugin;
-                #[allow(unused_parens)]
-                if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
-                    let protocol = plugin.buildProtocol(function, params);
-                    plugin.domainSetup(path, &protocol);
-                    let responseResult = plugin.getDomain().apply(user);
-                    if let Ok(response) = responseResult {
-                        return Ok(response);
-                    }
-                }
-            }
+        if !load_plugin_if_missing(plugin_name, getPluginRootDir()).map_err(anyhow::Error::from)? {
+            return Err(Error::from(ErrorKind::NotFound).into());
         }
 
-        Err(Error::from(ErrorKind::PermissionDenied).into())
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+
+        let id = manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+            .ok_or_else(|| Error::from(ErrorKind::NotFound))?;
+
+        let plugin = manager.get_plugin_mut(id).ok_or_else(|| Error::from(ErrorKind::NotFound))?;
+
+        let protocol = plugin.buildProtocol(function, params);
+        plugin.domainSetup(path, &protocol);
+        let response = plugin.getDomain().apply(user)?;
+
+        Ok(response)
     }
 
-    pub fn FindIdByName(pluginname: &str) -> Option<i64> {
-        let s = getInstance();
-        let manager = s.inner.lock().unwrap();
+    pub fn loaded_plugin_names() -> Vec<String> {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
 
-        let itemRef = manager.plugins.iter().find_map(|(key, val)| {
-            if val.plugin().name().eq(pluginname) { Some(key) } else { None }
-        });
-
-        if let Some(item) = itemRef {
-            return Some(*item);
-        }
-
-        None
+        manager
+            .plugin_ids()
+            .into_iter()
+            .filter_map(|id| manager.get_plugin(id).map(|plugin| plugin.name().to_string()))
+            .collect()
     }
 
-    pub fn isPluginLoaded(pluginname: &str, pluginpath: &'static str) -> bool {
-        let mut loaded = FindIdByName(pluginname).is_some();
-        if !loaded {
-            loaded = LoadPlugins(pluginpath);
-        }
+    pub fn loaded_plugin_ids() -> Vec<i64> {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+        manager.plugin_ids()
+    }
 
-        loaded
+    pub fn plugin_count() -> usize {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+        manager.plugin_count()
+    }
+
+    pub fn has_plugins() -> bool {
+        plugin_count() > 0
+    }
+
+    #[allow(unused)]
+    pub(crate) fn load_plugin_file(path: &Path) -> Result<i64, PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        manager.load_plugin_file(path)
+    }
+
+    #[allow(unused)]
+    pub(crate) fn unload_plugin(id: i64) -> Result<(), PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        manager.unload_plugin(id)
     }
 }

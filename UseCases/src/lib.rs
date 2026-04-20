@@ -49,18 +49,19 @@ pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
 
 pub mod ModuleLoader {
     pub fn Load(name: &'static str) -> bool {
-        let pluginpath = Common::Helper::Functions::getPluginRootDir();
-        let result = crate::Plugin::Factory::LoadPlugins(pluginpath);
+        let plugin_path = Common::Helper::Functions::getPluginRootDir();
+        let mut result = crate::Plugin::Factory::load_plugins(plugin_path).is_ok();
         if result {
-            let pluginsRef = crate::Plugin::Factory::FetchPluginByName(name);
-            return pluginsRef.is_some();
+            let pluginsRef = crate::Plugin::Factory::with_plugin_by_name(name, |plugin| {
+                plugin.isLoaded()
+            });
+            result = pluginsRef.is_some();
         }
-
-        false
+        result
     }
 
     pub fn Unload() -> bool {
-        crate::Plugin::Factory::UnloadPlugins()
+        crate::Plugin::Factory::unload_plugins().is_ok()
     }
 }
 

@@ -36,7 +36,7 @@
 
 use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
-use Common::{ Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic };
+use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfDataAccessType;
 use Functions::FunctionFactory;
 use Infrastructure::{ BuildOperationHandler, MainSetup::prepareStartup };
@@ -50,11 +50,6 @@ use UseCases::{
     },
     Protocol::Builder::Protocol,
 };
-
-// #[macro_use]
-// extern crate custom_derive;
-// #[macro_use]
-// extern crate enum_derive;
 
 pub(crate) mod Functions;
 
@@ -162,21 +157,22 @@ impl IPlugin for ProcessTracker {
             let paramsRef = protocol.params.split_once('|');
             if let Some(params) = paramsRef {
                 self.database = params.0.to_string();
-                let pluginpath = to_static_str(
-                    UseCases::GetPluginDatabaseConfigPath(&self.database)
-                        .to_string_lossy()
-                        .to_string()
-                );
 
-                let loaded = UseCases::Plugin::Factory::isPluginLoaded(&self.database, pluginpath);
-                if loaded {
-                    let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(&self.database);
-                    if let Some(plugin) = pluginRef {
+                let plugin_dir = UseCases::GetPluginDatabaseConfigPath(&self.database)
+                    .to_string_lossy()
+                    .to_string();
+
+                let _ = UseCases::Plugin::Factory
+                    ::load_plugin_if_missing(&self.database, &plugin_dir)
+                    .is_ok();
+
+                let _ = UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
+                    if plugin.isLoaded() {
                         let mut protocol = protocol.clone();
                         protocol.params = params.1.to_string();
                         plugin.domainSetup(None, &protocol);
                     }
-                }
+                });
             }
         } else {
             let operation = BuildOperationHandler(path, protocol);
@@ -215,19 +211,38 @@ impl IDomain for ProcessTracker {
             &[&("ProcessTracker::".to_string() + function_name!())]
         );
 
-        let name = to_static_str(self.database.clone());
-        let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
-        if let Some(plugin) = pluginRef {
-            if let Some(op) = plugin.getDomain().getOperation().as_mut() {
-                return op.as_mut().apply(user);
-            }
-        } else {
-            if self.operation.is_some() {
-                return self.operation.as_mut().unwrap().apply(user);
-            }
-        }
+        let default_err = || Err(Error::from(ErrorKind::Other).into());
 
-        Err(Error::from(ErrorKind::Other).into())
+        // if self.database.is_empty() {
+        //     return match self.operation.as_mut() {
+        //         Some(op) => op.apply(user),
+        //         None => default_err(),
+        //     };
+        // }
+
+        let apply_result = match
+            UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
+                if !plugin.isLoaded() {
+                    return default_err();
+                }
+
+                let mut binding = plugin.getDomain().getOperation();
+                let Some(_) = binding.as_mut() else {
+                    return default_err();
+                };
+
+                binding.unwrap().as_mut().apply(user)
+            })
+        {
+            Some(result) => result,
+            None =>
+                match self.operation.as_mut() {
+                    Some(op) => op.apply(user),
+                    None => default_err(),
+                }
+        };
+
+        apply_result
     }
 
     /*

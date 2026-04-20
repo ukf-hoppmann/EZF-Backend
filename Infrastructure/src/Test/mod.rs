@@ -123,63 +123,64 @@ mod infrastructuretests {
         Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
 
         let pluginpath = getPluginRootDir();
-        let mut result = UseCases::Plugin::Factory::LoadPlugins(pluginpath);
+        let mut result = UseCases::Plugin::Factory::load_plugins(pluginpath).is_ok();
         if result {
             for name in WORKER.into_iter() {
-                let pluginsRef = UseCases::Plugin::Factory::FetchPluginByName(name);
-                if let Some(plugin) = pluginsRef {
-                    let responseRef;
-                    if plugin.name() == WORKER[0] {
-                        let params = format!(
-                            "{}|{}",
-                            KindOfDatabase::MolgenDB.to_string(),
-                            QueryType::QueryPatientIdentifierListResultData.to_string()
-                        );
-                        responseRef = UseCases::Plugin::Factory::ApplyPlugin(
-                            USER_IDENT,
-                            plugin.name(),
-                            None,
-                            &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
-                            &params
-                        );
-                    } else {
-                        let params = "TestData/PatientCoreJSON/PatientCore*.json".to_string();
-                        responseRef = UseCases::Plugin::Factory::ApplyPlugin(
-                            USER_IDENT,
-                            plugin.name(),
-                            Some(getHomeDir()),
-                            &UseCases::Protocol::GeneralFuncton::GetPatientListFromFiles.to_string(),
-                            &params
-                        );
-                    }
-                    let mut builder = Builder::default();
-                    result = result && plugin.isLoaded();
+                let _ = UseCases::Plugin::Factory::with_plugin_by_name(name, |plugin| {
+                    if plugin.isLoaded() {
+                        let responseRef;
+                        if plugin.name() == WORKER[0] {
+                            let params = format!(
+                                "{}|{}",
+                                KindOfDatabase::MolgenDB.to_string(),
+                                QueryType::QueryPatientIdentifierListResultData.to_string()
+                            );
+                            responseRef = UseCases::Plugin::Factory::apply_plugin(
+                                USER_IDENT,
+                                plugin.name(),
+                                None,
+                                &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
+                                &params
+                            );
+                        } else {
+                            let params = "TestData/PatientCoreJSON/PatientCore*.json".to_string();
+                            responseRef = UseCases::Plugin::Factory::apply_plugin(
+                                USER_IDENT,
+                                plugin.name(),
+                                Some(getHomeDir()),
+                                &UseCases::Protocol::GeneralFuncton::GetPatientListFromFiles.to_string(),
+                                &params
+                            );
+                        }
+                        let mut builder = Builder::default();
+                        result = result && plugin.isLoaded();
 
-                    if responseRef.is_ok() {
-                        if let Ok(response) = responseRef.as_ref() {
-                            if response.hasRepository() {
-                                if let Ok(json) = response.getRepository().to_json(false) {
-                                    let s = format!(
-                                        "PLUGIN: {}\n** Imported data:\n{}\n",
-                                        plugin.name(),
-                                        &json
-                                    );
-                                    builder.append(s);
+                        if responseRef.is_ok() {
+                            if let Ok(response) = responseRef.as_ref() {
+                                if response.hasRepository() {
+                                    if let Ok(json) = response.getRepository().to_json(false) {
+                                        let s = format!(
+                                            "PLUGIN: {}\n** Imported data:\n{}\n",
+                                            plugin.name(),
+                                            &json
+                                        );
+                                        builder.append(s);
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if builder.len() > 0 {
-                        let output = builder.string().unwrap();
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &output]
-                        );
+                        if builder.len() > 0 {
+                            let output = builder.string().unwrap();
+                            Common::Logging::Logger::Log::Dump(
+                                "Testfunction '{}':\n{}",
+                                Common::Logging::LogConstants::LOGGERDEF,
+                                log::LevelFilter::Info,
+                                &[function_name!(), &output]
+                            );
+                        }
                     }
-                }
+                });
             }
         }
 

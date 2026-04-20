@@ -76,18 +76,38 @@ impl IDomain for PaatientManager {
             &[&("PatientManager::".to_string() + function_name!())]
         );
 
-        let pluginRef = crate::Plugin::Factory::FetchPluginByName(&self.database);
-        if let Some(plugin) = pluginRef {
-            if let Some(op) = plugin.getDomain().getOperation().as_mut() {
-                return op.as_mut().apply(user);
-            }
-        } else {
-            if self.operation.is_some() {
-                return self.operation.as_mut().unwrap().apply(user);
-            }
-        }
+        let default_err = || Err(Error::from(ErrorKind::Other).into());
 
-        Err(Error::from(ErrorKind::Other).into())
+        // if self.database.is_empty() {
+        //     return match self.operation.as_mut() {
+        //         Some(op) => op.apply(user),
+        //         None => default_err(),
+        //     };
+        // }
+
+        let apply_result = match
+            crate::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
+                if !plugin.isLoaded() {
+                    return default_err();
+                }
+
+                let mut binding = plugin.getDomain().getOperation();
+                let Some(_) = binding.as_mut() else {
+                    return default_err();
+                };
+
+                binding.unwrap().as_mut().apply(user)
+            })
+        {
+            Some(result) => result,
+            None =>
+                match self.operation.as_mut() {
+                    Some(op) => op.apply(user),
+                    None => default_err(),
+                }
+        };
+
+        apply_result
     }
 
     /*
@@ -151,20 +171,23 @@ impl PaatientManager {
             let paramsRef = protocol.params.split_once('|');
             if let Some(params) = paramsRef {
                 self.database = params.0.to_string();
-                if !crate::Plugin::Factory::FetchPluginByName(&self.database).is_some() {
-                    let plugin_dir = crate
-                        ::GetPluginDatabaseConfigPath(&self.database)
-                        .to_string_lossy()
-                        .to_string();
-                    crate::Plugin::Factory::LoadPlugins(&plugin_dir);
-                }
 
-                let pluginRef = crate::Plugin::Factory::FetchPluginByName(&self.database);
-                if let Some(plugin) = pluginRef {
-                    let mut protocol = protocol.clone();
-                    protocol.params = params.1.to_string();
-                    plugin.domainSetup(None, &protocol);
-                }
+                let plugin_dir = crate
+                    ::GetPluginDatabaseConfigPath(&self.database)
+                    .to_string_lossy()
+                    .to_string();
+
+                let _ = crate::Plugin::Factory
+                    ::load_plugin_if_missing(&self.database, &plugin_dir)
+                    .is_ok();
+
+                let _ = crate::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
+                    if plugin.isLoaded() {
+                        let mut protocol = protocol.clone();
+                        protocol.params = params.1.to_string();
+                        plugin.domainSetup(None, &protocol);
+                    }
+                });
             }
         } else {
             let operation = callbackHandler(path, protocol);

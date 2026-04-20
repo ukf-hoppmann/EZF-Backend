@@ -88,7 +88,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
             WriteToDBType::UpdateFormFormValues.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             username,
             pluginname,
             None,
@@ -124,7 +124,7 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
     if let Some(pluginname) = pluginnameOption {
         let params = format!("{};{}:{}", username, template, path.to_string_lossy().to_string());
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             username,
             pluginname,
             None,
@@ -171,7 +171,7 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
             WriteToDBType::InsertProcessForms.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             username,
             pluginname,
             None,
@@ -392,7 +392,7 @@ pub(crate) fn getProcessListByTemplate(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!("*;{}", includeInactives);
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -432,7 +432,7 @@ pub(crate) fn processGetTemplateProcess(
             includeInactives,
             QueryType::QueryFormListByProcessIdResultData.to_string()
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -484,7 +484,7 @@ pub(crate) fn processGetRecursiveTemplateForm(
             QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -532,7 +532,7 @@ pub(crate) fn processGetTemplateForm(
             QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -585,7 +585,7 @@ pub(crate) fn processGetRecursiveFormByFormId(
             QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -632,7 +632,7 @@ pub(crate) fn processGetFormByFormId(
             QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -674,7 +674,7 @@ pub(crate) fn processGetProcessById(
             includeInactives,
             QueryType::QueryFormListByProcessIdResultData.to_string()
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -713,7 +713,7 @@ pub(crate) fn processGetProcessListByPatientId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = patientId;
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -759,7 +759,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
             QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -804,7 +804,7 @@ pub(crate) fn processGetViewByProcessId(
             QueryType::QueryProcessViewPivotTable.to_string(),
             filter
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
             pluginname,
             None,
@@ -858,7 +858,7 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::InsertFormFormValues.to_string(),
                 WriteToDBType::UpdateFormFormValues.to_string()
             );
-            let response = UseCases::Plugin::Factory::ApplyPlugin(
+            let response = UseCases::Plugin::Factory::apply_plugin(
                 username,
                 pluginname,
                 None,
@@ -924,7 +924,7 @@ pub(crate) fn processPersistRecursiveProcessForm(
                 WriteToDBType::InsertFormFormValues.to_string(),
                 WriteToDBType::UpdateFormFormValues.to_string()
             );
-            let response = UseCases::Plugin::Factory::ApplyPlugin(
+            let response = UseCases::Plugin::Factory::apply_plugin(
                 username,
                 pluginname,
                 None,

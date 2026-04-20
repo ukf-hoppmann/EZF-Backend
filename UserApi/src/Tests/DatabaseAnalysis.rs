@@ -21,8 +21,8 @@
 ///     Err(error) => eprintln!("Persistence failed: {:?}", error),
 /// }
 /// ```
-use Entities::Data::{ConfigMapper::findValue, Error::ErrorData, PersistCore::PersistData};
-use Infrastructure::{Datasource::WriteToDBType, MainSetup::MainConfigFactory};
+use Entities::Data::{ ConfigMapper::findValue, Error::ErrorData, PersistCore::PersistData };
+use Infrastructure::{ Datasource::WriteToDBType, MainSetup::MainConfigFactory };
 
 #[allow(dead_code)]
 fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData, ErrorData> {
@@ -40,14 +40,14 @@ fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData,
             WriteToDBType::InsertFormValues.to_string(),
             WriteToDBType::UpdateFormValues.to_string(),
             WriteToDBType::InsertFormFormValues.to_string(),
-            WriteToDBType::UpdateFormFormValues.to_string(),
+            WriteToDBType::UpdateFormFormValues.to_string()
         );
-        let response = UseCases::Plugin::Factory::ApplyPlugin(
+        let response = UseCases::Plugin::Factory::apply_plugin(
             &mainConfig.systemuser,
             pluginname,
             None,
             &function,
-            &params,
+            &params
         );
 
         if let Ok(response) = response.as_ref() {
@@ -77,7 +77,7 @@ fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData,
     Err(Entities::Data::Error::ErrorData {
         userMessage: "Failed to persist all patients".to_string(),
         detailedMessage: Some(
-            "An unknown error occurred while persisting the savin process".to_string(),
+            "An unknown error occurred while persisting the savin process".to_string()
         ),
     })
 }
