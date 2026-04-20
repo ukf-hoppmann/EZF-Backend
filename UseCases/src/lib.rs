@@ -255,13 +255,14 @@ fn getInstance() -> &'static SingletonReader {
  */
 pub fn ApplyPatientManager(
     user: &str,
+    database: &str,
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
     callbackHandler: BuildOperationHandling
 ) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
     let s = getInstance();
     let seqManager = s.inner.lock().unwrap();
-    let mut domain = seqManager.setup(path, protocol, callbackHandler);
+    let mut domain = seqManager.setup(database, path, protocol, callbackHandler);
     if let Ok(response) = domain.apply(user) {
         return Ok(response);
     }

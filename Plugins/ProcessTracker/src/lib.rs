@@ -35,18 +35,18 @@
 #![allow(non_snake_case)]
 
 use function_name::named;
-use std::{
-    any::Any,
-    io::{Error, ErrorKind},
-};
-use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
+use std::{ any::Any, io::{ Error, ErrorKind } };
+use Common::{ Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic };
 use Entities::Interfaces::KindOfDataAccessType;
 use Functions::FunctionFactory;
-use Infrastructure::{BuildOperationHandler, MainSetup::prepareStartup};
+use Infrastructure::{ BuildOperationHandler, MainSetup::prepareStartup };
 use UseCases::{
     declare_plugin,
     Interfaces::{
-        IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
+        IDomain::IDomain,
+        IOperation::IOperation,
+        IPlugin::IPlugin,
+        IResponse::IResponse,
     },
     Protocol::Builder::Protocol,
 };
@@ -79,6 +79,21 @@ pub(crate) struct ProcessTracker {
 unsafe impl Send for ProcessTracker {}
 unsafe impl Sync for ProcessTracker {}
 
+impl Clone for ProcessTracker {
+    fn clone(&self) -> Self {
+        let mut clonedOperation = None;
+        if self.operation.is_some() {
+            clonedOperation = Some(self.operation.as_ref().unwrap().to_op_box());
+        }
+
+        Self {
+            loaded: self.loaded,
+            database: self.database.clone(),
+            operation: clonedOperation,
+        }
+    }
+}
+
 /*
  * This implementation is used to implement the IDynamic trait
  */
@@ -100,8 +115,15 @@ impl IDynamic for ProcessTracker {
 
 /*
  * This implementation is used to implement the IPlugin trait
-*/
+ */
 impl IPlugin for ProcessTracker {
+    /*
+     * This function returns the plugin as a boxed trait object
+     */
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
     /*
      * This function returns the name of the plugin
      */
@@ -140,16 +162,15 @@ impl IPlugin for ProcessTracker {
             let paramsRef = protocol.params.split_once('|');
             if let Some(params) = paramsRef {
                 self.database = params.0.to_string();
-                let name = to_static_str(self.database.clone());
                 let pluginpath = to_static_str(
-                    UseCases::GetPluginDatabaseConfigPath(name)
+                    UseCases::GetPluginDatabaseConfigPath(&self.database)
                         .to_string_lossy()
-                        .to_string(),
+                        .to_string()
                 );
 
-                let loaded = UseCases::Plugin::Factory::isPluginLoaded(name, pluginpath);
+                let loaded = UseCases::Plugin::Factory::isPluginLoaded(&self.database, pluginpath);
                 if loaded {
-                    let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(name);
+                    let pluginRef = UseCases::Plugin::Factory::FetchPluginByName(&self.database);
                     if let Some(plugin) = pluginRef {
                         let mut protocol = protocol.clone();
                         protocol.params = params.1.to_string();
@@ -191,7 +212,7 @@ impl IDomain for ProcessTracker {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("ProcessTracker::".to_string() + function_name!())],
+            &[&("ProcessTracker::".to_string() + function_name!())]
         );
 
         let name = to_static_str(self.database.clone());

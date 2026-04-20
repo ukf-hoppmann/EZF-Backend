@@ -20,21 +20,15 @@
 //! They provide coverage for both internal logic and external API endpoints.
 #[cfg(test)]
 mod tests {
-    use crate::ApiHelper::{ApiCalls::processGetFormByFormId, ApiStartUp};
+    use crate::ApiHelper::{ ApiCalls::processGetFormByFormId, ApiStartUp };
     use rocket::serde::json::Json;
-    use rocket::{
-        http::Header,
-        local::blocking::{Client, LocalRequest},
-    };
+    use rocket::{ http::Header, local::blocking::{ Client, LocalRequest } };
     use Entities::{
         Data::ProcessCore::Process,
-        Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+        Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
     };
-    use Infrastructure::{
-        BuildOperationHandler,
-        Datasource::{KindOfDatabase, QueryType},
-    };
-    use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
+    use Infrastructure::{ BuildOperationHandler, Datasource::{ KindOfDatabase, QueryType } };
+    use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
 
     const USER_IDENT: &'static str = "test_generator";
 
@@ -60,7 +54,7 @@ mod tests {
     #[test]
     fn misc() {
         let processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
-
+        let database = KindOfDatabase::MolgenDB.to_string();
         let protocol = ProtocolBuilder::new(
             KindOfUserFunction::FORMLISTBYPROCESSID,
             KindOfRepoType::COREDATAREPO,
@@ -68,20 +62,24 @@ mod tests {
             KindOfOperation::Load,
             &format!(
                 "{}|{}",
-                KindOfDatabase::MolgenDB.to_string(),
+                database,
                 format!(
                     "*;{}:{}",
                     processId,
-                    QueryType::QueryFormListByProcessIdResultData.to_string(),
+                    QueryType::QueryFormListByProcessIdResultData.to_string()
                 )
-            ),
-        )
-        .build();
+            )
+        ).build();
 
         let mut returnValue = Process::default();
 
-        let response =
-            UseCases::ApplyPatientManager(USER_IDENT, None, &protocol, BuildOperationHandler);
+        let response = UseCases::ApplyPatientManager(
+            USER_IDENT,
+            &database,
+            None,
+            &protocol,
+            BuildOperationHandler
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {

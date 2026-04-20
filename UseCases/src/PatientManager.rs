@@ -3,16 +3,13 @@
 /// - `BuildOperationHandling` from the `Plugin::Factory` module for operation handling,
 /// - `Protocol` builder from the `Protocol::Builder` module for protocol construction.
 use crate::{
-    Interfaces::{IDomain::IDomain, IOperation::IOperation, IResponse::IResponse},
+    Interfaces::{ IDomain::IDomain, IOperation::IOperation, IResponse::IResponse },
     Plugin::Factory::BuildOperationHandling,
     Protocol::Builder::Protocol,
 };
 use function_name::named;
-use std::{
-    any::Any,
-    io::{Error, ErrorKind},
-};
-use Common::{Helper::Functions::to_static_str, Interfaces::IDynamic::IDynamic};
+use std::{ any::Any, io::{ Error, ErrorKind } };
+use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfDataAccessType;
 
 /*
@@ -29,6 +26,20 @@ pub(crate) struct PaatientManager {
  */
 unsafe impl Send for PaatientManager {}
 unsafe impl Sync for PaatientManager {}
+
+impl Clone for PaatientManager {
+    fn clone(&self) -> Self {
+        let mut clonedOperation = None;
+        if self.operation.is_some() {
+            clonedOperation = Some(self.operation.as_ref().unwrap().to_op_box());
+        }
+
+        Self {
+            database: self.database.clone(),
+            operation: clonedOperation,
+        }
+    }
+}
 
 /*
  * This implementation is used to implement the IDynamic trait
@@ -62,11 +73,10 @@ impl IDomain for PaatientManager {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("PatientManager::".to_string() + function_name!())],
+            &[&("PatientManager::".to_string() + function_name!())]
         );
 
-        let name = to_static_str(self.database.clone());
-        let pluginRef = crate::Plugin::Factory::FetchPluginByName(name);
+        let pluginRef = crate::Plugin::Factory::FetchPluginByName(&self.database);
         if let Some(plugin) = pluginRef {
             if let Some(op) = plugin.getDomain().getOperation().as_mut() {
                 return op.as_mut().apply(user);
@@ -102,18 +112,20 @@ impl PaatientManager {
     #[named]
     pub(crate) fn setup(
         &self,
+        database: &str,
         path: Option<&str>,
         protocol: &Protocol,
-        callbackHandler: BuildOperationHandling,
+        callbackHandler: BuildOperationHandling
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("PatientManager::".to_string() + function_name!())],
+            &[&("PatientManager::".to_string() + function_name!())]
         );
 
         let mut this = Self::default();
+        this.database = database.to_string();
         this.domainSetup(path, protocol, callbackHandler);
         this
     }
@@ -126,30 +138,28 @@ impl PaatientManager {
         &mut self,
         path: Option<&str>,
         protocol: &Protocol,
-        callbackHandler: BuildOperationHandling,
+        callbackHandler: BuildOperationHandling
     ) {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("PatientManager::".to_string() + function_name!())],
+            &[&("PatientManager::".to_string() + function_name!())]
         );
 
         if protocol.accesstype == KindOfDataAccessType::DATABASE {
             let paramsRef = protocol.params.split_once('|');
             if let Some(params) = paramsRef {
                 self.database = params.0.to_string();
-                let name = to_static_str(self.database.clone());
-                if !crate::Plugin::Factory::FetchPluginByName(name).is_some() {
-                    let plugindir = to_static_str(
-                        crate::GetPluginDatabaseConfigPath(name)
-                            .to_string_lossy()
-                            .to_string(),
-                    );
-                    crate::Plugin::Factory::LoadPlugins(plugindir);
+                if !crate::Plugin::Factory::FetchPluginByName(&self.database).is_some() {
+                    let plugin_dir = crate
+                        ::GetPluginDatabaseConfigPath(&self.database)
+                        .to_string_lossy()
+                        .to_string();
+                    crate::Plugin::Factory::LoadPlugins(&plugin_dir);
                 }
 
-                let pluginRef = crate::Plugin::Factory::FetchPluginByName(name);
+                let pluginRef = crate::Plugin::Factory::FetchPluginByName(&self.database);
                 if let Some(plugin) = pluginRef {
                     let mut protocol = protocol.clone();
                     protocol.params = params.1.to_string();

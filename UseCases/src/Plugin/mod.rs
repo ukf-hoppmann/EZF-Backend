@@ -34,14 +34,46 @@ pub mod PluginManager;
 
 pub mod Factory {
     use Common::Helper::Functions::getPluginRootDir;
+    use glob::PatternError;
     use super::PluginManager::PluginManager;
     use crate::{
         Interfaces::{ IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse },
         Protocol::Builder::Protocol,
     };
-    use std::{ io::{ Error, ErrorKind }, sync::{ Mutex, OnceLock } };
+    use std::{ io::{ Error, ErrorKind }, path::PathBuf, sync::{ Mutex, OnceLock } };
 
     pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
+
+    #[derive(Debug)]
+    pub(crate) enum PluginManagerError {
+        InvalidPluginPath(PathBuf),
+        InvalidGlobPattern {
+            pattern: String,
+            source: PatternError,
+        },
+        LibraryLoad {
+            path: PathBuf,
+            source: libloading::Error,
+        },
+        ConstructorLoad {
+            path: PathBuf,
+            symbol: &'static str,
+            source: libloading::Error,
+        },
+        PluginInitializationFailed {
+            path: PathBuf,
+        },
+        PluginAlreadyLoaded {
+            path: PathBuf,
+            id: i64,
+        },
+        PluginNotFound {
+            id: i64,
+        },
+        PluginUnloadFailed {
+            id: i64,
+        },
+    }
 
     struct SingletonReader {
         inner: Mutex<PluginManager>,
@@ -54,31 +86,29 @@ pub mod Factory {
         })
     }
 
-    pub fn LoadPlugins(pluginpath: &'static str) -> bool {
+    pub fn LoadPlugins(plugin_path: &str) -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
-        manager.LoadPlugins(pluginpath)
+        manager.load_plugins(plugin_path).is_ok()
     }
 
     pub fn UnloadPlugins() -> bool {
         let s = getInstance();
         let mut manager = s.inner.lock().unwrap();
-        manager.UnloadPlugins()
+        manager.unload_plugins().is_ok()
     }
 
-    pub fn FetchPluginByName(pluginname: &'static str) -> Option<&'static mut dyn IPlugin> {
+    pub fn FetchPluginByName(plugin_name: &str) -> Option<&mut dyn IPlugin> {
         let s = getInstance();
-        let manager = s.inner.lock().unwrap();
+        let mut manager = s.inner.lock().unwrap();
 
-        let itemRef = manager.plugins.iter().find_map(|(_, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(val) } else { None }
+        let itemRef = manager.plugins.iter_mut().find_map(|(_, val)| {
+            if val.plugin().name().eq(plugin_name) { Some(val.plugin_mut()) } else { None }
         });
 
         if let Some(item) = itemRef {
-            let pluginRef = item.plugin
-                .as_ref()
-                .unwrap()
-                .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+            let pluginRef = item as *const dyn IPlugin as *mut dyn IPlugin;
+            #[allow(unused_parens)]
             if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
                 return Some(plugin);
             }
@@ -87,19 +117,14 @@ pub mod Factory {
         None
     }
 
-    pub fn FetchAllPlugins() -> Option<Vec<&'static mut dyn IPlugin>> {
+    pub fn FetchAllPlugins() -> Option<Vec<Box<dyn IPlugin>>> {
         let s = getInstance();
-        let manager = s.inner.lock().unwrap();
+        let mut manager = s.inner.lock().unwrap();
 
         let mut plugins = Vec::default();
-        for item in manager.plugins.iter() {
-            let pluginRef = item.1.plugin
-                .as_ref()
-                .unwrap()
-                .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
-            if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
-                plugins.push(plugin);
-            }
+        for item in manager.plugins.iter_mut() {
+            let plugin = item.1.plugin_mut();
+            plugins.push(plugin.to_box());
         }
 
         if !plugins.is_empty() {
@@ -111,7 +136,7 @@ pub mod Factory {
 
     pub fn ApplyPlugin(
         user: &str,
-        pluginname: &'static str,
+        pluginname: &str,
         path: Option<&str>,
         function: &str,
         params: &str
@@ -120,14 +145,12 @@ pub mod Factory {
             let s = getInstance();
             let mut manager = s.inner.lock().unwrap();
             let itemRef = manager.plugins.iter_mut().find_map(|(_key, val)| {
-                if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(val) } else { None }
+                if val.plugin().name().eq(pluginname) { Some(val) } else { None }
             });
 
             if let Some(item) = itemRef {
-                let pluginRef = item.plugin
-                    .as_ref()
-                    .unwrap()
-                    .as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
+                let pluginRef = item.plugin() as *const dyn IPlugin as *mut dyn IPlugin;
+                #[allow(unused_parens)]
                 if let Some(plugin) = (unsafe { pluginRef.as_mut() }) {
                     let protocol = plugin.buildProtocol(function, params);
                     plugin.domainSetup(path, &protocol);
@@ -142,12 +165,12 @@ pub mod Factory {
         Err(Error::from(ErrorKind::PermissionDenied).into())
     }
 
-    pub fn FindIdByName(pluginname: &'static str) -> Option<i64> {
+    pub fn FindIdByName(pluginname: &str) -> Option<i64> {
         let s = getInstance();
         let manager = s.inner.lock().unwrap();
 
         let itemRef = manager.plugins.iter().find_map(|(key, val)| {
-            if val.plugin.as_ref().unwrap().name().eq(pluginname) { Some(key) } else { None }
+            if val.plugin().name().eq(pluginname) { Some(key) } else { None }
         });
 
         if let Some(item) = itemRef {
@@ -157,7 +180,7 @@ pub mod Factory {
         None
     }
 
-    pub fn isPluginLoaded(pluginname: &'static str, pluginpath: &'static str) -> bool {
+    pub fn isPluginLoaded(pluginname: &str, pluginpath: &'static str) -> bool {
         let mut loaded = FindIdByName(pluginname).is_some();
         if !loaded {
             loaded = LoadPlugins(pluginpath);

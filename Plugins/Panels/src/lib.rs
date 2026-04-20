@@ -16,16 +16,16 @@
 /// }
 /// ```
 use function_name::named;
-use std::{
-    any::Any,
-    io::{Error, ErrorKind},
-};
+use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::{BuildOperationHandler, MainSetup::prepareStartup};
+use Infrastructure::{ BuildOperationHandler, MainSetup::prepareStartup };
 use UseCases::{
     declare_plugin,
     Interfaces::{
-        IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
+        IDomain::IDomain,
+        IOperation::IOperation,
+        IPlugin::IPlugin,
+        IResponse::IResponse,
     },
     Protocol::Builder::Protocol,
 };
@@ -50,6 +50,20 @@ pub(crate) struct Panels {
 unsafe impl Send for Panels {}
 unsafe impl Sync for Panels {}
 
+impl Clone for Panels {
+    fn clone(&self) -> Self {
+        let mut clonedOperation = None;
+        if self.operation.is_some() {
+            clonedOperation = Some(self.operation.as_ref().unwrap().to_op_box());
+        }
+
+        Self {
+            loaded: self.loaded,
+            operation: clonedOperation,
+        }
+    }
+}
+
 /*
  * This implementation is used to implement the IDynamic trait
  */
@@ -71,8 +85,15 @@ impl IDynamic for Panels {
 
 /*
  * This implementation is used to implement the IPlugin trait
-*/
+ */
 impl IPlugin for Panels {
+    /*
+     * This function returns the plugin as a boxed trait object
+     */
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
     /*
      * This function returns the name of the plugin
      */
@@ -131,7 +152,7 @@ impl IDomain for Panels {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("Panels::".to_string() + function_name!())],
+            &[&("Panels::".to_string() + function_name!())]
         );
 
         if self.operation.is_some() {

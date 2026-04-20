@@ -25,7 +25,12 @@ macro_rules! declare_plugin {
 /*
  * This trait represents the IPlugin trait
  */
-pub trait IPlugin: Send + Sync {
+pub trait IPlugin: Send + Sync + 'static {
+    /*
+     * This function returns the plugin as a boxed trait object
+     */
+    fn to_box(&self) -> Box<dyn IPlugin>;
+
     /*
      * This function returns the status of the plugin
      */

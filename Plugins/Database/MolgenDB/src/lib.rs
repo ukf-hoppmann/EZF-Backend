@@ -193,6 +193,10 @@ impl IDomain for MolgenDb {
 }
 
 impl IPlugin for MolgenDb {
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
     fn name(&self) -> &'static str {
         to_static_str(KindOfDatabase::MolgenDB.to_string())
     }

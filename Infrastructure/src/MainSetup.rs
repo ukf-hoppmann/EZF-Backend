@@ -6,33 +6,33 @@
 ///
 /// ## Functions
 ///
-/// - `writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error>`  
+/// - `writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error>`
 ///   Writes the user groups configuration to the deployment file. Returns `Ok(())` on success, or an error if the operation fails.
 ///
-/// - `reorganizeUserGroups(write: bool) -> Result<(), std::io::Error>`  
+/// - `reorganizeUserGroups(write: bool) -> Result<(), std::io::Error>`
 ///   Reads the user groups configuration, rebuilds the user groups, and optionally writes the changes. Returns `Ok(())` on success.
 ///
-/// - `prepareStartup() -> Result<(), std::io::Error>`  
+/// - `prepareStartup() -> Result<(), std::io::Error>`
 ///   Prepares the application for startup by loading main configuration, initializing singletons, reorganizing user groups, and registering the logger. Returns `Ok(())` if successful.
 ///
 /// ## Submodules
 ///
 /// ### MainConfigFactory
-/// Singleton factory for the main configuration (`MainConfig`).  
-/// - `createInstance(config: &MainConfig)`  
+/// Singleton factory for the main configuration (`MainConfig`).
+/// - `createInstance(config: &MainConfig)`
 ///   Initializes the singleton instance with the provided configuration.
-/// - `getConfig() -> MainConfig`  
+/// - `getConfig() -> MainConfig`
 ///   Retrieves a clone of the current main configuration.
 ///
 /// ### ConfigUsergroupFactory
-/// Singleton factory for user groups configuration (`UserGroupsConfig`).  
-/// - `createInstance(config: &UserGroupsConfig)`  
+/// Singleton factory for user groups configuration (`UserGroupsConfig`).
+/// - `createInstance(config: &UserGroupsConfig)`
 ///   Initializes the singleton instance with the provided user groups configuration.
-/// - `rebuildUserGroups(usergroups: &UserGroupsConfig, write: bool) -> bool`  
+/// - `rebuildUserGroups(usergroups: &UserGroupsConfig, write: bool) -> bool`
 ///   Updates the singleton with new user group data and optionally writes changes to disk.
-/// - `CreateUsernameListFromUserGroups(workingUser: &str) -> String`  
+/// - `CreateUsernameListFromUserGroups(workingUser: &str) -> String`
 ///   Generates a username list from the user groups for the specified user.
-/// - `getConfigUserGroups() -> UserGroupsConfig`  
+/// - `getConfigUserGroups() -> UserGroupsConfig`
 ///   Retrieves a clone of the current user groups configuration.
 ///
 /// ## Dependencies
@@ -46,16 +46,17 @@
 ///
 /// - `getHomeDir`: Retrieves the path to the user's home directory.
 /// - `to_static_str`: Converts a value to a static string slice.
-use Common::Helper::Functions::{getHomeDir, to_static_str};
+use Common::Helper::Functions::{ getHomeDir, to_static_str };
 use Entities::{
     Data::{
         ConfigCore::ConfigCore,
         Result::ResultData,
-        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore},
+        UserGroupsConfigCore::{ UserGroupsConfig, UserGroupsConfigCore },
     },
     Interfaces::KindOfDataType,
     Repositories::{
-        ConfigRepository::ConfigRepository, ConfigUserGroupRepository::ConfigUserGroupRepository,
+        ConfigRepository::ConfigRepository,
+        ConfigUserGroupRepository::ConfigUserGroupRepository,
         ResultDataRepository::ResultDataRepository,
     },
 };
@@ -67,14 +68,15 @@ fn writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error> {
             "deployment/{};{}",
             crate::Datasource::PLUGIN_CONFIGUSERGROUPFILE,
             userGroupsContent
-        ),
+        )
     );
 
     let response = UseCases::ApplyPatientManager(
         "",
+        "",
         Some(getHomeDir()),
         &protocol,
-        crate::BuildOperationHandler,
+        crate::BuildOperationHandler
     )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
@@ -95,17 +97,15 @@ fn writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error> {
 pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetConfigUserGroups.to_string(),
-        &format!(
-            "deployment/{}",
-            crate::Datasource::PLUGIN_CONFIGUSERGROUPFILE
-        ),
+        &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGUSERGROUPFILE)
     );
 
     let response = UseCases::ApplyPatientManager(
         "",
+        "",
         Some(getHomeDir()),
         &protocol,
-        crate::BuildOperationHandler,
+        crate::BuildOperationHandler
     )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
@@ -116,7 +116,7 @@ pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
                         if let Some(configCore) = setting.1.downcast_ref::<UserGroupsConfigCore>() {
                             ConfigUsergroupFactory::rebuildUserGroups(
                                 &configCore.userGroupsConfig,
-                                write,
+                                write
                             );
                             return Ok(());
                         }
@@ -137,14 +137,15 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
     let mut loglevel = Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetMainConfig.to_string(),
-        &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE),
+        &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE)
     );
 
     let response = UseCases::ApplyPatientManager(
         "",
+        "",
         Some(getHomeDir()),
         &protocol,
-        crate::BuildOperationHandler,
+        crate::BuildOperationHandler
     )?;
     if response.hasRepository() {
         let repositoryRef = response.getRepository();
@@ -182,7 +183,7 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
 }
 
 pub mod MainConfigFactory {
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
     use Entities::Data::ConfigCore::MainConfig;
 
     struct SingletonReader {
@@ -218,8 +219,8 @@ pub mod MainConfigFactory {
 }
 
 pub mod ConfigUsergroupFactory {
-    use base64::{engine::general_purpose, Engine};
-    use std::sync::{Mutex, OnceLock};
+    use base64::{ engine::general_purpose, Engine };
+    use std::sync::{ Mutex, OnceLock };
     use Entities::Data::UserGroupsConfigCore::UserGroupsConfig;
 
     struct SingletonReader {
