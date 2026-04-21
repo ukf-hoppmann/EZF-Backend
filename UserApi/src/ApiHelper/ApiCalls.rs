@@ -474,7 +474,8 @@ pub(crate) fn processGetRecursiveTemplateForm(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "*;{};{}:{}:{}:{}:{}:{}",
+            "{};*;{};{}:{}:{}:{}:{}:{}",
+            super::FULL_RECURSIVE_VALUE.to_string(),
             processId,
             formId,
             parentFormValueId,
@@ -523,7 +524,8 @@ pub(crate) fn processGetTemplateForm(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{};{}:{}:{}:{}",
+            "{};{};*;{};{}:{}:{}:{}",
+            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
             processId,
             formId,
@@ -574,7 +576,8 @@ pub(crate) fn processGetRecursiveFormByFormId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};*;{}:{}:{}:{}:{}:{}",
+            "{};{};{};*;{}:{}:{}:{}:{}:{}",
+            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
             processValueId,
             formId,
@@ -623,7 +626,8 @@ pub(crate) fn processGetFormByFormId(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};*;{}:{}:{}:{}",
+            "{};{};{};*;{}:{}:{}:{}",
+            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
             processValueId,
             formId,

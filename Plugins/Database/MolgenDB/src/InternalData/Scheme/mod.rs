@@ -63,31 +63,31 @@ impl OdbcSupportedType for AggregatedPatientCountResultData {
     }
 }
 
-#[derive(Default, Debug, Clone, WeldsModel)]
-#[welds(table = "aggregatedPatients")]
-pub(crate) struct AggregatedPatientsResultData {
-    #[welds(primary_key)]
-    pub resultJson: String,
-}
+// #[derive(Default, Debug, Clone, WeldsModel)]
+// #[welds(table = "aggregatedPatients")]
+// pub(crate) struct AggregatedPatientsResultData {
+//     #[welds(primary_key)]
+//     pub resultJson: String,
+// }
 
-impl OdbcSupportedType for AggregatedPatientsResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..cols + 1 {
-            match i {
-                1 => {
-                    this.resultJson = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
+// impl OdbcSupportedType for AggregatedPatientsResultData {
+//     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+//         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+//         cols: i16
+//     ) -> anyhow::Result<Self, Box<dyn Error>> {
+//         let mut this = Self::default();
+//         for i in 1..cols + 1 {
+//             match i {
+//                 1 => {
+//                     this.resultJson = cursor.get_data::<String>(i as u16)?.unwrap();
+//                 }
+//                 _ => unreachable!(),
+//             }
+//         }
 
-        Ok(this)
-    }
-}
+//         Ok(this)
+//     }
+// }
 
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "patientResultData")]
@@ -122,8 +122,7 @@ impl OdbcSupportedType for PatientResultData {
 #[derive(Default, Debug, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
-    #[welds(primary_key)]
-    pub id: String,
+    pub id: Option<String>,
     pub identifier_type: Option<String>,
     pub identifier_value: Option<String>,
 }
@@ -137,7 +136,7 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
         for i in 1..cols + 1 {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.id = Some(cursor.get_data::<String>(i as u16)?.unwrap());
                 }
                 2 => {
                     this.identifier_type = Some(cursor.get_data::<String>(i as u16)?.unwrap());

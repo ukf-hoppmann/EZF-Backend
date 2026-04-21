@@ -391,7 +391,7 @@ pub fn getTableRowCountTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
 pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -468,7 +468,7 @@ pub fn getPatientListTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getPatientListTest?<query..>")]
 pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -546,7 +546,7 @@ pub fn getProcessListByIdTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/getProcessListByIdTest?<query..>")]
 pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -712,7 +712,7 @@ pub fn getProcessByIdTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
 #[get("/getProcessByIdTest?<query..>")]
 pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -876,7 +876,7 @@ pub fn getFormByIdTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
 #[get("/getFormByIdTest?<query..>")]
 pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -1052,7 +1052,9 @@ pub fn getRecursiveFormByIdTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(
+    tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+)]
 #[get("/getRecursiveFormByIdTest?<query..>")]
 pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -1280,7 +1282,7 @@ pub fn getViewByProcessIdRowCountTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
 pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -1358,7 +1360,7 @@ pub fn getViewByProcessIdTest(
 
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdTest?<query..>")]
 pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
     redirectToApiCall(function_name!(), query)
@@ -1527,7 +1529,7 @@ pub fn persistLogFromUi(
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
+#[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
     let logObjects = &message.0;
@@ -1634,7 +1636,7 @@ pub fn persistProcessTemplate(
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
+#[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
     template: Json<serde_json::Value>
@@ -1696,6 +1698,38 @@ pub fn persistProcessForm(
     Ok(Json(error))
 }
 
+#[cfg(feature = "no_login_required")]
+#[openapi]
+#[post("/persistProcessForm", format = "json", data = "<process>")]
+pub fn persistProcessForm(
+    process: Json<WrapupProcess>
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let userIdent = mainConfig.systemuser;
+    let data: WrapupProcess = process.into_inner();
+    let result = processPersistProcessForm(
+        &userIdent,
+        data.isNew,
+        &data.processValueId,
+        &data.patientId,
+        &data.processId,
+        &data.processForm
+    );
+
+    let value;
+    if result.is_err() {
+        value = PersistData {
+            data: None,
+            error: Some(result.err().unwrap()),
+        };
+    } else {
+        value = result.ok().unwrap();
+    }
+
+    let error = value.error;
+    Ok(Json(error))
+}
+
 #[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
@@ -1733,39 +1767,7 @@ pub fn persistRecursiveProcessForm(
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[post("/persistProcessForm", format = "json", data = "<process>")]
-pub fn persistProcessForm(
-    process: Json<WrapupProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let data: WrapupProcess = process.into_inner();
-    let result = processPersistProcessForm(
-        &userIdent,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.processForm
-    );
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
-    } else {
-        value = result.ok().unwrap();
-    }
-
-    let error = value.error;
-    Ok(Json(error))
-}
-
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
+#[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
     process: Json<WrapupProcess>
@@ -1826,7 +1828,7 @@ pub fn persistPatient(
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
+#[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     patient: Json<WrapupPatient>

@@ -27,11 +27,11 @@
 //! the details of route registration, configuration, and middleware integration.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef;
-use rocket::{routes, Build, Config, Rocket, Route};
+use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::openapi_get_routes;
 #[cfg(feature = "swagger")]
-use rocket_okapi::swagger_ui::{make_swagger_ui, SwaggerUIConfig};
-use std::{collections::HashMap, thread};
+use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
+use std::{ collections::HashMap, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[cfg(feature = "login_required")]
@@ -64,7 +64,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::persistProcessTemplate,
         ApiDef::persistProcessForm,
         ApiDef::persistRecursiveProcessForm,
-        ApiDef::persistPatient,
+        ApiDef::persistPatient
     ];
 
     let mut openApiRouteMap = HashMap::new();
@@ -83,6 +83,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::getProcessListById,
         ApiDef::getProcessById,
         ApiDef::getFormById,
+        ApiDef::getRecursiveFormById,
         ApiDef::getViewByProcessIdRowCount,
         ApiDef::getViewByProcessId,
         // new API function calls as test version for swagger ui
@@ -91,14 +92,15 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::getProcessListByIdTest,
         ApiDef::getProcessByIdTest,
         ApiDef::getFormByIdTest,
+        ApiDef::getRecursiveFormByIdTest,
         ApiDef::getViewByProcessIdRowCountTest,
         ApiDef::getViewByProcessIdTest,
-        // new API function calls as test version for swagger ui
         // persiting API functon calls
         ApiDef::persistLogFromUi,
         ApiDef::persistProcessTemplate,
         ApiDef::persistProcessForm,
-        ApiDef::persistPatient,
+        ApiDef::persistRecursiveProcessForm,
+        ApiDef::persistPatient
     ];
 
     let mut openApiRouteMap = HashMap::new();
@@ -117,17 +119,20 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
     let routesMap = prepareRocketRoutes();
     let threadName = Common::Helper::Functions::to_static_str("UserApi".to_string());
 
-    let apiThread = Some(thread::spawn(move || {
-        rocket::tokio::runtime::Builder::new_current_thread()
-            .worker_threads(rocketConfig.workers)
-            .thread_name(threadName)
-            .enable_all()
-            .build()
-            .expect(&format!("Creation of thread {} failed", threadName))
-            .block_on(async move {
-                let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
-            });
-    }));
+    let apiThread = Some(
+        thread::spawn(move || {
+            rocket::tokio::runtime::Builder
+                ::new_current_thread()
+                .worker_threads(rocketConfig.workers)
+                .thread_name(threadName)
+                .enable_all()
+                .build()
+                .expect(&format!("Creation of thread {} failed", threadName))
+                .block_on(async move {
+                    let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
+                });
+        })
+    );
 
     #[cfg(feature = "login_required")]
     {
@@ -135,7 +140,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             "BACKEND IS RUNNING WITH SECURE LOGIN FOR TEST AND PRODUCTIVE USE !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
-            &[],
+            &[]
         );
     }
     #[cfg(feature = "no_login_required")]
@@ -144,7 +149,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             "BACKEND IS RUNNING WITHOUT SECURE LOGIN FOR DEVELOPMENT PURPOSES !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
-            &[],
+            &[]
         );
     }
 
@@ -154,7 +159,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
-            &[],
+            &[]
         );
     }
     #[cfg(feature = "swagger")]
@@ -163,17 +168,16 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             "BACKEND IS RUNNING WITH SWAGGER UI !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
-            &[],
+            &[]
         );
     }
 
     return apiThread;
 }
 
-#[cfg(feature = "login_required")]
 pub fn preapreRocketRestApi(
     config: Config,
-    routesMap: HashMap<String, Vec<Route>>,
+    routesMap: HashMap<String, Vec<Route>>
 ) -> Rocket<Build> {
     let mainConfig = MainConfigFactory::getConfig();
     let baseUrlExtension = match mainConfig.baseUrlExtension {
@@ -182,66 +186,11 @@ pub fn preapreRocketRestApi(
     };
 
     let mut api = rocket::custom(config);
-    api = api.mount("/", routes![ApiDef::getRedirect]);
-    api = api.mount("/", routes![ApiDef::getAuthorize]);
-    api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
-
-    // add routes to the rocket server
-    for routeUri in routesMap.keys() {
-        if let Some(routes) = routesMap.get(routeUri) {
-            api = api.mount(&baseUrlExtension, routes.clone());
-            api = api.mount("/", routes![ApiDef::all_options]);
-        }
-
-        #[cfg(feature = "swagger")]
-        {
-            // deep_linking: false,
-            // display_operation_id: false,
-            // default_model_expand_depth: 1,
-            // default_model_rendering: DefaultModelRendering::Example,
-            // default_models_expand_depth: 1,
-            // display_request_duration: false,
-            // doc_expansion: DocExpansion::List,
-            // filter: Filter::Bool(false),
-            // max_displayed_tags: 0,
-            // show_extensions: false,
-            // show_common_extensions: false,
-
-            let mut uiConfig = SwaggerUIConfig {
-                url: "../openapi.json".to_owned(),
-                ..Default::default()
-            };
-
-            uiConfig.show_extensions = true;
-            uiConfig.max_displayed_tags = 10;
-            uiConfig.default_model_expand_depth = 3;
-            uiConfig.doc_expansion = rocket_okapi::swagger_ui::DocExpansion::List;
-            uiConfig.default_model_rendering =
-                rocket_okapi::swagger_ui::DefaultModelRendering::Example;
-
-            // Add swagger ui
-            let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
-            api = api.mount(swaggerUri, make_swagger_ui(&uiConfig));
-        }
+    #[cfg(feature = "login_required")]
+    {
+        api = api.mount("/", routes![ApiDef::getRedirect]);
+        api = api.mount("/", routes![ApiDef::getAuthorize]);
     }
-
-    api = addFairings(api);
-
-    return api;
-}
-
-#[cfg(feature = "no_login_required")]
-pub fn preapreRocketRestApi(
-    config: Config,
-    routesMap: HashMap<String, Vec<Route>>,
-) -> Rocket<Build> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let mut api = rocket::custom(config);
     api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
 
     // add routes to the rocket server
@@ -253,18 +202,6 @@ pub fn preapreRocketRestApi(
 
         #[cfg(feature = "swagger")]
         {
-            // deep_linking: false,
-            // display_operation_id: false,
-            // default_model_expand_depth: 1,
-            // default_model_rendering: DefaultModelRendering::Example,
-            // default_models_expand_depth: 1,
-            // display_request_duration: false,
-            // doc_expansion: DocExpansion::List,
-            // filter: Filter::Bool(false),
-            // max_displayed_tags: 0,
-            // show_extensions: false,
-            // show_common_extensions: false,
-
             let mut uiConfig = SwaggerUIConfig {
                 url: "../openapi.json".to_owned(),
                 ..Default::default()
@@ -277,7 +214,6 @@ pub fn preapreRocketRestApi(
             uiConfig.default_model_rendering =
                 rocket_okapi::swagger_ui::DefaultModelRendering::Example;
 
-            // Add swagger ui
             let swaggerUri = format!("{}{}/docs", routeUri, baseUrlExtension);
             api = api.mount(swaggerUri, make_swagger_ui(&uiConfig));
         }
@@ -289,8 +225,6 @@ pub fn preapreRocketRestApi(
 }
 
 fn addFairings(mut api: Rocket<Build>) -> Rocket<Build> {
-    // add cors headers to the response
     api = ApiCors::addCors(api);
-
     return api;
 }

@@ -124,6 +124,7 @@ pub(crate) async fn GetChildFormsRecursivly(
     processValueId: &String,
     processes: &Vec<DbState<DBProcess>>,
     includeInactives: bool,
+    full_recursion: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Form>>, WeldsError> {
     let expression = GetQueryExpression(
@@ -151,7 +152,8 @@ pub(crate) async fn GetChildFormsRecursivly(
             let childFormId = childFormIdResults.first().unwrap().formId.clone();
 
             let params = format!(
-                "{};*;{}:{}:{}:{}:{}:{}",
+                "{};{};*;{}:{}:{}:{}:{}:{}",
+                full_recursion.to_string(),
                 processValueId,
                 childFormId,
                 formValueId,

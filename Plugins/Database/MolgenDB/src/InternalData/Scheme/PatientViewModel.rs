@@ -1,4 +1,24 @@
+/// Represents a simplified view of a patient row retrieved from the database.
+///
+/// This struct is used for serialization and deserialization of patient data,
+/// mapping database columns to Rust fields. It is designed to be used with
+/// SQL Server (MSSQL) rows and supports conversion from a database row using
+/// the `SequentiallyData` trait.
+///
+/// # Fields
+/// - `patient_id`: The unique identifier of the patient (maps to "Id").
+/// - `created_by`: The user who created the patient record (maps to "createdBy").
+/// - `primary_hospital_id`: The primary hospital associated with the patient (maps to "primary_hospital_id").
+/// - `first_name`: The patient's first name (maps to "first_name").
+/// - `last_name`: The patient's last name (maps to "last_name").
+/// - `date_of_birth`: The patient's date of birth as a string in "YYYY-MM-DD" format (maps to "date_of_birth").
+/// - `sex`: The patient's sex (maps to "sex").
+///
+/// # Implementation Notes
+/// Implements the `SequentiallyData` trait for conversion from `MssqlRowWrapper`.
+/// The `date_of_birth` field is formatted as a string, and empty if the value is `NULL` in the database.
 use Common::Database::MsSql::SequentiallyData;
+use chrono::NaiveDate;
 use serde::{ Deserialize, Serialize };
 use welds::connections::row::MssqlRowWrapper;
 
@@ -45,7 +65,11 @@ impl SequentiallyData<MssqlRowWrapper> for SimplePatientRow {
                     this.last_name = row.try_get(name)?;
                 }
                 "date_of_birth" => {
-                    this.date_of_birth = row.try_get(name)?;
+                    let data = row.try_get::<Option<NaiveDate>>(name)?;
+                    this.date_of_birth = match data {
+                        Some(date) => date.format("%Y-%m-%d").to_string(),
+                        None => String::default(),
+                    };
                 }
                 "sex" => {
                     this.sex = row.try_get(name)?;

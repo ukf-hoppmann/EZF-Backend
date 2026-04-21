@@ -51,13 +51,13 @@ use crate::{
     InternalData::{
         process::DBProcess,
         KindOfFieldType,
-        Scheme::{FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData},
+        Scheme::{ FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData },
     },
 };
-use welds::{state::DbState, Client, WeldsError};
+use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FieldCore::Field, FormCore::Form},
+    Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
@@ -67,17 +67,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let parameter = first.1.split_once(':');
     let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
-    let includeInactives = parameter
-        .as_ref()
-        .unwrap()
-        .0
-        .contains(true.to_string().as_str());
+    let includeInactives = parameter.as_ref().unwrap().0.contains(true.to_string().as_str());
 
     let mut formlistExpression = String::default();
     let mut fieldlistExpression = String::default();
@@ -99,36 +95,42 @@ pub(crate) async fn CreateFormFieldsByFormId(
 
     let paramStr = first.0.to_lowercase().trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
-    if 3 == params.len() {
+    if 4 == params.len() {
+        let full_recursion = params[0]
+            .trim()
+            .to_lowercase()
+            .to_string()
+            .parse::<bool>()
+            .unwrap_or(false);
         let mut patientId = "*".to_string();
-        let processValueId = params[0].trim().to_lowercase().to_string();
-        let mut processId = params[1].trim().to_lowercase().to_string();
-        let formId = params[2].trim().to_lowercase().to_string();
+        let processValueId = params[1].trim().to_lowercase().to_string();
+        let mut processId = params[2].trim().to_lowercase().to_string();
+        let formId = params[3].trim().to_lowercase().to_string();
         let mut formValueId = None;
 
         if processValueId != "*" {
-            let expression =
-                GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
+            let expression = GetQueryExpression(
+                &QueryType::QueryProcessValueIdResultData.to_string()
+            ).unwrap();
             let processValues = fetchDataAsync::<ProcessValueIdResultData>(
                 &expression,
                 &[&processValueId],
-                connector,
-            )
-            .await?;
+                connector
+            ).await?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
                 patientId = processValue.patientId.clone();
                 processId = processValue.processId.clone();
 
-                let expression =
-                    GetQueryExpression(&QueryType::QueryFormValueIdResultData.to_string()).unwrap();
+                let expression = GetQueryExpression(
+                    &QueryType::QueryFormValueIdResultData.to_string()
+                ).unwrap();
                 let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
                     &[&patientId, &processValueId, &formId],
-                    connector,
-                )
-                .await?;
+                    connector
+                ).await?;
                 if !formValueIdResults.is_empty() {
                     formValueId = Some(formValueIdResults.first().unwrap().id.clone());
                 }
@@ -140,9 +142,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
             let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
                 &formlistExpression,
                 &[&includeInactives, &foundProcess.id],
-                connector,
-            )
-            .await?;
+                connector
+            ).await?;
 
             let foundFormOption = formListResult.iter().find(|s| s.form_id.eq(&formId));
             if let Some(foundForm) = foundFormOption {
@@ -156,9 +157,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                 let fieldListResult = fetchDataAsync::<FieldListResultData>(
                     &fieldlistExpression,
                     &[&includeInactives, &formId],
-                    connector,
-                )
-                .await?;
+                    connector
+                ).await?;
 
                 for fieldResult in fieldListResult.iter() {
                     let mut field = Field::default();
@@ -169,8 +169,9 @@ pub(crate) async fn CreateFormFieldsByFormId(
                     field.field_order = Some(fieldResult.field_order);
                     field.active = Some(fieldResult.active);
                     field.field_mandatory = Some(fieldResult.field_mandatory);
-                    let fieldTypeResult =
-                        field.field_type.to_uppercase().parse::<KindOfFieldType>();
+                    let fieldTypeResult = field.field_type
+                        .to_uppercase()
+                        .parse::<KindOfFieldType>();
                     let fieldType = fieldTypeResult.unwrap();
 
                     // get options for enumerations
@@ -180,21 +181,19 @@ pub(crate) async fn CreateFormFieldsByFormId(
                             fieldId,
                             &formId,
                             includeInactives,
-                            connector,
-                        )
-                        .await?;
+                            connector
+                        ).await?;
                     } else if KindOfFieldType::FORM == fieldType {
                         field.field_options = super::Entities::FieldOptions::GetFieldOptions(
                             fieldId,
                             &formId,
                             includeInactives,
-                            connector,
-                        )
-                        .await?;
+                            connector
+                        ).await?;
                     }
 
                     // get values from database
-                    if (patientId != "*") && !processValueId.is_empty() {
+                    if patientId != "*" && !processValueId.is_empty() {
                         match fieldType {
                             KindOfFieldType::ENUM => {
                                 field.field_value = super::Entities::EnumValue::GetEnumValueAsId(
@@ -203,9 +202,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::STR => {
                                 field.field_value = super::Entities::TextValue::GetTextValue(
@@ -214,9 +212,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::BOOL => {
                                 field.field_value = super::Entities::BooleanValue::GetBoolValue(
@@ -225,9 +222,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::INTEGER => {
                                 field.field_value = super::Entities::NumberValue::GetIntValue(
@@ -236,9 +232,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::FLOAT => {
                                 field.field_value = super::Entities::NumberValue::GetFloatValue(
@@ -247,9 +242,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::DATE => {
                                 field.field_value = super::Entities::DatetimeValue::GetDateValue(
@@ -258,9 +252,8 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                     &processValueId,
                                     &formId,
                                     &mut formValueId,
-                                    connector,
-                                )
-                                .await?;
+                                    connector
+                                ).await?;
                             }
                             KindOfFieldType::DATETIME => {
                                 field.field_value =
@@ -270,16 +263,15 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         &processValueId,
                                         &formId,
                                         &mut formValueId,
-                                        connector,
-                                    )
-                                    .await?;
+                                        connector
+                                    ).await?;
                             }
                             KindOfFieldType::FORM => {
                                 field.field_value =
                                     super::Entities::FieldOptionValue::GetFieldOptionAsId(
-                                        fieldId, connector,
-                                    )
-                                    .await?;
+                                        fieldId,
+                                        connector
+                                    ).await?;
 
                                 if let Some(formValueId) = formValueId.as_ref() {
                                     field.child_forms = GetChildFormsRecursivly(
@@ -290,26 +282,33 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         &processValueId,
                                         processes,
                                         includeInactives,
-                                        connector,
-                                    )
-                                    .await?;
+                                        full_recursion,
+                                        connector
+                                    ).await?;
 
                                     if let Some(childs) = field.child_forms.as_ref() {
                                         let parentForm = None;
 
-                                        if crate::Transformation::Query::HasErrors(
-                                            parentForm,
-                                            childs,
-                                            formValueId,
-                                        ) {
-                                            return Err(WeldsError::Database(
-                                               welds::connections::Error::ColumnNotFound(format!(
-                                                    "Possible form id {:?} matches not for parent form id #{:?}",
-                                                    formId,
-                                                    formValueId
-                                                ))
-                                                .into(),
-                                            ));
+                                        if
+                                            crate::Transformation::Query::HasErrors(
+                                                parentForm,
+                                                childs,
+                                                formValueId
+                                            )
+                                        {
+                                            return Err(
+                                                WeldsError::Database(
+                                                    welds::connections::Error
+                                                        ::ColumnNotFound(
+                                                            format!(
+                                                                "Possible form id {:?} matches not for parent form id #{:?}",
+                                                                formId,
+                                                                formValueId
+                                                            )
+                                                        )
+                                                        .into()
+                                                )
+                                            );
                                         }
                                     }
                                 }

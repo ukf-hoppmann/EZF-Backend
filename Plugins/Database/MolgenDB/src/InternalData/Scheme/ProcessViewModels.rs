@@ -1,17 +1,26 @@
-use chrono::NaiveDate;
-/// Removes backslashes from a string, similar to PHP's `stripslashes`.
-/// Returns `None` if an escape sequence is incomplete.
+/// Represents the value of a form field, including metadata and possible value types.
 ///
-/// # Arguments
-///
-/// * `s` - The input string to process.
-///
-/// # Returns
-///
-/// * `Option<String>` - The processed string with backslashes removed, or `None` if an error occurs.
+/// # Fields
+/// - `formId`: Optional identifier of the form.
+/// - `formPos`: Optional position of the form.
+/// - `fieldId`: Optional identifier of the field.
+/// - `fieldLabel`: Optional label of the field.
+/// - `fieldName`: Optional name of the field.
+/// - `fieldAbbreviation`: Optional abbreviation of the field.
+/// - `fieldType`: Optional type of the field.
+/// - `fieldMandatory`: Optional flag indicating if the field is mandatory.
+/// - `fieldPos`: Optional position of the field.
+/// - `fieldActive`: Optional flag indicating if the field is active.
+/// - `parentFormValueId`: Optional parent form value ID, used for field options with child forms.
+/// - `textvalue`: Optional string value.
+/// - `numbervalue`: Optional numeric value.
+/// - `boolvalue`: Optional boolean value.
+/// - `datevalue`: Optional date value as a string.
+/// - `enumvalue`: Optional enum value as a string.
 use odbc::safe::AutocommitMode;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
+use chrono::NaiveDate;
 use std::{ collections::HashMap, error::Error };
 use welds::{ WeldsModel, connections::row::MssqlRowWrapper };
 use Common::Database::{ MsSql::SequentiallyData, Odbc::OdbcSupportedType };
@@ -19,9 +28,9 @@ use Common::Database::{ MsSql::SequentiallyData, Odbc::OdbcSupportedType };
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FieldValue {
     // ───────── Metadaten ─────────
-    pub formId: String,
+    pub formId: Option<String>,
     pub formPos: Option<i32>,
-    pub fieldId: String,
+    pub fieldId: Option<String>,
     pub fieldLabel: Option<String>,
     pub fieldName: Option<String>,
     pub fieldAbbreviation: Option<String>,
@@ -111,7 +120,7 @@ impl SequentiallyData<MssqlRowWrapper> for ComplexPatientRow {
                     let data = row.try_get::<Option<NaiveDate>>(name)?;
                     this.date_of_birth = match data {
                         Some(date) => date.format("%Y-%m-%d").to_string(),
-                        None => String::new(),
+                        None => String::default(),
                     };
                 }
                 "sex" => {

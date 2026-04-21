@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 /// This module imports necessary components for patient update operations:
 /// - `GetQueryExpression` and `GetWriteExpression` from `DataAccess::SqlScripts` for handling SQL queries and write expressions.
 /// - `DBUser` from `InternalData::users` for user-related database operations.
@@ -11,6 +13,8 @@ use crate::{
     InternalData::{ Scheme::PatientIdentifierListResultData, users::DBUser },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use anyhow::anyhow;
+use dyn_fmt::AsStrFormatExt;
 use base64::{ engine::general_purpose, Engine };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
@@ -93,12 +97,30 @@ pub(crate) async fn SavePatient(
         *affectedRows += transactionResult.rows_affected();
     }
 
-    let expression = GetQueryExpression(
+    let patients = [patient.clone()];
+    let patient_ids: BTreeSet<String> = patients
+        .iter()
+        .map(|p| p.id.as_ref().unwrap().clone())
+        .collect();
+
+    let sql_identifier_query = GetQueryExpression(
         &QueryType::QueryPatientIdentifierListResultData.to_string()
-    ).unwrap();
+    ).ok_or_else(|| {
+        WeldsError::Other(
+            anyhow!("Query expression for batch patient identifier loading not found.")
+        )
+    })?;
+
+    let joined_ids = patient_ids
+        .iter()
+        .map(|x| format!("'{}'", x.to_string()))
+        .collect::<Vec<_>>()
+        .join(",");
+
+    let query = sql_identifier_query.format(&[&joined_ids]);
     let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-        &expression,
-        &[patient.id.as_ref().unwrap()],
+        &query,
+        &[],
         transaction
     ).await?;
 

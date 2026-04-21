@@ -132,7 +132,8 @@ struct FormData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_active: Option<bool>,
     #[serde(rename = "form_fields")]
-    pub form_fields: Vec<FormField>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form_fields: Option<Vec<FormField>>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -393,10 +394,8 @@ fn CreateRecursiveMappedChildFormData(
                     form_active: f.active,
                     parent_form_value_id: exportStarted.1,
                     child_form_value_id: childFormValueId,
-                    form_fields: CreateMappedChildFieldData(
-                        isTemplate,
-                        exportStarted.0,
-                        &f.form_fields
+                    form_fields: Some(
+                        CreateMappedChildFieldData(isTemplate, exportStarted.0, &f.form_fields)
                     ),
                 }
                 // We create a new FormData instance for each child form, mapping the properties from the original Form. The form_id is set to None if we are creating a template, otherwise it retains the original form_id. The parent_form_value_id is set based on the exportStarted flag, ensuring that only the first level of child forms has this value set, while deeper nested forms will have it set to None. The child_form_value_id is retained from the original form. The form_fields are created by calling CreateMappedChildFieldData, which handles the mapping of fields and their nested child forms recursively.
@@ -415,7 +414,7 @@ fn map_form_data(form: &Form) -> FormData {
         form_active: form.active,
         parent_form_value_id: form.parent_form_value_id.clone(),
         child_form_value_id: form.child_form_value_id.clone(),
-        form_fields: form.form_fields.as_ref().unwrap().iter().map(map_field).collect(),
+        form_fields: Some(form.form_fields.as_ref().unwrap().iter().map(map_field).collect()),
     }
 }
 

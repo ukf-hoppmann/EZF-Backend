@@ -182,15 +182,12 @@ aggregatedFieldValues AS (
 --------------------------------------------------------
 -- 8. Pivot
 --------------------------------------------------------
-SELECT (
-    SELECT *
-    FROM aggregatedFieldValues
-    PIVOT (
-        MAX(aggregated_value)
-        FOR columnLabel IN ([STATIC])
-    ) AS final
-    WHERE createdBy IN ({})
-    {{ordering}}
-    {{rowlimitation}}
-    FOR JSON PATH
-) AS resultJson;
+SELECT *
+FROM aggregatedFieldValues
+PIVOT (
+    MAX(aggregated_value)
+    FOR columnLabel IN ([STATIC])
+) AS final
+WHERE createdBy IN ({})
+{{ordering}}
+{{rowlimitation}}
