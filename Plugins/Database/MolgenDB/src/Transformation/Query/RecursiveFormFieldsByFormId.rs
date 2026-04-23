@@ -35,6 +35,7 @@
 ///     &connector,
 /// ).await;
 /// ```
+#[allow(unused)]
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -51,13 +52,14 @@ use crate::{
     Transformation::Query::GetChildFormsRecursivly,
 };
 use welds::{ state::DbState, Client, WeldsError };
-use Common::Database::MsSqlWorker::fetchDataAsync;
+use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::create_recursive_pattern };
 use Entities::{
     Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
 
+#[allow(unused)]
 pub(crate) async fn CreateRecursiveFormFieldsByFormId(
     username: &str,
     processes: &Vec<DbState<DBProcess>>,
@@ -99,16 +101,18 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
     let paramStr = first.0.to_lowercase().trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 4 == params.len() {
-        let full_recursion = params[0]
-            .trim()
-            .to_lowercase()
-            .to_string()
-            .parse::<bool>()
-            .unwrap_or(false);
+        let mut full_recursion = false;
+        let mut next_step_recursion = false;
+        let lowered = params[0].trim().to_lowercase();
+        let pattern = lowered.split_once(',');
+        if let Some((recursion, step)) = pattern {
+            full_recursion = recursion.trim().to_lowercase().parse::<bool>().unwrap_or(false);
+            next_step_recursion = step.trim().to_lowercase().parse::<bool>().unwrap_or(false);
+        }
         let mut patientId = "*".to_string();
-        let processValueId = params[1].trim().to_lowercase().to_string();
-        let mut processId = params[2].trim().to_lowercase().to_string();
-        let formId = params[3].trim().to_lowercase().to_string();
+        let processValueId = params[1].trim().to_lowercase();
+        let mut processId = params[2].trim().to_lowercase();
+        let formId = params[3].trim().to_lowercase();
 
         let mut newChildFormValueId = childFormValueId.clone();
 
@@ -207,14 +211,14 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                 form.child_form_value_id = Some(newChildFormValueId.clone());
                 form.active = Some(formResultData.active);
 
-                if full_recursion {
-                    let mut fields = Vec::default();
-                    let fieldListResult = fetchDataAsync::<FieldListResultData>(
-                        &fieldlistExpression,
-                        &[&includeInactives, &formId],
-                        connector
-                    ).await?;
+                let mut fields = Vec::default();
+                let fieldListResult = fetchDataAsync::<FieldListResultData>(
+                    &fieldlistExpression,
+                    &[&includeInactives, &formId],
+                    connector
+                ).await?;
 
+                if full_recursion {
                     for fieldResult in fieldListResult.iter() {
                         let mut field = Field::default();
                         field.field_id = Some(fieldResult.id.clone());
@@ -333,6 +337,11 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
 
                                     let formValueId = readFormValueId;
                                     if let Some(formValueId) = formValueId.as_ref() {
+                                        full_recursion = next_step_recursion;
+                                        let recursion_pattern = create_recursive_pattern((
+                                            full_recursion,
+                                            next_step_recursion,
+                                        ));
                                         field.child_forms = Box::pin(
                                             GetChildFormsRecursivly(
                                                 username,
@@ -342,7 +351,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                                                 &processValueId,
                                                 processes,
                                                 includeInactives,
-                                                full_recursion,
+                                                &recursion_pattern,
                                                 connector
                                             )
                                         ).await?;
@@ -383,6 +392,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
 
                     form.form_fields = Some(fields);
                 }
+
                 repository.molgenDbData.push(form);
 
                 return Ok(());

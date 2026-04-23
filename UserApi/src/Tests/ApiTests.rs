@@ -21,6 +21,7 @@
 #[cfg(test)]
 mod tests {
     use crate::ApiHelper::{ ApiCalls::processGetFormByFormId, ApiStartUp };
+    use Common::Helper::Functions::create_recursive_pattern;
     use rocket::serde::json::Json;
     use rocket::{ http::Header, local::blocking::{ Client, LocalRequest } };
     use Entities::{
@@ -104,7 +105,15 @@ mod tests {
         let _processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
         let _formId = "e884a718-953d-4e25-a9ee-c47af221f3bd";
 
-        let ret = processGetFormByFormId(USER_IDENT, _processValueId, _formId, false);
+        let ref recursive_pattern = create_recursive_pattern((true, true));
+
+        let ret = processGetFormByFormId(
+            USER_IDENT,
+            _processValueId,
+            _formId,
+            false,
+            recursive_pattern
+        );
 
         println!("ReturnData: {:#?}", Json(ret));
     }

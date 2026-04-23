@@ -143,6 +143,11 @@ pub mod Functions {
     };
     use strfmt::strfmt;
 
+    pub fn create_recursive_pattern(combi: (bool, bool)) -> String {
+        let (full, step) = combi;
+        format!("{},{}", full.to_string(), step.to_string())
+    }
+
     // This function is used to remove backslashes from a string, similar to PHP's `stripslashes`.
     pub fn stripslashes(s: &str) -> Option<String> {
         let mut n = String::new();

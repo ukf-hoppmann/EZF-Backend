@@ -24,9 +24,9 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::FieldOptionsByFieldIdResultData,
+    InternalData::Scheme::{ FieldOptionsResultData },
 };
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::FieldOption;
 use Infrastructure::Datasource::QueryType;
@@ -35,28 +35,29 @@ pub(crate) async fn GetFieldOptions(
     fieldId: &String,
     formId: &String,
     includeInactives: bool,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryFieldOptionsByFieldIdResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
+    let expression = GetQueryExpression(
+        &QueryType::QueryFieldOptionsResultData.to_string()
+    ).unwrap();
+    let valueVec = fetchDataAsync::<FieldOptionsResultData>(
         &expression,
         &[&includeInactives, fieldId, formId],
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        return Ok(Some(
-            valueVec
-                .iter()
-                .map(|s| FieldOption {
-                    id: Some(s.id.clone()),
-                    fieldId: Some(s.field_id.clone()),
-                    option: s.option_name.clone(),
-                    active: Some(s.active),
-                })
-                .collect::<Vec<FieldOption>>(),
-        ));
+        return Ok(
+            Some(
+                valueVec
+                    .iter()
+                    .map(|s| FieldOption {
+                        id: Some(s.id.clone()),
+                        option: s.option_name.clone(),
+                        active: Some(s.active),
+                    })
+                    .collect::<Vec<FieldOption>>()
+            )
+        );
     }
 
     Ok(None)

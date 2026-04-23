@@ -14,169 +14,6 @@
     "created_at": null,
     "forms": [
       {
-        "form_id": "7259d931-75a2-4b87-bb72-e69f0ee8e79e",
-        "form_name": "Koordination",
-        "form_position": 0,
-        "form_fields": [
-          {
-            "field_id": "4eb34bbc-750c-4f55-b7ad-860d2d6b205f",
-            "field_name": "Diagnose",
-            "field_type": "str",
-            "field_value": "Paranoide Schizophrenie",
-            "field_mandatory": false,
-            "field_order": 0
-          },
-          {
-            "field_id": "1fefab61-690c-49d9-84b1-552fc39c0a40",
-            "field_name": "Einbestellung & MTB Ambulanz",
-            "field_type": "str",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 1
-          },
-          {
-            "field_id": "4fda4727-865c-427c-8f55-4fc47162ebf1",
-            "field_name": "Teilnahmeerkl\u00e4rung MV\u00a764e",
-            "field_type": "date",
-            "field_value": "2025-04-28",
-            "field_mandatory": false,
-            "field_order": 2
-          },
-          {
-            "field_id": "00ea04ce-4dfa-4812-993f-5cdbe4120abd",
-            "field_name": "Keine Teilnahme am Modellvorhaben",
-            "field_type": "bool",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 3
-          },
-          {
-            "field_id": "953c0655-d0a3-4a5a-94b2-b08f45286842",
-            "field_name": "Aufkl\u00e4rung MTB Registerstudie",
-            "field_type": "date",
-            "field_value": "2025-04-28",
-            "field_mandatory": false,
-            "field_order": 4
-          },
-          {
-            "field_id": "915dd228-c249-4176-a02c-065dc6c17b9e",
-            "field_name": "MII Broad Consent",
-            "field_type": "date",
-            "field_value": "2025-04-28",
-            "field_mandatory": false,
-            "field_order": 5
-          },
-          {
-            "field_id": "335838ba-7e2d-4453-b0d9-c2d357d22ef1",
-            "field_name": "Freeze-O",
-            "field_type": "date",
-            "field_value": "2025-04-28",
-            "field_mandatory": false,
-            "field_order": 6
-          },
-          {
-            "field_id": "21a839ca-6cee-4203-8f55-6aaafaebde52",
-            "field_name": "Vorstellung MTB",
-            "field_type": "date",
-            "field_value": "2025-05-07",
-            "field_mandatory": false,
-            "field_order": 7
-          },
-          {
-            "field_id": "346eed37-bc43-4f0b-a216-9ccaf69938ed",
-            "field_name": "Einschluss MV\u00a764e im MTB",
-            "field_type": "date",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 8
-          },
-          {
-            "field_id": "1e87997d-291e-4f10-8228-c99ee0fba91c",
-            "field_name": "Begr\u00fcndung bei Nicht-Teilnahme",
-            "field_type": "str",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 9
-          },
-          {
-            "field_id": "a2159113-98eb-47e3-bc2d-5aa1c506c589",
-            "field_name": "Nicht-Teilnahme MV",
-            "field_type": "enum",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 10,
-            "enum_options": [
-              {
-                "id": "fd893123-d1e4-4c3f-81c3-9c8d81955c02",
-                "option": "Therapie nicht ausgesch\u00f6pft",
-                "position": 0
-              },
-              {
-                "id": "03105bef-aab3-4bba-ab16-e441499ff990",
-                "option": "Dx in den letzten 2 Jahren",
-                "position": 1
-              },
-              {
-                "id": "5793e894-0c64-4955-9417-edd29972f86f",
-                "option": "Einwilligung verweigert",
-                "position": 2
-              },
-              {
-                "id": "f9e28c2e-d294-4abf-9ffe-2fc5a94d4cd5",
-                "option": "Einwilligungsdokumente nicht zur\u00fcckgehalten",
-                "position": 3
-              },
-              {
-                "id": "e4f4d132-c8aa-45bd-a778-67d9d0ce8108",
-                "option": "Andere patientenbezogene Gr\u00fcnde",
-                "position": 4
-              }
-            ]
-          },
-          {
-            "field_id": "442f897e-8cd8-4b30-b37c-cf9908bec330",
-            "field_name": "Sequenzierungsempfehlung",
-            "field_type": "enum",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 11,
-            "enum_options": [
-              {
-                "id": "e8a54f00-0465-4cb3-a165-fe7fb5b62bef",
-                "option": "TSO500",
-                "position": 0
-              },
-              {
-                "id": "7170f335-a456-4c65-9f3b-e38e8cf700ee",
-                "option": "WES",
-                "position": 1
-              },
-              {
-                "id": "b65256c7-f558-47c3-815a-18761c622395",
-                "option": "WGS",
-                "position": 2
-              }
-            ]
-          },
-          {
-            "field_id": "6e5b4ab1-3a3c-40be-8681-1ae7f1de517d",
-            "field_name": "Wieder-Vorstellung MTB",
-            "field_type": "date",
-            "field_value": null,
-            "field_mandatory": false,
-            "field_order": 12
-          },
-          {
-            "field_id": "5991dacb-d0dc-4290-a444-c6c3c24870a0",
-            "field_name": "Kommentar Allgemein",
-            "field_type": "str",
-            "field_value": "Vorstellung MTB 07.05.2025 geplant",
-            "field_mandatory": false,
-            "field_order": 13
-          }
-        ]
-      },
-      {
         "form_id": "51a8d23f-dd77-4fc7-bb6c-63c4cd612eba",
         "form_name": "Organoids|$|mnk",
         "form_label": "mnk",
@@ -207,10 +44,20 @@
             "field_name": "Organoids|$|mnk|$|c",
             "field_label": "c",
             "field_type": "form",
-            "field_value": null,
+            "field_value": "5824f460-3925-494d-9916-d105d6c2e73f",
             "field_order": 2,
             "field_mandatory": false,
             "active": null,
+            "field_options": [
+              {
+                "id": "5824f460-3925-494d-9916-d105d6c2e73f",
+                "option": "Single"
+              },
+              {
+                "id": "049c4fc9-8867-499f-8c15-0ea83c3466d2",
+                "option": "List"
+              }
+            ],
             "child_forms": [
               {
                 "form_id": "b188db8b-e737-4dc7-b521-7c726dbc7ce1",

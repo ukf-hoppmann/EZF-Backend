@@ -54,6 +54,7 @@ use crate::{
         UserGroups::CreateUserGroupIds,
     },
 };
+use Common::Helper::Functions::create_recursive_pattern;
 use Entities::Data::FieldCore::Field;
 use chrono::NaiveDateTime;
 use serde::{ Deserialize, Serialize };
@@ -70,7 +71,7 @@ use Entities::{
         ResultDataRepository::ResultDataRepository,
     },
 };
-use Infrastructure::Datasource::QueryType;
+use Infrastructure::Datasource::{ QueryType, RECURSIVE_VALUE, STEP_NEXT_RECURSIVE_VALUE };
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -219,13 +220,15 @@ async fn fetch_forms(
 
 async fn map_form(
     username: &str,
+    recursion_pattern: &str,
     pv: &ProcessValueIdByPatientIdResultData,
     form_result: &FormListByProcessIdResultData,
     processes: &Vec<DbState<DBProcess>>,
     transaction: &dyn Client
 ) -> Result<Option<FormData>, WeldsError> {
     let params = format!(
-        "{};*;{}:{}:{}:{}",
+        "{};{};*;{}:{}:{}:{}",
+        recursion_pattern,
         pv.id,
         form_result.form_id,
         false,
@@ -511,6 +514,7 @@ pub(crate) async fn dataset_export(
     let processes = readProcessTable(transaction).await?;
 
     let mut dataset_count = 0;
+    let recursion_pattern = create_recursive_pattern((RECURSIVE_VALUE, STEP_NEXT_RECURSIVE_VALUE));
 
     for patient in patients {
         let mut dataset = build_dataset(&patient, user_id, transaction).await?;
@@ -527,6 +531,7 @@ pub(crate) async fn dataset_export(
                 if
                     let Some(form) = map_form(
                         username,
+                        &recursion_pattern,
                         &pv,
                         &form_result,
                         &processes,

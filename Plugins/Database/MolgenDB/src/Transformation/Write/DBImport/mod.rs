@@ -40,7 +40,7 @@ use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::Scheme::{
         EnumOptionsResultData,
-        FieldOptionsByFieldIdResultData,
+        FieldOptionsResultData,
         FormIdByFormValueIdResultData,
         FormValueIdResultData,
         ProcessValueIdByPatientIdAndProcessIdResultData,
@@ -386,8 +386,8 @@ pub(crate) async fn import_field_options(
     let form_id = &form_id.to_string();
     let field_id = &field_id.to_string();
 
-    let expression = get_query_expression(QueryType::QueryFieldOptionsByFieldIdResultData)?;
-    let option_result = fetchDataAsync::<FieldOptionsByFieldIdResultData>(
+    let expression = get_query_expression(QueryType::QueryFieldOptionsResultData)?;
+    let option_result = fetchDataAsync::<FieldOptionsResultData>(
         &expression,
         &[&false, field_id, form_id],
         transaction

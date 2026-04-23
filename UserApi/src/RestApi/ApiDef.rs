@@ -62,12 +62,12 @@ use crate::{
         ApiCalls::{
             getProcessListByTemplate,
             processGetFormByFormId,
+            processGetPatientCount,
             processGetPatientList,
             processGetProcessById,
             processGetProcessListByPatientId,
             processGetRecursiveFormByFormId,
             processGetRecursiveTemplateForm,
-            processGetPatientCount,
             processGetTemplateForm,
             processGetTemplateProcess,
             processGetViewByProcessId,
@@ -88,7 +88,7 @@ use schemars::JsonSchema;
 use std::process::Command;
 use Common::{
     Database::UriQueryKey,
-    Helper::Functions::{ getHomeDir, to_static_str },
+    Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
     Logging::Logger::Log,
     Net::getUrlQueryValueByKey,
 };
@@ -100,7 +100,15 @@ use Entities::Data::{
     ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
-use Infrastructure::{ Datasource::VerifiedTables, MainSetup::MainConfigFactory };
+use Infrastructure::{
+    Datasource::{
+        NO_RECURSIVE_VALUE,
+        RECURSIVE_VALUE,
+        NO_STEP_NEXT_RECURSIVE_VALUE,
+        VerifiedTables,
+    },
+    MainSetup::MainConfigFactory,
+};
 
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
 
@@ -931,6 +939,11 @@ pub fn getFormById(
         let result;
         let ref userIdent = token.0.0.0.to_string();
 
+        let ref recursive_pattern = create_recursive_pattern((
+            NO_RECURSIVE_VALUE,
+            NO_STEP_NEXT_RECURSIVE_VALUE,
+        ));
+
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -946,10 +959,16 @@ pub fn getFormById(
                         )
                     )
                 })?;
-            result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
+            result = processGetTemplateForm(
+                userIdent,
+                id,
+                formId,
+                isIncludeInactives,
+                recursive_pattern
+            );
             // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId, false);
+            result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
             // processValueId is meant
         }
 
@@ -1005,6 +1024,11 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
+        let ref recursive_pattern = create_recursive_pattern((
+            NO_RECURSIVE_VALUE,
+            NO_STEP_NEXT_RECURSIVE_VALUE,
+        ));
+
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -1020,10 +1044,16 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
                         )
                     )
                 })?;
-            result = processGetTemplateForm(userIdent, id, formId, isIncludeInactives);
+            result = processGetTemplateForm(
+                userIdent,
+                id,
+                formId,
+                isIncludeInactives,
+                recursive_pattern
+            );
             // processId is meant
         } else {
-            result = processGetFormByFormId(userIdent, id, formId, false);
+            result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
             // processValueId is meant
         }
 
@@ -1121,6 +1151,11 @@ pub fn getRecursiveFormById(
         let result;
         let ref userIdent = token.0.0.0.to_string();
 
+        let ref recursive_pattern = create_recursive_pattern((
+            RECURSIVE_VALUE,
+            NO_STEP_NEXT_RECURSIVE_VALUE,
+        ));
+
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -1142,7 +1177,8 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                isIncludeInactives
+                isIncludeInactives,
+                recursive_pattern // recursive flag is true for template forms
             );
             // processId is meant
         } else {
@@ -1152,7 +1188,8 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                false
+                false,
+                recursive_pattern // recursive flag is true for non-template as well since processValueId is supported in both template and non-template forms
             );
             // processValueId is meant
         }
@@ -1223,6 +1260,11 @@ pub fn getRecursiveFormById(
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
+        let ref recursive_pattern = create_recursive_pattern((
+            RECURSIVE_VALUE,
+            NO_STEP_NEXT_RECURSIVE_VALUE,
+        ));
+
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -1244,7 +1286,8 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                isIncludeInactives
+                isIncludeInactives,
+                recursive_pattern
             );
             // processId is meant
         } else {
@@ -1254,7 +1297,8 @@ pub fn getRecursiveFormById(
                 formId,
                 parentFormValueId,
                 childFormValueId,
-                false
+                false,
+                recursive_pattern
             );
             // processValueId is meant
         }

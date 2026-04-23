@@ -363,16 +363,15 @@ impl OdbcSupportedType for FieldOptionResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
-#[welds(table = "fieldOptionsByFieldIdResultData")]
-pub(crate) struct FieldOptionsByFieldIdResultData {
+#[welds(table = "fieldOptionsResultData")]
+pub(crate) struct FieldOptionsResultData {
     #[welds(primary_key)]
     pub id: String,
-    pub field_id: String,
     pub option_name: String,
     pub active: bool,
 }
 
-impl OdbcSupportedType for FieldOptionsByFieldIdResultData {
+impl OdbcSupportedType for FieldOptionsResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16
@@ -384,12 +383,9 @@ impl OdbcSupportedType for FieldOptionsByFieldIdResultData {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
-                    this.field_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                3 => {
                     this.option_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
-                4 => {
+                3 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),

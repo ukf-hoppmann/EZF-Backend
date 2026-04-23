@@ -463,7 +463,8 @@ pub(crate) fn processGetRecursiveTemplateForm(
     formId: &str,
     parentFormValueId: &str,
     childFormValueId: &str,
-    includeInactives: bool
+    includeInactives: bool,
+    recursion_pattern: &str
 ) -> Result<Vec<Form>> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -474,8 +475,9 @@ pub(crate) fn processGetRecursiveTemplateForm(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};*;{};{}:{}:{}:{}:{}:{}",
-            super::FULL_RECURSIVE_VALUE.to_string(),
+            "{};{};*;{};{}:{}:{}:{}:{}:{}",
+            userIdent,
+            recursion_pattern,
             processId,
             formId,
             parentFormValueId,
@@ -514,7 +516,8 @@ pub(crate) fn processGetTemplateForm(
     userIdent: &str,
     processId: &str,
     formId: &str,
-    includeInactives: bool
+    includeInactives: bool,
+    recursion_pattern: &str
 ) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -525,8 +528,8 @@ pub(crate) fn processGetTemplateForm(
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};{};*;{};{}:{}:{}:{}",
-            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
+            recursion_pattern,
             processId,
             formId,
             includeInactives,
@@ -565,7 +568,8 @@ pub(crate) fn processGetRecursiveFormByFormId(
     formId: &str,
     parentFormValueId: &str,
     childFormValueId: &str,
-    includeInactives: bool
+    includeInactives: bool,
+    recursion_pattern: &str
 ) -> Result<Vec<Form>> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -577,8 +581,8 @@ pub(crate) fn processGetRecursiveFormByFormId(
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};{};{};*;{}:{}:{}:{}:{}:{}",
-            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
+            recursion_pattern,
             processValueId,
             formId,
             parentFormValueId,
@@ -616,7 +620,8 @@ pub(crate) fn processGetFormByFormId(
     userIdent: &str,
     processValueId: &str,
     formId: &str,
-    includeInactives: bool
+    includeInactives: bool,
+    recursion_pattern: &str
 ) -> Result<Form> {
     let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
 
@@ -627,8 +632,8 @@ pub(crate) fn processGetFormByFormId(
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
             "{};{};{};*;{}:{}:{}:{}",
-            super::FULL_RECURSIVE_VALUE.to_string(),
             userIdent,
+            recursion_pattern,
             processValueId,
             formId,
             includeInactives,

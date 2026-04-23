@@ -1,6 +1,6 @@
 DECLARE @includeInactive BIT = @p1;
 
-WITH fieldOptionsByFieldIdResultData AS (
+WITH fieldOptionsResultData AS (
     SELECT *
     FROM (
         SELECT *,
@@ -36,10 +36,9 @@ FilteredFormFields AS (
 
 SELECT DISTINCT
     fo.id,
-    fo.field_id,
     fo.option_name,
     fo.active
-FROM fieldOptionsByFieldIdResultData fo
+FROM fieldOptionsResultData fo
 INNER JOIN FilteredFormFields ff
     ON fo.field_id = ff.field_id
-ORDER BY fo.active ASC;
+ORDER BY fo.option_name ASC;

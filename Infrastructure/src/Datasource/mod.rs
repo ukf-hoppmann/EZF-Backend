@@ -1,28 +1,36 @@
-/// This module provides abstractions and utilities for handling different data sources,
-/// including database and file-based sources. It defines constants for configuration file names,
-/// functions for retrieving configuration paths, and enums representing query and write operations,
-/// as well as supported database types.
-///
-/// # Modules
-/// - `Database`: Database-related functionality.
-/// - `File`: File-based data source functionality.
-///
-/// # Constants
-/// - `PLUGIN_CONFIGFILE`: Name of the main plugin configuration file.
-/// - `PLUGIN_CONFIGUSERGROUPFILE`: Name of the user group configuration file.
-///
-/// # Functions
-/// - `GetMainConfigPath`: Returns the main configuration path as a `PathBuf`.
-///
-/// # Enums
-/// - `QueryType`: Represents the different types of queries that can be performed.
-/// - `WriteToDBType`: Represents the different types of write operations to the database.
-/// - `KindOfDatabase`: Represents the supported kinds of databases.
+//! This module provides abstractions and constants for different data sources used in the application,
+//! such as databases and file-based sources. It defines configuration file names, utility functions
+//! for retrieving configuration paths, and several enums to categorize and manage database operations.
+//!
+//! # Modules
+//! - `Database`: Database-related functionality.
+//! - `File`: File-based data source functionality.
+//!
+//! # Constants
+//! - `RECURSIVE_VALUE`, `NO_RECURSIVE_VALUE`, `STEP_NEXT_RECURSIVE_VALUE`: Boolean flags for controlling recursion behavior.
+//! - `PLUGIN_CONFIGFILE`, `PLUGIN_CONFIGUSERGROUPFILE`: Filenames for plugin configuration.
+//!
+//! # Functions
+//! - `GetMainConfigPath()`: Returns the main configuration path based on the user's home directory.
+//!
+//! # Enums
+//! - `VerifiedTables`: Represents tables that have been verified for use.
+//! - `QueryType`: Enumerates the different types of queries that can be performed.
+//! - `WriteToDBType`: Enumerates the different types of write operations to the database.
+//! - `KindOfDatabase`: Enumerates the supported kinds of databases.
+//!
+//! All enums derive common traits for ease of use, including `Debug`, `Default`, `Copy`, `Clone`, `Hash`, `Eq`, and `PartialEq`.
+//! They also support string conversion and display via custom derive macros.
+pub mod Database;
+pub mod File;
+
 use std::path::PathBuf;
 use Common::Helper::Functions::getHomeDir;
 
-pub mod Database;
-pub mod File;
+pub const RECURSIVE_VALUE: bool = true;
+pub const NO_RECURSIVE_VALUE: bool = false;
+pub const STEP_NEXT_RECURSIVE_VALUE: bool = true;
+pub const NO_STEP_NEXT_RECURSIVE_VALUE: bool = false;
 
 pub const PLUGIN_CONFIGFILE: &'static str = "config.json";
 pub const PLUGIN_CONFIGUSERGROUPFILE: &'static str = "config_groupusers.json";
@@ -73,7 +81,7 @@ custom_derive! {
         QueryProcessViewPivotTable = 0x115,
         QueryProcessViewPivotTableCount = 0x116,
         QueryProcessViewPivotColumns = 0x117,
-        QueryFieldOptionsByFieldIdResultData = 0x118,
+        QueryFieldOptionsResultData = 0x118,
         QueryFieldOptionsByFormIdResultData = 0x119,
         // Values ----------------
         QueryChildFormValueResultData = 0x200,

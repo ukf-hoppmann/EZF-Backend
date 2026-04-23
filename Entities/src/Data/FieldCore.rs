@@ -1,22 +1,74 @@
-/// Represents a field entity with various attributes describing its properties.
+/// Represents a single form field, including metadata, value, and optional nested content.
 ///
-/// # Fields
-/// - `field_id`: Optional unique identifier for the field.
-/// - `field_name`: Name of the field.
-/// - `field_abbreviation`: Optional abbreviation for the field name.
-/// - `field_label`: Optional label for display purposes.
-/// - `field_type`: Type of the field (e.g., string, integer, etc.).
-/// - `field_mandatory`: Optional flag indicating if the field is mandatory.
-/// - `field_value`: The value associated with the field, represented as a JSON value.
-/// - `field_order`: Optional order index for sorting fields.
-/// - `active`: Optional flag indicating if the field is active.
-/// - `enum_values`: Optional list of possible values if the field is an enumeration.
+/// This type is designed for JSON serialization/deserialization and schema generation.
+/// Most metadata fields are optional and skipped during serialization when `None`.
 ///
-/// This struct derives common traits for serialization, deserialization, schema generation,
-/// and comparison.
+/// # Serde field mapping
+/// - `field_id`
+/// - `field_name`
+/// - `field_abbreviation`
+/// - `field_label`
+/// - `field_type`
+/// - `field_mandatory`
+/// - `field_value`
+/// - `field_order`
+/// - `active`
+/// - `enum_options`
+/// - `field_options`
+/// - `child_forms`
+///
+/// # Notes
+/// - `field_value` uses `serde_json::Value` to support dynamic content.
+/// - `enum_options` and `field_options` allow additional selectable/configurable behavior.
+/// - `child_forms` enables hierarchical form composition.
+///
+/// Identifier of the field (if persisted).
+///
+/// Internal/programmatic field name.
+///
+/// Optional short alias or abbreviation.
+///
+/// Optional human-readable label.
+///
+/// Field type descriptor (for example, text, number, enum, etc.).
+///
+/// Whether this field is required.
+///
+/// Dynamic value payload for the field.
+///
+/// Optional position/order index among sibling fields.
+///
+/// Optional activation flag.
+///
+/// Optional list of selectable enum values.
+///
+/// Optional list of custom field options.
+///
+/// Optional nested child forms linked to this field.
+///
+/// Represents one selectable value in an enum-like field.
+///
+/// Optional identifier of the enum option.
+///
+/// Display/value text of the option.
+///
+/// Optional sort position.
+///
+/// Optional activation flag.
+///
+/// Represents a configurable option attached to a field.
+///
+/// Optional identifier of the field option.
+///
+/// Optional foreign key/reference to the owning field.
+///
+/// Option value/content.
+///
+/// Optional activation flag.
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use serde_json::Value;
+use crate::Data::FormCore::Form;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -52,7 +104,7 @@ pub struct Field {
     pub field_options: Option<Vec<FieldOption>>,
     #[serde(rename = "child_forms")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub child_forms: Option<Vec<crate::Data::FormCore::Form>>,
+    pub child_forms: Option<Vec<Form>>,
 }
 
 #[repr(C)]
@@ -72,8 +124,6 @@ pub struct EnumOption {
 pub struct FieldOption {
     #[serde(rename = "id")]
     pub id: Option<String>,
-    #[serde(rename = "fieldId")]
-    pub fieldId: Option<String>,
     #[serde(rename = "option")]
     pub option: String,
     #[serde(rename = "active")]

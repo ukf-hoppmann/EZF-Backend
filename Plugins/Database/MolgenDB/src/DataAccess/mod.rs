@@ -32,7 +32,7 @@ pub(crate) mod ProcessReader;
 
 pub(crate) mod SqlScripts {
     use rust_embed::RustEmbed;
-    use Infrastructure::Datasource::{QueryType, WriteToDBType};
+    use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
     #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/"]
@@ -60,6 +60,7 @@ pub(crate) mod SqlScripts {
     const QUERY_PATIENTIDENTIFIERLISTRESULTDATA: &'static str =
         "patientIdentifierListResultData.sql";
     const QUERY_ENUMOPTIONSRESULTDATA: &'static str = "enumOptionsResultData.sql";
+    const QUERY_FIELDOPTIONSRESULTDATA: &'static str = "fieldOptionsResultData.sql";
 
     const QUERY_FORMLISTBYPROCESSIDRESULTDATA: &'static str = "formListByProcessIdResultData.sql";
     const QUERY_FORMLISTBYFORMIDRESULTDATA: &'static str = "formListByFormIdResultData.sql";
@@ -79,8 +80,6 @@ pub(crate) mod SqlScripts {
 
     const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &'static str = "processFieldsByFormsResultData.sql";
 
-    const QUERY_FIELDOPTIONSBYFIELDIDRESULTDATA: &'static str =
-        "fieldOptionsByFieldIdResultData.sql";
     const QUERY_FIELDOPTIONSBYFORMIDRESULTDATA: &'static str = "fieldOptionsByFormIdResultData.sql";
 
     // new filter queries for new db views
@@ -145,7 +144,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryUserById => {
                     let ref resourceOption = QueryAssets::get(QUERY_USERBYID);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -154,7 +154,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryUserByName => {
                     let ref resourceOption = QueryAssets::get(QUERY_USERBYNAME);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -163,7 +164,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryPatientRowResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PATIENTROWRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -172,7 +174,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryPatientRowCountResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PATIENTROWCOUNTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -181,7 +184,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryPatientResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PATIENTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -190,17 +194,20 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryPatientIdentifierResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PATIENTIDENTIFIERRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 QueryType::QueryPatientIdentifierListResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_PATIENTIDENTIFIERLISTRESULTDATA);
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_PATIENTIDENTIFIERLISTRESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -209,7 +216,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFormListByProcessIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMLISTBYPROCESSIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -218,7 +226,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFormListByFormIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMLISTBYFORMIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -227,7 +236,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFieldListResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FIELDLISTRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -236,17 +246,18 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryEnumOptionsResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_ENUMOPTIONSRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFieldOptionsByFieldIdResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_FIELDOPTIONSBYFIELDIDRESULTDATA);
+                QueryType::QueryFieldOptionsResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -255,7 +266,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFieldOptionsByFormIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSBYFORMIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -264,7 +276,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFormIdByFormNameResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMNAMERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -273,7 +286,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFormIdByFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMVALUEIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -282,17 +296,20 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessFormByIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSFORMBYIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 QueryType::QueryProcessIdByProcessNameResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_PROCESSIDBYPROCESSNAMERESULTDATA);
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_PROCESSIDBYPROCESSNAMERESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -301,7 +318,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFieldIdByFieldNameResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FIELDBYFIELDNAMERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -310,7 +328,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVALUEIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -319,17 +338,20 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMVALUEIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 QueryType::QueryProcessValueIdByPatientIdResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA);
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -337,10 +359,12 @@ pub(crate) mod SqlScripts {
                 }
 
                 QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData => {
-                    let ref resourceOption =
-                        QueryAssets::get(QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA);
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -349,7 +373,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessViewPivotTable => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_TABLE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -358,7 +383,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessViewPivotColumns => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_COLUMNS);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -367,7 +393,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessViewPivotTableCount => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSVIEW_PIVOT_TABLE_COUNT);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -376,7 +403,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryProcessFieldsByFormResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_PROCESSFIELDSBYFORMRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -385,7 +413,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryChildFormValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_CHILDFORMVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -394,7 +423,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryEnumOptionResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_ENUMOPTIONRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -403,7 +433,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryTextValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_TEXTVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -412,7 +443,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryNumberValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_NUMBERVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -421,7 +453,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryDatetimeValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_DATETIMEVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -430,7 +463,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryBooleanValueResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_BOOLEANVALUERESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -439,7 +473,8 @@ pub(crate) mod SqlScripts {
                 QueryType::QueryFieldOptionResultData => {
                     let ref resourceOption = QueryValueAssets::get(QUERY_FIELDOPTIONRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -460,7 +495,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertUser => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_USER);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -469,7 +505,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdateUser => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_USER);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -478,7 +515,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertPatient => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENT);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -487,7 +525,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdatePatient => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENT);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -496,7 +535,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertPatientIdentifier => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PATIENTIDENTIFIER);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -505,7 +545,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdatePatientIdentifier => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PATIENTIDENTIFIER);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -514,7 +555,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertForm => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORM);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -523,7 +565,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertProcess => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESS);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -532,7 +575,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertField => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FIELD);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -541,7 +585,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertEnumOption => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_ENUMOPTION);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -550,7 +595,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertFieldOption => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FIELDOPTION);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -559,7 +605,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertProcessForms => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESSFORMS);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -568,7 +615,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertFormField => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFIELD);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -577,7 +625,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertProcessValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESSVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -586,7 +635,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdateProcessValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_PROCESSVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -595,7 +645,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -604,7 +655,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertFormValuesById => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMVALUESBYID);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -613,7 +665,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdateFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_FORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -622,7 +675,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::InsertFormFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -631,67 +685,80 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::UpdateFormFormValues => {
                     let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_FORMFORMVALUES);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateEnumValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_ENUMVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_ENUMVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateDatetimeValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_DATETIMEVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_DATETIMEVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateTextValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_TEXTVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_TEXTVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateNumberValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_NUMBERVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_NUMBERVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateBooleanValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_BOOLEANVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_BOOLEANVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::InsertOrUpdateFormFieldOptionsValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -700,7 +767,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::DeactivateEnumValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_ENUMVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -710,7 +778,8 @@ pub(crate) mod SqlScripts {
                     let ref resourceOption =
                         InsertOrUpdateValueAssets::get(DEACTIVATE_DATETIMEVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -719,7 +788,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::DeactivateTextValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_TEXTVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -728,7 +798,8 @@ pub(crate) mod SqlScripts {
                 WriteToDBType::DeactivateNumberValue => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(DEACTIVATE_NUMBERVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
@@ -738,17 +809,20 @@ pub(crate) mod SqlScripts {
                     let ref resourceOption =
                         InsertOrUpdateValueAssets::get(DEACTIVATE_BOOLEANVALUE);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);
                     }
                 }
                 WriteToDBType::DeactivateFormFieldOptionsValue => {
-                    let ref resourceOption =
-                        InsertOrUpdateValueAssets::get(DEACTIVATE_FORMFIELDOPTIONSVALUE);
+                    let ref resourceOption = InsertOrUpdateValueAssets::get(
+                        DEACTIVATE_FORMFIELDOPTIONSVALUE
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str::from_utf8(resource.data.as_ref())
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         return Some(expression);

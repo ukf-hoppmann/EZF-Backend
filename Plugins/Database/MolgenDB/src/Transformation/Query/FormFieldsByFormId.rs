@@ -96,16 +96,11 @@ pub(crate) async fn CreateFormFieldsByFormId(
     let paramStr = first.0.to_lowercase().trim().to_string();
     let params: Vec<_> = paramStr.split(';').collect();
     if 4 == params.len() {
-        let full_recursion = params[0]
-            .trim()
-            .to_lowercase()
-            .to_string()
-            .parse::<bool>()
-            .unwrap_or(false);
+        let recursion_pattern = params[0].trim().to_lowercase();
         let mut patientId = "*".to_string();
-        let processValueId = params[1].trim().to_lowercase().to_string();
-        let mut processId = params[2].trim().to_lowercase().to_string();
-        let formId = params[3].trim().to_lowercase().to_string();
+        let processValueId = params[1].trim().to_lowercase();
+        let mut processId = params[2].trim().to_lowercase();
+        let formId = params[3].trim().to_lowercase();
         let mut formValueId = None;
 
         if processValueId != "*" {
@@ -282,7 +277,7 @@ pub(crate) async fn CreateFormFieldsByFormId(
                                         &processValueId,
                                         processes,
                                         includeInactives,
-                                        full_recursion,
+                                        &recursion_pattern,
                                         connector
                                     ).await?;
 
