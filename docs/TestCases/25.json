@@ -68,6 +68,26 @@
                 "child_form_value_id": "d58655af-ce5b-4a69-9ce5-aa8f931bdf14",
                 "form_fields": [
                   {
+                    "field_id": "fefadb5b-c9fb-438a-bce5-41102da8c946",
+                    "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|baa",
+                    "field_label": "label 2",
+                    "field_type": "float",
+                    "field_value": null,
+                    "field_order": 1,
+                    "field_mandatory": false,
+                    "active": null
+                  },
+                  {
+                    "field_id": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
+                    "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|csdaf",
+                    "field_label": "label 3",
+                    "field_type": "str",
+                    "field_value": null,
+                    "field_order": 2,
+                    "field_mandatory": false,
+                    "active": null
+                  },
+                  {
                     "field_id": "99f9b45d-204b-497b-975f-74a642f80cc6",
                     "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj",
                     "field_label": "hj",
