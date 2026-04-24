@@ -1,5 +1,5 @@
-CREATE OR ALTER VIEW dbo.FieldOptionChildFormView AS
-	WITH fieldOptionValues AS (
+CREATE OR ALTER VIEW dbo.RecursiveChildFormView AS
+	WITH childFormValues AS (
 		SELECT
 			flds.id AS fieldId,
 			frms.id AS formId,
@@ -23,4 +23,4 @@ CREATE OR ALTER VIEW dbo.FieldOptionChildFormView AS
 			flds.id = ffv.field_id
             AND flds.active = 1
 	)
-	SELECT DISTINCT * FROM fieldOptionValues
+	SELECT DISTINCT * FROM childFormValues

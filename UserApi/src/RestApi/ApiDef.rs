@@ -77,7 +77,11 @@ use crate::{
             processPersistProcessForm,
             processPersistRecursiveProcessForm,
         },
-        EntityWrapper::{ WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess },
+        EntityWrapper::{
+            WrapupPatient::WrapupPatient,
+            WrapupProcess::WrapupProcess,
+            WrapupRecursiveProcess::WrapupRecursiveProcess,
+        },
         RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
     RestApi::LogFromUx,
@@ -1780,20 +1784,20 @@ pub fn persistProcessForm(
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
     key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
-    process: Json<WrapupProcess>
+    process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let token = key?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     let userIdent = token.0.0.0.to_string();
-    let data: WrapupProcess = process.into_inner();
+    let data: WrapupRecursiveProcess = process.into_inner();
     let result = processPersistRecursiveProcessForm(
         &userIdent,
         data.isNew,
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm
+        &data.childForm
     );
 
     let value;
@@ -1814,18 +1818,18 @@ pub fn persistRecursiveProcessForm(
 #[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
-    process: Json<WrapupProcess>
+    process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let mainConfig = MainConfigFactory::getConfig();
     let userIdent = mainConfig.systemuser;
-    let data: WrapupProcess = process.into_inner();
+    let data: WrapupRecursiveProcess = process.into_inner();
     let result = processPersistRecursiveProcessForm(
         &userIdent,
         data.isNew,
         &data.processValueId,
         &data.patientId,
         &data.processId,
-        &data.processForm
+        &data.childForm
     );
 
     let value;

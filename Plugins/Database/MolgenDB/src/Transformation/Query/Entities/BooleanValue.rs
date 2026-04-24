@@ -24,10 +24,11 @@
 /// let result = GetBoolValue(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::BooleanValueResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::BooleanValueResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -37,16 +38,16 @@ pub(crate) async fn GetBoolValue(
     processValueId: &String,
     formId: &String,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryBooleanValueResultData.to_string()).unwrap();
+    let expression = GetQueryExpression(
+        &QueryType::QueryBooleanValueResultData.to_string()
+    ).unwrap();
     let valueVec = fetchDataAsync::<BooleanValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
     if !valueVec.is_empty() {
         let foundFormValueId = valueVec
             .into_iter()

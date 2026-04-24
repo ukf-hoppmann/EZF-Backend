@@ -34,7 +34,10 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
-    InternalData::{ Scheme::FormValueIdResultData, users::DBUser },
+    InternalData::{
+        Scheme::{ FieldIdResultData, FormIdByFormValueIdResultData, FormValueIdResultData },
+        users::DBUser,
+    },
     Transformation::Write::DBImport::{
         ProcessDataset::{ insert_fields, insert_values },
         ValueContext,
@@ -120,13 +123,12 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
 
             //////////////////////////////////////////////////////
             if let Ok(form) = formResult.as_mut() {
-                let formId = form.form_id.as_ref().unwrap().clone();
-
                 let ref mut insertFormExpression = String::default();
                 let ref mut insertFieldExpression = String::default();
                 let ref mut insertEnumOptionExpression = String::default();
                 let ref mut insertFieldOptionExpression = String::default();
                 let ref mut insertFormFieldExpression = String::default();
+                let ref mut insertFormFormFieldsExpression = String::default();
 
                 *insertFormExpression = GetWriteExpression(
                     &WriteToDBType::InsertForm.to_string()
@@ -143,25 +145,54 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 *insertFormFieldExpression = GetWriteExpression(
                     &WriteToDBType::InsertFormField.to_string()
                 ).unwrap();
+                *insertFormFormFieldsExpression = GetWriteExpression(
+                    &WriteToDBType::InsertFormFormFields.to_string()
+                ).unwrap();
 
+                let mut pivotFieldId = None;
+                let mut parentFormId = None;
                 let mut parentFormValueId = form.parent_form_value_id.clone();
-                let pivotFieldId = None;
+                let childFormValueId = form.child_form_value_id.clone();
+
+                let expression = GetQueryExpression(
+                    &QueryType::QueryFormIdByFormValueIdResultData.to_string()
+                ).unwrap();
+                let parentFormIdList = fetchDataAsync::<FormIdByFormValueIdResultData>(
+                    &expression,
+                    &[parentFormValueId.as_ref().unwrap()],
+                    transaction
+                ).await?;
+                if !parentFormIdList.is_empty() {
+                    parentFormId = Some(parentFormIdList.first().unwrap().formId.clone());
+                }
 
                 let expression = GetQueryExpression(
                     &QueryType::QueryFormValueIdResultData.to_string()
                 ).unwrap();
                 let formValueIdResults = fetchDataAsync::<FormValueIdResultData>(
                     &expression,
-                    &[patientId, processValueId, &formId],
+                    &[patientId, processValueId, parentFormId.as_ref().unwrap()],
                     transaction
                 ).await?;
                 if !formValueIdResults.is_empty() {
                     parentFormValueId = Some(formValueIdResults.first().unwrap().id.clone());
                 }
 
+                let expression = GetQueryExpression(
+                    &QueryType::QueryFieldIdByChildFormIdResultData.to_string()
+                ).unwrap();
+                let pivotFieldIdResults = fetchDataAsync::<FieldIdResultData>(
+                    &expression,
+                    &[form.form_id.as_ref().unwrap()],
+                    transaction
+                ).await?;
+                if !pivotFieldIdResults.is_empty() {
+                    pivotFieldId = Some(pivotFieldIdResults.first().unwrap().fieldId.as_str());
+                }
+
                 let ref formValueId = parentFormValueId.as_ref().unwrap().clone();
 
-                insert_fields(
+                let _ = insert_fields(
                     loading,
                     form,
                     userId,
@@ -174,18 +205,16 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                     insertEnumOptionExpression,
                     insertFieldOptionExpression,
                     insertFormFieldExpression,
+                    insertFormFormFieldsExpression,
                     transaction
-                ).await?;
-
-                let parentFormId = Some(formId);
-                let childFormValueId = None;
+                ).await;
 
                 let mut value_ctx = ValueContext {
                     user_id: userId,
                     patient_id: patientId,
                     process_value_id: processValueId,
                     form_value_id: formValueId,
-                    child_form_value_id: childFormValueId,
+                    child_form_value_id: childFormValueId.as_ref(),
                     affected_rows: affectedRows,
                     transaction,
                 };

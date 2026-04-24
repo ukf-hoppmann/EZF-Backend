@@ -1,55 +1,62 @@
-//! This module provides functions for importing and updating process datasets in the database.
+//! This module provides functionality for importing and upserting process datasets into the database,
+//! including forms, fields, and their values. It handles the insertion and update logic for processes,
+//! forms, fields, enum options, field options, and their associated values, supporting nested forms
+//! and various field types. The module ensures data consistency by checking for existing records and
+//! updating or inserting as necessary, and it supports transactional operations for atomicity.
 //!
-//! The main responsibilities include:
-//! - Inserting or updating processes and forms, including their fields and options.
-//! - Handling nested/child forms and their relationships.
-//! - Managing the insertion and update of field values, supporting various field types (enum, string, date, datetime, boolean, integer, float, form).
-//! - Ensuring referential integrity and correct assignment of IDs for processes, forms, and fields.
-//! - Supporting both insert and update operations, with logic to handle existing records and value invalidation.
+//! # Main Functions
 //!
-//! # Key Functions
-//! - `import_process_dataset`: Entry point for importing a process dataset from JSON.
-//! - `insert_dataset`: Orchestrates the insertion of a process and its forms.
-//! - `insert_or_update_process`: Ensures a process exists or is updated as needed.
+//! - `import_process_dataset`: Entry point for importing a process dataset from JSON, handling the
+//!   entire process, including forms and fields, and updating the affected rows count.
+//! - `insert_dataset`: Orchestrates the insertion of a process and its associated forms.
+//! - `insert_or_update_process`: Ensures a process exists in the database, inserting or updating as needed.
 //! - `insert_forms`: Handles the insertion of forms for a process, including their fields and values.
-//! - `insert_fields`: Inserts fields for a form, including enum and form options, and manages child forms.
-//! - `insert_child_forms`: Recursively inserts child forms for fields of type `FORM`.
-//! - `insert_values`: Inserts or updates values for all fields in a form, supporting all field types.
-//! - `apply_value_change`: Generic helper for setting, updating, or invalidating field values based on their state.
+//! - `insert_fields`: Inserts fields for a form, including enum and field options, and handles nested forms.
+//! - `insert_child_forms`: Recursively inserts child forms for fields of type FORM.
+//! - `insert_values`: Inserts or updates values for fields in a form, supporting all field types.
+//! - `apply_value_change`: Generic helper for conditionally applying value changes based on existence and loading state.
+//!
+//! # Helper Functions
+//!
+//! - `should_set`: Determines if a value should be set based on loading and existence.
+//! - `_is_empty_value`: Checks if a serde_json value is empty or null.
+//! - `get_query_expression`: Retrieves the SQL query expression for a given query type.
+//! - `required_form_id` / `required_process_id`: Ensures that a form or process has an ID, returning an error if missing.
+//!
+//! # Types
+//!
+//! - `Dataset`: Represents the top-level structure for importing, containing a process.
 //!
 //! # Error Handling
-//! - Uses `WeldsError` for database-related errors and missing data.
-//! - Uses `anyhow::Result` for broader error propagation.
 //!
-//! # Dependencies
-//! - Relies on async database operations via the `welds` crate and custom data access functions.
-//! - Uses `serde` for JSON deserialization.
-//! - Utilizes UUIDs for unique identification of entities.
+//! All database operations return `Result` types, propagating errors using `WeldsError` for database-related issues
+//! and `anyhow::Result` for broader error handling.
 //!
 //! # Usage
-//! Typically, call `import_process_dataset` with the JSON payload, user and patient IDs, SQL expressions, and a database transaction.
 //!
-//! # Notes
-//! - The module expects certain data structures (e.g., `Process`, `Form`, `Field`) to be defined elsewhere.
-//! - SQL expressions for inserts/updates are passed as parameters for flexibility and separation of concerns.
-//! - Handles both loading (bulk import) and update scenarios.
-
+//! This module is intended to be used as part of a larger ETL or data import pipeline, where process definitions
+//! and their associated forms and fields are imported from structured JSON into a relational database.
+//!
+//! # Dependencies
+//!
+//! - Relies on the `welds` crate for database client and error types.
+//! - Uses `serde` for JSON deserialization.
+//! - Integrates with custom modules for data access, internal data structures, and transformation logic.
 use std::future::Future;
-
+use crate::InternalData::Scheme::FieldIdResultData;
 use crate::Transformation::Query::Entities::BooleanValue::GetBoolValue;
 use crate::Transformation::Query::Entities::DatetimeValue::{ GetDateValue, GetDatetimeValue };
 use crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId;
 use crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId;
 use crate::Transformation::Query::Entities::NumberValue::{ GetFloatValue, GetIntValue };
 use crate::Transformation::Query::Entities::TextValue::GetTextValue;
-use crate::Transformation::Write::DBImport::ValueContext;
+use crate::Transformation::Write::DBImport::{ ValueContext, insert_form_form_fields };
 use crate::Transformation::Write::Entities::FieldOptionValue::SetFieldOptionValue;
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         Scheme::{
-            FieldIdByFieldNameResultData,
             FormIdByFormNameResultData,
             ProcessIdByProcessNameResultData,
             ProcessformByIdResultData,
@@ -166,6 +173,7 @@ async fn insert_dataset(
     insert_enum_option_expression: &str,
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -191,6 +199,7 @@ async fn insert_dataset(
         insert_enum_option_expression,
         insert_field_option_expression,
         insert_form_field_expression,
+        insert_form_form_fields_expression,
         insert_form_values_expression,
         insert_process_values_expression,
         update_process_values_expression,
@@ -215,10 +224,22 @@ async fn insert_child_forms(
     insert_enum_option_expression: &str,
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, insert_form_expression, transaction).await?;
+
+        if let Some(form_id) = form.form_id.as_ref() {
+            insert_form_form_fields(
+                pivot_field_id,
+                form_id,
+                user_id,
+                affected_rows,
+                insert_form_form_fields_expression,
+                transaction
+            ).await?;
+        }
 
         insert_fields(
             loading,
@@ -233,6 +254,7 @@ async fn insert_child_forms(
             insert_enum_option_expression,
             insert_field_option_expression,
             insert_form_field_expression,
+            insert_form_form_fields_expression,
             transaction
         ).await?;
 
@@ -270,6 +292,7 @@ async fn insert_forms(
     insert_enum_option_expression: &str,
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -350,6 +373,7 @@ async fn insert_forms(
             insert_enum_option_expression,
             insert_field_option_expression,
             insert_form_field_expression,
+            insert_form_form_fields_expression,
             transaction
         ).await?;
 
@@ -470,6 +494,7 @@ pub(crate) async fn insert_fields(
     insert_enum_option_expression: &str,
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let form_id = required_form_id(form)?.clone();
@@ -496,14 +521,14 @@ pub(crate) async fn insert_fields(
         let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
         let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
-        let existing_fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
+        let existing_fields = fetchDataAsync::<FieldIdResultData>(
             &expression,
             &[&field_name, &field_type],
             transaction
         ).await?;
 
         let field_id = if let Some(existing) = existing_fields.first() {
-            existing.id.clone()
+            existing.fieldId.clone()
         } else {
             field.field_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string())
         };
@@ -566,6 +591,7 @@ pub(crate) async fn insert_fields(
                                 insert_enum_option_expression,
                                 insert_field_option_expression,
                                 insert_form_field_expression,
+                                insert_form_form_fields_expression,
                                 transaction
                             )
                         ).await?;
@@ -879,6 +905,7 @@ pub(crate) async fn import_process_dataset(
     insert_enum_option_expression: &str,
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -900,6 +927,7 @@ pub(crate) async fn import_process_dataset(
                 insert_enum_option_expression,
                 insert_field_option_expression,
                 insert_form_field_expression,
+                insert_form_form_fields_expression,
                 insert_form_values_expression,
                 insert_process_values_expression,
                 update_process_values_expression,

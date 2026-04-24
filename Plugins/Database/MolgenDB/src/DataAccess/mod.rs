@@ -70,6 +70,9 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &'static str = "formIdByFormNameResultData.sql";
     const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &'static str = "formIdByFormValueIdResutData.sql";
     const QUERY_FIELDBYFIELDNAMERESULTDATA: &'static str = "fieldIdByFieldNameResultData.sql";
+    const QUERY_FIELDBYFORMFORMVALUERESULTDATA: &'static str =
+        "fieldIdByFormFormValueResultData.sql";
+    const QUERY_FIELDBYCHILDFORMIDRESULTDATA: &'static str = "fieldIdByChildFormIdResultData.sql";
     const QUERY_PROCESSFORMBYIDRESULTDATA: &'static str = "processformByIdResultData.sql";
     const QUERY_PROCESSIDBYPROCESSNAMERESULTDATA: &'static str =
         "processIdByProcessNameResultData.sql";
@@ -107,10 +110,11 @@ pub(crate) mod SqlScripts {
     const INSERT_FORM: &'static str = "insertform.sql";
     const INSERT_PROCESS: &'static str = "insertprocess.sql";
     const INSERT_FIELD: &'static str = "insertfield.sql";
+    const INSERT_FORMFIELD: &'static str = "insertformfield.sql";
     const INSERT_ENUMOPTION: &'static str = "insertenumoption.sql";
     const INSERT_FIELDOPTION: &'static str = "insertfieldoption.sql";
     const INSERT_PROCESSFORMS: &'static str = "insertprocessforms.sql";
-    const INSERT_FORMFIELD: &'static str = "insertformfield.sql";
+    const INSERT_FORMFORMFIELDS: &'static str = "insertformformfields.sql";
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_FORMVALUES: &'static str = "insertformvalues.sql";
@@ -317,6 +321,26 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFieldIdByFieldNameResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FIELDBYFIELDNAMERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFieldIdByFormFormValueResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDBYFORMFORMVALUERESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFieldIdByChildFormIdResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FIELDBYCHILDFORMIDRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())
@@ -582,6 +606,16 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                WriteToDBType::InsertFormField => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFIELD);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 WriteToDBType::InsertEnumOption => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_ENUMOPTION);
                     if let Some(resource) = resourceOption.as_ref() {
@@ -612,8 +646,8 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::InsertFormField => {
-                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFIELD);
+                WriteToDBType::InsertFormFormFields => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFORMFIELDS);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())

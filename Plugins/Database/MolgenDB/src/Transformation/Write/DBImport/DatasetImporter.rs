@@ -70,6 +70,8 @@ pub(crate) async fn DatasetImport(
     let ref mut insertFieldOptionExpression = String::default();
     let ref mut insertFormFieldExpression = String::default();
     let ref mut insertProcessFormsExpression = String::default();
+    let ref mut insertFormFormFieldsExpression = String::default();
+
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
     let ref mut insertFormValuesExpression = String::default();
@@ -118,6 +120,9 @@ pub(crate) async fn DatasetImport(
                 }
                 WriteToDBType::InsertProcessForms => {
                     *insertProcessFormsExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::InsertFormFormFields => {
+                    *insertFormFormFieldsExpression = GetWriteExpression(expression).unwrap();
                 }
                 WriteToDBType::InsertProcessValues => {
                     *insertProcessValuesExpression = GetWriteExpression(expression).unwrap();
@@ -173,6 +178,7 @@ pub(crate) async fn DatasetImport(
             insertEnumOptionExpression,
             insertFieldOptionExpression,
             insertFormFieldExpression,
+            insertFormFormFieldsExpression,
             insertFormValuesExpression,
             insertProcessValuesExpression,
             updateProcessValuesExpression,

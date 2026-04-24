@@ -19,21 +19,26 @@
 /// let result = GetFieldOptionAsId(&field_id, &connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::FieldOptionResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::FieldOptionResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetFieldOptionAsId(
     fieldId: &String,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryFieldOptionResultData.to_string()).unwrap();
-    let formFieldOptions =
-        fetchDataAsync::<FieldOptionResultData>(&expression, &[fieldId], connector).await?;
+    let expression = GetQueryExpression(
+        &QueryType::QueryFieldOptionResultData.to_string()
+    ).unwrap();
+    let formFieldOptions = fetchDataAsync::<FieldOptionResultData>(
+        &expression,
+        &[fieldId],
+        connector
+    ).await?;
 
     if !formFieldOptions.is_empty() {
         let foundFormFieldOptionId = formFieldOptions.into_iter().find(|f| f.fieldId.eq(fieldId));

@@ -32,14 +32,13 @@ use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::{
         KindOfFieldType,
-        Scheme::{
-            FieldIdByFieldNameResultData,
-            FormIdByFormNameResultData,
-            ProcessformByIdResultData,
-        },
+        Scheme::{ FieldIdResultData, FormIdByFormNameResultData, ProcessformByIdResultData },
         users::DBUser,
     },
-    Transformation::Write::DBImport::{ ProcessDataset::insert_or_update_process },
+    Transformation::Write::DBImport::{
+        ProcessDataset::insert_or_update_process,
+        insert_form_form_fields,
+    },
 };
 use base64::{ engine::general_purpose, Engine };
 use welds::{ Client, WeldsError };
@@ -61,6 +60,7 @@ struct InsertExpressions {
     insert_field_option: String,
     insert_form_field: String,
     insert_process_forms: String,
+    insert_form_form_fields: String,
 }
 
 fn require_expression(name: &str, value: Option<String>) -> Result<String, WeldsError> {
@@ -85,6 +85,7 @@ fn parse_insert_expressions(
     let mut insert_field_option = None;
     let mut insert_form_field = None;
     let mut insert_process_forms = None;
+    let mut insert_form_form_fields = None;
 
     for expression in sql_scripts {
         if let Ok(expr) = expression.parse::<WriteToDBType>() {
@@ -114,6 +115,9 @@ fn parse_insert_expressions(
                 WriteToDBType::InsertProcessForms => {
                     insert_process_forms = Some(sql);
                 }
+                WriteToDBType::InsertFormFormFields => {
+                    insert_form_form_fields = Some(sql);
+                }
                 _ => {}
             }
         }
@@ -127,6 +131,10 @@ fn parse_insert_expressions(
         insert_field_option: require_expression("InsertFieldOption", insert_field_option)?,
         insert_form_field: require_expression("InsertFormField", insert_form_field)?,
         insert_process_forms: require_expression("InsertProcessForms", insert_process_forms)?,
+        insert_form_form_fields: require_expression(
+            "InsertFormFormFields",
+            insert_form_form_fields
+        )?,
     };
 
     Ok((encoded_json, parsed))
@@ -197,6 +205,7 @@ async fn insert_templates(
 }
 
 async fn insert_child_forms(
+    field_id: &str,
     forms: &mut Vec<Form>,
     user_id: &str,
     affected_rows: &mut u64,
@@ -205,6 +214,17 @@ async fn insert_child_forms(
 ) -> anyhow::Result<u64, WeldsError> {
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, &sql.insert_form, transaction).await?;
+
+        if let Some(form_id) = form.form_id.as_ref() {
+            insert_form_form_fields(
+                field_id,
+                form_id,
+                user_id,
+                affected_rows,
+                &sql.insert_form_form_fields,
+                transaction
+            ).await?;
+        }
 
         insert_fields(form, user_id, affected_rows, sql, transaction).await?;
     }
@@ -300,14 +320,14 @@ async fn insert_fields(
         let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
         let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
-        let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
+        let fields = fetchDataAsync::<FieldIdResultData>(
             &expression,
             &[&field_name, &field_type],
             transaction
         ).await?;
 
         let field_id = if let Some(existing) = fields.first() {
-            existing.id.clone()
+            existing.fieldId.clone()
         } else {
             field.field_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
         };
@@ -354,7 +374,14 @@ async fn insert_fields(
                     if let Some(forms) = field.child_forms.as_mut() {
                         // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
                         Box::pin(
-                            insert_child_forms(forms, user_id, affected_rows, sql, transaction)
+                            insert_child_forms(
+                                &field_id,
+                                forms,
+                                user_id,
+                                affected_rows,
+                                sql,
+                                transaction
+                            )
                         ).await?;
                     }
                 }

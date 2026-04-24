@@ -503,7 +503,7 @@ impl SaveResponse {
                     "{} rows affected.",
                     "Error while persisting process templates",
                     |transaction|
-                        crate::Transformation::Write::DBImport::ProcessTemplatesLoader::LoadProcessTemplates(
+                        crate::Transformation::Write::DBImport::ProcessTemplate::LoadProcessTemplates(
                             username,
                             &queries.to_vec(),
                             &transaction

@@ -326,7 +326,7 @@ outputDynamicRows AS (
     FROM baseValues bv
     JOIN filteredPatients fp
       ON fp.processValueId = bv.processValueId
-    LEFT JOIN FieldOptionChildFormView fov
+    LEFT JOIN RecursiveChildFormView fov
       ON fov.formId = bv.form_id
      AND fov.active = 1
     LEFT JOIN text_values tv2

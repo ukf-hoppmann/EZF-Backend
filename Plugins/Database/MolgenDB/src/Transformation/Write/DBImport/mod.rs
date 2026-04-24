@@ -1,40 +1,42 @@
-//! This module provides functionality for importing and managing datasets, patients, and process templates
-//! in the MolgenDB database. It includes helper functions for constructing and executing database queries
-//! and write expressions, as well as utilities for handling form values, enum options, and field options.
+//! This module provides functions and types for importing and managing form, process, and patient data in the database.
 //!
 //! # Modules
 //! - `DatasetImporter`: Handles dataset import logic.
 //! - `Patient`: Manages patient-related database operations.
 //! - `ProcessDataset`: Handles process dataset operations.
-//! - `ProcessTemplatesLoader`: Loads process templates into the database.
+//! - `ProcessTemplate`: Manages process template logic.
 //!
 //! # Structs
-//! - `ValueContext`: Context for value operations, including user, patient, process, and transaction information.
-//! - `Creator`: Represents a creator entity with metadata such as username, API key, and timestamps.
+//! - `ValueContext`: Context for value operations, containing references to user, patient, process, and transaction data.
+//! - `Creator`: Represents a creator entity with metadata such as username, names, API key, and timestamps.
 //!
 //! # Functions
-//! - `get_query_expression`: Retrieves a query expression string for a given query type.
-//! - `get_write_expression`: Retrieves a write expression string for a given write type.
-//! - `create_form_value_tuple`: Constructs a tuple from form value result data.
+//! - `get_query_expression`: Retrieves a query expression string for a given `QueryType`.
+//! - `get_write_expression`: Retrieves a write expression string for a given `WriteToDBType`.
+//! - `create_form_value_tuple`: Constructs a tuple from `FormValueIdResultData`.
 //! - `fetch_form_value_id`: Extracts the form value ID from a tuple.
 //! - `current_utc_naive`: Returns the current UTC time as a `NaiveDateTime`.
-//! - `fetch_form_value_data`: Fetches or inserts form value data, updating process values as needed.
-//! - `insert_form_form_values`: Inserts form-form value relationships, handling parent-child associations.
+//! - `fetch_form_value_data`: Fetches or inserts form and process value data, updating affected rows and returning form value metadata.
+//! - `insert_form_form_fields`: Inserts a form-field relationship and updates affected rows.
+//! - `insert_form_form_values`: Inserts form values and their relationships, handling parent-child associations.
 //! - `import_enum_options`: Imports enum options for a field, inserting new options as needed.
 //! - `import_field_options`: Imports field options for a field, inserting new options as needed.
 //!
 //! # Dependencies
 //! - Uses `chrono` for date and time handling.
 //! - Uses `serde` for serialization and deserialization.
-//! - Relies on the `welds` crate for database state and error handling.
-//! - Integrates with custom modules for database access, entities, and infrastructure.
+//! - Uses `welds` for database client and error handling.
+//! - Relies on custom modules for database access, entities, and infrastructure.
 //!
 //! # Errors
-//! Functions return `WeldsError` on failure, typically when required data is missing or database operations fail.
+//! Functions return `WeldsError` on failure, typically for missing expressions, failed inserts, or missing data.
+//!
+//! # Async Operations
+//! Most database operations are asynchronous and require an async runtime.
 pub(crate) mod DatasetImporter;
 pub(crate) mod Patient;
 pub(crate) mod ProcessDataset;
-pub(crate) mod ProcessTemplatesLoader;
+pub(crate) mod ProcessTemplate;
 
 use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
@@ -233,6 +235,24 @@ pub(crate) async fn fetch_form_value_data(
         })?;
 
     Ok(create_form_value_tuple(form_value))
+}
+
+pub(crate) async fn insert_form_form_fields(
+    field_id: &str,
+    form_id: &str,
+    user_id: &str,
+    affected_rows: &mut u64,
+    insert_form_form_fields: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let transaction_result = executeAsync(
+        insert_form_form_fields,
+        &[&form_id.to_string(), &field_id.to_string(), &user_id.to_string()],
+        transaction
+    ).await?;
+    *affected_rows += transaction_result.rows_affected();
+
+    Ok(*affected_rows)
 }
 
 pub(crate) async fn insert_form_form_values(

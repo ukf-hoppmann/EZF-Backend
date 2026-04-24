@@ -86,6 +86,14 @@ custom_derive! {
     }
 }
 
+pub(crate) fn parse_bool_flag(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("true")
+}
+
+pub(crate) fn row_not_found() -> WeldsError {
+    WeldsError::RowNowFound
+}
+
 pub(crate) fn HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValueId: &str) -> bool {
     let mut error = childs.is_empty();
 
@@ -122,7 +130,7 @@ pub(crate) async fn GetChildFormsRecursivly(
     formValueId: &String,
     patientId: &String,
     processValueId: &String,
-    processes: &Vec<DbState<DBProcess>>,
+    processes: &[DbState<DBProcess>],
     includeInactives: bool,
     recursion_pattern: &str,
     connector: &dyn Client

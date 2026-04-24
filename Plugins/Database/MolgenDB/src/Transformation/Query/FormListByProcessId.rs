@@ -24,14 +24,14 @@ use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         process::DBProcess,
-        Scheme::{FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData},
+        Scheme::{ FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData },
     },
 };
 use serde_json::Value;
-use welds::{state::DbState, Client, WeldsError};
+use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FieldCore::Field, FormCore::Form, ProcessCore::Process},
+    Data::{ FieldCore::Field, FormCore::Form, ProcessCore::Process },
     Interfaces::IData::IData,
     Repositories::CoreDataRepository::CoreDataRepository,
 };
@@ -41,16 +41,15 @@ async fn CreateForms(
     expression: &str,
     formListResult: &Vec<DbState<FormListByProcessIdResultData>>,
     includeInactives: bool,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Vec<Form>, WeldsError> {
     let mut forms = Vec::default();
     for formResult in formListResult.iter() {
         let fieldListResult = fetchDataAsync::<FieldListResultData>(
             expression,
             &[&includeInactives, &formResult.form_id],
-            connector,
-        )
-        .await?;
+            connector
+        ).await?;
         let mut form = Form::default();
         form.form_id = Some(formResult.form_id.clone());
         form.form_name = formResult.form_name.clone();
@@ -80,17 +79,13 @@ pub(crate) async fn CreateFormlistByProcessId(
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<(), WeldsError> {
     let firstOption = expressions[0].split_once(':');
     let first = firstOption.as_ref().unwrap();
     let parameter = first.1.split_once(':');
     let sqlScripts: Vec<_> = parameter.as_ref().unwrap().1.split(':').collect();
-    let includeInactives = parameter
-        .as_ref()
-        .unwrap()
-        .0
-        .contains(true.to_string().as_str());
+    let includeInactives = parameter.as_ref().unwrap().0.contains(true.to_string().as_str());
 
     let mut formlistExpression = String::default();
     let mut fieldlistExpression = String::default();
@@ -119,14 +114,14 @@ pub(crate) async fn CreateFormlistByProcessId(
         let mut process = Box::new(Process::default());
 
         if processValueId != "*" {
-            let expression =
-                GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
+            let expression = GetQueryExpression(
+                &QueryType::QueryProcessValueIdResultData.to_string()
+            ).unwrap();
             let processValues = fetchDataAsync::<ProcessValueIdResultData>(
                 &expression,
                 &[&processValueId],
-                connector,
-            )
-            .await?;
+                connector
+            ).await?;
 
             if !processValues.is_empty() {
                 let processValue = processValues.first().unwrap();
@@ -140,7 +135,10 @@ pub(crate) async fn CreateFormlistByProcessId(
             process.current_step = Some(1);
         }
 
-        let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
+        let foundProcessOption = processes
+            .iter()
+            .enumerate()
+            .find(|s| s.1.id.eq(&processId));
         if let Some(foundProcess) = foundProcessOption {
             process.process_id = Some(processId.clone());
             process.active = Some(foundProcess.1.active);
@@ -150,17 +148,15 @@ pub(crate) async fn CreateFormlistByProcessId(
         let formListResult = fetchDataAsync::<FormListByProcessIdResultData>(
             &formlistExpression,
             &[&includeInactives, &processId],
-            connector,
-        )
-        .await?;
+            connector
+        ).await?;
 
         let forms = CreateForms(
             &fieldlistExpression,
             &formListResult,
             includeInactives,
-            connector,
-        )
-        .await?;
+            connector
+        ).await?;
         process.forms = Some(forms);
         processInterface = process;
         repository.molgenDbData.push(processInterface);

@@ -31,10 +31,11 @@
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TextValueResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::TextValueResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
@@ -44,15 +45,14 @@ pub(crate) async fn GetTextValue(
     processValueId: &String,
     formId: &String,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
     let valueVec = fetchDataAsync::<TextValueResultData>(
         &expression,
         &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
     if !valueVec.is_empty() {
         let foundFormValueId = valueVec
             .into_iter()

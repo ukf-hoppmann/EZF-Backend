@@ -77,12 +77,14 @@ custom_derive! {
         QueryFormIdByFormNameResultData = 0x111,
         QueryFormIdByFormValueIdResultData = 0x112,
         QueryFieldIdByFieldNameResultData = 0x113,
-        QueryViewResultData = 0x114,
-        QueryProcessViewPivotTable = 0x115,
-        QueryProcessViewPivotTableCount = 0x116,
-        QueryProcessViewPivotColumns = 0x117,
-        QueryFieldOptionsResultData = 0x118,
-        QueryFieldOptionsByFormIdResultData = 0x119,
+        QueryFieldIdByFormFormValueResultData = 0x114,
+        QueryFieldIdByChildFormIdResultData = 0x115,
+        QueryViewResultData = 0x116,
+        QueryProcessViewPivotTable = 0x117,
+        QueryProcessViewPivotTableCount = 0x118,
+        QueryProcessViewPivotColumns = 0x119,
+        QueryFieldOptionsResultData = 0x120,
+        QueryFieldOptionsByFormIdResultData = 0x121,
         // Values ----------------
         QueryChildFormValueResultData = 0x200,
         // ***************************
@@ -134,6 +136,7 @@ custom_derive! {
         InsertFieldOption = 0x440,
         InsertFormField = 0x450,
         InsertProcessForms = 0x460,
+        InsertFormFormFields = 0x470,
     }
 }
 

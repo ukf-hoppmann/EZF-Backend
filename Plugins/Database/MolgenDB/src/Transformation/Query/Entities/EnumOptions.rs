@@ -25,9 +25,10 @@
 /// }
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
+    DataAccess::SqlScripts::GetQueryExpression,
+    InternalData::Scheme::EnumOptionsResultData,
 };
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::EnumOption;
 use Infrastructure::Datasource::QueryType;
@@ -36,28 +37,30 @@ pub(crate) async fn GetEnumOptions(
     fieldId: &String,
     formId: &String,
     includeInactives: bool,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<EnumOption>>, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
+    let expression = GetQueryExpression(
+        &QueryType::QueryEnumOptionsResultData.to_string()
+    ).unwrap();
     let valueVec = fetchDataAsync::<EnumOptionsResultData>(
         &expression,
         &[&includeInactives, fieldId, formId],
-        connector,
-    )
-    .await?;
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        return Ok(Some(
-            valueVec
-                .iter()
-                .map(|s| EnumOption {
-                    id: Some(s.id.clone()),
-                    option: s.enum_option.clone(),
-                    position: Some(s.position),
-                    active: Some(s.active),
-                })
-                .collect::<Vec<EnumOption>>(),
-        ));
+        return Ok(
+            Some(
+                valueVec
+                    .iter()
+                    .map(|s| EnumOption {
+                        id: Some(s.id.clone()),
+                        option: s.enum_option.clone(),
+                        position: Some(s.position),
+                        active: Some(s.active),
+                    })
+                    .collect::<Vec<EnumOption>>()
+            )
+        );
     }
 
     Ok(None)

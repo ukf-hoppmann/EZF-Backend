@@ -4,7 +4,7 @@ WITH childFormValueResultData AS (
 		ffv.formId,
 		ffv.formValueId,
 		ffv.childFormValueId
-	FROM FieldOptionChildFormView ffv
+	FROM RecursiveChildFormView ffv
 	INNER JOIN form_values fv ON
 		fv.form_id = ffv.formId
 		OR fv.id = ffv.formValueId
