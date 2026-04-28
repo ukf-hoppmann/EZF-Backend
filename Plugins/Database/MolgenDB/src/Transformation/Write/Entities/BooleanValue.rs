@@ -50,3 +50,23 @@ pub(crate) async fn SetBoolValue(
 
     Ok(affectedRows)
 }
+
+pub(crate) async fn InvalidateBooleanValue(
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let expression = GetWriteExpression(
+        &WriteToDBType::DeactivateBooleanValue.to_string()
+    ).unwrap();
+    let transactionResult = executeAsync(
+        &expression,
+        &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],
+        transaction
+    ).await?;
+    affectedRows += transactionResult.rows_affected();
+
+    Ok(affectedRows)
+}

@@ -51,6 +51,7 @@ use crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId
 use crate::Transformation::Query::Entities::NumberValue::{ GetFloatValue, GetIntValue };
 use crate::Transformation::Query::Entities::TextValue::GetTextValue;
 use crate::Transformation::Write::DBImport::{ ValueContext, insert_form_form_fields };
+use crate::Transformation::Write::Entities::BooleanValue::InvalidateBooleanValue;
 use crate::Transformation::Write::Entities::DatetimeValue::InvalidateDateTimeValue;
 use crate::Transformation::Write::Entities::EnumValue::InvalidateEnumValue;
 use crate::Transformation::Write::Entities::FieldOptionValue::{
@@ -399,6 +400,7 @@ async fn insert_forms(
     Ok(*affected_rows)
 }
 
+#[allow(unused)]
 async fn apply_value_change_without_invalidation<GetFut, SetFut, GetFn, SetFn>(
     loading: bool,
     affected_rows: &mut u64,
@@ -707,12 +709,11 @@ pub(crate) async fn insert_values(
         };
 
         let value = &field.field_value;
-        let is_null =
-            value.is_null() ||
-            value
-                .as_str()
-                .map(|s| s.trim().is_empty())
-                .unwrap_or(false);
+        let is_null = value.is_null();
+        let is_empty = value
+            .as_str()
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(false);
 
         match field_type {
             KindOfFieldType::ENUM => {
@@ -781,7 +782,7 @@ pub(crate) async fn insert_values(
                             ctx.transaction
                         ).await
                     },
-                    is_null
+                    is_null || is_empty
                 ).await?;
             }
 
@@ -856,7 +857,7 @@ pub(crate) async fn insert_values(
             }
 
             KindOfFieldType::BOOL => {
-                apply_value_change_without_invalidation(
+                apply_value_change(
                     loading,
                     ctx.affected_rows,
                     || async {
@@ -875,6 +876,14 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateBooleanValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
                             ctx.transaction
                         ).await
                     },
