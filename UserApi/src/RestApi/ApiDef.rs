@@ -107,8 +107,9 @@ use Entities::Data::{
 use Infrastructure::{
     Datasource::{
         NO_RECURSIVE_VALUE,
-        RECURSIVE_VALUE,
         NO_STEP_NEXT_RECURSIVE_VALUE,
+        RECURSIVE_VALUE,
+        STEP_NEXT_RECURSIVE_VALUE,
         VerifiedTables,
     },
     MainSetup::MainConfigFactory,
@@ -943,11 +944,6 @@ pub fn getFormById(
         let result;
         let ref userIdent = token.0.0.0.to_string();
 
-        let ref recursive_pattern = create_recursive_pattern((
-            NO_RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -963,6 +959,12 @@ pub fn getFormById(
                         )
                     )
                 })?;
+
+            let ref recursive_pattern = create_recursive_pattern((
+                RECURSIVE_VALUE,
+                STEP_NEXT_RECURSIVE_VALUE,
+            ));
+
             result = processGetTemplateForm(
                 userIdent,
                 id,
@@ -972,6 +974,11 @@ pub fn getFormById(
             );
             // processId is meant
         } else {
+            let ref recursive_pattern = create_recursive_pattern((
+                NO_RECURSIVE_VALUE,
+                NO_STEP_NEXT_RECURSIVE_VALUE,
+            ));
+
             result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
             // processValueId is meant
         }
@@ -1028,11 +1035,6 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
         let mainConfig = MainConfigFactory::getConfig();
         let ref userIdent = mainConfig.systemuser;
 
-        let ref recursive_pattern = create_recursive_pattern((
-            NO_RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
                 uri,
@@ -1048,6 +1050,12 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
                         )
                     )
                 })?;
+
+            let ref recursive_pattern = create_recursive_pattern((
+                RECURSIVE_VALUE,
+                STEP_NEXT_RECURSIVE_VALUE,
+            ));
+
             result = processGetTemplateForm(
                 userIdent,
                 id,
@@ -1057,6 +1065,11 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
             );
             // processId is meant
         } else {
+            let ref recursive_pattern = create_recursive_pattern((
+                NO_RECURSIVE_VALUE,
+                NO_STEP_NEXT_RECURSIVE_VALUE,
+            ));
+
             result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
             // processValueId is meant
         }

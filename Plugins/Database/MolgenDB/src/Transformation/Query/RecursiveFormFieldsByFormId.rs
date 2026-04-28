@@ -458,18 +458,28 @@ async fn populate_child_forms_for_field(
     context: &ResolvedContext,
     field: &mut Field,
     form: &Box<Form>,
-    read_form_value_id: &Option<String>,
+    read_form_value_id: Option<&String>,
     processes: &[DbState<DBProcess>],
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
-    let Some(form_value_id) = read_form_value_id.as_ref() else {
-        return Ok(());
+    let patient_id = if context.patient_id != "*" {
+        Some(context.patient_id.clone())
+    } else {
+        None
     };
 
-    let patient_id = Some(context.patient_id.clone());
-    let process_value_id = Some(parsed.process_value_id.clone());
-    let form_value_id_option = Some(form_value_id.clone());
+    let process_value_id = if parsed.process_value_id != "*" {
+        Some(parsed.process_value_id.clone())
+    } else {
+        None
+    };
+
+    let form_value_id = if read_form_value_id.is_some() {
+        Some(read_form_value_id.unwrap().clone())
+    } else {
+        None
+    };
 
     let pivot_id = ChildFormPivotId::FormId(&parsed.form_id);
     let pivot_id_string = pivot_id.as_str().to_string();
@@ -478,7 +488,7 @@ async fn populate_child_forms_for_field(
         GetChildFormsRecursivly(
             username,
             &pivot_id_string,
-            form_value_id_option.as_ref(),
+            form_value_id.as_ref(),
             patient_id.as_ref(),
             process_value_id.as_ref(),
             processes,
@@ -489,7 +499,13 @@ async fn populate_child_forms_for_field(
     ).await?;
 
     if let Some(childs) = field.child_forms.as_ref() {
-        if crate::Transformation::Query::HasErrors(Some(form), childs, form_value_id) {
+        if
+            crate::Transformation::Query::HasErrors(
+                Some(form),
+                childs,
+                &form_value_id.unwrap_or(String::default())
+            )
+        {
             return Err(
                 WeldsError::Database(
                     welds::connections::Error
@@ -549,7 +565,11 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
             let field_id = field_result.id.as_str();
             let field_type = parse_field_type(&field_result.field_type)?;
 
-            let mut read_form_value_id = Some(context.child_form_value_id.clone());
+            let mut read_form_value_id = if !context.child_form_value_id.is_empty() {
+                Some(context.child_form_value_id.clone())
+            } else {
+                None
+            };
 
             populate_field_options(
                 username,
@@ -582,7 +602,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                     &context,
                     &mut field,
                     &form,
-                    &read_form_value_id,
+                    read_form_value_id.as_ref(),
                     processes,
                     &recursion_pattern,
                     connector
