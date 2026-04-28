@@ -73,7 +73,7 @@ pub(crate) async fn SetDatetimeValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn _InvalidateDatetimeValue(
+pub(crate) async fn InvalidateDatetimeValue(
     formValueId: &String,
     fieldId: &String,
     userId: &String,

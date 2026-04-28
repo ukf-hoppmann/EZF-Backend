@@ -64,7 +64,7 @@ pub(crate) async fn SetFloatValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn _InvalidateNumberValue(
+pub(crate) async fn InvalidateNumberValue(
     formValueId: &String,
     fieldId: &String,
     userId: &String,

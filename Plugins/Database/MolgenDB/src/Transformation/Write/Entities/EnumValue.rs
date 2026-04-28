@@ -86,7 +86,7 @@ pub(crate) async fn SetEnumValue(
     Ok(affectedRows)
 }
 
-pub(crate) async fn _InvalidateEnumValue(
+pub(crate) async fn InvalidateEnumValue(
     formValueId: &String,
     fieldId: &String,
     userId: &String,

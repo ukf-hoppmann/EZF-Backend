@@ -128,8 +128,8 @@
                 "id": "e4f4d132-c8aa-45bd-a778-67d9d0ce8108",
                 "option": "Andere patientenbezogene Gr\u00fcnde",
                 "position": 4
-              }            
-           ]
+              }
+            ]
           },
           {
             "field_id": "442f897e-8cd8-4b30-b37c-cf9908bec330",
@@ -341,7 +341,7 @@
             "field_id": "1a528e66-6172-45dc-a33e-ce27a1f66bd8",
             "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz",
             "field_type": "bool",
-            "field_value": false,
+            "field_value": null,
             "field_mandatory": false,
             "field_order": 0
           },
@@ -364,7 +364,7 @@
             "field_id": "3b05fabb-86f0-4338-a734-bf4988cf8957",
             "field_name": "Vollst\u00e4ndigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
             "field_type": "bool",
-            "field_value": false,
+            "field_value": null,
             "field_mandatory": false,
             "field_order": 0
           },
@@ -395,7 +395,7 @@
             "field_id": "1b017524-4cd6-4d50-8d59-82c76326db93",
             "field_name": "abgerechnet",
             "field_type": "bool",
-            "field_value": false,
+            "field_value": null,
             "field_mandatory": false,
             "field_order": 1
           }

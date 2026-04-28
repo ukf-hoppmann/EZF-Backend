@@ -1145,8 +1145,18 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::EnumValue::InvalidateEnumValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
+
+                    // GKO for compatbility fill enum_values as well
                 }
                 KindOfFieldType::STR => {
                     if loading {
@@ -1162,7 +1172,10 @@ pub(crate) async fn InsertValues(
                     }
 
                     if shouldSetupValue {
-                        if !field.field_value.is_null() {
+                        if
+                            !field.field_value.is_null() &&
+                            !field.field_value.as_str().unwrap().is_empty()
+                        {
                             *affectedRows += SetTextValue(
                                 &formValueId,
                                 fieldId,
@@ -1194,6 +1207,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::TextValue::InvalidateTextValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
@@ -1243,6 +1264,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::DatetimeValue::InvalidateDatetimeValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
@@ -1292,6 +1321,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::DatetimeValue::InvalidateDatetimeValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
@@ -1341,6 +1378,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::BooleanValue::InvalidateBooleanValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
@@ -1390,6 +1435,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
@@ -1439,6 +1492,14 @@ pub(crate) async fn InsertValues(
                                     &[&msg]
                                 );
                             }
+                        } else {
+                            *affectedRows +=
+                                crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue(
+                                    &formValueId,
+                                    fieldId,
+                                    userId,
+                                    transaction
+                                ).await?;
                         }
                     }
                 }
