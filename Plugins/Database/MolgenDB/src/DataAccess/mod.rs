@@ -68,7 +68,9 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &'static str = "formIdByFormNameResultData.sql";
-    const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &'static str = "formIdByFormValueIdResutData.sql";
+    const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &'static str = "formIdByFormValueIdResultData.sql";
+    const QUERY_FORMIDBYPARENTFIELDIDRESULTDATA: &'static str =
+        "formIdByParentFieldIdResultData.sql";
     const QUERY_FIELDBYFIELDNAMERESULTDATA: &'static str = "fieldIdByFieldNameResultData.sql";
     const QUERY_FIELDBYFORMFORMVALUERESULTDATA: &'static str =
         "fieldIdByFormFormValueResultData.sql";
@@ -289,6 +291,18 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFormIdByFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMIDBYFORMVALUEIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormIdByParentFieldIdResultData => {
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_FORMIDBYPARENTFIELDIDRESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())

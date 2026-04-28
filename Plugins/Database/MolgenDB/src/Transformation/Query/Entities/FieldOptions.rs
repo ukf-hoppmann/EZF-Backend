@@ -32,8 +32,8 @@ use Entities::Data::FieldCore::FieldOption;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetFieldOptions(
-    fieldId: &String,
-    formId: &String,
+    fieldId: &str,
+    formId: &str,
     includeInactives: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
@@ -42,7 +42,7 @@ pub(crate) async fn GetFieldOptions(
     ).unwrap();
     let valueVec = fetchDataAsync::<FieldOptionsResultData>(
         &expression,
-        &[&includeInactives, fieldId, formId],
+        &[&includeInactives, &fieldId.to_string(), &formId.to_string()],
         connector
     ).await?;
     if !valueVec.is_empty() {

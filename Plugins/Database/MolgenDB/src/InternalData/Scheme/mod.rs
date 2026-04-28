@@ -499,39 +499,13 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
 }
 
 #[derive(Default, Debug, WeldsModel)]
-#[welds(table = "formIdByFormNameResultData")]
-pub(crate) struct FormIdByFormNameResultData {
-    #[welds(primary_key)]
-    pub id: String,
-}
-
-impl OdbcSupportedType for FormIdByFormNameResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..cols + 1 {
-            match i {
-                1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "formIdByFormValueIdResultData")]
-pub(crate) struct FormIdByFormValueIdResultData {
+#[welds(table = "formIdResultData")]
+pub(crate) struct FormIdResultData {
     #[welds(primary_key)]
     pub formId: String,
 }
 
-impl OdbcSupportedType for FormIdByFormValueIdResultData {
+impl OdbcSupportedType for FormIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16

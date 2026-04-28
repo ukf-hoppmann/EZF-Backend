@@ -28,9 +28,9 @@ use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
 pub(crate) async fn SetEnumValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -42,11 +42,34 @@ pub(crate) async fn SetEnumValue(
 
         let transactionResult = executeAsync(
             &expression,
-            &[formValueId, fieldId, &enumId.to_string(), userId],
+            &[
+                &formValueId.to_string(),
+                &fieldId.to_string(),
+                &enumId.to_string(),
+                &userId.to_string(),
+            ],
             transaction
         ).await?;
         affectedRows += transactionResult.rows_affected();
     }
+
+    Ok(affectedRows)
+}
+
+pub(crate) async fn InvalidateEnumValue(
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
+    let transactionResult = executeAsync(
+        &expression,
+        &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],
+        transaction
+    ).await?;
+    affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)
 }

@@ -40,17 +40,22 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetTextValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
     let valueVec = fetchDataAsync::<TextValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
         connector
     ).await?;
     if !valueVec.is_empty() {

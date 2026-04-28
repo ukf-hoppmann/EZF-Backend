@@ -34,8 +34,8 @@ use Entities::Data::FieldCore::EnumOption;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetEnumOptions(
-    fieldId: &String,
-    formId: &String,
+    fieldId: &str,
+    formId: &str,
     includeInactives: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<EnumOption>>, WeldsError> {
@@ -44,7 +44,7 @@ pub(crate) async fn GetEnumOptions(
     ).unwrap();
     let valueVec = fetchDataAsync::<EnumOptionsResultData>(
         &expression,
-        &[&includeInactives, fieldId, formId],
+        &[&includeInactives, &fieldId.to_string(), &formId.to_string()],
         connector
     ).await?;
     if !valueVec.is_empty() {

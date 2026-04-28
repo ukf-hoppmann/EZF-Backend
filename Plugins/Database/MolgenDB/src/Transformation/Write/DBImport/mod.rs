@@ -43,7 +43,7 @@ use crate::{
     InternalData::Scheme::{
         EnumOptionsResultData,
         FieldOptionsResultData,
-        FormIdByFormValueIdResultData,
+        FormIdResultData,
         FormValueIdResultData,
         ProcessValueIdByPatientIdAndProcessIdResultData,
     },
@@ -289,7 +289,7 @@ pub(crate) async fn insert_form_form_values(
         affected_rows += result.rows_affected();
 
         let query = get_query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
-        let form_id_result_data = fetchDataAsync::<FormIdByFormValueIdResultData>(
+        let form_id_result_data = fetchDataAsync::<FormIdResultData>(
             &query,
             &[form_value_id],
             transaction

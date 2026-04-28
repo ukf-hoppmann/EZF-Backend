@@ -48,23 +48,31 @@ use crate::{
         },
         process::DBProcess,
     },
-    Transformation::Query::{ GetChildFormsRecursivly, parse_bool_flag, row_not_found },
+    Transformation::Query::{
+        ChildFormPivotId,
+        GetChildFormsRecursivly,
+        parse_bool_flag,
+        row_not_found,
+    },
 };
+
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::create_recursive_pattern };
+
 use Entities::{
     Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
+
 use Infrastructure::Datasource::QueryType;
 use serde_json::Value;
-use welds::{ state::DbState, Client, WeldsError };
+use welds::{ Client, WeldsError, state::DbState };
 
 struct ParsedExpression {
     full_recursion: bool,
     next_step_recursion: bool,
     process_value_id: String,
     process_id: String,
-    form_id: String,
+    form_id: String, // if template it is the field id of the parent form, if process it is the form id of the parent form
     parent_form_value_id: String,
     child_form_value_id: String,
     include_inactives: bool,
@@ -85,33 +93,38 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
     let mut parts = right.split(':');
 
     let parent_form_value_id = parts.next().ok_or_else(row_not_found)?.trim().to_lowercase();
+
     let child_form_value_id = parts.next().ok_or_else(row_not_found)?.trim().to_lowercase();
+
     let include_inactives_raw = parts.next().ok_or_else(row_not_found)?.trim().to_string();
+
     let include_inactives = parse_bool_flag(&include_inactives_raw);
 
-    let sql_scripts = (0..2)
-        .map(|_| parts.next().ok_or_else(row_not_found).map(str::to_string))
-        .collect::<Result<Vec<String>, _>>()?;
+    let script_a = parts.next().ok_or_else(row_not_found)?;
+    let script_b = parts.next().ok_or_else(row_not_found)?;
 
     let mut form_list_query = None;
     let mut field_list_query = None;
 
-    for script in sql_scripts {
-        if let Ok(query_type) = script.parse::<QueryType>() {
-            match query_type {
-                QueryType::QueryFormListByProcessIdResultData => {
-                    form_list_query = Some(GetQueryExpression(&script).ok_or_else(row_not_found)?);
-                }
-                QueryType::QueryFieldListResultData => {
-                    field_list_query = Some(GetQueryExpression(&script).ok_or_else(row_not_found)?);
-                }
-                _ => {}
+    for script in [script_a, script_b] {
+        let Ok(query_type) = script.parse::<QueryType>() else {
+            continue;
+        };
+
+        match query_type {
+            QueryType::QueryFormListByProcessIdResultData => {
+                form_list_query = Some(GetQueryExpression(script).ok_or_else(row_not_found)?);
             }
+            QueryType::QueryFieldListResultData => {
+                field_list_query = Some(GetQueryExpression(script).ok_or_else(row_not_found)?);
+            }
+            _ => {}
         }
     }
 
     let binding = left.to_lowercase();
     let params: Vec<_> = binding.split(';').map(str::trim).collect();
+
     if params.len() != 4 {
         return Err(row_not_found());
     }
@@ -198,6 +211,99 @@ async fn resolve_context(
     })
 }
 
+async fn resolve_form(
+    parsed: &ParsedExpression,
+    process_id: &str,
+    connector: &dyn Client
+) -> Result<FormListByProcessIdResultData, WeldsError> {
+    let form_list_result = fetchDataAsync::<FormListByProcessIdResultData>(
+        &parsed.form_list_query,
+        &[&parsed.include_inactives, &process_id.to_string()],
+        connector
+    ).await?;
+
+    if let Some(form) = form_list_result.iter().find(|f| f.form_id.eq(&parsed.form_id)) {
+        return Ok(FormListByProcessIdResultData {
+            id: form.id.clone(),
+            form_id: form.form_id.clone(),
+            form_name: form.form_name.clone(),
+            form_label: form.form_label.clone(),
+            form_position: form.form_position,
+            active: form.active,
+        });
+    }
+
+    let expression = GetQueryExpression(
+        &QueryType::QueryFormListByFormIdResultData.to_string()
+    ).ok_or_else(row_not_found)?;
+
+    let form_id_results = fetchDataAsync::<FormListByFormIdResultData>(
+        &expression,
+        &[&parsed.include_inactives, &parsed.form_id],
+        connector
+    ).await?;
+
+    let form = form_id_results.first().ok_or_else(row_not_found)?;
+
+    Ok(FormListByProcessIdResultData {
+        id: String::default(),
+        form_id: form.id.clone(),
+        form_name: form.form_name.clone(),
+        form_label: form.form_label.clone(),
+        form_position: 0,
+        active: form.active,
+    })
+}
+
+fn build_form(
+    found_form: &FormListByProcessIdResultData,
+    parent_form_value_id: &str,
+    child_form_value_id: &str
+) -> Box<Form> {
+    let mut form = Box::new(Form::default());
+
+    form.form_id = Some(found_form.form_id.clone());
+    form.form_name = found_form.form_name.clone();
+    form.form_label = Some(found_form.form_label.clone());
+    form.form_position = found_form.form_position;
+    form.active = Some(found_form.active);
+
+    if !parent_form_value_id.is_empty() {
+        form.parent_form_value_id = Some(parent_form_value_id.to_string());
+    }
+
+    if !child_form_value_id.is_empty() {
+        form.child_form_value_id = Some(child_form_value_id.to_string());
+    }
+
+    form
+}
+
+fn build_field(field_result: &FieldListResultData) -> Field {
+    let mut field = Field::default();
+
+    field.field_id = Some(field_result.id.clone());
+    field.field_name = field_result.field_name.clone();
+    field.field_label = Some(field_result.field_label.clone());
+    field.field_type = field_result.field_type.clone();
+    field.field_order = Some(field_result.field_order);
+    field.active = Some(field_result.active);
+    field.field_mandatory = Some(field_result.field_mandatory);
+
+    field
+}
+
+fn parse_field_type(field_type: &str) -> Result<KindOfFieldType, WeldsError> {
+    field_type
+        .to_uppercase()
+        .parse::<KindOfFieldType>()
+        .map_err(|_| row_not_found())
+}
+
+fn child_recursion_pattern(parsed: &ParsedExpression) -> String {
+    create_recursive_pattern((parsed.next_step_recursion, parsed.next_step_recursion))
+}
+
 async fn load_field_value(
     field_type: KindOfFieldType,
     field_id: &str,
@@ -207,10 +313,6 @@ async fn load_field_value(
     read_form_value_id: &mut Option<String>,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
-    let ref form_id = form_id.to_string();
-    let ref field_id = field_id.to_string();
-    let ref patient_id = patient_id.to_string();
-    let ref process_value_id = process_value_id.to_string();
     let value = match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(
@@ -293,6 +395,121 @@ async fn load_field_value(
     Ok(value)
 }
 
+async fn populate_field_options(
+    username: &str,
+    parsed: &ParsedExpression,
+    found_process: &DbState<DBProcess>,
+    field: &mut Field,
+    field_result: &FieldListResultData,
+    field_type: KindOfFieldType,
+    processes: &[DbState<DBProcess>],
+    recursion_pattern: &str,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    let field_id = field_result.id.as_str();
+
+    match field_type {
+        KindOfFieldType::ENUM => {
+            field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
+                field_id,
+                &parsed.form_id,
+                parsed.include_inactives,
+                connector
+            ).await?;
+        }
+        KindOfFieldType::FORM => {
+            field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+                field_id,
+                &parsed.form_id,
+                parsed.include_inactives,
+                connector
+            ).await?;
+
+            if parsed.process_value_id == "*" {
+                // is template query, so we need to fetch child forms for all possible process values
+                let process_id = Some(found_process.id.clone());
+                let pivot_id = ChildFormPivotId::FieldId(&field_result.id);
+                let pivot_id_string = pivot_id.as_str().to_string();
+
+                field.child_forms = Box::pin(
+                    GetChildFormsRecursivly(
+                        username,
+                        &pivot_id_string,
+                        None,
+                        None,
+                        process_id.as_ref(),
+                        processes,
+                        parsed.include_inactives,
+                        recursion_pattern,
+                        connector
+                    )
+                ).await?;
+            }
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
+async fn populate_child_forms_for_field(
+    username: &str,
+    parsed: &ParsedExpression,
+    context: &ResolvedContext,
+    field: &mut Field,
+    form: &Box<Form>,
+    read_form_value_id: &Option<String>,
+    processes: &[DbState<DBProcess>],
+    recursion_pattern: &str,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    let Some(form_value_id) = read_form_value_id.as_ref() else {
+        return Ok(());
+    };
+
+    let patient_id = Some(context.patient_id.clone());
+    let process_value_id = Some(parsed.process_value_id.clone());
+    let form_value_id_option = Some(form_value_id.clone());
+
+    let pivot_id = ChildFormPivotId::FormId(&parsed.form_id);
+    let pivot_id_string = pivot_id.as_str().to_string();
+
+    field.child_forms = Box::pin(
+        GetChildFormsRecursivly(
+            username,
+            &pivot_id_string,
+            form_value_id_option.as_ref(),
+            patient_id.as_ref(),
+            process_value_id.as_ref(),
+            processes,
+            parsed.include_inactives,
+            recursion_pattern,
+            connector
+        )
+    ).await?;
+
+    if let Some(childs) = field.child_forms.as_ref() {
+        if crate::Transformation::Query::HasErrors(Some(form), childs, form_value_id) {
+            return Err(
+                WeldsError::Database(
+                    welds::connections::Error
+                        ::ColumnNotFound(
+                            format!(
+                                "Possible form id {:?} matches not for parent form value id #{:?} and/or child form value id #{:?}",
+                                parsed.form_id,
+                                parsed.parent_form_value_id,
+                                parsed.child_form_value_id
+                            )
+                        )
+                        .into()
+                )
+            );
+        }
+    }
+
+    Ok(())
+}
+
 #[allow(unused)]
 pub(crate) async fn CreateRecursiveFormFieldsByFormId(
     username: &str,
@@ -309,54 +526,13 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
         .find(|p| p.id.eq(&context.process_id))
         .ok_or_else(row_not_found)?;
 
-    let form_list_result = fetchDataAsync::<FormListByProcessIdResultData>(
-        &parsed.form_list_query,
-        &[&parsed.include_inactives, &found_process.id],
-        connector
-    ).await?;
+    let found_form = resolve_form(&parsed, &found_process.id, connector).await?;
 
-    let found_form = if
-        let Some(form) = form_list_result.iter().find(|f| f.form_id.eq(&parsed.form_id))
-    {
-        FormListByProcessIdResultData {
-            id: form.id.clone(),
-            form_id: form.form_id.clone(),
-            form_name: form.form_name.clone(),
-            form_label: form.form_label.clone(),
-            form_position: form.form_position,
-            active: form.active,
-        }
-    } else {
-        let expression = GetQueryExpression(
-            &QueryType::QueryFormListByFormIdResultData.to_string()
-        ).ok_or_else(row_not_found)?;
-
-        let form_id_results = fetchDataAsync::<FormListByFormIdResultData>(
-            &expression,
-            &[&parsed.include_inactives, &parsed.form_id],
-            connector
-        ).await?;
-
-        let form = form_id_results.first().ok_or_else(row_not_found)?;
-
-        FormListByProcessIdResultData {
-            id: String::default(),
-            form_id: form.id.clone(),
-            form_name: form.form_name.clone(),
-            form_label: form.form_label.clone(),
-            form_position: 0,
-            active: form.active,
-        }
-    };
-
-    let mut form = Form::default();
-    form.form_id = Some(found_form.form_id.clone());
-    form.form_name = found_form.form_name.clone();
-    form.form_label = Some(found_form.form_label.clone());
-    form.form_position = found_form.form_position;
-    form.parent_form_value_id = Some(parsed.parent_form_value_id.clone());
-    form.child_form_value_id = Some(context.child_form_value_id.clone());
-    form.active = Some(found_form.active);
+    let mut form = build_form(
+        &found_form,
+        &parsed.parent_form_value_id,
+        &context.child_form_value_id
+    );
 
     if parsed.full_recursion {
         let field_list_result = fetchDataAsync::<FieldListResultData>(
@@ -365,45 +541,27 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
             connector
         ).await?;
 
+        let recursion_pattern = child_recursion_pattern(&parsed);
         let mut fields = Vec::with_capacity(field_list_result.len());
 
         for field_result in &field_list_result {
-            let mut field = Field::default();
-            field.field_id = Some(field_result.id.clone());
-            field.field_name = field_result.field_name.clone();
-            field.field_label = Some(field_result.field_label.clone());
-            field.field_type = field_result.field_type.clone();
-            field.field_order = Some(field_result.field_order);
-            field.active = Some(field_result.active);
-            field.field_mandatory = Some(field_result.field_mandatory);
-
-            let field_type = field.field_type
-                .to_uppercase()
-                .parse::<KindOfFieldType>()
-                .map_err(|_| row_not_found())?;
+            let mut field = build_field(field_result);
+            let field_id = field_result.id.as_str();
+            let field_type = parse_field_type(&field_result.field_type)?;
 
             let mut read_form_value_id = Some(context.child_form_value_id.clone());
-            let ref field_id = field.field_id.as_deref().ok_or_else(row_not_found)?.to_string();
 
-            match field_type {
-                KindOfFieldType::ENUM => {
-                    field.enum_options = super::Entities::EnumOptions::GetEnumOptions(
-                        field_id,
-                        &parsed.form_id,
-                        parsed.include_inactives,
-                        connector
-                    ).await?;
-                }
-                KindOfFieldType::FORM => {
-                    field.field_options = super::Entities::FieldOptions::GetFieldOptions(
-                        field_id,
-                        &parsed.form_id,
-                        parsed.include_inactives,
-                        connector
-                    ).await?;
-                }
-                _ => {}
-            }
+            populate_field_options(
+                username,
+                &parsed,
+                found_process,
+                &mut field,
+                field_result,
+                field_type,
+                processes,
+                &recursion_pattern,
+                connector
+            ).await?;
 
             if context.patient_id != "*" && !parsed.process_value_id.is_empty() {
                 field.field_value = load_field_value(
@@ -418,52 +576,17 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
             }
 
             if field_type == KindOfFieldType::FORM {
-                if let Some(form_value_id) = read_form_value_id.as_ref() {
-                    let child_full_recursion = parsed.next_step_recursion;
-                    let recursion_pattern = create_recursive_pattern((
-                        child_full_recursion,
-                        parsed.next_step_recursion,
-                    ));
-
-                    field.child_forms = Box::pin(
-                        GetChildFormsRecursivly(
-                            username,
-                            &parsed.form_id,
-                            form_value_id,
-                            &context.patient_id,
-                            &parsed.process_value_id,
-                            processes,
-                            parsed.include_inactives,
-                            &recursion_pattern,
-                            connector
-                        )
-                    ).await?;
-
-                    if let Some(childs) = field.child_forms.as_ref() {
-                        if
-                            crate::Transformation::Query::HasErrors(
-                                Some(&form),
-                                childs,
-                                form_value_id
-                            )
-                        {
-                            return Err(
-                                WeldsError::Database(
-                                    welds::connections::Error
-                                        ::ColumnNotFound(
-                                            format!(
-                                                "Possible form id {:?} matches not for parent form value id #{:?} and/or child form value id #{:?}",
-                                                parsed.form_id,
-                                                parsed.parent_form_value_id,
-                                                parsed.child_form_value_id
-                                            )
-                                        )
-                                        .into()
-                                )
-                            );
-                        }
-                    }
-                }
+                populate_child_forms_for_field(
+                    username,
+                    &parsed,
+                    &context,
+                    &mut field,
+                    &form,
+                    &read_form_value_id,
+                    processes,
+                    &recursion_pattern,
+                    connector
+                ).await?;
             }
 
             fields.push(field);
@@ -472,6 +595,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
         form.form_fields = Some(fields);
     }
 
-    repository.molgenDbData.push(Box::new(form));
+    repository.molgenDbData.push(form);
+
     Ok(())
 }

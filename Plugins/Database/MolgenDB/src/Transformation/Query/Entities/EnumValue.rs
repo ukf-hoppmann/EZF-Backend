@@ -37,17 +37,22 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetEnumValueAsId(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
     let enumOptions = fetchDataAsync::<EnumOptionResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
         connector
     ).await?;
     if !enumOptions.is_empty() {

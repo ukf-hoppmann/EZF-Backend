@@ -38,6 +38,7 @@ use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// ```
 use crate::InternalData::patient::DBPatient;
 use crate::InternalData::process::DBProcess;
+use crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId;
 use crate::Transformation::Write::DBImport::Creator;
 use crate::{
     DataAccess::{
@@ -49,10 +50,7 @@ use crate::{
         users::DBUser,
         Scheme::{ FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData },
     },
-    Transformation::Query::{
-        FormFieldsByFormId::CreateFormFieldsByFormId,
-        UserGroups::CreateUserGroupIds,
-    },
+    Transformation::Query::{ UserGroups::CreateUserGroupIds },
 };
 use Common::Helper::Functions::create_recursive_pattern;
 use Entities::Data::FieldCore::Field;

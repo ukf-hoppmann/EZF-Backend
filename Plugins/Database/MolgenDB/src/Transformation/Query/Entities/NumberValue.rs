@@ -32,10 +32,10 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetIntValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
@@ -44,7 +44,12 @@ pub(crate) async fn GetIntValue(
     ).unwrap();
     let valueVec = fetchDataAsync::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
         connector
     ).await?;
     if !valueVec.is_empty() {
@@ -63,10 +68,10 @@ pub(crate) async fn GetIntValue(
 }
 
 pub(crate) async fn GetFloatValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
@@ -75,7 +80,12 @@ pub(crate) async fn GetFloatValue(
     ).unwrap();
     let valueVec = fetchDataAsync::<NumberValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
         connector
     ).await?;
     if !valueVec.is_empty() {

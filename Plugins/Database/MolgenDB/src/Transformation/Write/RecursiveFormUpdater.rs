@@ -35,7 +35,7 @@
 use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::{
-        Scheme::{ FieldIdResultData, FormIdByFormValueIdResultData, FormValueIdResultData },
+        Scheme::{ FieldIdResultData, FormIdResultData, FormValueIdResultData },
         users::DBUser,
     },
     Transformation::Write::DBImport::{
@@ -157,7 +157,7 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 let expression = GetQueryExpression(
                     &QueryType::QueryFormIdByFormValueIdResultData.to_string()
                 ).unwrap();
-                let parentFormIdList = fetchDataAsync::<FormIdByFormValueIdResultData>(
+                let parentFormIdList = fetchDataAsync::<FormIdResultData>(
                     &expression,
                     &[parentFormValueId.as_ref().unwrap()],
                     transaction

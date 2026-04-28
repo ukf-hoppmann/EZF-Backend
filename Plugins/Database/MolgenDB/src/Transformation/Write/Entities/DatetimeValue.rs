@@ -19,9 +19,9 @@ use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
 pub(crate) async fn SetDateValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -34,7 +34,7 @@ pub(crate) async fn SetDateValue(
             ).unwrap();
             let transactionResult = executeAsync(
                 &expression,
-                &[formValueId, fieldId, date, userId],
+                &[&formValueId.to_string(), &fieldId.to_string(), date, &userId.to_string()],
                 transaction
             ).await?;
 
@@ -50,9 +50,9 @@ pub(crate) async fn SetDateValue(
 }
 
 pub(crate) async fn SetDatetimeValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -65,7 +65,7 @@ pub(crate) async fn SetDatetimeValue(
             ).unwrap();
             let transactionResult = executeAsync(
                 &expression,
-                &[formValueId, fieldId, timestamp, userId],
+                &[&formValueId.to_string(), &fieldId.to_string(), timestamp, &userId.to_string()],
                 transaction
             ).await?;
 
@@ -78,6 +78,26 @@ pub(crate) async fn SetDatetimeValue(
     } else {
         return Err(WeldsError::Other(anyhow::anyhow!("Invalid time value format: {:?}", value)));
     }
+
+    Ok(affectedRows)
+}
+
+pub(crate) async fn InvalidateDateTimeValue(
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let expression = GetWriteExpression(
+        &WriteToDBType::DeactivateDatetimeValue.to_string()
+    ).unwrap();
+    let transactionResult = executeAsync(
+        &expression,
+        &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],
+        transaction
+    ).await?;
+    affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)
 }

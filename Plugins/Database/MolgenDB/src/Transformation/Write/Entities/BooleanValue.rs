@@ -28,9 +28,9 @@ use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
 pub(crate) async fn SetBoolValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -41,7 +41,7 @@ pub(crate) async fn SetBoolValue(
         ).unwrap();
         let transactionResult = executeAsync(
             &expression,
-            &[formValueId, fieldId, &boolValue, userId],
+            &[&formValueId.to_string(), &fieldId.to_string(), &boolValue, &userId.to_string()],
             transaction
         ).await?;
 

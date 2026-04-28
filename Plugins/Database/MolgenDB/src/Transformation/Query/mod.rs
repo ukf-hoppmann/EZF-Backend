@@ -59,14 +59,9 @@ use Infrastructure::Datasource::QueryType;
 
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::{
-        process::DBProcess,
-        Scheme::{ ChildFormValueResultData, FormIdByFormValueIdResultData },
-    },
+    InternalData::{ Scheme::{ ChildFormValueResultData, FormIdResultData }, process::DBProcess },
     Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId,
 };
-
-pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -85,6 +80,21 @@ custom_derive! {
         ENDROW = 0x4,
     }
 }
+
+pub(crate) enum ChildFormPivotId<'a> {
+    FormId(&'a str),
+    FieldId(&'a str),
+}
+
+impl<'a> ChildFormPivotId<'a> {
+    pub(crate) fn as_str(&self) -> &'a str {
+        match self {
+            Self::FormId(id) | Self::FieldId(id) => id,
+        }
+    }
+}
+
+pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
 
 pub(crate) fn parse_bool_flag(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case("true")
@@ -126,77 +136,130 @@ pub(crate) fn HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValue
 
 pub(crate) async fn GetChildFormsRecursivly(
     username: &str,
-    formId: &String,
-    formValueId: &String,
-    patientId: &String,
-    processValueId: &String,
+    pivotId: &String, // if template it is the field id of the parent form, if process it is the form id of the parent form
+    formValueId: Option<&String>,
+    patientId: Option<&String>,
+    processPivotId: Option<&String>, // if template it is the process id, if process it is the process value id
     processes: &[DbState<DBProcess>],
     includeInactives: bool,
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Form>>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryChildFormValueResultData.to_string()
-    ).unwrap();
-    let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
-        &expression,
-        &[formId, patientId, processValueId, formValueId],
-        connector
-    ).await?;
+    let mut result = None;
 
-    let mut result = Vec::default();
-    for formFormValueResult in formFormValueResults {
-        let ref childFormValueId = formFormValueResult.childFormValueId;
+    if patientId.is_some() && processPivotId.is_some() && formValueId.is_some() {
         let expression = GetQueryExpression(
-            &QueryType::QueryFormIdByFormValueIdResultData.to_string()
+            &QueryType::QueryChildFormValueResultData.to_string()
         ).unwrap();
-        let childFormIdResults = fetchDataAsync::<FormIdByFormValueIdResultData>(
+        let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
             &expression,
-            &[childFormValueId],
+            &[pivotId, patientId.unwrap(), processPivotId.unwrap(), formValueId.unwrap()],
             connector
         ).await?;
 
-        if !childFormIdResults.is_empty() {
-            let childFormId = childFormIdResults.first().unwrap().formId.clone();
-
-            let params = format!(
-                "{};{};*;{}:{}:{}:{}:{}:{}",
-                recursion_pattern,
-                processValueId,
-                childFormId,
-                formValueId,
-                childFormValueId,
-                includeInactives,
-                QueryType::QueryFormListByProcessIdResultData.to_string(),
-                QueryType::QueryFieldListResultData.to_string()
-            );
-
-            let ref expressions = vec![params];
-
-            let mut formRepository = Box::new(CoreDataRepository::default());
-            CreateRecursiveFormFieldsByFormId(
-                username,
-                processes,
-                expressions,
-                &mut formRepository,
+        for formFormValueResult in formFormValueResults {
+            let ref childFormValueId = formFormValueResult.childFormValueId;
+            let expression = GetQueryExpression(
+                &QueryType::QueryFormIdByFormValueIdResultData.to_string()
+            ).unwrap();
+            let childFormIdResults = fetchDataAsync::<FormIdResultData>(
+                &expression,
+                &[childFormValueId],
                 connector
             ).await?;
 
-            let foundForm = match formRepository.to_json(true) {
-                Ok(json) => {
-                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                    match formsResult {
-                        Ok(forms) => Some(forms.first().unwrap().clone()),
-                        Err(_) => None,
+            if !childFormIdResults.is_empty() {
+                let childFormId = childFormIdResults.first().unwrap().formId.clone();
+
+                let params = format!(
+                    "{};{};*;{}:{}:{}:{}:{}:{}",
+                    recursion_pattern,
+                    processPivotId.unwrap(),
+                    childFormId,
+                    formValueId.unwrap(),
+                    childFormValueId,
+                    includeInactives,
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
+                    QueryType::QueryFieldListResultData.to_string()
+                );
+
+                let ref expressions = vec![params];
+
+                let mut formRepository = Box::new(CoreDataRepository::default());
+                CreateRecursiveFormFieldsByFormId(
+                    username,
+                    processes,
+                    expressions,
+                    &mut formRepository,
+                    connector
+                ).await?;
+
+                let found_form = match formRepository.to_json(true) {
+                    Ok(json) => {
+                        let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                        match formsResult {
+                            Ok(forms) => Some(forms.first().unwrap().clone()),
+                            Err(_) => None,
+                        }
                     }
+                    Err(_) => None,
+                };
+                if let Some(form) = found_form {
+                    result.get_or_insert_with(Vec::default).push(form);
                 }
-                Err(_) => None,
-            };
-            if let Some(form) = foundForm {
-                result.push(form);
+            }
+        }
+    } else {
+        let expression = GetQueryExpression(
+            &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
+        ).unwrap();
+        let formIdResults = fetchDataAsync::<FormIdResultData>(
+            &expression,
+            &[pivotId],
+            connector
+        ).await?;
+
+        for formIdResult in formIdResults {
+            let ref childFormId = formIdResult.formId;
+
+            if !childFormId.is_empty() {
+                let params = format!(
+                    "{};*;{};{}:::{}:{}:{}",
+                    recursion_pattern,
+                    processPivotId.as_ref().unwrap(), // is the process id for template
+                    childFormId,
+                    includeInactives,
+                    QueryType::QueryFormListByProcessIdResultData.to_string(),
+                    QueryType::QueryFieldListResultData.to_string()
+                );
+
+                let ref expressions = vec![params];
+
+                let mut formRepository = Box::new(CoreDataRepository::default());
+                CreateRecursiveFormFieldsByFormId(
+                    username,
+                    processes,
+                    expressions,
+                    &mut formRepository,
+                    connector
+                ).await?;
+
+                let found_form = match formRepository.to_json(true) {
+                    Ok(json) => {
+                        let formsResult = serde_json::from_str::<Vec<Form>>(&json);
+                        match formsResult {
+                            Ok(forms) => Some(forms.first().unwrap().clone()),
+                            Err(_) => None,
+                        }
+                    }
+                    Err(_) => None,
+                };
+                if let Some(form) = found_form {
+                    result.get_or_insert_with(Vec::default).push(form);
+                }
             }
         }
     }
 
-    Ok(Some(result))
+    Ok(result)
 }

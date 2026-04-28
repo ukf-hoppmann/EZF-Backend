@@ -19,9 +19,9 @@ use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 
 pub(crate) async fn SetIntValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -32,7 +32,7 @@ pub(crate) async fn SetIntValue(
         ).unwrap();
         let transactionResult = executeAsync(
             &expression,
-            &[formValueId, fieldId, &intValue, userId],
+            &[&formValueId.to_string(), &fieldId.to_string(), &intValue, &userId.to_string()],
             transaction
         ).await?;
 
@@ -47,9 +47,9 @@ pub(crate) async fn SetIntValue(
 }
 
 pub(crate) async fn SetFloatValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
@@ -60,7 +60,7 @@ pub(crate) async fn SetFloatValue(
         ).unwrap();
         let transactionResult = executeAsync(
             &expression,
-            &[formValueId, fieldId, &floatValue, userId],
+            &[&formValueId.to_string(), &fieldId.to_string(), &floatValue, &userId.to_string()],
             transaction
         ).await?;
 
@@ -70,6 +70,24 @@ pub(crate) async fn SetFloatValue(
             WeldsError::Other(anyhow::anyhow!("Invalid float number value format: {:?}", value))
         );
     }
+
+    Ok(affectedRows)
+}
+
+pub(crate) async fn InvalidateNumberValue(
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let mut affectedRows = 0;
+    let expression = GetWriteExpression(&WriteToDBType::DeactivateNumberValue.to_string()).unwrap();
+    let transactionResult = executeAsync(
+        &expression,
+        &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],
+        transaction
+    ).await?;
+    affectedRows += transactionResult.rows_affected();
 
     Ok(affectedRows)
 }

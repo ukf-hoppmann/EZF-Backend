@@ -32,7 +32,7 @@ use crate::{
     DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
     InternalData::{
         KindOfFieldType,
-        Scheme::{ FieldIdResultData, FormIdByFormNameResultData, ProcessformByIdResultData },
+        Scheme::{ FieldIdResultData, FormIdResultData, ProcessformByIdResultData },
         users::DBUser,
     },
     Transformation::Write::DBImport::{
@@ -158,14 +158,10 @@ async fn upsert_form(
     let active = *form.active.get_or_insert(true);
 
     let expression = get_query_expression(QueryType::QueryFormIdByFormNameResultData)?;
-    let forms = fetchDataAsync::<FormIdByFormNameResultData>(
-        &expression,
-        &[&form_name],
-        transaction
-    ).await?;
+    let forms = fetchDataAsync::<FormIdResultData>(&expression, &[&form_name], transaction).await?;
 
     let form_id = if let Some(existing) = forms.first() {
-        existing.id.clone()
+        existing.formId.clone()
     } else {
         form.form_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
     };

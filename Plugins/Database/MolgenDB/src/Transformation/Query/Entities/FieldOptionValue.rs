@@ -28,7 +28,7 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetFieldOptionAsId(
-    fieldId: &String,
+    fieldId: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
     let expression = GetQueryExpression(
@@ -36,7 +36,7 @@ pub(crate) async fn GetFieldOptionAsId(
     ).unwrap();
     let formFieldOptions = fetchDataAsync::<FieldOptionResultData>(
         &expression,
-        &[fieldId],
+        &[&fieldId.to_string()],
         connector
     ).await?;
 
