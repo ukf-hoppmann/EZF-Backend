@@ -129,6 +129,7 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 let ref mut insertFieldOptionExpression = String::default();
                 let ref mut insertFormFieldExpression = String::default();
                 let ref mut insertFormFormFieldsExpression = String::default();
+                let ref mut updateFormFormFieldsExpression = String::default();
 
                 *insertFormExpression = GetWriteExpression(
                     &WriteToDBType::InsertForm.to_string()
@@ -147,6 +148,9 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                 ).unwrap();
                 *insertFormFormFieldsExpression = GetWriteExpression(
                     &WriteToDBType::InsertFormFormFields.to_string()
+                ).unwrap();
+                *updateFormFormFieldsExpression = GetWriteExpression(
+                    &WriteToDBType::UpdateFormFormFields.to_string()
                 ).unwrap();
 
                 let mut pivotFieldId = None;
@@ -206,6 +210,7 @@ pub(crate) async fn InsertOrUpdateRecursiveForm(
                     insertFieldOptionExpression,
                     insertFormFieldExpression,
                     insertFormFormFieldsExpression,
+                    updateFormFormFieldsExpression,
                     transaction
                 ).await;
 

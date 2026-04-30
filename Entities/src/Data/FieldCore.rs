@@ -96,15 +96,18 @@ pub struct Field {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    #[serde(rename = "child_form_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_child_form_id: Option<String>,
+    #[serde(rename = "child_forms")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_child_forms: Option<Vec<Form>>,
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
     #[serde(rename = "field_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_options: Option<Vec<FieldOption>>,
-    #[serde(rename = "child_forms")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub child_forms: Option<Vec<Form>>,
 }
 
 #[repr(C)]

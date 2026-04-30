@@ -109,7 +109,6 @@ use Infrastructure::{
         NO_RECURSIVE_VALUE,
         NO_STEP_NEXT_RECURSIVE_VALUE,
         RECURSIVE_VALUE,
-        STEP_NEXT_RECURSIVE_VALUE,
         VerifiedTables,
     },
     MainSetup::MainConfigFactory,
@@ -961,8 +960,8 @@ pub fn getFormById(
                 })?;
 
             let ref recursive_pattern = create_recursive_pattern((
-                RECURSIVE_VALUE,
-                STEP_NEXT_RECURSIVE_VALUE,
+                NO_RECURSIVE_VALUE,
+                NO_STEP_NEXT_RECURSIVE_VALUE,
             ));
 
             result = processGetTemplateForm(
@@ -1053,7 +1052,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
 
             let ref recursive_pattern = create_recursive_pattern((
                 RECURSIVE_VALUE,
-                STEP_NEXT_RECURSIVE_VALUE,
+                NO_STEP_NEXT_RECURSIVE_VALUE,
             ));
 
             result = processGetTemplateForm(

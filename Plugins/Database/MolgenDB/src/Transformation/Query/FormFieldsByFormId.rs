@@ -41,7 +41,11 @@
 //! # Public entrypoint
 //! [`CreateFormFieldsByFormId`] is a compatibility wrapper around
 //! [`create_form_fields_by_form_id`].
-use crate::InternalData::Scheme::{ FormListByFormIdResultData, FormValueIdResultData };
+use crate::InternalData::Scheme::{
+    FormIdResultData,
+    FormListByFormIdResultData,
+    FormValueIdResultData,
+};
 use crate::Transformation::Query::{ ChildFormPivotId, GetChildFormsRecursivly, row_not_found };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
@@ -321,16 +325,7 @@ async fn build_field(
     let (mut field, field_type) = build_base_field(field_result)?;
     let field_id = field_result.id.as_str();
 
-    load_field_options(
-        username,
-        processes,
-        &mut field,
-        field_id,
-        field_type,
-        request,
-        context,
-        connector
-    ).await?;
+    load_field_options(&mut field, field_id, field_type, request, connector).await?;
 
     if context.has_process_value(&request.process_value_id) {
         field.field_value = load_field_value(
@@ -371,13 +366,10 @@ fn build_base_field(
 }
 
 async fn load_field_options(
-    username: &str,
-    processes: &[DbState<DBProcess>],
     field: &mut Field,
     field_id: &str,
     field_type: KindOfFieldType,
     request: &FormFieldRequest,
-    context: &ProcessContext,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
     match field_type {
@@ -398,20 +390,19 @@ async fn load_field_options(
                 connector
             ).await?;
 
-            if request.process_value_id == "*" {
-                let pivot_id = ChildFormPivotId::FieldId(&field_id);
-                let pivot_id_string = pivot_id.as_str().to_string();
-                field.child_forms = GetChildFormsRecursivly(
-                    username,
-                    &pivot_id_string,
-                    None,
-                    None,
-                    Some(&context.process_id),
-                    processes,
-                    request.include_inactives,
-                    &request.recursion_pattern,
-                    connector
-                ).await?;
+            let pivot_id = ChildFormPivotId::FieldId(&field_id);
+            let pivot_id_string = pivot_id.as_str().to_string();
+            let expression = GetQueryExpression(
+                &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
+            ).unwrap();
+            let child_form_Ids = fetchDataAsync::<FormIdResultData>(
+                &expression,
+                &[&pivot_id_string],
+                connector
+            ).await?;
+
+            for formIdResult in child_form_Ids {
+                field.field_child_form_id = Some(formIdResult.formId.clone());
             }
         }
 
@@ -546,7 +537,7 @@ async fn load_form_field_value(
 
     let pivot_id = ChildFormPivotId::FormId(&request.form_id);
     let pivot_id_string = pivot_id.as_str().to_string();
-    field.child_forms = GetChildFormsRecursivly(
+    field.field_child_forms = GetChildFormsRecursivly(
         username,
         &pivot_id_string,
         Some(current_form_value_id),
@@ -568,7 +559,7 @@ fn validate_child_forms(
     field: &Field,
     current_form_value_id: &str
 ) -> Result<(), WeldsError> {
-    let Some(child_forms) = field.child_forms.as_ref() else {
+    let Some(child_forms) = field.field_child_forms.as_ref() else {
         return Ok(());
     };
 

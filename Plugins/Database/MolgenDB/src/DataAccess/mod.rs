@@ -117,6 +117,7 @@ pub(crate) mod SqlScripts {
     const INSERT_FIELDOPTION: &'static str = "insertfieldoption.sql";
     const INSERT_PROCESSFORMS: &'static str = "insertprocessforms.sql";
     const INSERT_FORMFORMFIELDS: &'static str = "insertformformfields.sql";
+    const UPDATE_FORMFORMFIELDS: &'static str = "updateformformfields.sql";
     const INSERT_PROCESSVALUES: &'static str = "insertprocessvalues.sql";
     const UPDATE_PROCESSVALUES: &'static str = "updateprocessvalues.sql";
     const INSERT_FORMVALUES: &'static str = "insertformvalues.sql";
@@ -662,6 +663,16 @@ pub(crate) mod SqlScripts {
                 }
                 WriteToDBType::InsertFormFormFields => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FORMFORMFIELDS);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                WriteToDBType::UpdateFormFormFields => {
+                    let ref resourceOption = InsertOrUpdateAssets::get(UPDATE_FORMFORMFIELDS);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())

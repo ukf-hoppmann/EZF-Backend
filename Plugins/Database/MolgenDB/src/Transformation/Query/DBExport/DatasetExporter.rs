@@ -319,7 +319,7 @@ fn CreateMappedChildFieldData(
                     child_forms: CreateRecursiveMappedChildFormData(
                         isTemplate,
                         exportStarted,
-                        &field.child_forms
+                        &field.field_child_forms
                     ),
                     enum_options: field.enum_options.as_ref().map(|options| {
                         options
@@ -429,7 +429,7 @@ fn map_field(field: &Field) -> FormField {
         field_mandatory: field.field_mandatory.unwrap(),
         field_order: field.field_order.unwrap(),
         field_active: field.active,
-        child_forms: CreateRecursiveMappedChildFormData(false, true, &field.child_forms),
+        child_forms: CreateRecursiveMappedChildFormData(false, true, &field.field_child_forms),
         enum_options: field.enum_options.as_ref().map(|opts| {
             opts.iter()
                 .map(|o| EnumOption {

@@ -138,6 +138,7 @@ custom_derive! {
         InsertFormField = 0x450,
         InsertProcessForms = 0x460,
         InsertFormFormFields = 0x470,
+        UpdateFormFormFields = 0x480,
     }
 }
 

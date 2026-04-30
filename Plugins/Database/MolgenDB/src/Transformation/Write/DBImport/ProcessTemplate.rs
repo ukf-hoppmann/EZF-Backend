@@ -52,6 +52,7 @@ use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 type Root = Vec<Process>;
 
+#[allow(unused)]
 struct InsertExpressions {
     insert_form: String,
     insert_field: String,
@@ -61,6 +62,7 @@ struct InsertExpressions {
     insert_form_field: String,
     insert_process_forms: String,
     insert_form_form_fields: String,
+    update_form_form_fields: String,
 }
 
 fn require_expression(name: &str, value: Option<String>) -> Result<String, WeldsError> {
@@ -86,6 +88,7 @@ fn parse_insert_expressions(
     let mut insert_form_field = None;
     let mut insert_process_forms = None;
     let mut insert_form_form_fields = None;
+    let mut update_form_form_fields = None;
 
     for expression in sql_scripts {
         if let Ok(expr) = expression.parse::<WriteToDBType>() {
@@ -118,6 +121,10 @@ fn parse_insert_expressions(
                 WriteToDBType::InsertFormFormFields => {
                     insert_form_form_fields = Some(sql);
                 }
+                WriteToDBType::UpdateFormFormFields => {
+                    update_form_form_fields = Some(sql);
+                }
+
                 _ => {}
             }
         }
@@ -134,6 +141,10 @@ fn parse_insert_expressions(
         insert_form_form_fields: require_expression(
             "InsertFormFormFields",
             insert_form_form_fields
+        )?,
+        update_form_form_fields: require_expression(
+            "UpdateFormFormFields",
+            update_form_form_fields
         )?,
     };
 
@@ -208,6 +219,18 @@ async fn insert_child_forms(
     sql: &InsertExpressions,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
+    // for form in forms.iter_mut() {
+    //     if let Some(form_id) = form.form_id.as_ref() {
+    //         update_form_form_fields(
+    //             field_id,
+    //             form_id,
+    //             affected_rows,
+    //             &sql.update_form_form_fields,
+    //             transaction
+    //         ).await?;
+    //     }
+    // }
+
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, &sql.insert_form, transaction).await?;
 
@@ -367,7 +390,7 @@ async fn insert_fields(
                         transaction
                     ).await?;
 
-                    if let Some(forms) = field.child_forms.as_mut() {
+                    if let Some(forms) = field.field_child_forms.as_mut() {
                         // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
                         Box::pin(
                             insert_child_forms(

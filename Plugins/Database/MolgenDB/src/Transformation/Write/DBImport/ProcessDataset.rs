@@ -178,6 +178,7 @@ async fn insert_dataset(
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
     insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -204,6 +205,7 @@ async fn insert_dataset(
         insert_field_option_expression,
         insert_form_field_expression,
         insert_form_form_fields_expression,
+        update_form_form_fields_expression,
         insert_form_values_expression,
         insert_process_values_expression,
         update_process_values_expression,
@@ -229,8 +231,21 @@ async fn insert_child_forms(
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
     insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
+    // for form in forms.iter_mut() {
+    //     if let Some(form_id) = form.form_id.as_ref() {
+    //         update_form_form_fields(
+    //             pivot_field_id,
+    //             form_id,
+    //             affected_rows,
+    //             update_form_form_fields_expression,
+    //             transaction
+    //         ).await?;
+    //     }
+    // }
+
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, insert_form_expression, transaction).await?;
 
@@ -259,6 +274,7 @@ async fn insert_child_forms(
             insert_field_option_expression,
             insert_form_field_expression,
             insert_form_form_fields_expression,
+            update_form_form_fields_expression,
             transaction
         ).await?;
 
@@ -297,6 +313,7 @@ async fn insert_forms(
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
     insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -378,6 +395,7 @@ async fn insert_forms(
             insert_field_option_expression,
             insert_form_field_expression,
             insert_form_form_fields_expression,
+            update_form_form_fields_expression,
             transaction
         ).await?;
 
@@ -530,6 +548,7 @@ pub(crate) async fn insert_fields(
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
     insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let form_id = required_form_id(form)?.clone();
@@ -607,7 +626,7 @@ pub(crate) async fn insert_fields(
                         transaction
                     ).await?;
 
-                    if let Some(forms) = field.child_forms.as_mut() {
+                    if let Some(forms) = field.field_child_forms.as_mut() {
                         let parent_form_id = Some(&form_id);
 
                         Box::pin(
@@ -627,6 +646,7 @@ pub(crate) async fn insert_fields(
                                 insert_field_option_expression,
                                 insert_form_field_expression,
                                 insert_form_form_fields_expression,
+                                update_form_form_fields_expression,
                                 transaction
                             )
                         ).await?;
@@ -1009,6 +1029,7 @@ pub(crate) async fn import_process_dataset(
     insert_field_option_expression: &str,
     insert_form_field_expression: &str,
     insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -1031,6 +1052,7 @@ pub(crate) async fn import_process_dataset(
                 insert_field_option_expression,
                 insert_form_field_expression,
                 insert_form_form_fields_expression,
+                update_form_form_fields_expression,
                 insert_form_values_expression,
                 insert_process_values_expression,
                 update_process_values_expression,

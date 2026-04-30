@@ -167,34 +167,70 @@
                             "active": null
                           },
                           {
-                            "field_id": "fefadb5b-c9fb-438a-bce5-41102da8c946",
-                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|b",
-                            "field_label": "label 2",
-                            "field_type": "float",
+                            "field_id": "360af217-1de1-4980-98d0-61d9aecc99c0",
+                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|b|$|AC6EE5B1",
+                            "field_label": "further form",
+                            "field_type": "form",
                             "field_value": null,
                             "field_order": 1,
                             "field_mandatory": false,
-                            "active": null
-                          },
-                          {
-                            "field_id": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
-                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|c",
-                            "field_label": "label 3",
-                            "field_type": "date",
-                            "field_value": null,
-                            "field_order": 2,
-                            "field_mandatory": false,
-                            "active": null
-                          },
-                          {
-                            "field_id": "0cbdc96c-1d54-4c90-8c83-6e60cde229ba",
-                            "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|d",
-                            "field_label": "label 4",
-                            "field_type": "date",
-                            "field_value": null,
-                            "field_order": 3,
-                            "field_mandatory": false,
-                            "active": null
+                            "active": null,
+                            "child_forms": [
+                              {
+                                "form_id": "9e03aca1-75f2-4d98-8324-e5d862d64642",
+                                "form_label": "3d_child_form",
+                                "form_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form≤|xxxxxxxxxx",
+                                "form_position": -1,
+                                "active": null,
+                                "parent_form_value_id": "657cfcbb-199a-492c-bda0-42ae69117f31",
+                                "child_form_value_id": "eddfefd5-3153-4a1a-8ea6-0aea0eca7f3f",
+                                "form_fields": [
+                                  {
+                                    "field_id": "a9bf72d5-6a92-4889-a485-1e46cce8fca5",
+                                    "field_label": "boolean field",
+                                    "field_mandatory": false,
+                                    "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c|fffffffffff",
+                                    "field_order": 0,
+                                    "field_type": "bool",
+                                    "field_value": true,
+                                    "active": null
+                                  },
+                                  {
+                                    "field_id": "f982e93c-452b-4433-9ad7-aaf8817b8357",
+                                    "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|bdfjdslfhadgkad|$|further form|$|further further form",
+                                    "field_label": "further further form",
+                                    "field_type": "form",
+                                    "field_value": null,
+                                    "field_order": 1,
+                                    "field_mandatory": false,
+                                    "active": null,
+                                    "child_forms": [
+                                      {
+                                        "form_id": "73d61bdd-9b95-4e07-ac76-157bfd74ce59",
+                                        "form_label": "further further further form",
+                                        "form_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form≤|fgfgfg|dksdskdskdassdkasdksad|$|further further form",
+                                        "form_position": -1,
+                                        "active": null,
+                                        "parent_form_value_id": "eddfefd5-3153-4a1a-8ea6-0aea0eca7f3f",
+                                        "child_form_value_id": "0d2554e0-3996-4b44-b3e2-e2167773aca1",
+                                        "form_fields": [
+                                          {
+                                            "field_id": "f114a8d2-1713-4f24-bd73-e641a372413c",
+                                            "field_label": "schau mer mol",
+                                            "field_mandatory": false,
+                                            "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c|$|schau mer mol",
+                                            "field_order": 0,
+                                            "field_type": "str",
+                                            "field_value": "Beckenbauer Spruch",
+                                            "active": null
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
                           }
                         ],
                         "active": null

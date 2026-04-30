@@ -210,6 +210,7 @@ pub(crate) async fn GetChildFormsRecursivly(
             }
         }
     } else {
+        // is template if patient id, process value id or form value id is not provided, we assume that the caller wants to get all child forms for a given form id (pivotId)
         let expression = GetQueryExpression(
             &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
         ).unwrap();

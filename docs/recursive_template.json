@@ -36,7 +36,7 @@
                     "field_mandatory": false,
                     "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|1b",
                     "field_order": 0,
-                    "field_type": "form",
+                    "field_type": "str",
                     "field_value": null,
                     "active": null
                   },
@@ -46,7 +46,7 @@
                     "field_mandatory": false,
                     "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|2b",
                     "field_order": 1,
-                    "field_type": "form",
+                    "field_type": "bool",
                     "field_value": null,
                     "active": null
                   },
@@ -73,7 +73,7 @@
                             "field_mandatory": false,
                             "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c",
                             "field_order": 0,
-                            "field_type": "form",
+                            "field_type": "date",
                             "field_value": null,
                             "active": null
                           }

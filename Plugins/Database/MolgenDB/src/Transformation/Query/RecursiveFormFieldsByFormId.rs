@@ -1,28 +1,33 @@
-/// Asynchronously creates and populates recursive form fields for a given form ID, using provided process and expression data.
+/// Creates recursive form fields by form ID, populating the repository with form and field data
+/// according to the provided expressions and process context.
 ///
-/// This function parses the input `expressions` to extract parameters such as parent and child form value IDs, SQL script types,
-/// and flags for including inactive records. It then queries the database for process, form, and field information, and
-/// recursively populates form fields with their corresponding values and options (including enumerations and child forms).
-///
-/// The resulting form and its fields are pushed into the provided `repository`.
+/// This function parses the given expressions to determine the recursion pattern, process and form
+/// identifiers, and query scripts. It then resolves the context (such as patient and process IDs),
+/// locates the relevant process and form, and constructs a form structure. If full recursion is
+/// enabled, it fetches the list of fields for the form, populates each field with its options and
+/// values (including handling child forms recursively for fields of type `FORM`), and attaches the
+/// fields to the form. The fully constructed form is then pushed into the repository's data store.
 ///
 /// # Arguments
 ///
 /// * `username` - The name of the user performing the operation.
-/// * `processes` - A vector of database process states to search for the relevant process.
-/// * `expressions` - A vector of strings containing encoded parameters and query types.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting form data will be stored.
-/// * `connector` - A reference to a database client for executing queries.
+/// * `processes` - A slice of available process states to search for the relevant process.
+/// * `expressions` - A slice of string expressions that define the recursion and query parameters.
+/// * `repository` - A mutable reference to the core data repository where the form data will be stored.
+/// * `connector` - A database client used for fetching data asynchronously.
 ///
 /// # Returns
 ///
-/// * `Ok(())` if the operation is successful and the form is found and populated.
-/// * `Err(WeldsError)` if any step fails, such as missing data or database errors.
+/// Returns `Ok(())` if the operation succeeds, or a `WeldsError` if any step fails (such as missing data,
+/// query errors, or mismatched form/field identifiers).
 ///
 /// # Errors
 ///
-/// Returns `WeldsError::RowNowFound` if the form or required data cannot be found.
-/// Returns other `WeldsError` variants for database or parsing errors.
+/// Returns an error if:
+/// - The expressions cannot be parsed or are incomplete.
+/// - The required process or form cannot be found.
+/// - Database queries fail or return no results.
+/// - There are mismatches in form/field relationships during recursion.
 ///
 /// # Example
 ///
@@ -32,8 +37,9 @@
 ///     &processes,
 ///     &expressions,
 ///     &mut repository,
-///     &connector,
+///     connector
 /// ).await;
+/// assert!(result.is_ok());
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
@@ -42,6 +48,7 @@ use crate::{
         Scheme::{
             ChildFormValueResultData,
             FieldListResultData,
+            FormIdResultData,
             FormListByFormIdResultData,
             FormListByProcessIdResultData,
             ProcessValueIdResultData,
@@ -55,14 +62,11 @@ use crate::{
         row_not_found,
     },
 };
-
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::create_recursive_pattern };
-
 use Entities::{
     Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-
 use Infrastructure::Datasource::QueryType;
 use serde_json::Value;
 use welds::{ Client, WeldsError, state::DbState };
@@ -72,7 +76,7 @@ struct ParsedExpression {
     next_step_recursion: bool,
     process_value_id: String,
     process_id: String,
-    form_id: String, // if template it is the field id of the parent form, if process it is the form id of the parent form
+    form_id: String,
     parent_form_value_id: String,
     child_form_value_id: String,
     include_inactives: bool,
@@ -84,6 +88,10 @@ struct ResolvedContext {
     patient_id: String,
     process_id: String,
     child_form_value_id: String,
+}
+
+fn none_if_wildcard(value: &String) -> Option<&String> {
+    (value != "*").then_some(value)
 }
 
 fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsError> {
@@ -122,8 +130,7 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         }
     }
 
-    let binding = left.to_lowercase();
-    let params: Vec<_> = binding.split(';').map(str::trim).collect();
+    let params: Vec<_> = left.split(';').map(str::trim).collect();
 
     if params.len() != 4 {
         return Err(row_not_found());
@@ -132,7 +139,7 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
     let (full_recursion, next_step_recursion) = params[0]
         .split_once(',')
         .map(|(a, b)| {
-            (a.trim().parse::<bool>().unwrap_or(false), b.trim().parse::<bool>().unwrap_or(false))
+            (a.trim().eq_ignore_ascii_case("true"), b.trim().eq_ignore_ascii_case("true"))
         })
         .unwrap_or((false, false));
 
@@ -169,10 +176,10 @@ async fn resolve_context(
             connector
         ).await?;
 
-        if let Some(process_value) = process_values.first() {
-            patient_id = process_value.patientId.clone();
-            process_id = process_value.processId.clone();
-        }
+        let process_value = process_values.first().ok_or_else(row_not_found)?;
+
+        patient_id = process_value.patientId.clone();
+        process_id = process_value.processId.clone();
 
         if child_form_value_id == "*" {
             let expression = GetQueryExpression(
@@ -216,9 +223,11 @@ async fn resolve_form(
     process_id: &str,
     connector: &dyn Client
 ) -> Result<FormListByProcessIdResultData, WeldsError> {
+    let process_id_param = process_id.to_owned();
+
     let form_list_result = fetchDataAsync::<FormListByProcessIdResultData>(
         &parsed.form_list_query,
-        &[&parsed.include_inactives, &process_id.to_string()],
+        &[&parsed.include_inactives, &process_id_param],
         connector
     ).await?;
 
@@ -305,7 +314,7 @@ fn child_recursion_pattern(parsed: &ParsedExpression) -> String {
 }
 
 async fn load_field_value(
-    field_type: KindOfFieldType,
+    field_type: &KindOfFieldType,
     field_id: &str,
     patient_id: &str,
     process_value_id: &str,
@@ -396,14 +405,10 @@ async fn load_field_value(
 }
 
 async fn populate_field_options(
-    username: &str,
     parsed: &ParsedExpression,
-    found_process: &DbState<DBProcess>,
     field: &mut Field,
     field_result: &FieldListResultData,
-    field_type: KindOfFieldType,
-    processes: &[DbState<DBProcess>],
-    recursion_pattern: &str,
+    field_type: &KindOfFieldType,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
     let field_id = field_result.id.as_str();
@@ -425,25 +430,19 @@ async fn populate_field_options(
                 connector
             ).await?;
 
-            if parsed.process_value_id == "*" {
-                // is template query, so we need to fetch child forms for all possible process values
-                let process_id = Some(found_process.id.clone());
-                let pivot_id = ChildFormPivotId::FieldId(&field_result.id);
-                let pivot_id_string = pivot_id.as_str().to_string();
+            let pivot_id = ChildFormPivotId::FieldId(&field_result.id);
+            let pivot_id_string = pivot_id.as_str().to_string();
+            let expression = GetQueryExpression(
+                &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
+            ).unwrap();
+            let child_form_Ids = fetchDataAsync::<FormIdResultData>(
+                &expression,
+                &[&pivot_id_string],
+                connector
+            ).await?;
 
-                field.child_forms = Box::pin(
-                    GetChildFormsRecursivly(
-                        username,
-                        &pivot_id_string,
-                        None,
-                        None,
-                        process_id.as_ref(),
-                        processes,
-                        parsed.include_inactives,
-                        recursion_pattern,
-                        connector
-                    )
-                ).await?;
+            for formIdResult in child_form_Ids {
+                field.field_child_form_id = Some(formIdResult.formId.clone());
             }
         }
         _ => {}
@@ -457,40 +456,25 @@ async fn populate_child_forms_for_field(
     parsed: &ParsedExpression,
     context: &ResolvedContext,
     field: &mut Field,
-    form: &Box<Form>,
+    form: &Form,
     read_form_value_id: Option<&String>,
     processes: &[DbState<DBProcess>],
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
-    let patient_id = if context.patient_id != "*" {
-        Some(context.patient_id.clone())
-    } else {
-        None
-    };
-
-    let process_value_id = if parsed.process_value_id != "*" {
-        Some(parsed.process_value_id.clone())
-    } else {
-        None
-    };
-
-    let form_value_id = if read_form_value_id.is_some() {
-        Some(read_form_value_id.unwrap().clone())
-    } else {
-        None
-    };
+    let patient_id = none_if_wildcard(&context.patient_id);
+    let process_value_id = none_if_wildcard(&parsed.process_value_id);
 
     let pivot_id = ChildFormPivotId::FormId(&parsed.form_id);
     let pivot_id_string = pivot_id.as_str().to_string();
 
-    field.child_forms = Box::pin(
+    field.field_child_forms = Box::pin(
         GetChildFormsRecursivly(
             username,
             &pivot_id_string,
-            form_value_id.as_ref(),
-            patient_id.as_ref(),
-            process_value_id.as_ref(),
+            read_form_value_id,
+            patient_id,
+            process_value_id,
             processes,
             parsed.include_inactives,
             recursion_pattern,
@@ -498,12 +482,12 @@ async fn populate_child_forms_for_field(
         )
     ).await?;
 
-    if let Some(childs) = field.child_forms.as_ref() {
+    if let Some(childs) = field.field_child_forms.as_ref() {
         if
             crate::Transformation::Query::HasErrors(
                 Some(form),
                 childs,
-                &form_value_id.unwrap_or(String::default())
+                read_form_value_id.map_or("", |value| value.as_str())
             )
         {
             return Err(
@@ -526,7 +510,6 @@ async fn populate_child_forms_for_field(
     Ok(())
 }
 
-#[allow(unused)]
 pub(crate) async fn CreateRecursiveFormFieldsByFormId(
     username: &str,
     processes: &[DbState<DBProcess>],
@@ -565,27 +548,21 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
             let field_id = field_result.id.as_str();
             let field_type = parse_field_type(&field_result.field_type)?;
 
-            let mut read_form_value_id = if !context.child_form_value_id.is_empty() {
-                Some(context.child_form_value_id.clone())
-            } else {
-                None
-            };
+            let mut read_form_value_id = (!context.child_form_value_id.is_empty()).then(||
+                context.child_form_value_id.clone()
+            );
 
             populate_field_options(
-                username,
                 &parsed,
-                found_process,
                 &mut field,
                 field_result,
-                field_type,
-                processes,
-                &recursion_pattern,
+                &field_type,
                 connector
             ).await?;
 
-            if context.patient_id != "*" && !parsed.process_value_id.is_empty() {
+            if context.patient_id != "*" && parsed.process_value_id != "*" {
                 field.field_value = load_field_value(
-                    field_type,
+                    &field_type,
                     field_id,
                     &context.patient_id,
                     &parsed.process_value_id,
@@ -601,7 +578,7 @@ pub(crate) async fn CreateRecursiveFormFieldsByFormId(
                     &parsed,
                     &context,
                     &mut field,
-                    &form,
+                    form.as_ref(),
                     read_form_value_id.as_ref(),
                     processes,
                     &recursion_pattern,

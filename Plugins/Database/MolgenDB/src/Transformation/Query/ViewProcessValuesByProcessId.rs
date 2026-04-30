@@ -434,9 +434,10 @@ fn map_field(field_value: &FieldValue) -> Field {
         field_value: map_field_json_value(field_value, &field_type),
         field_order: field_value.fieldPos,
         active: field_value.fieldActive,
-        enum_options: None,
+        field_child_form_id: None,
+        field_child_forms: None,
         field_options: None,
-        child_forms: None,
+        enum_options: None,
     }
 }
 

@@ -66,7 +66,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertPatient.to_string(),
@@ -81,6 +81,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
             WriteToDBType::InsertFormFormFields.to_string(),
+            WriteToDBType::UpdateFormFormFields.to_string(),
             WriteToDBType::InsertProcessValues.to_string(),
             WriteToDBType::UpdateProcessValues.to_string(),
             WriteToDBType::InsertFormValues.to_string(),
@@ -160,7 +161,7 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertProcess.to_string(),
@@ -170,7 +171,8 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
             WriteToDBType::InsertFieldOption.to_string(),
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
-            WriteToDBType::InsertFormFormFields.to_string()
+            WriteToDBType::InsertFormFormFields.to_string(),
+            WriteToDBType::UpdateFormFormFields.to_string()
         );
 
         let response = UseCases::Plugin::Factory::apply_plugin(

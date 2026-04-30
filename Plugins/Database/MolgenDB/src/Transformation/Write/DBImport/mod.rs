@@ -145,7 +145,9 @@ pub(crate) async fn fetch_form_value_data(
         transaction
     ).await?;
 
-    let found_process_value = process_value_results.iter().find(|row| row.id.eq(process_value_id));
+    let found_process_value = process_value_results
+        .iter()
+        .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()));
 
     if let Some(found) = found_process_value {
         *process_value_id = found.id.clone();
@@ -172,7 +174,11 @@ pub(crate) async fn fetch_form_value_data(
             transaction
         ).await?;
 
-        if let Some(found) = refreshed.iter().find(|row| row.id.eq(process_value_id)) {
+        if
+            let Some(found) = refreshed
+                .iter()
+                .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()))
+        {
             *process_value_id = found.id.clone();
         }
     } else if let Some(found) = found_process_value {
@@ -255,6 +261,24 @@ pub(crate) async fn insert_form_form_fields(
     Ok(*affected_rows)
 }
 
+#[allow(unused)]
+pub(crate) async fn update_form_form_fields(
+    field_id: &str,
+    form_id: &str,
+    affected_rows: &mut u64,
+    update_form_form_fields: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let transaction_result = executeAsync(
+        update_form_form_fields,
+        &[&form_id.to_string(), &field_id.to_string()],
+        transaction
+    ).await?;
+    *affected_rows += transaction_result.rows_affected();
+
+    Ok(*affected_rows)
+}
+
 pub(crate) async fn insert_form_form_values(
     patient_id: &str,
     process_value_id: &str,
@@ -297,7 +321,7 @@ pub(crate) async fn insert_form_form_values(
 
         let confirmed_parent_form_id = &form_id_result_data
             .iter()
-            .find(|f| f.formId.eq(parent_form_id))
+            .find(|f| f.formId.to_lowercase().eq(&parent_form_id.to_lowercase()))
             .map(|f| f.formId.clone())
             .ok_or_else(|| {
                 WeldsError::InsertFailed(
@@ -361,7 +385,11 @@ pub(crate) async fn import_enum_options(
     for enum_option in enum_options.iter_mut() {
         let enum_option_id = option_result
             .iter()
-            .find(|row| row.id.eq(enum_option.id.as_ref().unwrap_or(&String::new())))
+            .find(|row|
+                row.id
+                    .to_lowercase()
+                    .eq(&enum_option.id.as_ref().unwrap_or(&String::new()).to_lowercase())
+            )
             .map(|row| row.id.clone())
             .unwrap_or_else(|| {
                 enum_option.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
@@ -416,7 +444,11 @@ pub(crate) async fn import_field_options(
     for field_option in field_options.iter_mut() {
         let field_option_id = option_result
             .iter()
-            .find(|row| row.id.eq(field_option.id.as_ref().unwrap_or(&String::new())))
+            .find(|row|
+                row.id
+                    .to_lowercase()
+                    .eq(&field_option.id.as_ref().unwrap_or(&String::new()).to_lowercase())
+            )
             .map(|row| row.id.clone())
             .unwrap_or_else(|| {
                 field_option.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
