@@ -1,6 +1,6 @@
 [package]
 name = "UseCases"
-version = "1.15.9"
+version = "1.15.10"
 edition = "2024"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
