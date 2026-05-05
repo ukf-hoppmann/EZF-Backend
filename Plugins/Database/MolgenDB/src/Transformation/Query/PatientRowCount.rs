@@ -1,90 +1,102 @@
-/// Retrieves the patient row count based on the provided query expressions and updates the given repository with the result.
+/// Retrieves the count of patient rows based on the provided query expressions and stores the result in the given repository.
 ///
 /// # Arguments
 ///
-/// * `expressions` - A slice of strings containing the query parameters. The first element is the user identifier,
-///   the second is the SQL template, and the third (optional) is the filter URI.
-/// * `repository` - A mutable reference to a boxed `ResultDataRepository` where the result will be stored.
-/// * `connector` - A reference to a type implementing the `Client` trait, used for database access.
+/// * `expressions` - A slice of strings containing the query parameters. The first element is expected to be a semicolon-separated string with user, query name, and optional filter URI.
+/// * `repository` - A mutable reference to a `ResultDataRepository` where the result will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// * `Ok(())` if the operation was successful and the repository was updated.
-/// * `Err(WeldsError)` if any error occurs during the process, such as missing data or database errors.
+/// * `Ok(())` if the operation was successful and the result was stored in the repository.
+/// * `Err(WeldsError)` if any error occurs during the process, such as missing expressions, query not found, or database errors.
 ///
 /// # Errors
 ///
-/// Returns `WeldsError::RowNowFound` if required data is missing from the expressions or if no patient count result is found.
-/// Propagates any errors encountered during database access or user group creation.
+/// Returns a `WeldsError` in the following cases:
+/// - If the required expression parameters are missing or empty.
+/// - If the SQL query template cannot be found.
+/// - If there is an error executing the query or retrieving the results.
 ///
-/// # Notes
+/// # Features
 ///
-/// - Supports optional user group filtering and caching, depending on configuration and feature flags.
-/// - Uses a singleton cache for filter results to improve performance when enabled.
-/// - The function is asynchronous and should be awaited.
+/// - If the `support_cache` feature is enabled, caching mechanisms are used for filter results.
+/// - Supports user group filtering if enabled in the configuration.
 ///
 /// # Example
 ///
 /// ```rust
-/// let result = GetPatientRowCount(&expressions, &mut repository, connector).await;
+/// let expressions = vec![String::from("user1;query_name;filter_uri")];
+/// let mut repository = ResultDataRepository::new();
+/// let connector = get_database_client();
+/// get_patient_row_count(&expressions, &mut repository, &connector).await?;
 /// ```
-use dyn_fmt::AsStrFormatExt;
-use function_name::named;
-use std::sync::OnceLock;
-use uuid::Uuid;
-use welds::{ Client, WeldsError };
-use Common::Helper::Functions::to_static_str;
-use Entities::{
-    Data::Result::ResultData,
-    Repositories::ResultDataRepository::ResultDataRepository,
-};
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::cache_factory::{
-        SingletonReader,
         create_filter_manager,
         get_table_filter_results,
+        SingletonReader,
     },
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Common::Helper::Functions::to_static_str;
+use dyn_fmt::AsStrFormatExt;
+use Entities::{
+    Data::Result::ResultData,
+    Repositories::ResultDataRepository::ResultDataRepository,
+};
+use function_name::named;
+use std::sync::OnceLock;
+use uuid::Uuid;
+use welds::{ Client, WeldsError };
 
-#[allow(unused)]
 #[named]
-pub(crate) async fn GetPatientRowCount(
+pub(crate) async fn get_patient_row_count(
     expressions: &[String],
-    repository: &mut Box<ResultDataRepository>,
+    repository: &mut ResultDataRepository,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<AggregatedPatientCountResultData>> = OnceLock::new();
 
-    let options: Vec<&str> = expressions
+    let expression = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+
+    let options: Vec<&str> = expression.split(';').map(str::trim).collect();
+
+    let user = options
         .first()
-        .ok_or(WeldsError::RowNowFound)?
-        .split(';')
-        .collect();
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::RowNowFound)?;
 
-    let user = options.get(0).ok_or(WeldsError::RowNowFound)?;
-    let sql_template = GetQueryExpression(
-        options.get(1).ok_or(WeldsError::RowNowFound)?
-    ).unwrap_or_default();
+    let query_name = options
+        .get(1)
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::RowNowFound)?;
 
-    let filter_uri = options.get(2).unwrap_or(&"").to_string();
+    let sql_template = GetQueryExpression(query_name).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("SQL query expression '{}' not found", query_name))
+    })?;
+
+    let filter_uri = options.get(2).copied().map(str::trim).unwrap_or_default();
 
     let config = Infrastructure::MainSetup::MainConfigFactory::getConfig();
+
     if config.usergroupsupport {
+        // Falls reorganizeUserGroups ein Result zurückgibt, sollte der Fehler nicht verschluckt werden.
+        // Wenn die Funktion aktuell kein Result liefert, ist diese Zeile so in Ordnung.
         let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
     }
 
-    let elements = CreateUserGroupIds(config.usergroupsupport, user, connector).await?;
+    let user_group_ids = CreateUserGroupIds(config.usergroupsupport, user, connector).await?;
 
-    let run_filters = if filter_uri.is_empty() {
-        false
-    } else {
-        create_filter_manager(&INSTANCE, to_static_str((*filter_uri).to_string()))
-    };
+    let run_filters =
+        !filter_uri.is_empty() &&
+        create_filter_manager(&INSTANCE, to_static_str(filter_uri.to_string()));
 
-    let mut sql_query = sql_template.format(&[elements]);
+    let mut sql_query = sql_template.format(&[user_group_ids]);
 
     let patient_count_result = get_table_filter_results::<AggregatedPatientCountResultData>(
         &INSTANCE,
@@ -92,23 +104,31 @@ pub(crate) async fn GetPatientRowCount(
         #[cfg(feature = "support_cache")] function_name!(),
         &mut sql_query,
         run_filters,
-        to_static_str(filter_uri),
+        to_static_str(filter_uri.to_string()),
         connector
     ).await?;
 
-    let first = match patient_count_result.first() {
-        Some(v) => v,
-        None => {
-            return Err(WeldsError::RowNowFound);
-        }
-    };
+    let total_count = patient_count_result
+        .first()
+        .map(|row| row.totalCount)
+        .ok_or(WeldsError::RowNowFound)?;
 
     repository.result = Some(
         Box::new(ResultData {
             id: Uuid::default(),
-            result: first.totalCount.to_string(),
+            result: total_count.to_string(),
         })
     );
 
     Ok(())
+}
+
+#[allow(non_snake_case)]
+#[named]
+pub(crate) async fn GetPatientRowCount(
+    expressions: &[String],
+    repository: &mut Box<ResultDataRepository>,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    get_patient_row_count(expressions, repository.as_mut(), connector).await
 }

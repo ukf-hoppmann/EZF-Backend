@@ -64,7 +64,7 @@ struct PatientCreatorCombined {
 
 pub(crate) async fn ImportPatient(
     json: &str,
-    userId: &mut String,
+    userId: &str,
     insertPatientExpression: &str,
     updatePatientExpression: &str,
     insertPatientIdentifierExpression: &str,
@@ -95,7 +95,7 @@ pub(crate) async fn ImportPatient(
             patient.id = Some(patients.first().unwrap().id.clone());
         }
 
-        *userId = match &patientRef.createdBy {
+        let foundUserId = match &patientRef.createdBy {
             Some(creator) => {
                 let userExpression = GetQueryExpression(
                     &QueryType::QueryUserById.to_string()
@@ -117,20 +117,20 @@ pub(crate) async fn ImportPatient(
                             &creator.first_name,
                             &creator.last_name,
                             &creator.api_key,
-                            userId,
+                            &userId.to_string(),
                         ],
                         transaction
                     ).await?;
                 }
                 creator.id.clone()
             }
-            None => userId.clone(),
+            None => userId.to_string(),
         };
 
         SavePatient(
             isNew,
             patient,
-            userId,
+            &foundUserId,
             insertPatientExpression,
             updatePatientExpression,
             insertPatientIdentifierExpression,

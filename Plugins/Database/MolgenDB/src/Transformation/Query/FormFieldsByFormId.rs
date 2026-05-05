@@ -86,6 +86,11 @@ impl ProcessContext {
     }
 }
 
+#[derive(Debug, Default)]
+struct LinkingContext {
+    form_value_id: Option<String>,
+}
+
 pub(crate) async fn create_form_fields_by_form_id(
     username: &str,
     processes: &[DbState<DBProcess>],
@@ -101,6 +106,8 @@ pub(crate) async fn create_form_fields_by_form_id(
         &request.form_id,
         connector
     ).await?;
+
+    let linking_context = load_linking_context(&request.form_id, connector).await?;
 
     let found_form = load_form(
         &request.form_list_query,
@@ -138,6 +145,7 @@ pub(crate) async fn create_form_fields_by_form_id(
         form_label: Some(found_form.form_label),
         form_position: found_form.form_position,
         active: Some(found_form.active),
+        parent_form_value_id: linking_context.form_value_id,
         form_fields: Some(fields),
         ..Default::default()
     });
@@ -199,6 +207,28 @@ fn resolve_queries(scripts_part: &str) -> Result<(String, String), WeldsError> {
     }
 
     Ok((form_list_query.ok_or_else(row_not_found)?, field_list_query.ok_or_else(row_not_found)?))
+}
+
+async fn load_linking_context(
+    form_id: &str,
+    connector: &dyn Client
+) -> Result<LinkingContext, WeldsError> {
+    let expression = GetQueryExpression(
+        &QueryType::QueryFormValueIdByChildFormIdResultData.to_string()
+    ).ok_or_else(row_not_found)?;
+
+    let results = fetchDataAsync::<FormValueIdResultData>(
+        &expression,
+        &[&form_id.to_string()],
+        connector
+    ).await?;
+
+    if !results.is_empty() {
+        let parent_form_value_id = results.first().map(|r| r.id.clone());
+        return Ok(LinkingContext { form_value_id: parent_form_value_id });
+    }
+
+    Ok(LinkingContext::default())
 }
 
 async fn load_process_context(

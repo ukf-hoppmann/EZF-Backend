@@ -313,115 +313,108 @@ async fn insert_fields(
     sql: &InsertExpressions,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let form_id = form.form_id
-        .as_ref()
-        .ok_or_else(|| WeldsError::InsertFailed("- missing form_id".to_string()))?
-        .clone();
+    let form_id = super::required_form_id(form)?.clone();
 
-    let form_fields = form.form_fields
-        .as_mut()
-        .ok_or_else(|| {
-            WeldsError::InsertFailed(format!("- form '{}' has no form_fields", form.form_name))
-        })?;
+    if let Some(form_fields) = form.form_fields.as_mut() {
+        for (field_position, field) in form_fields.iter_mut().enumerate() {
+            let field_name = field.field_name.clone();
+            let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
+            let field_type = field.field_type.clone();
+            let field_abbreviation = field.field_abbreviation
+                .clone()
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-    for (field_position, field) in form_fields.iter_mut().enumerate() {
-        let field_name = field.field_name.clone();
-        let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
-        let field_type = field.field_type.clone();
-        let field_abbreviation = field.field_abbreviation
-            .clone()
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            let field_mandatory = field.field_mandatory.unwrap_or(false);
+            let active = *field.active.get_or_insert(true);
 
-        let field_mandatory = field.field_mandatory.unwrap_or(false);
-        let active = *field.active.get_or_insert(true);
+            let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
+            let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
-        let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
-        let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
+            let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
+            let fields = fetchDataAsync::<FieldIdResultData>(
+                &expression,
+                &[&field_name, &field_type],
+                transaction
+            ).await?;
 
-        let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
-        let fields = fetchDataAsync::<FieldIdResultData>(
-            &expression,
-            &[&field_name, &field_type],
-            transaction
-        ).await?;
+            let field_id = if let Some(existing) = fields.first() {
+                existing.fieldId.clone()
+            } else {
+                field.field_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+            };
 
-        let field_id = if let Some(existing) = fields.first() {
-            existing.fieldId.clone()
-        } else {
-            field.field_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
-        };
+            field.field_id = Some(field_id.clone());
 
-        field.field_id = Some(field_id.clone());
+            let transaction_result = executeAsync(
+                &sql.insert_field,
+                &[
+                    &field_id,
+                    &field_name,
+                    &field_label,
+                    &field_abbreviation,
+                    &field_type,
+                    &active,
+                    &user_id.to_string(),
+                ],
+                transaction
+            ).await?;
+            *affected_rows += transaction_result.rows_affected();
 
-        let transaction_result = executeAsync(
-            &sql.insert_field,
-            &[
-                &field_id,
-                &field_name,
-                &field_label,
-                &field_abbreviation,
-                &field_type,
-                &active,
-                &user_id.to_string(),
-            ],
-            transaction
-        ).await?;
-        *affected_rows += transaction_result.rows_affected();
-
-        if let Ok(field_enum_type) = field_type.to_uppercase().parse::<KindOfFieldType>() {
-            match field_enum_type {
-                KindOfFieldType::ENUM => {
-                    *affected_rows += super::import_enum_options(
-                        &sql.insert_enum_option,
-                        &field_id,
-                        &form_id,
-                        &user_id.to_string(),
-                        enum_options.as_mut(),
-                        transaction
-                    ).await?;
-                }
-                KindOfFieldType::FORM => {
-                    *affected_rows += super::import_field_options(
-                        &sql.insert_field_option,
-                        &field_id,
-                        &form_id,
-                        &user_id.to_string(),
-                        field_options.as_mut(),
-                        transaction
-                    ).await?;
-
-                    if let Some(forms) = field.field_child_forms.as_mut() {
-                        // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
-                        Box::pin(
-                            insert_child_forms(
-                                &field_id,
-                                forms,
-                                user_id,
-                                affected_rows,
-                                sql,
-                                transaction
-                            )
+            if let Ok(field_enum_type) = field_type.to_uppercase().parse::<KindOfFieldType>() {
+                match field_enum_type {
+                    KindOfFieldType::ENUM => {
+                        *affected_rows += super::import_enum_options(
+                            &sql.insert_enum_option,
+                            &field_id,
+                            &form_id,
+                            &user_id.to_string(),
+                            enum_options.as_mut(),
+                            transaction
                         ).await?;
                     }
-                }
-                _ => {}
-            }
-        }
+                    KindOfFieldType::FORM => {
+                        *affected_rows += super::import_field_options(
+                            &sql.insert_field_option,
+                            &field_id,
+                            &form_id,
+                            &user_id.to_string(),
+                            field_options.as_mut(),
+                            transaction
+                        ).await?;
 
-        let field_position = field_position as i32;
-        let transaction_result = executeAsync(
-            &sql.insert_form_field,
-            &[
-                &form_id,
-                &field_id,
-                &field_mandatory,
-                &field_position,
-                &active,
-                &user_id.to_string(),
-            ],
-            transaction
-        ).await?;
-        *affected_rows += transaction_result.rows_affected();
+                        if let Some(forms) = field.field_child_forms.as_mut() {
+                            // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
+                            Box::pin(
+                                insert_child_forms(
+                                    &field_id,
+                                    forms,
+                                    user_id,
+                                    affected_rows,
+                                    sql,
+                                    transaction
+                                )
+                            ).await?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+
+            let field_position = field_position as i32;
+            let transaction_result = executeAsync(
+                &sql.insert_form_field,
+                &[
+                    &form_id,
+                    &field_id,
+                    &field_mandatory,
+                    &field_position,
+                    &active,
+                    &user_id.to_string(),
+                ],
+                transaction
+            ).await?;
+            *affected_rows += transaction_result.rows_affected();
+        }
     }
 
     Ok(*affected_rows)

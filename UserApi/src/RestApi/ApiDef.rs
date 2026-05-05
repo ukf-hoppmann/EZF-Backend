@@ -27,7 +27,7 @@
 ///
 /// # Internal Helpers
 ///
-/// - `verifyValidTable`: Ensures only supported tables are used in certain operations.
+/// - `table_validation`: Ensures only supported tables are used in certain operations.
 /// - `extractFunctionNameFromTest`: Extracts the function name for test endpoints.
 /// - `redirectToApiCall`: Redirects to the appropriate API call based on function name and query.
 ///
@@ -67,7 +67,6 @@ use crate::{
             processGetProcessById,
             processGetProcessListByPatientId,
             processGetRecursiveFormByFormId,
-            processGetRecursiveTemplateForm,
             processGetTemplateForm,
             processGetTemplateProcess,
             processGetViewByProcessId,
@@ -121,7 +120,7 @@ pub struct QuerySearch {
     pub(crate) testparams: String,
 }
 
-fn verifyValidTable(query: &'static str) -> Result<(), NetworkResponse> {
+fn table_validation(query: &'static str) -> Result<(), NetworkResponse> {
     let tablename = Common::Net::getUrlQueryValueByKey(
         query,
         &Common::Database::UriQueryKey::Table.to_string()
@@ -135,7 +134,7 @@ fn verifyValidTable(query: &'static str) -> Result<(), NetworkResponse> {
             _ =>
                 Err(
                     NetworkResponse::BadRequest(
-                        "Only 'patients' table is supported for this operation".to_string()
+                        "'patients' table only is supported for this operation".to_string()
                     )
                 ),
         };
@@ -421,7 +420,7 @@ pub fn getTableRowCount(
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -445,7 +444,7 @@ pub fn getTableRowCount(
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -498,7 +497,7 @@ pub fn getPatientList(
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Patient list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -524,7 +523,7 @@ pub fn getPatientList(
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Patient list parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -1085,7 +1084,7 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
 #[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(
-    tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+    tag = "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
 )]
 #[get("/getRecursiveFormByIdTest?<query..>")]
 pub fn getRecursiveFormByIdTest(
@@ -1099,7 +1098,7 @@ pub fn getRecursiveFormByIdTest(
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(
-    tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+    tag = "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
 )]
 #[get("/getRecursiveFormByIdTest?<query..>")]
 pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
@@ -1131,19 +1130,6 @@ pub fn getRecursiveFormById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| false.to_string());
-
-        let isTemplate = isTemplateStr
-            .as_ref()
-            .unwrap()
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
         let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
             NetworkResponse::BadRequest("Missing ID parameter".to_string())
         )?;
@@ -1172,43 +1158,16 @@ pub fn getRecursiveFormById(
             NO_STEP_NEXT_RECURSIVE_VALUE,
         ));
 
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-            result = processGetRecursiveTemplateForm(
-                userIdent,
-                id,
-                formId,
-                parentFormValueId,
-                childFormValueId,
-                isIncludeInactives,
-                recursive_pattern // recursive flag is true for template forms
-            );
-            // processId is meant
-        } else {
-            result = processGetRecursiveFormByFormId(
-                userIdent,
-                id,
-                formId,
-                parentFormValueId,
-                childFormValueId,
-                false,
-                recursive_pattern // recursive flag is true for non-template as well since processValueId is supported in both template and non-template forms
-            );
-            // processValueId is meant
-        }
+        result = processGetRecursiveFormByFormId(
+            userIdent,
+            id,
+            formId,
+            parentFormValueId,
+            childFormValueId,
+            false,
+            recursive_pattern // recursive flag is true for non-template as well since processValueId is supported in both template and non-template forms
+        );
+        // processValueId is meant
 
         returnData = match result {
             Ok(data) => Json(Some(data)),
@@ -1239,19 +1198,6 @@ pub fn getRecursiveFormById(
     if let Some(filter) = query {
         let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| false.to_string());
-
-        let isTemplate = isTemplateStr
-            .as_ref()
-            .unwrap()
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
         let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
             NetworkResponse::BadRequest("Missing ID parameter".to_string())
         )?;
@@ -1281,43 +1227,15 @@ pub fn getRecursiveFormById(
             NO_STEP_NEXT_RECURSIVE_VALUE,
         ));
 
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-            result = processGetRecursiveTemplateForm(
-                userIdent,
-                id,
-                formId,
-                parentFormValueId,
-                childFormValueId,
-                isIncludeInactives,
-                recursive_pattern
-            );
-            // processId is meant
-        } else {
-            result = processGetRecursiveFormByFormId(
-                userIdent,
-                id,
-                formId,
-                parentFormValueId,
-                childFormValueId,
-                false,
-                recursive_pattern
-            );
-            // processValueId is meant
-        }
+        result = processGetRecursiveFormByFormId(
+            userIdent,
+            id,
+            formId,
+            parentFormValueId,
+            childFormValueId,
+            false,
+            recursive_pattern
+        );
 
         returnData = match result {
             Ok(data) => Json(Some(data)),
@@ -1360,7 +1278,7 @@ pub fn getViewByProcessIdRowCount(
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -1386,7 +1304,7 @@ pub fn getViewByProcessIdRowCount(
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Table row count parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -1439,7 +1357,7 @@ pub fn getViewByProcessId(
     crate::RestApi::LogAuthorizedUser(function_name!(), &token);
 
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,
@@ -1468,7 +1386,7 @@ pub fn getViewByProcessId(
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
 
     if query.is_some() {
-        verifyValidTable(to_static_str(query.as_ref().unwrap().clone()))?;
+        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
         Common::Logging::Logger::Log::Dump(
             "Form parameter setting: {}",
             Common::Logging::LogConstants::LOGGERDEF,

@@ -66,6 +66,8 @@ pub(crate) mod SqlScripts {
     const QUERY_FORMLISTBYFORMIDRESULTDATA: &'static str = "formListByFormIdResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &'static str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &'static str = "formValueIdResultData.sql";
+    const QUERY_FORMVALUEIDBYCHILDFORMIDRESULTDATA: &'static str =
+        "formValueIdByChildFormIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &'static str = "processValueIdResultData.sql";
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &'static str = "formIdByFormNameResultData.sql";
     const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &'static str = "formIdByFormValueIdResultData.sql";
@@ -376,6 +378,18 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFormValueIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FORMVALUEIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormValueIdByChildFormIdResultData => {
+                    let ref resourceOption = QueryAssets::get(
+                        QUERY_FORMVALUEIDBYCHILDFORMIDRESULTDATA
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())

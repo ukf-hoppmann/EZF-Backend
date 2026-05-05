@@ -52,19 +52,18 @@ use chrono::{ NaiveDateTime, Timelike };
 use serde::{ Deserialize, Serialize };
 use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
-use Entities::Data::FieldCore::{ EnumOption, FieldOption };
+use Entities::Data::{ FieldCore::{ EnumOption, FieldOption }, FormCore::Form };
 use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) struct ValueContext<'a> {
     pub user_id: &'a str,
-    pub patient_id: &'a mut String,
+    pub patient_id: &'a str,
     pub process_value_id: &'a str,
     pub form_value_id: &'a str,
     pub child_form_value_id: Option<&'a String>,
     pub affected_rows: &'a mut u64,
     pub transaction: &'a dyn Client,
 }
-
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Creator {
@@ -103,12 +102,6 @@ fn create_form_value_tuple(
     (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
 }
 
-pub(crate) fn fetch_form_value_id(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
-) -> String {
-    data.0.clone()
-}
-
 fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
     let utc = chrono::Utc::now();
     let time = chrono::NaiveTime
@@ -120,6 +113,20 @@ fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
     Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
 }
 
+pub(crate) fn required_form_id(form: &Form) -> Result<&String, WeldsError> {
+    form.form_id
+        .as_ref()
+        .ok_or_else(||
+            WeldsError::InsertFailed(format!("- missing form_id for '{}'", form.form_name))
+        )
+}
+
+pub(crate) fn fetch_form_value_id(
+    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
+) -> String {
+    data.0.clone()
+}
+
 pub(crate) async fn fetch_form_value_data(
     new: bool,
     loading: bool,
@@ -127,9 +134,9 @@ pub(crate) async fn fetch_form_value_data(
     form_id: &str,
     form_position: i32,
     user_id: &str,
-    process_id: &mut String,
-    patient_id: &mut String,
-    process_value_id: &mut String,
+    process_id: &str,
+    patient_id: &str,
+    process_value_id: &str,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -139,9 +146,13 @@ pub(crate) async fn fetch_form_value_data(
         QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData
     )?;
 
+    let mut patient_id = patient_id.to_string();
+    let mut process_id = process_id.to_string();
+    let mut process_value_id = process_value_id.to_string();
+
     let process_value_results = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
         &process_value_query,
-        &[patient_id, process_id],
+        &[&patient_id, &process_id],
         transaction
     ).await?;
 
@@ -150,7 +161,7 @@ pub(crate) async fn fetch_form_value_data(
         .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()));
 
     if let Some(found) = found_process_value {
-        *process_value_id = found.id.clone();
+        process_value_id = found.id.clone();
     }
 
     let user_id = &user_id.to_string();
@@ -163,14 +174,14 @@ pub(crate) async fn fetch_form_value_data(
 
         let result = executeAsync(
             insert_process_values_expression,
-            &[process_value_id, patient_id, process_id, &1, user_id, &created_at],
+            &[&process_value_id, &patient_id, &process_id, &1, user_id, &created_at],
             transaction
         ).await?;
         *affected_rows += result.rows_affected();
 
         let refreshed = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
             &process_value_query,
-            &[patient_id, process_id],
+            &[&patient_id, &process_id],
             transaction
         ).await?;
 
@@ -179,18 +190,18 @@ pub(crate) async fn fetch_form_value_data(
                 .iter()
                 .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()))
         {
-            *process_value_id = found.id.clone();
+            process_value_id = found.id.clone();
         }
     } else if let Some(found) = found_process_value {
-        *process_value_id = found.id.clone();
-        *patient_id = found.patientId.clone();
-        *process_id = found.processId.clone();
+        process_value_id = found.id.clone();
+        patient_id = found.patientId.clone();
+        process_id = found.processId.clone();
 
         let current_step = if loading { found.currentStep } else { form_position + 1 };
 
         let result = executeAsync(
             update_process_values_expression,
-            &[process_value_id, patient_id, process_id, &current_step],
+            &[&process_value_id, &patient_id, &process_id, &current_step],
             transaction
         ).await?;
         *affected_rows += result.rows_affected();
@@ -199,9 +210,9 @@ pub(crate) async fn fetch_form_value_data(
             let result = executeAsync(
                 insert_process_values_expression,
                 &[
-                    process_value_id,
-                    patient_id,
-                    process_id,
+                    &process_value_id,
+                    &patient_id,
+                    &process_id,
                     &current_step,
                     user_id,
                     &found.createdAt,
@@ -215,21 +226,21 @@ pub(crate) async fn fetch_form_value_data(
     let form_value_query = get_query_expression(QueryType::QueryFormValueIdResultData)?;
     let mut form_value_results = fetchDataAsync::<FormValueIdResultData>(
         &form_value_query,
-        &[patient_id, process_value_id, form_id],
+        &[&patient_id, &process_value_id, form_id],
         transaction
     ).await?;
 
     if form_value_results.is_empty() {
         let result = executeAsync(
             insert_form_values_expression,
-            &[process_value_id, form_id, patient_id, user_id],
+            &[&process_value_id, form_id, &patient_id, user_id],
             transaction
         ).await?;
         *affected_rows += result.rows_affected();
 
         form_value_results = fetchDataAsync::<FormValueIdResultData>(
             &form_value_query,
-            &[patient_id, process_value_id, form_id],
+            &[&patient_id, &process_value_id, form_id],
             transaction
         ).await?;
     }

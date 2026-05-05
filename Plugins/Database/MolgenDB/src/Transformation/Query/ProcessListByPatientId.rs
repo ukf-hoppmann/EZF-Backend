@@ -1,78 +1,101 @@
-/// Asynchronously creates a list of processes associated with a given patient ID.
+/// Creates a list of processes associated with a given patient ID.
 ///
-/// This function retrieves all processes from the database and, if expressions are provided,
-/// filters them by the patient ID specified in the first expression. It fetches process value
-/// data related to the patient, matches them with the corresponding processes, and populates
-/// the provided repository with detailed process information.
+/// This asynchronous function retrieves process data for a specific patient by:
+/// 1. Extracting the patient ID from the provided `expressions`.
+/// 2. Fetching the SQL query expression for retrieving process value IDs by patient ID.
+/// 3. Reading the process table from the database.
+/// 4. Fetching process value data for the patient.
+/// 5. Mapping the fetched process values to process entities and storing them in the repository.
 ///
 /// # Arguments
-///
-/// * `expressions` - A vector of strings containing query expressions. The first element is expected to be the patient ID.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting process data will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// * `expressions` - A slice of strings, where the first element is expected to be the patient ID.
+/// * `repository` - A mutable reference to the core data repository where results will be stored.
+/// * `connector` - A database client used for executing queries.
 ///
 /// # Returns
-///
 /// Returns a `Result` containing a vector of `DbState<DBProcess>` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
-///
-/// Returns `WeldsError::RowNowFound` if no matching process values are found or if the expressions vector is empty.
+/// Returns `WeldsError::RowNowFound` if the patient ID is missing or no process values are found.
+/// Returns `WeldsError::InsertFailed` if the required SQL script is not found.
+/// Propagates errors from database operations.
 ///
 /// # Example
-///
-/// ```rust
-/// let result = CreateProcessListByPatientId(&expressions, &mut repository, connector).await;
+/// ```ignore
+/// let result = create_process_list_by_patient_id(&expressions, &mut repository, connector).await;
 /// ```
 use crate::{
-    DataAccess::{ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression},
-    InternalData::{process::DBProcess, Scheme::ProcessValueIdByPatientIdResultData},
+    DataAccess::{ ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression },
+    InternalData::{ process::DBProcess, Scheme::ProcessValueIdByPatientIdResultData },
 };
-use serde_json::Value;
-use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::{Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository};
+use Entities::{ Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository };
 use Infrastructure::Datasource::QueryType;
+use serde_json::Value;
+use std::collections::HashMap;
+use welds::{ state::DbState, Client, WeldsError };
 
+pub(crate) async fn create_process_list_by_patient_id(
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
+) -> Result<Vec<DbState<DBProcess>>, WeldsError> {
+    let patient_id = expressions
+        .first()
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::RowNowFound)?;
+
+    let query_expression = GetQueryExpression(
+        &QueryType::QueryProcessValueIdByPatientIdResultData.to_string()
+    ).ok_or_else(|| {
+        WeldsError::InsertFailed(
+            "SQL script 'QueryProcessValueIdByPatientIdResultData' not found".to_string()
+        )
+    })?;
+
+    let processes = readProcessTable(connector).await?;
+
+    let process_values = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
+        &query_expression,
+        &[&patient_id],
+        connector
+    ).await?;
+
+    if process_values.is_empty() {
+        return Err(WeldsError::RowNowFound);
+    }
+
+    let processes_by_id: HashMap<_, _> = processes
+        .iter()
+        .map(|process| (process.id.clone(), process))
+        .collect();
+
+    for process_value in &process_values {
+        let Some(found_process) = processes_by_id.get(&process_value.processId) else {
+            continue;
+        };
+
+        let mut process = Process::default();
+
+        process.process_id = Some(found_process.id.clone());
+        process.process_name = found_process.process_name.clone();
+        process.current_step = Some(process_value.currentStep);
+        process.process_value_id = Some(process_value.id.clone());
+        process.created_at = Value::from(process_value.createdAt.to_string());
+        process.active = Some(process_value.active);
+
+        repository.molgenDbData.push(Box::new(process));
+    }
+
+    Ok(processes)
+}
+
+#[allow(non_snake_case)]
 pub(crate) async fn CreateProcessListByPatientId(
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<DBProcess>>, WeldsError> {
-    let processes = readProcessTable(connector).await?;
-
-    if !expressions.is_empty() {
-        let patientId = expressions[0].to_lowercase().trim().to_string();
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
-                .unwrap();
-        let processValues = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
-            &expression,
-            &[&patientId],
-            connector,
-        )
-        .await?;
-
-        if !processValues.is_empty() {
-            for processValue in processValues.iter() {
-                let processId = processValue.processId.clone();
-                let foundProcessOption =
-                    processes.iter().enumerate().find(|s| *s.1.id == processId);
-                if let Some(foundProcess) = foundProcessOption {
-                    let mut process = Box::new(Process::default());
-                    process.process_id = Some(foundProcess.1.id.clone());
-                    process.process_name = foundProcess.1.process_name.clone();
-                    process.current_step = Some(processValue.currentStep);
-                    process.process_value_id = Some(processValue.id.clone());
-                    process.created_at = Value::from(processValue.createdAt.to_string());
-                    process.active = Some(processValue.active);
-                    repository.molgenDbData.push(process);
-                }
-            }
-
-            return Ok(processes);
-        }
-    }
-
-    Err(WeldsError::RowNowFound)
+    connector: &dyn Client
+) -> Result<Vec<DbState<DBProcess>>, WeldsError> {
+    create_process_list_by_patient_id(expressions.as_slice(), repository.as_mut(), connector).await
 }

@@ -100,7 +100,7 @@ impl OdbcSupportedType for AggregatedPatientCountResultData {
 //     }
 // }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientResultData")]
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
@@ -130,7 +130,7 @@ impl OdbcSupportedType for PatientResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
     pub id: Option<String>,
@@ -163,7 +163,7 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formListByFormIdResultData")]
 pub(crate) struct FormListByFormIdResultData {
     #[welds(primary_key)]
@@ -201,7 +201,7 @@ impl OdbcSupportedType for FormListByFormIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formListByProcessIdResultData")]
 pub(crate) struct FormListByProcessIdResultData {
     #[welds(primary_key)]
@@ -247,7 +247,7 @@ impl OdbcSupportedType for FormListByProcessIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldListResultData")]
 pub(crate) struct FieldListResultData {
     #[welds(primary_key)]
@@ -297,7 +297,7 @@ impl OdbcSupportedType for FieldListResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "enumOptionsResultData")]
 pub(crate) struct EnumOptionsResultData {
     #[welds(primary_key)]
@@ -335,7 +335,7 @@ impl OdbcSupportedType for EnumOptionsResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldOptionResultData")]
 pub(crate) struct FieldOptionResultData {
     #[welds(primary_key)]
@@ -373,7 +373,7 @@ impl OdbcSupportedType for FieldOptionResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldOptionsResultData")]
 pub(crate) struct FieldOptionsResultData {
     #[welds(primary_key)]
@@ -407,7 +407,7 @@ impl OdbcSupportedType for FieldOptionsResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldOptionsByFormIdResultData")]
 pub(crate) struct _FieldOptionsByFormIdResultData {
     #[welds(primary_key)]
@@ -445,7 +445,7 @@ impl OdbcSupportedType for _FieldOptionsByFormIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processformByIdResultData")]
 pub(crate) struct ProcessformByIdResultData {
     #[welds(primary_key)]
@@ -472,7 +472,7 @@ impl OdbcSupportedType for ProcessformByIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processIdByProcessNameResultData")]
 pub(crate) struct ProcessIdByProcessNameResultData {
     #[welds(primary_key)]
@@ -498,7 +498,7 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formIdResultData")]
 pub(crate) struct FormIdResultData {
     #[welds(primary_key)]
@@ -524,7 +524,7 @@ impl OdbcSupportedType for FormIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldIdResultData")]
 pub(crate) struct FieldIdResultData {
     #[welds(primary_key)]
@@ -550,7 +550,7 @@ impl OdbcSupportedType for FieldIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdResultData")]
 pub(crate) struct ProcessValueIdResultData {
     #[welds(primary_key)]
@@ -606,7 +606,7 @@ impl OdbcSupportedType for ProcessValueIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdByPatientIdResultData")]
 pub(crate) struct ProcessValueIdByPatientIdResultData {
     #[welds(primary_key)]
@@ -662,7 +662,7 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdByPatientAndProcessIdResultData")]
 pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     #[welds(primary_key)]
@@ -717,7 +717,7 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
         Ok(this)
     }
 }
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formValueIdResultData")]
 pub(crate) struct FormValueIdResultData {
     #[welds(primary_key)]
@@ -748,7 +748,7 @@ impl OdbcSupportedType for FormValueIdResultData {
 
 // -- Values ----------------
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "enumOptionResultData")]
 pub(crate) struct EnumOptionResultData {
     #[welds(primary_key)]
@@ -782,7 +782,7 @@ impl OdbcSupportedType for EnumOptionResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "childFormValueResultData")]
 pub(crate) struct ChildFormValueResultData {
     #[welds(primary_key)]
@@ -820,7 +820,7 @@ impl OdbcSupportedType for ChildFormValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "textValueResultData")]
 pub(crate) struct TextValueResultData {
     #[welds(primary_key)]
@@ -854,7 +854,7 @@ impl OdbcSupportedType for TextValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "numberValueResultData")]
 pub(crate) struct NumberValueResultData {
     #[welds(primary_key)]
@@ -888,7 +888,7 @@ impl OdbcSupportedType for NumberValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "datetimeValueResultData")]
 pub(crate) struct DatetimeValueResultData {
     #[welds(primary_key)]
@@ -935,7 +935,7 @@ impl OdbcSupportedType for DatetimeValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "booleanValueResultData")]
 pub(crate) struct BooleanValueResultData {
     #[welds(primary_key)]

@@ -111,14 +111,6 @@ fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
     })
 }
 
-fn required_form_id(form: &Form) -> Result<&String, WeldsError> {
-    form.form_id
-        .as_ref()
-        .ok_or_else(||
-            WeldsError::InsertFailed(format!("- missing form_id for '{}'", form.form_name))
-        )
-}
-
 fn required_process_id(process: &Process) -> Result<&String, WeldsError> {
     process.process_id
         .as_ref()
@@ -169,7 +161,7 @@ async fn insert_dataset(
     process: &mut Process,
     user_id: &str,
     affected_rows: &mut u64,
-    patient_id: &mut String,
+    patient_id: &str,
     insert_process_expression: &str,
     insert_form_expression: &str,
     insert_process_forms_expression: &str,
@@ -222,7 +214,7 @@ async fn insert_child_forms(
     pivot_field_id: &str,
     user_id: &str,
     affected_rows: &mut u64,
-    patient_id: &mut String,
+    patient_id: &str,
     process_value_id: &str,
     form_value_id: &str,
     insert_form_expression: &str,
@@ -234,18 +226,6 @@ async fn insert_child_forms(
     update_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    // for form in forms.iter_mut() {
-    //     if let Some(form_id) = form.form_id.as_ref() {
-    //         update_form_form_fields(
-    //             pivot_field_id,
-    //             form_id,
-    //             affected_rows,
-    //             update_form_form_fields_expression,
-    //             transaction
-    //         ).await?;
-    //     }
-    // }
-
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, insert_form_expression, transaction).await?;
 
@@ -294,7 +274,14 @@ async fn insert_child_forms(
             transaction,
         };
 
-        insert_values(loading, form, parent_form_id, Some(pivot_field_id), &mut value_ctx).await?;
+        let pivot_field_id = Some(pivot_field_id.to_string());
+        insert_values(
+            loading,
+            form,
+            parent_form_id,
+            pivot_field_id.as_ref(),
+            &mut value_ctx
+        ).await?;
     }
 
     Ok(*affected_rows)
@@ -305,7 +292,7 @@ async fn insert_forms(
     process: &mut Process,
     user_id: &str,
     affected_rows: &mut u64,
-    patient_id: &mut String,
+    patient_id: &str,
     insert_form_expression: &str,
     insert_process_forms_expression: &str,
     insert_field_expression: &str,
@@ -539,7 +526,7 @@ pub(crate) async fn insert_fields(
     form: &mut Form,
     user_id: &str,
     affected_rows: &mut u64,
-    patient_id: &mut String,
+    patient_id: &str,
     process_value_id: &str,
     form_value_id: &str,
     insert_form_expression: &str,
@@ -551,118 +538,114 @@ pub(crate) async fn insert_fields(
     update_form_form_fields_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let form_id = required_form_id(form)?.clone();
+    let form_id = super::required_form_id(form)?.clone();
 
-    let form_fields = form.form_fields
-        .as_mut()
-        .ok_or_else(|| {
-            WeldsError::InsertFailed(format!("- form '{}' has no form_fields", form.form_name))
-        })?;
+    if let Some(form_fields) = form.form_fields.as_mut() {
+        let user_id_string = user_id.to_string();
 
-    let user_id_string = user_id.to_string();
+        for (field_position, field) in form_fields.iter_mut().enumerate() {
+            let field_name = field.field_name.clone();
+            let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
+            let field_type = field.field_type.clone();
+            let field_abbreviation = field.field_abbreviation
+                .clone()
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
+            let field_mandatory = field.field_mandatory.unwrap_or(false);
+            let active = *field.active.get_or_insert(true);
 
-    for (field_position, field) in form_fields.iter_mut().enumerate() {
-        let field_name = field.field_name.clone();
-        let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
-        let field_type = field.field_type.clone();
-        let field_abbreviation = field.field_abbreviation
-            .clone()
-            .unwrap_or_else(|| Uuid::new_v4().to_string());
-        let field_mandatory = field.field_mandatory.unwrap_or(false);
-        let active = *field.active.get_or_insert(true);
+            let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
+            let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
-        let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
-        let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
+            let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
+            let existing_fields = fetchDataAsync::<FieldIdResultData>(
+                &expression,
+                &[&field_name, &field_type],
+                transaction
+            ).await?;
 
-        let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
-        let existing_fields = fetchDataAsync::<FieldIdResultData>(
-            &expression,
-            &[&field_name, &field_type],
-            transaction
-        ).await?;
+            let field_id = if let Some(existing) = existing_fields.first() {
+                existing.fieldId.clone()
+            } else {
+                field.field_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string())
+            };
 
-        let field_id = if let Some(existing) = existing_fields.first() {
-            existing.fieldId.clone()
-        } else {
-            field.field_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string())
-        };
+            field.field_id = Some(field_id.clone());
 
-        field.field_id = Some(field_id.clone());
+            let result = executeAsync(
+                insert_field_expression,
+                &[
+                    &field_id,
+                    &field_name,
+                    &field_label,
+                    &field_abbreviation,
+                    &field_type,
+                    &active,
+                    &user_id_string,
+                ],
+                transaction
+            ).await?;
+            *affected_rows += result.rows_affected();
 
-        let result = executeAsync(
-            insert_field_expression,
-            &[
-                &field_id,
-                &field_name,
-                &field_label,
-                &field_abbreviation,
-                &field_type,
-                &active,
-                &user_id_string,
-            ],
-            transaction
-        ).await?;
-        *affected_rows += result.rows_affected();
-
-        if let Ok(field_kind) = field_type.to_uppercase().parse::<KindOfFieldType>() {
-            match field_kind {
-                KindOfFieldType::ENUM => {
-                    *affected_rows += super::import_enum_options(
-                        insert_enum_option_expression,
-                        &field_id,
-                        &form_id,
-                        &user_id_string,
-                        enum_options.as_mut(),
-                        transaction
-                    ).await?;
-                }
-                KindOfFieldType::FORM => {
-                    *affected_rows += super::import_field_options(
-                        insert_field_option_expression,
-                        &field_id,
-                        &form_id,
-                        &user_id_string,
-                        field_options.as_mut(),
-                        transaction
-                    ).await?;
-
-                    if let Some(forms) = field.field_child_forms.as_mut() {
-                        let parent_form_id = Some(&form_id);
-
-                        Box::pin(
-                            insert_child_forms(
-                                loading,
-                                forms,
-                                parent_form_id,
-                                &field_id,
-                                user_id,
-                                affected_rows,
-                                patient_id,
-                                process_value_id,
-                                form_value_id,
-                                insert_form_expression,
-                                insert_field_expression,
-                                insert_enum_option_expression,
-                                insert_field_option_expression,
-                                insert_form_field_expression,
-                                insert_form_form_fields_expression,
-                                update_form_form_fields_expression,
-                                transaction
-                            )
+            if let Ok(field_kind) = field_type.to_uppercase().parse::<KindOfFieldType>() {
+                match field_kind {
+                    KindOfFieldType::ENUM => {
+                        *affected_rows += super::import_enum_options(
+                            insert_enum_option_expression,
+                            &field_id,
+                            &form_id,
+                            &user_id_string,
+                            enum_options.as_mut(),
+                            transaction
                         ).await?;
                     }
-                }
-                _ => {}
-            }
-        }
+                    KindOfFieldType::FORM => {
+                        *affected_rows += super::import_field_options(
+                            insert_field_option_expression,
+                            &field_id,
+                            &form_id,
+                            &user_id_string,
+                            field_options.as_mut(),
+                            transaction
+                        ).await?;
 
-        let field_position = field_position as i32;
-        let result = executeAsync(
-            insert_form_field_expression,
-            &[&form_id, &field_id, &field_mandatory, &field_position, &active, &user_id_string],
-            transaction
-        ).await?;
-        *affected_rows += result.rows_affected();
+                        if let Some(forms) = field.field_child_forms.as_mut() {
+                            let parent_form_id = Some(&form_id);
+
+                            Box::pin(
+                                insert_child_forms(
+                                    loading,
+                                    forms,
+                                    parent_form_id,
+                                    &field_id,
+                                    user_id,
+                                    affected_rows,
+                                    patient_id,
+                                    process_value_id,
+                                    form_value_id,
+                                    insert_form_expression,
+                                    insert_field_expression,
+                                    insert_enum_option_expression,
+                                    insert_field_option_expression,
+                                    insert_form_field_expression,
+                                    insert_form_form_fields_expression,
+                                    update_form_form_fields_expression,
+                                    transaction
+                                )
+                            ).await?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+
+            let field_position = field_position as i32;
+            let result = executeAsync(
+                insert_form_field_expression,
+                &[&form_id, &field_id, &field_mandatory, &field_position, &active, &user_id_string],
+                transaction
+            ).await?;
+            *affected_rows += result.rows_affected();
+        }
     }
 
     Ok(*affected_rows)
@@ -672,7 +655,7 @@ pub(crate) async fn insert_values(
     loading: bool,
     form: &Form,
     parent_form_id: Option<&String>,
-    pivot_field_id: Option<&str>,
+    pivot_field_id: Option<&String>,
     ctx: &mut ValueContext<'_>
 ) -> Result<(), WeldsError> {
     let form_id = form.form_id
@@ -688,7 +671,7 @@ pub(crate) async fn insert_values(
         let field_id = pivot_field_id.ok_or_else(||
             WeldsError::InsertFailed("Missing pivot field ID".to_string())
         )?;
-        let field_id_string = field_id.to_string();
+        let field_id_string = field_id;
 
         *ctx.affected_rows += crate::Transformation::Write::DBImport::insert_form_form_values(
             ctx.patient_id,
@@ -1019,7 +1002,7 @@ pub(crate) async fn insert_values(
 pub(crate) async fn import_process_dataset(
     json: &str,
     loading: bool,
-    patient_id: &mut String,
+    patient_id: &str,
     user_id: &str,
     insert_process_expression: &str,
     insert_form_expression: &str,
