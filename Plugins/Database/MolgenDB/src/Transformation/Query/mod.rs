@@ -1,40 +1,36 @@
-/// Retrieves the child forms associated with a given form value and process context.
+/// Provides various query-related modules and utility functions for database transformations.
 ///
-/// This asynchronous function fetches child forms by performing the following steps:
-/// 1. Executes a query to obtain child form value results based on the provided `formId`, `patientId`, `processValueId`, and `formValueId`.
-/// 2. For each child form value result, retrieves the corresponding child form ID.
-/// 3. Constructs query parameters and invokes a recursive function to build the form structure.
-/// 4. Converts the resulting repository data into `Form` objects and collects them into a result vector.
+/// # Modules
+/// - `DBExport`: Handles database export functionality.
+/// - `Entities`: Contains entity definitions and related logic.
+/// - `FormFieldsByFormId`: Queries form fields by form ID.
+/// - `FormListByProcessId`: Retrieves form lists by process ID.
+/// - `Patientlist`: Manages patient list queries.
+/// - `ProcessListByPatientId`: Retrieves process lists by patient ID.
+/// - `ProcessListTemplate`: Handles process list templates.
+/// - `RecursiveFormFieldsByFormId`: Recursively queries form fields by form ID.
+/// - `PatientRowCount`: Counts patient rows.
+/// - `UserGroups`: Manages user group queries.
+/// - `ViewProcessValuesByProcessId`: Views process values by process ID.
+/// - `ViewProcessValuesByProcessIdRowCount`: Counts process value rows by process ID.
 ///
-/// # Arguments
-/// * `username` - The username of the requesting user.
-/// * `formId` - The ID of the parent form.
-/// * `formValueId` - The value ID of the parent form.
-/// * `patientId` - The ID of the patient associated with the forms.
-/// * `processValueId` - The value ID of the process context.
-/// * `processes` - A vector of process states relevant to the query.
-/// * `includeInactives` - Whether to include inactive forms in the result.
-/// * `connector` - The database client used for executing queries.
+/// # Enums
+/// - `CounterFunctions`: Enumerates available counter functions for queries.
+/// - `UriFilterTableKey`: Enumerates URI filter table keys for sorting, filtering, and pagination.
+/// - `ChildFormPivotId`: Represents a pivot identifier for child forms, either by form ID or field ID.
 ///
-/// # Returns
-/// Returns a `Result` containing an `Option<Vec<Form>>` with the found child forms, or a `WeldsError` on failure.
+/// # Constants
+/// - `STATIC_COLUMN_LABEL`: Label used for static columns.
 ///
-/// # Errors
-/// Returns an error if any of the database queries or data conversions fail.
+/// # Functions
+/// - `parse_bool_flag(value: &str) -> bool`: Parses a string flag into a boolean value.
+/// - `row_not_found() -> WeldsError`: Returns a `RowNowFound` error.
+/// - `HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValueId: &str) -> bool`: Checks for errors in parent and child forms based on form value IDs.
+/// - `GetChildFormsRecursivly(...) -> anyhow::Result<Option<Vec<Form>>, WeldsError>`:
+///   Asynchronously retrieves child forms recursively, either by process or template, depending on the provided parameters. Handles both process-based and template-based queries, fetching child forms and their associated data recursively.
 ///
-/// # Example
-/// ```ignore
-/// let child_forms = GetChildForms(
-///     "user1",
-///     &form_id,
-///     &form_value_id,
-///     &patient_id,
-///     &process_value_id,
-///     &processes,
-///     false,
-///     &connector,
-/// ).await?;
-/// ```
+/// # Usage
+/// This module is intended for internal use within the database transformation layer, providing utility functions and query logic for form and process data retrieval and validation.
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
@@ -56,7 +52,6 @@ use ::Entities::{
 use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
-
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{ Scheme::{ ChildFormValueResultData, FormIdResultData }, process::DBProcess },
