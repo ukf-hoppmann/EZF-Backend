@@ -91,7 +91,7 @@ impl IDynamic for ViewByProcess {
 
 #[typetag::serde]
 impl IData for ViewByProcess {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::ViewByProcess
     }
 

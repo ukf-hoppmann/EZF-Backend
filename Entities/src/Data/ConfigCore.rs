@@ -25,11 +25,11 @@
 /// # Methods
 /// - `to_json`: Serializes the configuration to a JSON string.
 /// - `findMappedValue`: Finds a mapped value in the provided search map based on the input value.
-use crate::Data::ConfigMapper::{find_keys_for_value, MappingKey};
-use crate::Interfaces::{IData::IData, KindOfDataType};
-use serde::{Deserialize, Serialize};
-use serde_json::{error, Error};
-use std::{any::Any, collections::HashMap};
+use crate::Data::ConfigMapper::{ find_keys_for_value, MappingKey };
+use crate::Interfaces::{ IData::IData, KindOfDataType };
+use serde::{ Deserialize, Serialize };
+use serde_json::{ error, Error };
+use std::{ any::Any, collections::HashMap };
 use uuid::Uuid;
 use Common::Helper::vectorize;
 use Common::Helper::Functions::to_static_str;
@@ -79,10 +79,12 @@ impl MainConfig {
     pub fn findMappedValue(
         &self,
         inputvalue: &str,
-        searchmap: &HashMap<MappingKey, String>,
+        searchmap: &HashMap<MappingKey, String>
     ) -> Option<&'static str> {
-        let foundkeys =
-            find_keys_for_value(&self.function_modules, inputvalue.to_lowercase().as_str());
+        let foundkeys = find_keys_for_value(
+            &self.function_modules,
+            inputvalue.to_lowercase().as_str()
+        );
 
         let indexOption = foundkeys
             .iter()
@@ -138,7 +140,7 @@ impl IDynamic for ConfigCore {
 
 #[typetag::serde]
 impl IData for ConfigCore {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::ConfigCore
     }
 

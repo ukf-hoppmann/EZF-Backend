@@ -1,3 +1,4 @@
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 /// Represents the response for a database load operation, containing an optional repository.
 ///
 /// # Fields
@@ -28,12 +29,9 @@
 ///
 /// # Usage
 /// This struct is used internally to encapsulate the result of a database load operation, providing a unified interface for accessing repositories and handling errors.
-#[cfg(feature = "no_cache_support")]
-use crate::{ logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable };
+use crate::{ logErrorMessage };
 #[cfg(feature = "support_cache")]
 use crate::{
-    logErrorMessage,
-    DataAccess::ProcessReader::ProcessReader::readProcessTable,
     Filtering::CachedFilterManager::cache_factory::SingletonReader,
     Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader,
 };
@@ -106,7 +104,7 @@ async fn load_form_list_by_process_id(
     repository: &mut Box<CoreDataRepository>,
     transaction: &dyn Client
 ) -> Result<(), WeldsError> {
-    let processes = readProcessTable(transaction).await?;
+    let processes = read_process_table(transaction).await?;
     crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
         &processes,
         &request.queries,
@@ -121,7 +119,7 @@ async fn load_form_fields_by_form_id(
     repository: &mut Box<CoreDataRepository>,
     transaction: &dyn Client
 ) -> Result<(), WeldsError> {
-    let processes = readProcessTable(transaction).await?;
+    let processes = read_process_table(transaction).await?;
     let (username, queries) = parse_user_query(&request.queries)?;
 
     crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
@@ -139,10 +137,10 @@ async fn load_recursive_form_fields_by_form_id(
     repository: &mut Box<CoreDataRepository>,
     transaction: &dyn Client
 ) -> Result<(), WeldsError> {
-    let processes = readProcessTable(transaction).await?;
+    let processes = read_process_table(transaction).await?;
     let (username, queries) = parse_user_query(&request.queries)?;
 
-    crate::Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId(
+    crate::Transformation::Query::RecursiveFormFieldsByFormId::create_recursive_form_fields_by_form_id(
         &username,
         &processes,
         &queries,

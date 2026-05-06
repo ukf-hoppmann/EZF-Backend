@@ -27,18 +27,20 @@ use function_name::named;
 use Common::Helper::Functions::readfiletostring;
 use Entities::{
     Data::{
-        ConfigCore::{ConfigCore, MainConfig},
+        ConfigCore::{ ConfigCore, MainConfig },
         PatientCore::PatientCore,
-        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore},
+        UserGroupsConfigCore::{ UserGroupsConfig, UserGroupsConfigCore },
     },
-    Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType},
+    Interfaces::{ IData::IData, IDataRepository::IDataRepository, KindOfRepoType },
     Repositories::{
-        ConfigRepository::ConfigRepository, ConfigUserGroupRepository::ConfigUserGroupRepository,
-        CoreDataRepository::CoreDataRepository, TestRepository::TestRepository,
+        ConfigRepository::ConfigRepository,
+        ConfigUserGroupRepository::ConfigUserGroupRepository,
+        CoreDataRepository::CoreDataRepository,
+        TestRepository::TestRepository,
     },
 };
 use UseCases::{
-    Interfaces::{IRequest::IRequest, IResponse::IResponse},
+    Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadFileRequest::LoadFileRequest,
 };
 
@@ -66,7 +68,7 @@ impl LoadFileResponse {
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("LoadFileResponse::".to_string() + function_name!())],
+            &[&("LoadFileResponse::".to_string() + function_name!())]
         );
 
         let mut this = LoadFileResponse::default();
@@ -95,9 +97,10 @@ impl LoadFileResponse {
                             if let Ok(config) = configResult {
                                 let mut configCore = ConfigCore::default();
                                 configCore.mainConfig = config;
-                                repository
-                                    .settingsMap
-                                    .insert(configCore.getType(), Box::new(configCore));
+                                repository.settingsMap.insert(
+                                    configCore.get_type(),
+                                    Box::new(configCore)
+                                );
                             }
                         }
                     }
@@ -112,9 +115,10 @@ impl LoadFileResponse {
                             if let Ok(config) = configResult {
                                 let mut configCore = UserGroupsConfigCore::default();
                                 configCore.userGroupsConfig = config;
-                                repository
-                                    .settingsMap
-                                    .insert(configCore.getType(), Box::new(configCore));
+                                repository.settingsMap.insert(
+                                    configCore.get_type(),
+                                    Box::new(configCore)
+                                );
                             }
                         }
                     }

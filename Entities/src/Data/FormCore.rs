@@ -33,7 +33,7 @@ pub struct Form {
     #[serde(rename = "parent_form_value_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_form_value_id: Option<String>,
-    #[serde(rename = "child_form_value_id")]
+    #[serde(rename = "form_value_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub child_form_value_id: Option<String>,
     #[serde(rename = "form_position")]
@@ -73,7 +73,7 @@ impl IDynamic for Form {
 
 #[typetag::serde]
 impl IData for Form {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::Form
     }
 

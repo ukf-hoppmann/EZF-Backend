@@ -43,6 +43,7 @@
 //! - Uses `serde` for JSON deserialization.
 //! - Integrates with custom modules for data access, internal data structures, and transformation logic.
 use std::future::Future;
+use crate::DataAccess::get_query_expression;
 use crate::InternalData::Scheme::{ FieldIdResultData, FormIdResultData };
 use crate::Transformation::Query::Entities::BooleanValue::GetBoolValue;
 use crate::Transformation::Query::Entities::DatetimeValue::{ GetDateValue, GetDatetimeValue };
@@ -61,7 +62,6 @@ use crate::Transformation::Write::Entities::FieldOptionValue::{
 use crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue;
 use crate::Transformation::Write::Entities::TextValue::InvalidateTextValue;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         Scheme::{ ProcessIdByProcessNameResultData, ProcessformByIdResultData },
@@ -103,12 +103,6 @@ fn _is_empty_value(v: &serde_json::Value) -> bool {
             .as_str()
             .map(|s| s.trim().is_empty())
             .unwrap_or(false)
-}
-
-fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
-    })
 }
 
 fn required_process_id(process: &Process) -> Result<&String, WeldsError> {

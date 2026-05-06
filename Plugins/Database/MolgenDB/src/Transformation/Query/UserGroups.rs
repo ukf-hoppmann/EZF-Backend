@@ -109,7 +109,7 @@ pub(crate) async fn InitUserGroupsConfiguration(
         if ConfigUsergroupFactory::rebuildUserGroups(usergroups, true) {
             let mut configCore = UserGroupsConfigCore::default();
             configCore.userGroupsConfig = usergroups.clone();
-            repository.settingsMap.insert(configCore.getType(), Box::new(configCore));
+            repository.settingsMap.insert(configCore.get_type(), Box::new(configCore));
         }
     }
 

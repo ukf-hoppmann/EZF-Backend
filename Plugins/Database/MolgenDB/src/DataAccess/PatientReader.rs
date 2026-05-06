@@ -16,38 +16,38 @@
 ///
 /// # Example
 ///
-/// ```rust
-/// let patients = readPatientTable("id", "123", &connector).await?;
+/// ```ignore
+/// let patients = read_patient_table("id", "123", &connector).await?;
 /// ```
 pub(crate) mod PatientReader {
     use crate::{
-        Filtering::CachedFilterManager::{ SELECT_TABLE_PART },
+        Filtering::CachedFilterManager::SELECT_TABLE_PART,
         InternalData::patient::DBPatient,
     };
-    use dyn_fmt::AsStrFormatExt;
-    use welds::{ state::DbState, Client, WeldsError };
     use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
+    use dyn_fmt::AsStrFormatExt;
     use Infrastructure::Datasource::VerifiedTables;
+    use welds::{ state::DbState, Client, WeldsError };
 
-    const SELECT_WITH_TABLE_PART: &'static str = "WITH foundItems AS ({})";
-    const SELECT_EXTENSION_TABLE_PART: &'static str = "SELECT DISTINCT * FROM foundItems";
+    const SELECT_WITH_TABLE_PART: &str = "WITH foundItems AS ({})";
+    const SELECT_EXTENSION_TABLE_PART: &str = "SELECT DISTINCT * FROM foundItems";
 
-    pub(crate) async fn readPatientTable(
+    fn build_patient_query(column: &str, elements: &str) -> String {
+        let table_name = VerifiedTables::PATIENTS.to_string().to_lowercase();
+
+        let sql_table_part = SELECT_TABLE_PART.format(&[&table_name, column, elements]);
+        let sql_expression = SELECT_WITH_TABLE_PART.format(&[&sql_table_part]);
+
+        format!("{sql_expression}\n{SELECT_EXTENSION_TABLE_PART}")
+    }
+
+    pub(crate) async fn read_patient_table(
         column: &str,
         elements: &str,
         connector: &dyn Client
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
-        let sqlTablePart = SELECT_TABLE_PART.format(
-            &[&VerifiedTables::PATIENTS.to_string().to_lowercase(), column, elements]
-        );
+        let query = build_patient_query(column, elements);
 
-        let sqlExpression = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
-        let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
-
-        let patients = ReadAllTableDataForUserGroup::<DBPatient>(
-            &format!("{}\n{}", sqlExpression, sqlExtension),
-            connector
-        ).await?;
-        Ok(patients)
+        ReadAllTableDataForUserGroup::<DBPatient>(&query, connector).await
     }
 }

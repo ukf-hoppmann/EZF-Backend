@@ -7,18 +7,12 @@
 ///
 /// Provides serialization and deserialization via Serde, and utility functions for
 /// JSON conversion and mapped value lookup.
-use crate::{
-    Data::ConfigMapper::MappingKey,
-    Interfaces::{IData::IData, KindOfDataType},
-};
-use serde::{Deserialize, Serialize};
-use serde_json::{error, Error};
-use std::{any::Any, collections::HashMap};
+use crate::{ Data::ConfigMapper::MappingKey, Interfaces::{ IData::IData, KindOfDataType } };
+use serde::{ Deserialize, Serialize };
+use serde_json::{ error, Error };
+use std::{ any::Any, collections::HashMap };
 use uuid::Uuid;
-use Common::{
-    Helper::{vectorize, Functions::to_static_str},
-    Interfaces::IDynamic::IDynamic,
-};
+use Common::{ Helper::{ vectorize, Functions::to_static_str }, Interfaces::IDynamic::IDynamic };
 
 pub const ROLE_EZF: &'static str = "ROL-ACL-EZFINDINGS-EZFUser";
 pub const ROLE_ONCO: &'static str = "ROL-ACL-EZFINDINGS-EZF-MV_Onco";
@@ -68,10 +62,11 @@ impl UserGroupsConfig {
         for item in searchMap.iter() {
             usernames.push(format!("{},{}", item.0.key.clone(), workingUserGroup));
             for alternate in &alternateSearchMaps {
-                if alternate
-                    .iter()
-                    .find(|s| s.0.key.eq(&workingUserIdent))
-                    .is_some()
+                if
+                    alternate
+                        .iter()
+                        .find(|s| s.0.key.eq(&workingUserIdent))
+                        .is_some()
                 {
                     for i in alternate.iter() {
                         usernames.push(format!("{},{}", i.0.key.clone(), i.1.clone()));
@@ -125,7 +120,7 @@ impl IDynamic for UserGroupsConfigCore {
 
 #[typetag::serde]
 impl IData for UserGroupsConfigCore {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::UserGroupsConfigCore
     }
 

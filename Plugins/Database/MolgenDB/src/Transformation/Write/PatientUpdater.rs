@@ -1,12 +1,27 @@
-use std::collections::BTreeSet;
-
-/// This module imports necessary components for patient update operations:
-/// - `GetQueryExpression` and `GetWriteExpression` from `DataAccess::SqlScripts` for handling SQL queries and write expressions.
-/// - `DBUser` from `InternalData::users` for user-related database operations.
-/// - `PatientIdentifierListResultData` from `InternalData::Scheme` for managing patient identifier list results.
+/// Saves or updates a patient record in the database, including patient identifiers.
+///
+/// # Arguments
+///
+/// * `isNew` - Indicates whether the patient is new (`true`) or existing (`false`).
+/// * `patient` - A mutable reference to the `PatientCore` struct representing the patient data.
+/// * `userId` - The ID of the user performing the operation.
+/// * `insertPatientExpression` - SQL expression for inserting a new patient.
+/// * `updatePatientExpression` - SQL expression for updating an existing patient.
+/// * `insertPatientIdentifierExpression` - SQL expression for inserting a new patient identifier.
+/// * `updatePatientIdentifierExpression` - SQL expression for updating an existing patient identifier.
+/// * `affectedRows` - A mutable reference to the count of affected rows.
+/// * `transaction` - A reference to the database transaction client.
+///
+/// # Returns
+///
+/// Returns the total number of affected rows as a `Result<u64, WeldsError>`.
+///
+/// # Errors
+///
+/// Returns a `WeldsError` if any database operation fails or if the date format is invalid.
 use crate::{
     DataAccess::{
-        PatientReader::PatientReader::readPatientTable,
+        PatientReader::PatientReader::read_patient_table,
         SqlScripts::{ GetQueryExpression, GetWriteExpression },
     },
     Filtering::CachedFilterManager::CREATED_BY_COLUMN,
@@ -15,6 +30,7 @@ use crate::{
 };
 use anyhow::anyhow;
 use dyn_fmt::AsStrFormatExt;
+use std::collections::BTreeSet;
 use base64::{ engine::general_purpose, Engine };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
@@ -238,7 +254,7 @@ pub(crate) async fn InsertOrUpdatePatient(
             }
 
             let ref elements = CreateUserGroupIds(usergroupSupport, username, transaction).await?;
-            let result = readPatientTable(CREATED_BY_COLUMN, elements, transaction).await?;
+            let result = read_patient_table(CREATED_BY_COLUMN, elements, transaction).await?;
 
             let foundPatient = result.iter().find(|p| p.id.eq(patient.id.as_ref().unwrap()));
 

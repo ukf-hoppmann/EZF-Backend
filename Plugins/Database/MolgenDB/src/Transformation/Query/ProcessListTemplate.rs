@@ -21,7 +21,7 @@
 ///
 /// Returns a `WeldsError` if reading the process table fails.
 use crate::{
-    DataAccess::ProcessReader::ProcessReader::readProcessTable,
+    DataAccess::ProcessReader::ProcessReader::read_process_table,
     InternalData::process::DBProcess,
 };
 use Entities::{ Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository };
@@ -39,7 +39,7 @@ pub(crate) async fn create_template_process_list(
         .and_then(|(_, include_inactives)| include_inactives.trim().parse::<bool>().ok())
         .unwrap_or(false);
 
-    let processes = readProcessTable(connector).await?;
+    let processes = read_process_table(connector).await?;
 
     let filtered_processes = if include_inactives {
         latest_process_by_name(processes)

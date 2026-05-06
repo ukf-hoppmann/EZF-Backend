@@ -1,7 +1,7 @@
 /// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or type from the `Interfaces` module.
 /// These imports are used to provide data interface abstractions and data type categorization within this module.
-use crate::Interfaces::{IData::IData, KindOfDataType};
-use serde::{Deserialize, Serialize};
+use crate::Interfaces::{ IData::IData, KindOfDataType };
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;
 use uuid::Uuid;
@@ -47,7 +47,7 @@ impl IDynamic for ResultData {
 
 #[typetag::serde]
 impl IData for ResultData {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::ResultData
     }
 

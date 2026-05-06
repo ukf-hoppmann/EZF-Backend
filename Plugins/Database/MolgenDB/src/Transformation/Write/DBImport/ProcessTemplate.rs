@@ -29,7 +29,7 @@
 /// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    DataAccess::{ SqlScripts::{ GetWriteExpression }, get_query_expression },
     InternalData::{
         KindOfFieldType,
         Scheme::{ FieldIdResultData, FormIdResultData, ProcessformByIdResultData },
@@ -149,12 +149,6 @@ fn parse_insert_expressions(
     };
 
     Ok((encoded_json, parsed))
-}
-
-fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
-    })
 }
 
 async fn upsert_form(

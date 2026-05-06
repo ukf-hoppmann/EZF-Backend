@@ -1,61 +1,67 @@
-/// Provides various query-related modules and utility functions for database transformations.
-///
-/// # Modules
-/// - `DBExport`: Handles database export functionality.
-/// - `Entities`: Contains entity definitions and related logic.
-/// - `FormFieldsByFormId`: Queries form fields by form ID.
-/// - `FormListByProcessId`: Retrieves form lists by process ID.
-/// - `Patientlist`: Manages patient list queries.
-/// - `ProcessListByPatientId`: Retrieves process lists by patient ID.
-/// - `ProcessListTemplate`: Handles process list templates.
-/// - `RecursiveFormFieldsByFormId`: Recursively queries form fields by form ID.
-/// - `PatientRowCount`: Counts patient rows.
-/// - `UserGroups`: Manages user group queries.
-/// - `ViewProcessValuesByProcessId`: Views process values by process ID.
-/// - `ViewProcessValuesByProcessIdRowCount`: Counts process value rows by process ID.
-///
-/// # Enums
-/// - `CounterFunctions`: Enumerates available counter functions for queries.
-/// - `UriFilterTableKey`: Enumerates URI filter table keys for sorting, filtering, and pagination.
-/// - `ChildFormPivotId`: Represents a pivot identifier for child forms, either by form ID or field ID.
-///
-/// # Constants
-/// - `STATIC_COLUMN_LABEL`: Label used for static columns.
-///
-/// # Functions
-/// - `parse_bool_flag(value: &str) -> bool`: Parses a string flag into a boolean value.
-/// - `row_not_found() -> WeldsError`: Returns a `RowNowFound` error.
-/// - `HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValueId: &str) -> bool`: Checks for errors in parent and child forms based on form value IDs.
-/// - `GetChildFormsRecursivly(...) -> anyhow::Result<Option<Vec<Form>>, WeldsError>`:
-///   Asynchronously retrieves child forms recursively, either by process or template, depending on the provided parameters. Handles both process-based and template-based queries, fetching child forms and their associated data recursively.
-///
-/// # Usage
-/// This module is intended for internal use within the database transformation layer, providing utility functions and query logic for form and process data retrieval and validation.
+//! This module provides various query-related utilities and functions for interacting with forms and processes
+//! in the MolgenDB database. It includes submodules for specific query types, helper enums, and functions for
+//! recursively retrieving child forms, error checking, and parsing query parameters.
+//!
+//! # Modules
+//! - `DBExport`: Handles database export queries.
+//! - `Entities`: Contains core data entities and repositories.
+//! - `FormFieldsByFormId`: Queries form fields by form ID.
+//! - `FormListByProcessId`: Retrieves form lists by process ID.
+//! - `Patientlist`: Queries patient lists.
+//! - `PatientRowCount`: Retrieves patient row counts.
+//! - `ProcessListByPatientId`: Gets process lists by patient ID.
+//! - `ProcessListTemplate`: Handles process list templates.
+//! - `RecursiveFormFieldsByFormId`: Recursively queries form fields by form ID.
+//! - `UserGroups`: Handles user group queries.
+//! - `ViewProcessValuesByProcessId`: Views process values by process ID.
+//! - `ViewProcessValuesByProcessIdRowCount`: Gets row counts for process values by process ID.
+//!
+//! # Enums
+//! - `CounterFunctions`: Enumerates counter functions for row counting.
+//! - `UriFilterTableKey`: Enumerates URI filter table keys for sorting, filtering, and pagination.
+//! - `ChildFormPivotId`: Represents a pivot identifier for child forms, either by form or field ID.
+//!
+//! # Constants
+//! - `STATIC_COLUMN_LABEL`: Label for static columns.
+//!
+//! # Functions
+//! - `parse_bool_flag`: Parses a string as a boolean flag.
+//! - `row_not_found`: Returns a `WeldsError` indicating a row was not found.
+//! - `query_expression`: Retrieves a query expression string for a given `QueryType`.
+//! - `value_ids_are_equal`: Compares two optional string value IDs for equality.
+//! - `form_has_self_reference`: Checks if a form references itself.
+//! - `has_errors`: Determines if there are errors in the parent/child form relationship.
+//! - `build_recursive_child_form`: Builds a recursive child form asynchronously.
+//! - `get_process_child_forms`: Retrieves child forms for a process asynchronously.
+//! - `get_template_child_forms`: Retrieves template child forms asynchronously.
+//! - `get_child_forms_recursively`: Recursively retrieves child forms based on provided parameters.
+//! - `HasErrors`: Compatibility wrapper for `has_errors` with PascalCase naming.
+//! - `GetChildFormsRecursivly`: Compatibility wrapper for `get_child_forms_recursively` with PascalCase naming.
+//!
+//! # Usage
+//! This module is intended for internal use within the MolgenDB transformation/query layer and provides
+//! both low-level and high-level utilities for querying and processing form and process data.
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
 pub(crate) mod FormListByProcessId;
 pub(crate) mod Patientlist;
+pub(crate) mod PatientRowCount;
 pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod RecursiveFormFieldsByFormId;
-pub(crate) mod PatientRowCount;
 pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 
-use ::Entities::{
-    Data::FormCore::Form,
-    Interfaces::IDataRepository::IDataRepository,
-    Repositories::CoreDataRepository::CoreDataRepository,
-};
-use welds::{ state::DbState, Client, WeldsError };
+use ::Entities::{ Data::FormCore::Form, Repositories::CoreDataRepository::CoreDataRepository };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
+use welds::{ state::DbState, Client, WeldsError };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{ Scheme::{ ChildFormValueResultData, FormIdResultData }, process::DBProcess },
-    Transformation::Query::RecursiveFormFieldsByFormId::CreateRecursiveFormFieldsByFormId,
+    Transformation::Query::RecursiveFormFieldsByFormId::create_recursive_form_fields_by_form_id,
 };
 
 custom_derive! {
@@ -89,7 +95,7 @@ impl<'a> ChildFormPivotId<'a> {
     }
 }
 
-pub(crate) const STATIC_COLUMN_LABEL: &'static str = "STATIC";
+pub(crate) const STATIC_COLUMN_LABEL: &str = "STATIC";
 
 pub(crate) fn parse_bool_flag(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case("true")
@@ -99,163 +105,243 @@ pub(crate) fn row_not_found() -> WeldsError {
     WeldsError::RowNowFound
 }
 
-pub(crate) fn HasErrors(parentForm: Option<&Form>, childs: &Vec<Form>, formValueId: &str) -> bool {
-    let mut error = childs.is_empty();
-
-    if let Some(parent) = parentForm {
-        if parent.child_form_value_id.is_some() {
-            error = error || formValueId.ne(parent.child_form_value_id.as_ref().unwrap());
-        }
-
-        error =
-            error ||
-            parent.parent_form_value_id
-                .as_ref()
-                .unwrap_or(&String::default())
-                .eq(parent.child_form_value_id.as_ref().unwrap_or(&String::default()));
-    }
-
-    error =
-        error ||
-        childs
-            .iter()
-            .any(|c| {
-                c.parent_form_value_id
-                    .as_ref()
-                    .unwrap_or(&String::default())
-                    .eq(c.child_form_value_id.as_ref().unwrap_or(&String::default()))
-            });
-
-    error
+fn query_expression(query_type: QueryType) -> Result<String, WeldsError> {
+    GetQueryExpression(&query_type.to_string()).ok_or_else(row_not_found)
 }
 
-pub(crate) async fn GetChildFormsRecursivly(
+fn value_ids_are_equal(left: &Option<String>, right: &Option<String>) -> bool {
+    match (left.as_deref(), right.as_deref()) {
+        (Some(left), Some(right)) => left == right,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn form_has_self_reference(form: &Form) -> bool {
+    match (form.parent_form_value_id.as_deref(), form.child_form_value_id.as_deref()) {
+        (Some(parent_value_id), Some(child_value_id)) => parent_value_id == child_value_id,
+        _ => false,
+    }
+}
+
+pub(crate) fn has_errors(parent_form: Option<&Form>, childs: &[Form], form_value_id: &str) -> bool {
+    if childs.is_empty() {
+        return true;
+    }
+
+    if childs.iter().any(form_has_self_reference) {
+        return true;
+    }
+
+    let Some(parent) = parent_form else {
+        return false;
+    };
+
+    if let Some(parent_child_form_value_id) = parent.child_form_value_id.as_deref() {
+        if form_value_id != parent_child_form_value_id {
+            return true;
+        }
+    }
+
+    !value_ids_are_equal(&parent.parent_form_value_id, &parent.child_form_value_id) &&
+        form_has_self_reference(parent)
+}
+
+async fn build_recursive_child_form(
     username: &str,
-    pivotId: &String, // if template it is the field id of the parent form, if process it is the form id of the parent form
-    formValueId: Option<&String>,
-    patientId: Option<&String>,
-    processPivotId: Option<&String>, // if template it is the process id, if process it is the process value id
     processes: &[DbState<DBProcess>],
-    includeInactives: bool,
+    params: String,
+    connector: &dyn Client
+) -> Result<Option<Form>, WeldsError> {
+    let expressions = vec![params];
+    let mut form_repository = Box::new(CoreDataRepository::default());
+
+    create_recursive_form_fields_by_form_id(
+        username,
+        processes,
+        &expressions,
+        &mut form_repository,
+        connector
+    ).await?;
+
+    Ok(
+        form_repository.molgenDbData
+            .into_iter()
+            .next()
+            .and_then(|boxed_form| {
+                // Attempt to downcast the Box<dyn IData> to Box<Form>
+                boxed_form
+                    .downcast::<Form>()
+                    .ok()
+                    .map(|boxed_form| *boxed_form)
+            })
+    )
+}
+
+async fn get_process_child_forms(
+    username: &str,
+    pivot_id: &str,
+    form_value_id: &str,
+    patient_id: &str,
+    process_value_id: &str,
+    processes: &[DbState<DBProcess>],
+    include_inactives: bool,
+    recursion_pattern: &str,
+    connector: &dyn Client
+) -> Result<Vec<Form>, WeldsError> {
+    let child_form_value_expression = query_expression(QueryType::QueryChildFormValueResultData)?;
+
+    let child_form_value_results = fetchDataAsync::<ChildFormValueResultData>(
+        &child_form_value_expression,
+        &[
+            &pivot_id.to_string(),
+            &patient_id.to_string(),
+            &process_value_id.to_string(),
+            &form_value_id.to_string(),
+        ],
+        connector
+    ).await?;
+
+    let form_id_expression = query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
+    let mut forms = Vec::new();
+
+    for child_form_value_result in child_form_value_results {
+        let child_form_value_id = child_form_value_result.childFormValueId.clone();
+
+        let child_form_id_results = fetchDataAsync::<FormIdResultData>(
+            &form_id_expression,
+            &[&child_form_value_id],
+            connector
+        ).await?;
+
+        let Some(child_form_id_result) = child_form_id_results.first() else {
+            continue;
+        };
+
+        let child_form_id = &child_form_id_result.formId;
+
+        if child_form_id.is_empty() {
+            continue;
+        }
+
+        let params = format!(
+            "{};{};*;{}:{}:{}:{}:{}:{}",
+            recursion_pattern,
+            process_value_id,
+            child_form_id,
+            form_value_id,
+            child_form_value_id,
+            include_inactives,
+            QueryType::QueryFormListByProcessIdResultData,
+            QueryType::QueryFieldListResultData
+        );
+
+        if
+            let Some(form) = build_recursive_child_form(
+                username,
+                processes,
+                params,
+                connector
+            ).await?
+        {
+            forms.push(form);
+        }
+    }
+
+    Ok(forms)
+}
+
+async fn get_template_child_forms(
+    username: &str,
+    pivot_id: &str,
+    process_id: &str,
+    processes: &[DbState<DBProcess>],
+    include_inactives: bool,
+    recursion_pattern: &str,
+    connector: &dyn Client
+) -> Result<Vec<Form>, WeldsError> {
+    let expression = query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
+
+    let form_id_results = fetchDataAsync::<FormIdResultData>(
+        &expression,
+        &[&pivot_id.to_string()],
+        connector
+    ).await?;
+
+    let mut forms = Vec::new();
+
+    for form_id_result in form_id_results {
+        let child_form_id = form_id_result.formId.clone();
+
+        if child_form_id.is_empty() {
+            continue;
+        }
+
+        let params = format!(
+            "{};*;{};{}:::{}:{}:{}",
+            recursion_pattern,
+            process_id,
+            child_form_id,
+            include_inactives,
+            QueryType::QueryFormListByProcessIdResultData,
+            QueryType::QueryFieldListResultData
+        );
+
+        if
+            let Some(form) = build_recursive_child_form(
+                username,
+                processes,
+                params,
+                connector
+            ).await?
+        {
+            forms.push(form);
+        }
+    }
+
+    Ok(forms)
+}
+
+pub(crate) async fn get_child_forms_recursively(
+    username: &str,
+    pivot_id: &str,
+    form_value_id: Option<&String>,
+    patient_id: Option<&String>,
+    process_pivot_id: Option<&String>,
+    processes: &[DbState<DBProcess>],
+    include_inactives: bool,
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Form>>, WeldsError> {
-    let mut result = None;
-
-    if patientId.is_some() && processPivotId.is_some() && formValueId.is_some() {
-        let expression = GetQueryExpression(
-            &QueryType::QueryChildFormValueResultData.to_string()
-        ).unwrap();
-        let formFormValueResults = fetchDataAsync::<ChildFormValueResultData>(
-            &expression,
-            &[pivotId, patientId.unwrap(), processPivotId.unwrap(), formValueId.unwrap()],
-            connector
-        ).await?;
-
-        for formFormValueResult in formFormValueResults {
-            let ref childFormValueId = formFormValueResult.childFormValueId;
-            let expression = GetQueryExpression(
-                &QueryType::QueryFormIdByFormValueIdResultData.to_string()
-            ).unwrap();
-            let childFormIdResults = fetchDataAsync::<FormIdResultData>(
-                &expression,
-                &[childFormValueId],
+    let forms = match (patient_id, process_pivot_id, form_value_id) {
+        (Some(patient_id), Some(process_value_id), Some(form_value_id)) => {
+            get_process_child_forms(
+                username,
+                pivot_id,
+                form_value_id,
+                patient_id,
+                process_value_id,
+                processes,
+                include_inactives,
+                recursion_pattern,
                 connector
-            ).await?;
-
-            if !childFormIdResults.is_empty() {
-                let childFormId = childFormIdResults.first().unwrap().formId.clone();
-
-                let params = format!(
-                    "{};{};*;{}:{}:{}:{}:{}:{}",
-                    recursion_pattern,
-                    processPivotId.unwrap(),
-                    childFormId,
-                    formValueId.unwrap(),
-                    childFormValueId,
-                    includeInactives,
-                    QueryType::QueryFormListByProcessIdResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string()
-                );
-
-                let ref expressions = vec![params];
-
-                let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateRecursiveFormFieldsByFormId(
-                    username,
-                    processes,
-                    expressions,
-                    &mut formRepository,
-                    connector
-                ).await?;
-
-                let found_form = match formRepository.to_json(true) {
-                    Ok(json) => {
-                        let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                        match formsResult {
-                            Ok(forms) => Some(forms.first().unwrap().clone()),
-                            Err(_) => None,
-                        }
-                    }
-                    Err(_) => None,
-                };
-                if let Some(form) = found_form {
-                    result.get_or_insert_with(Vec::default).push(form);
-                }
-            }
+            ).await?
         }
-    } else {
-        // is template if patient id, process value id or form value id is not provided, we assume that the caller wants to get all child forms for a given form id (pivotId)
-        let expression = GetQueryExpression(
-            &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
-        ).unwrap();
-        let formIdResults = fetchDataAsync::<FormIdResultData>(
-            &expression,
-            &[pivotId],
-            connector
-        ).await?;
-
-        for formIdResult in formIdResults {
-            let ref childFormId = formIdResult.formId;
-
-            if !childFormId.is_empty() {
-                let params = format!(
-                    "{};*;{};{}:::{}:{}:{}",
-                    recursion_pattern,
-                    processPivotId.as_ref().unwrap(), // is the process id for template
-                    childFormId,
-                    includeInactives,
-                    QueryType::QueryFormListByProcessIdResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string()
-                );
-
-                let ref expressions = vec![params];
-
-                let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateRecursiveFormFieldsByFormId(
-                    username,
-                    processes,
-                    expressions,
-                    &mut formRepository,
-                    connector
-                ).await?;
-
-                let found_form = match formRepository.to_json(true) {
-                    Ok(json) => {
-                        let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                        match formsResult {
-                            Ok(forms) => Some(forms.first().unwrap().clone()),
-                            Err(_) => None,
-                        }
-                    }
-                    Err(_) => None,
-                };
-                if let Some(form) = found_form {
-                    result.get_or_insert_with(Vec::default).push(form);
-                }
-            }
+        (_, Some(process_id), _) => {
+            get_template_child_forms(
+                username,
+                pivot_id,
+                process_id,
+                processes,
+                include_inactives,
+                recursion_pattern,
+                connector
+            ).await?
         }
-    }
+        _ => {
+            return Err(row_not_found());
+        }
+    };
 
-    Ok(result)
+    Ok((!forms.is_empty()).then_some(forms))
 }

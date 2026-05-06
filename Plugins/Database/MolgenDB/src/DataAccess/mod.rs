@@ -1,39 +1,43 @@
-//! This module provides access to embedded SQL scripts for reading and writing database queries
-//! using the `rust-embed` crate. It defines several asset structs for different categories of SQL
-//! scripts (read, write, activation, and value-specific scripts), and exposes functions to retrieve
-//! the SQL expressions as strings based on query or write type enums.
+//! This module provides data access utilities for reading and writing SQL queries and statements
+//! embedded as assets in the binary. It exposes functions to retrieve SQL expressions for various
+//! query and write operations, based on the provided `QueryType` or `WriteToDBType` enums.
 //!
 //! # Modules
-//! - `PatientReader`: Handles patient-related database reading operations.
-//! - `ProcessReader`: Handles process-related database reading operations.
-//!
-//! # SQL Script Asset Structs
-//! - `QueryAssets`: Embeds SQL scripts for general read queries.
-//! - `QueryValueAssets`: Embeds SQL scripts for value-specific read queries.
-//! - `InsertOrUpdateAssets`: Embeds SQL scripts for general insert or update operations.
-//! - `InsertOrUpdateValueAssets`: Embeds SQL scripts for value-specific insert or update operations.
-//! - `ActivationAssets`: Embeds SQL scripts for activation-related operations.
-//!
-//! # Constants
-//! Constants are defined for each SQL script filename, grouped by operation type (select, insert/update, activation).
+//! - `PatientReader`: Functionality for reading patient data.
+//! - `ProcessReader`: Functionality for reading process data.
+//! - `SqlScripts`: Embeds SQL scripts as assets and provides functions to retrieve them.
 //!
 //! # Functions
-//! - `GetQueryExpression(query: &str) -> Option<String>`: Returns the SQL query string for a given query type, if available.
-//! - `GetWriteExpression(writer: &str) -> Option<String>`: Returns the SQL write (insert/update/activate) string for a given write type, if available.
+//! - `get_query_expression(query_type: QueryType) -> Result<String, WeldsError>`:
+//!   Retrieves the SQL query string for the given `QueryType`. Returns an error if the query is missing.
+//!
+//! - `get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError>`:
+//!   Retrieves the SQL write statement for the given `WriteToDBType`. Returns an error if the statement is missing.
+//!
+//! # Details
+//! The module uses the `rust-embed` crate to embed SQL files from the `sqlscripts/` directory at compile time.
+//! The `SqlScripts` submodule contains constants for each SQL file and functions to retrieve their contents as strings.
+//!
+//! # Errors
+//! If a requested SQL script is missing, the functions return a `WeldsError::InsertFailed` with a descriptive message.
 //!
 //! # Usage
-//! Use the provided functions to retrieve embedded SQL scripts by passing the appropriate query or write type as a string.
+//! ```rust
+//! use crate::DataAccess::{get_query_expression, get_write_expression};
+//! use Infrastructure::Datasource::{QueryType, WriteToDBType};
 //!
-//! # Dependencies
-//! - `rust-embed`: For embedding SQL script files into the binary.
-//! - `Infrastructure::Datasource::{QueryType, WriteToDBType}`: Enum types for identifying queries and write operations.
+//! let query = get_query_expression(QueryType::QueryUserById)?;
+//! let write = get_write_expression(WriteToDBType::InsertUser)?;
+//! ```
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
+use welds::WeldsError;
+use crate::DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression };
 pub(crate) mod SqlScripts {
     use rust_embed::RustEmbed;
     use Infrastructure::Datasource::{ QueryType, WriteToDBType };
-
     #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/"]
     struct QueryAssets;
@@ -907,4 +911,16 @@ pub(crate) mod SqlScripts {
 
         None
     }
+}
+
+pub(crate) fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
+    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
+    })
+}
+
+pub(crate) fn get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
+    GetWriteExpression(&write_type.to_string()).ok_or_else(|| {
+        WeldsError::InsertFailed(format!("- missing write expression for {}", write_type))
+    })
 }

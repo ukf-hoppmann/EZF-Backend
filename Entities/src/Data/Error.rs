@@ -16,9 +16,9 @@
 /// ```rust
 /// let error = ErrorData::new("An error occurred", Some(&"Detailed error info".to_string()));
 /// ```
-use crate::Interfaces::{IData::IData, KindOfDataType};
+use crate::Interfaces::{ IData::IData, KindOfDataType };
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -62,7 +62,7 @@ impl IDynamic for ErrorData {
 
 #[typetag::serde]
 impl IData for ErrorData {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::Error
     }
 

@@ -41,12 +41,14 @@
 //! # Public entrypoint
 //! [`CreateFormFieldsByFormId`] is a compatibility wrapper around
 //! [`create_form_fields_by_form_id`].
+use crate::DataAccess::get_query_expression;
 use crate::InternalData::Scheme::{
     FormIdResultData,
     FormListByFormIdResultData,
     FormValueIdResultData,
+    ProcessformByIdResultData,
 };
-use crate::Transformation::Query::{ ChildFormPivotId, GetChildFormsRecursivly, row_not_found };
+use crate::Transformation::Query::{ ChildFormPivotId, row_not_found };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
@@ -132,6 +134,26 @@ pub(crate) async fn create_form_fields_by_form_id(
         fields.push(field);
     }
 
+    let form_value_id = if request.process_value_id != "*" {
+        let process_form_expression = get_query_expression(
+            QueryType::QueryProcessFormByIdResultData
+        )?;
+        let process_form = fetchDataAsync::<ProcessformByIdResultData>(
+            &process_form_expression,
+            &[&context.process_id, &found_form.form_id, &found_form.form_position],
+            connector
+        ).await?;
+
+        let form_value_id = if !process_form.is_empty() {
+            context.form_value_id.clone()
+        } else {
+            None
+        };
+        form_value_id
+    } else {
+        None
+    };
+
     let form = Box::new(Form {
         form_id: Some(found_form.form_id),
         form_name: found_form.form_name,
@@ -139,6 +161,7 @@ pub(crate) async fn create_form_fields_by_form_id(
         form_position: found_form.form_position,
         active: Some(found_form.active),
         form_fields: Some(fields),
+        child_form_value_id: form_value_id, // used for the UI, because the form value id is needed to link child forms to their parent form value and the child_form_value_id is needed for it's own.
         ..Default::default()
     });
 
@@ -537,7 +560,7 @@ async fn load_form_field_value(
 
     let pivot_id = ChildFormPivotId::FormId(&request.form_id);
     let pivot_id_string = pivot_id.as_str().to_string();
-    field.field_child_forms = GetChildFormsRecursivly(
+    field.field_child_forms = super::get_child_forms_recursively(
         username,
         &pivot_id_string,
         Some(current_form_value_id),
@@ -563,7 +586,7 @@ fn validate_child_forms(
         return Ok(());
     };
 
-    if crate::Transformation::Query::HasErrors(None, child_forms, current_form_value_id) {
+    if super::has_errors(None, child_forms, current_form_value_id) {
         return Err(
             WeldsError::Database(
                 welds::connections::Error

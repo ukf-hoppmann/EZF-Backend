@@ -1,3 +1,5 @@
+use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// Exports datasets for patients accessible by the given user, writing each dataset as a JSON file.
 ///
@@ -38,14 +40,10 @@ use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// ```
 use crate::InternalData::patient::DBPatient;
 use crate::InternalData::process::DBProcess;
-use crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId;
+use crate::Transformation::Query::FormFieldsByFormId::create_form_fields_by_form_id;
 use crate::Transformation::Write::DBImport::Creator;
 use crate::{
-    DataAccess::{
-        PatientReader::PatientReader::readPatientTable,
-        ProcessReader::ProcessReader::readProcessTable,
-        SqlScripts::GetQueryExpression,
-    },
+    DataAccess::{ SqlScripts::GetQueryExpression },
     InternalData::{
         users::DBUser,
         Scheme::{ FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData },
@@ -235,14 +233,12 @@ async fn map_form(
     );
 
     let expressions = vec![params];
-
     let mut repo = Box::new(CoreDataRepository::default());
 
-    CreateFormFieldsByFormId(username, processes, &expressions, &mut repo, transaction).await?;
+    create_form_fields_by_form_id(username, processes, &expressions, &mut repo, transaction).await?;
 
     let json = repo.to_json(true).ok();
     let forms: Vec<Form> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
-
     let form = forms.iter().find(|f| f.form_id.as_ref() == Some(&form_result.form_id));
 
     Ok(form.map(map_form_data))
@@ -508,8 +504,8 @@ pub(crate) async fn dataset_export(
     let user_id = &user.first().ok_or_else(|| WeldsError::RowNowFound)?.id;
 
     let elements = CreateUserGroupIds(false, username, transaction).await?;
-    let patients = readPatientTable(CREATED_BY_COLUMN, &elements, transaction).await?;
-    let processes = readProcessTable(transaction).await?;
+    let patients = read_patient_table(CREATED_BY_COLUMN, &elements, transaction).await?;
+    let processes = read_process_table(transaction).await?;
 
     let mut dataset_count = 0;
     let recursion_pattern = create_recursive_pattern((RECURSIVE_VALUE, STEP_NEXT_RECURSIVE_VALUE));

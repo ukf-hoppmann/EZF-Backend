@@ -14,8 +14,8 @@
 /// # Usage
 /// Used as a container for data and error information in a persistent context, supporting dynamic dispatch and serialization.
 use crate::Data::Error::ErrorData;
-use crate::Interfaces::{IData::IData, KindOfDataType};
-use serde::{Deserialize, Serialize};
+use crate::Interfaces::{ IData::IData, KindOfDataType };
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -54,7 +54,7 @@ impl IDynamic for PersistData {
 
 #[typetag::serde]
 impl IData for PersistData {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::PersistData
     }
 

@@ -399,7 +399,7 @@ fn map_forms(patient: &ComplexPatientRow) -> Vec<ViewByForm> {
 
         grouped
             .entry(form_id)
-            .or_insert_with(|| (form_pos.to_string(), Vec::new()))
+            .or_insert_with(|| (form_pos.to_string(), Vec::default()))
             .1.push(map_field(&field_value));
     }
 
@@ -434,10 +434,7 @@ fn map_field(field_value: &FieldValue) -> Field {
         field_value: map_field_json_value(field_value, &field_type),
         field_order: field_value.fieldPos,
         active: field_value.fieldActive,
-        field_child_form_id: None,
-        field_child_forms: None,
-        field_options: None,
-        enum_options: None,
+        ..Default::default()
     }
 }
 

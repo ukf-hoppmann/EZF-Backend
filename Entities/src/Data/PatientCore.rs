@@ -1,10 +1,10 @@
 /// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or struct
 /// from the `Interfaces` module. These imports are used for handling data interfaces and specifying
 /// the type of data within the `PatientCore` module.
-use crate::Interfaces::{IData::IData, KindOfDataType};
+use crate::Interfaces::{ IData::IData, KindOfDataType };
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{error, Value};
+use serde::{ Deserialize, Serialize };
+use serde_json::{ error, Value };
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -63,7 +63,7 @@ impl IDynamic for PatientCore {
 
 #[typetag::serde]
 impl IData for PatientCore {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::PatientCore
     }
 

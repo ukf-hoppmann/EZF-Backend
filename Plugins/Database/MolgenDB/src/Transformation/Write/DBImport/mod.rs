@@ -39,7 +39,7 @@ pub(crate) mod ProcessDataset;
 pub(crate) mod ProcessTemplate;
 
 use crate::{
-    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::Scheme::{
         EnumOptionsResultData,
         FieldOptionsResultData,
@@ -82,18 +82,6 @@ pub(crate) struct Creator {
     pub created_at: NaiveDateTime,
     #[serde(rename = "changed_at")]
     pub changed_at: NaiveDateTime,
-}
-
-fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    GetQueryExpression(&query_type.to_string()).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
-    })
-}
-
-fn get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
-    GetWriteExpression(&write_type.to_string()).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing write expression for {}", write_type))
-    })
 }
 
 fn create_form_value_tuple(

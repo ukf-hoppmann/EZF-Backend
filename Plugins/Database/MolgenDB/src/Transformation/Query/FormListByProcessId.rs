@@ -270,7 +270,7 @@ async fn create_forms(
                 }
                 None => None,
             },
-            ..Form::default()
+            ..Default::default()
         });
     }
 
@@ -286,7 +286,7 @@ fn map_field(field_row: FieldListResultData) -> Field {
         field_order: Some(field_row.field_order),
         active: Some(field_row.active),
         field_mandatory: Some(field_row.field_mandatory),
-        ..Field::default()
+        ..Default::default()
     }
 }
 

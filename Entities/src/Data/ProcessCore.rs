@@ -30,13 +30,10 @@
 ///     forms: None,
 /// };
 /// ```
-use crate::{
-    Data::FormCore::Form,
-    Interfaces::{IData::IData, KindOfDataType},
-};
+use crate::{ Data::FormCore::Form, Interfaces::{ IData::IData, KindOfDataType } };
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{error, Value};
+use serde::{ Deserialize, Serialize };
+use serde_json::{ error, Value };
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -87,7 +84,7 @@ impl IDynamic for Process {
 
 #[typetag::serde]
 impl IData for Process {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::Process
     }
 
