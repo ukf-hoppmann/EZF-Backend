@@ -120,14 +120,14 @@ struct FormData {
     #[serde(rename = "parent_form_value_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_form_value_id: Option<String>,
-    #[serde(rename = "child_form_value_id")]
+    #[serde(rename = "form_value_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub child_form_value_id: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
-    #[serde(rename = "form_active")]
+    #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub form_active: Option<bool>,
+    pub active: Option<bool>,
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<FormField>>,
@@ -151,9 +151,9 @@ struct FormField {
     pub field_mandatory: bool,
     #[serde(rename = "field_order")]
     pub field_order: i32,
-    #[serde(rename = "field_active")]
+    #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_active: Option<bool>,
+    pub active: Option<bool>,
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
@@ -235,7 +235,15 @@ async fn map_form(
     let expressions = vec![params];
     let mut repo = Box::new(CoreDataRepository::default());
 
-    create_form_fields_by_form_id(username, processes, &expressions, &mut repo, transaction).await?;
+    let export = true;
+    create_form_fields_by_form_id(
+        export,
+        username,
+        processes,
+        &expressions,
+        &mut repo,
+        transaction
+    ).await?;
 
     let json = repo.to_json(true).ok();
     let forms: Vec<Form> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
@@ -311,7 +319,7 @@ fn CreateMappedChildFieldData(
                     field_value: newFieldValue.clone(),
                     field_mandatory: field.field_mandatory.unwrap(),
                     field_order: field.field_order.unwrap(),
-                    field_active: field.active,
+                    active: field.active,
                     child_forms: CreateRecursiveMappedChildFormData(
                         isTemplate,
                         exportStarted,
@@ -388,7 +396,7 @@ fn CreateRecursiveMappedChildFormData(
                     form_name: f.form_name.clone(),
                     form_label: f.form_label.clone(),
                     form_position: f.form_position,
-                    form_active: f.active,
+                    active: f.active,
                     parent_form_value_id: exportStarted.1,
                     child_form_value_id: childFormValueId,
                     form_fields: Some(
@@ -408,7 +416,7 @@ fn map_form_data(form: &Form) -> FormData {
         form_name: form.form_name.clone(),
         form_label: form.form_label.clone(),
         form_position: form.form_position,
-        form_active: form.active,
+        active: form.active,
         parent_form_value_id: form.parent_form_value_id.clone(),
         child_form_value_id: form.child_form_value_id.clone(),
         form_fields: Some(form.form_fields.as_ref().unwrap().iter().map(map_field).collect()),
@@ -424,7 +432,7 @@ fn map_field(field: &Field) -> FormField {
         field_value: field.field_value.clone(),
         field_mandatory: field.field_mandatory.unwrap(),
         field_order: field.field_order.unwrap(),
-        field_active: field.active,
+        active: field.active,
         child_forms: CreateRecursiveMappedChildFormData(false, true, &field.field_child_forms),
         enum_options: field.enum_options.as_ref().map(|opts| {
             opts.iter()

@@ -121,7 +121,6 @@ async fn load_form_fields_by_form_id(
 ) -> Result<(), WeldsError> {
     let processes = read_process_table(transaction).await?;
     let (username, queries) = parse_user_query(&request.queries)?;
-
     crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
         &username,
         &processes,

@@ -89,6 +89,7 @@ impl ProcessContext {
 }
 
 pub(crate) async fn create_form_fields_by_form_id(
+    export: bool,
     username: &str,
     processes: &[DbState<DBProcess>],
     expressions: &[String],
@@ -134,7 +135,7 @@ pub(crate) async fn create_form_fields_by_form_id(
         fields.push(field);
     }
 
-    let form_value_id = if request.process_value_id != "*" {
+    let form_value_id = if !export && request.process_value_id != "*" {
         let process_form_expression = get_query_expression(
             QueryType::QueryProcessFormByIdResultData
         )?;
@@ -613,5 +614,13 @@ pub(crate) async fn CreateFormFieldsByFormId(
     repository: &mut CoreDataRepository,
     connector: &dyn Client
 ) -> Result<(), WeldsError> {
-    create_form_fields_by_form_id(username, processes, expressions, repository, connector).await
+    let export = false;
+    create_form_fields_by_form_id(
+        export,
+        username,
+        processes,
+        expressions,
+        repository,
+        connector
+    ).await
 }

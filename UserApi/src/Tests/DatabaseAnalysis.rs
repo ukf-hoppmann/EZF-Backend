@@ -24,7 +24,6 @@
 use Entities::Data::{ ConfigMapper::findValue, Error::ErrorData, PersistCore::PersistData };
 use Infrastructure::{ Datasource::WriteToDBType, MainSetup::MainConfigFactory };
 
-#[allow(dead_code)]
 fn processPersistAllPatientsForDatabaseAnylysis() -> anyhow::Result<PersistData, ErrorData> {
     let mainConfig = MainConfigFactory::getConfig();
     let function =
