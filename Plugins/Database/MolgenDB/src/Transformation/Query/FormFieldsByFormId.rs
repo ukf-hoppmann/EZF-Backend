@@ -163,6 +163,11 @@ pub(crate) async fn create_form_fields_by_form_id(
         active: Some(found_form.active),
         form_fields: Some(fields),
         child_form_value_id: form_value_id, // used for the UI, because the form value id is needed to link child forms to their parent form value and the child_form_value_id is needed for it's own.
+        initial_created_at: if found_form.initialCreatedAt.is_some() {
+            Some(serde_json::Value::from(found_form.initialCreatedAt.unwrap().to_string()))
+        } else {
+            None
+        },
         ..Default::default()
     });
 
@@ -291,6 +296,7 @@ async fn load_form(
             form_name: form.form_name.clone(),
             form_label: form.form_label.clone(),
             form_position: form.form_position,
+            initialCreatedAt: form.initialCreatedAt,
             active: form.active,
         });
     }
@@ -322,6 +328,7 @@ async fn load_form_by_form_id(
         form_label: form.form_label.clone(),
         form_position: 0,
         active: form.active,
+        initialCreatedAt: form.initialCreatedAt,
     })
 }
 

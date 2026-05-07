@@ -216,7 +216,11 @@ async fn build_process(
         process.current_step = Some(process_value.currentStep);
         process.active = Some(process_value.active);
         process.created_at = Value::from(process_value.createdAt.to_string());
-
+        process.initial_created_at = if process_value.initialCreatedAt.is_some() {
+            Some(serde_json::Value::from(process_value.initialCreatedAt.unwrap().to_string()))
+        } else {
+            None
+        };
         process_id = process_value.processId.clone();
     } else {
         process.current_step = Some(1);
@@ -249,6 +253,11 @@ async fn create_forms(
             form_label: Some(form_row.form_label.clone()),
             form_position: form_row.form_position,
             active: Some(form_row.active),
+            initial_created_at: if form_row.initialCreatedAt.is_some() {
+                Some(serde_json::Value::from(form_row.initialCreatedAt.unwrap().to_string()))
+            } else {
+                None
+            },
             form_fields: match field_list_expression {
                 Some(field_list_expression) => {
                     let field_rows = fetchDataAsync::<FieldListResultData>(

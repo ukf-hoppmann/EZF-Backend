@@ -58,7 +58,7 @@ pub(crate) async fn create_template_process_list(
                 current_step: Some(1),
                 active: Some(process_item.active),
                 process_name: process_item.process_name.clone(),
-                ..Process::default()
+                ..Default::default()
             })
         );
     }

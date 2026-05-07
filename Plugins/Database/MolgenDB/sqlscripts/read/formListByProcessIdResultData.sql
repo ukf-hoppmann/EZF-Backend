@@ -1,6 +1,12 @@
 DECLARE @includeInactive BIT = @p1;
 
-WITH FilteredProcesses AS (
+WITH initFormsCreatedAtData AS (
+    SELECT
+        MIN(forms.created_at) AS initialCreatedAt
+    FROM forms forms
+),
+
+FilteredProcesses AS (
     SELECT *
     FROM (
         SELECT *,
@@ -73,7 +79,9 @@ SELECT
     form_name,
     form_label,
     form_position,
-    active
+    active,
+    initFormsCreatedAtData.initialCreatedAt
 FROM formListByProcessIdResultData
+CROSS JOIN initFormsCreatedAtData
 WHERE rn_name = 1
 ORDER BY form_position ASC;

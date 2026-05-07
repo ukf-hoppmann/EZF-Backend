@@ -269,6 +269,7 @@ async fn resolve_form(
             form_label: form.form_label.clone(),
             form_position: form.form_position,
             active: form.active,
+            initialCreatedAt: form.initialCreatedAt,
         });
     }
 
@@ -289,6 +290,7 @@ async fn resolve_form(
         form_label: form.form_label.clone(),
         form_position: 0,
         active: form.active,
+        initialCreatedAt: form.initialCreatedAt,
     })
 }
 
@@ -297,37 +299,42 @@ fn build_form(
     parent_form_value_id: &str,
     child_form_value_id: &str
 ) -> Box<Form> {
-    let mut form = Box::new(Form::default());
-
-    form.form_id = Some(found_form.form_id.clone());
-    form.form_name = found_form.form_name.clone();
-    form.form_label = Some(found_form.form_label.clone());
-    form.form_position = found_form.form_position;
-    form.active = Some(found_form.active);
-
-    if !parent_form_value_id.is_empty() {
-        form.parent_form_value_id = Some(parent_form_value_id.to_string());
-    }
-
-    if !child_form_value_id.is_empty() {
-        form.child_form_value_id = Some(child_form_value_id.to_string());
-    }
-
-    form
+    Box::new(Form {
+        form_id: Some(found_form.form_id.clone()),
+        form_name: found_form.form_name.clone(),
+        form_label: Some(found_form.form_label.clone()),
+        form_position: found_form.form_position,
+        active: Some(found_form.active),
+        initial_created_at: if found_form.initialCreatedAt.is_some() {
+            Some(serde_json::Value::from(found_form.initialCreatedAt.unwrap().to_string()))
+        } else {
+            None
+        },
+        parent_form_value_id: if !parent_form_value_id.is_empty() {
+            Some(parent_form_value_id.to_string())
+        } else {
+            None
+        },
+        child_form_value_id: if !child_form_value_id.is_empty() {
+            Some(child_form_value_id.to_string())
+        } else {
+            None
+        },
+        ..Default::default()
+    })
 }
 
 fn build_field(field_result: &FieldListResultData) -> Field {
-    let mut field = Field::default();
-
-    field.field_id = Some(field_result.id.clone());
-    field.field_name = field_result.field_name.clone();
-    field.field_label = Some(field_result.field_label.clone());
-    field.field_type = field_result.field_type.clone();
-    field.field_order = Some(field_result.field_order);
-    field.active = Some(field_result.active);
-    field.field_mandatory = Some(field_result.field_mandatory);
-
-    field
+    Field {
+        field_id: Some(field_result.id.clone()),
+        field_name: field_result.field_name.clone(),
+        field_label: Some(field_result.field_label.clone()),
+        field_type: field_result.field_type.clone(),
+        field_order: Some(field_result.field_order),
+        active: Some(field_result.active),
+        field_mandatory: Some(field_result.field_mandatory),
+        ..Default::default()
+    }
 }
 
 fn parse_field_type(field_type: &str) -> Result<KindOfFieldType, WeldsError> {

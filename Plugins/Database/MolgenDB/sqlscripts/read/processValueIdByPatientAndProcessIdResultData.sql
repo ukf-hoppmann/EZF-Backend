@@ -1,4 +1,10 @@
-WITH processValueIdByPatientAndProcessIdResultData AS (
+WITH initProcessCreatedAtData AS (
+    SELECT
+        MIN(processes.created_at) AS initialCreatedAt
+    FROM processes processes
+),
+
+processValueIdByPatientAndProcessIdResultData AS (
 SELECT DISTINCT
 	processvalues.id AS id
 	,processvalues.patient_id AS patientId
@@ -12,4 +18,6 @@ WHERE
 	AND processvalues.process_id = @p2
 	AND processvalues.active = 1
 )
-SELECT DISTINCT * FROM processValueIdByPatientAndProcessIdResultData
+SELECT DISTINCT processValueIdByPatientAndProcessIdResultData.*, initProcessCreatedAtData.initialCreatedAt
+FROM processValueIdByPatientAndProcessIdResultData
+CROSS JOIN initProcessCreatedAtData;

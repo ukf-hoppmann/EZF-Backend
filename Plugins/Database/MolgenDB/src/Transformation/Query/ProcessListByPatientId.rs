@@ -79,14 +79,20 @@ pub(crate) async fn create_process_list_by_patient_id(
             continue;
         };
 
-        let mut process = Process::default();
-
-        process.process_id = Some(found_process.id.clone());
-        process.process_name = found_process.process_name.clone();
-        process.current_step = Some(process_value.currentStep);
-        process.process_value_id = Some(process_value.id.clone());
-        process.created_at = Value::from(process_value.createdAt.to_string());
-        process.active = Some(process_value.active);
+        let process = Process {
+            process_id: Some(found_process.id.clone()),
+            process_name: found_process.process_name.clone(),
+            current_step: Some(process_value.currentStep),
+            process_value_id: Some(process_value.id.clone()),
+            created_at: Value::from(process_value.createdAt.to_string()),
+            active: Some(process_value.active),
+            initial_created_at: if process_value.initialCreatedAt.is_some() {
+                Some(serde_json::Value::from(process_value.initialCreatedAt.unwrap().to_string()))
+            } else {
+                None
+            },
+            ..Default::default()
+        };
 
         repository.molgenDbData.push(Box::new(process));
     }

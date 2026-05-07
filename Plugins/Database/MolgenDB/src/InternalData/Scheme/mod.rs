@@ -171,6 +171,7 @@ pub(crate) struct FormListByFormIdResultData {
     pub form_name: String,
     pub form_label: String,
     pub active: bool,
+    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for FormListByFormIdResultData {
@@ -193,6 +194,22 @@ impl OdbcSupportedType for FormListByFormIdResultData {
                 4 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
+                5 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = Some(
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
+                    );
+                }
+
                 _ => unreachable!(),
             }
         }
@@ -211,6 +228,7 @@ pub(crate) struct FormListByProcessIdResultData {
     pub form_label: String,
     pub form_position: i32,
     pub active: bool,
+    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for FormListByProcessIdResultData {
@@ -238,6 +256,21 @@ impl OdbcSupportedType for FormListByProcessIdResultData {
                 }
                 6 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                7 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = Some(
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
+                    );
                 }
                 _ => unreachable!(),
             }
@@ -560,6 +593,7 @@ pub(crate) struct ProcessValueIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
+    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdResultData {
@@ -598,6 +632,21 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                         )
                         .unwrap();
                 }
+                7 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = Some(
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
+                    );
+                }
                 _ => unreachable!(),
             }
         }
@@ -616,6 +665,7 @@ pub(crate) struct ProcessValueIdByPatientIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
+    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
@@ -654,6 +704,22 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
                         )
                         .unwrap();
                 }
+                7 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = Some(
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
+                    );
+                }
+
                 _ => unreachable!(),
             }
         }
@@ -672,6 +738,7 @@ pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
+    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
@@ -709,6 +776,21 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
                             ts.fraction as u32
                         )
                         .unwrap();
+                }
+                7 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = Some(
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
+                    );
                 }
                 _ => unreachable!(),
             }

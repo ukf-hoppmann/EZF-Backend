@@ -16,7 +16,7 @@
 use crate::{ Data::FieldCore::Field, Interfaces::{ IData::IData, KindOfDataType } };
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::error;
+use serde_json::{ error, Value };
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 
@@ -44,6 +44,9 @@ pub struct Form {
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<Field>>,
+    #[serde(rename = "initial_created_at")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initial_created_at: Option<Value>,
 }
 
 /*
