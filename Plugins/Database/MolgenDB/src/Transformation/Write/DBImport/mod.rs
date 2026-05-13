@@ -47,12 +47,16 @@ use crate::{
         FormValueIdResultData,
         ProcessValueIdByPatientIdAndProcessIdResultData,
     },
+    Transformation::{
+        Query::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId,
+        Write::Entities::FormFieldOption::{ InvalidateFormFieldOptions, SetFormFieldOptions },
+    },
 };
 use chrono::{ NaiveDateTime, Timelike };
 use serde::{ Deserialize, Serialize };
 use welds::{ state::DbState, Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
-use Entities::Data::{ FieldCore::{ EnumOption, FieldOption }, FormCore::Form };
+use Entities::Data::{ FieldCore::{ EnumOption, Field, FieldOption }, FormCore::Form };
 use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) struct ValueContext<'a> {
@@ -101,6 +105,43 @@ fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
     Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
 }
 
+async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
+    loading: bool,
+    affected_rows: &mut u64,
+    getter: GetFn,
+    setter: SetFn,
+    invalidator: InvalidateFn,
+    treat_as_empty: bool
+)
+    -> Result<(), WeldsError>
+    where
+        GetFn: FnOnce() -> GetFut,
+        SetFn: FnOnce() -> SetFut,
+        InvalidateFn: FnOnce() -> InvalidateFut,
+        GetFut: Future<Output = Result<Option<Vec<String>>, WeldsError>>,
+        SetFut: Future<Output = Result<u64, WeldsError>>,
+        InvalidateFut: Future<Output = Result<u64, WeldsError>>
+{
+    let exists = getter().await?
+        .as_ref()
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+
+    if should_set(loading, exists) {
+        if !treat_as_empty {
+            *affected_rows += setter().await?;
+        } else {
+            *affected_rows += invalidator().await?;
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) fn should_set(loading: bool, exists: bool) -> bool {
+    !loading || !exists
+}
+
 pub(crate) fn required_form_id(form: &Form) -> Result<&String, WeldsError> {
     form.form_id
         .as_ref()
@@ -113,6 +154,62 @@ pub(crate) fn fetch_form_value_id(
     data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
 ) -> String {
     data.0.clone()
+}
+
+pub(crate) async fn apply_form_field_options(
+    loading: bool,
+    field: &Field,
+    form_id: &str,
+    user_id: &str,
+    affected_rows: &mut u64,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    // TODO GKO: We need to decide how to handle the IDs for field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
+    // let ids_vec;
+    // let option_values = match field.field_option_values.as_ref() {
+    //     Some(options) => Some(options).map(|v| &**v),
+    //     None => {
+    //         match field.field_options.as_ref() {
+    //             Some(options) => {
+    //                 ids_vec = options
+    //                     .iter()
+    //                     .map(|v| v.id.clone().unwrap())
+    //                     .collect::<Vec<String>>();
+    //                 Some(ids_vec.as_slice())
+    //             }
+    //             None => None,
+    //         }
+    //     }
+    // };
+    let ids_vec;
+    let option_values = match field.field_options.as_ref() {
+        Some(options) => {
+            ids_vec = options
+                .iter()
+                .map(|v| v.id.clone().unwrap())
+                .collect::<Vec<String>>();
+            Some(ids_vec.as_slice())
+        }
+        None => None,
+    };
+
+    let form_id = form_id.to_string();
+    let user_id = user_id.to_string();
+    let field_id = field.field_id.as_ref().unwrap();
+    let is_options_null = option_values.is_none() || option_values.unwrap().is_empty();
+
+    apply_value_change(
+        loading,
+        affected_rows,
+        || async { GetFormFieldOptionAsFieldOptionId(field_id, transaction).await },
+        || async {
+            SetFormFieldOptions(&form_id, field_id, &user_id, option_values, transaction).await
+        },
+        || async { InvalidateFormFieldOptions(&form_id, field_id, &user_id, transaction).await },
+        is_options_null
+    ).await?;
+
+    Ok(*affected_rows)
 }
 
 pub(crate) async fn fetch_form_value_data(
@@ -415,7 +512,7 @@ pub(crate) async fn import_enum_options(
     Ok(affected_rows)
 }
 
-pub(crate) async fn import_field_options(
+pub(crate) async fn import_field_options_and_values(
     insert_field_option_expression: &str,
     field_id: &str,
     form_id: &str,
@@ -455,12 +552,15 @@ pub(crate) async fn import_field_options(
 
         let active = *field_option.active.get_or_insert(true);
 
-        let result = executeAsync(
-            insert_field_option_expression,
-            &[&field_option_id, field_id, &field_option.option, &active, user_id],
-            transaction
-        ).await?;
-        affected_rows += result.rows_affected();
+        if field_option.value.is_some() {
+            let option_value = field_option.value.as_ref().unwrap();
+            let result = executeAsync(
+                insert_field_option_expression,
+                &[&field_option_id, field_id, &field_option.option, option_value, &active, user_id],
+                transaction
+            ).await?;
+            affected_rows += result.rows_affected();
+        }
     }
 
     Ok(affected_rows)

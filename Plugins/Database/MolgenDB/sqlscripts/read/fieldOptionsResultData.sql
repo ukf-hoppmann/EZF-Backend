@@ -37,8 +37,12 @@ FilteredFormFields AS (
 SELECT DISTINCT
     fo.id,
     fo.option_name,
+    fov.option_value AS [value],
     fo.active
 FROM fieldOptionsResultData fo
 INNER JOIN FilteredFormFields ff
     ON fo.field_id = ff.field_id
+INNER JOIN field_option_values fov ON
+    fov.field_option_id = fo.id
+    AND fov.active = 1
 ORDER BY fo.option_name ASC;

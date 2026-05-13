@@ -20,32 +20,35 @@
 /// ```
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::FieldOptionResultData,
+    InternalData::Scheme::FormFieldOptionsResultData,
 };
-use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-pub(crate) async fn GetFieldOptionAsId(
+pub(crate) async fn GetFormFieldOptionAsFieldOptionId(
     fieldId: &str,
     connector: &dyn Client
-) -> anyhow::Result<Value, WeldsError> {
+) -> anyhow::Result<Option<Vec<String>>, WeldsError> {
     let expression = GetQueryExpression(
-        &QueryType::QueryFieldOptionResultData.to_string()
+        &QueryType::QueryFormFieldOptionsResultData.to_string()
     ).unwrap();
-    let formFieldOptions = fetchDataAsync::<FieldOptionResultData>(
+    let formFieldOptions = fetchDataAsync::<FormFieldOptionsResultData>(
         &expression,
         &[&fieldId.to_string()],
         connector
     ).await?;
 
     if !formFieldOptions.is_empty() {
-        let foundFormFieldOptionId = formFieldOptions.into_iter().find(|f| f.fieldId.eq(fieldId));
-        if let Some(formFieldOption) = foundFormFieldOptionId.as_ref() {
-            return Ok(serde_json::Value::from(formFieldOption.id.clone()));
+        let foundFormFieldOptions = formFieldOptions
+            .into_iter()
+            .filter(|f| f.fieldId.eq(fieldId))
+            .map(|f| f.id.clone())
+            .collect::<Vec<String>>();
+        if !foundFormFieldOptions.is_empty() {
+            return Ok(Some(foundFormFieldOptions));
         }
     }
 
-    Ok(serde_json::Value::Null)
+    Ok(None)
 }

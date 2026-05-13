@@ -356,7 +356,21 @@ async fn build_field(
     let (mut field, field_type) = build_base_field(field_result)?;
     let field_id = field_result.id.as_str();
 
-    load_field_options(&mut field, field_id, field_type, request, connector).await?;
+    populate_field_options(&mut field, field_id, field_type, request, connector).await?;
+
+    field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+        &field_id.to_string(),
+        &request.form_id,
+        request.include_inactives,
+        connector
+    ).await?;
+
+    // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
+    // field.field_option_values =
+    //     super::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId(
+    //         &field_id.to_string(),
+    //         connector
+    //     ).await?;
 
     if context.has_process_value(&request.process_value_id) {
         field.field_value = load_field_value(
@@ -396,7 +410,7 @@ fn build_base_field(
     Ok((field, field_type))
 }
 
-async fn load_field_options(
+async fn populate_field_options(
     field: &mut Field,
     field_id: &str,
     field_type: KindOfFieldType,
@@ -414,13 +428,6 @@ async fn load_field_options(
         }
 
         KindOfFieldType::FORM => {
-            field.field_options = super::Entities::FieldOptions::GetFieldOptions(
-                &field_id.to_string(),
-                &request.form_id,
-                request.include_inactives,
-                connector
-            ).await?;
-
             let pivot_id = ChildFormPivotId::FieldId(&field_id);
             let pivot_id_string = pivot_id.as_str().to_string();
             let expression = GetQueryExpression(
@@ -454,6 +461,7 @@ async fn load_field_value(
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
     let fieldId = field_id.to_string();
+
     match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(
@@ -533,15 +541,7 @@ async fn load_field_value(
         }
 
         KindOfFieldType::FORM => {
-            load_form_field_value(
-                username,
-                processes,
-                field,
-                field_id,
-                request,
-                context,
-                connector
-            ).await
+            load_form_field_value(username, processes, field, request, context, connector).await
         }
 
         _ => Err(WeldsError::RowNowFound),
@@ -552,18 +552,12 @@ async fn load_form_field_value(
     username: &str,
     processes: &[DbState<DBProcess>],
     field: &mut Field,
-    field_id: &str,
     request: &FormFieldRequest,
     context: &mut ProcessContext,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
-    let value = super::Entities::FieldOptionValue::GetFieldOptionAsId(
-        &field_id.to_string(),
-        connector
-    ).await?;
-
     let Some(current_form_value_id) = context.form_value_id.as_ref() else {
-        return Ok(value);
+        return Ok(Value::Null);
     };
 
     let pivot_id = ChildFormPivotId::FormId(&request.form_id);
@@ -582,7 +576,7 @@ async fn load_form_field_value(
 
     validate_child_forms(&request.form_id, field, current_form_value_id)?;
 
-    Ok(value)
+    Ok(field.field_value.clone())
 }
 
 fn validate_child_forms(

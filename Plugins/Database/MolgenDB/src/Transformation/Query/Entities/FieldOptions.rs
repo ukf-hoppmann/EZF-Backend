@@ -53,6 +53,7 @@ pub(crate) async fn GetFieldOptions(
                     .map(|s| FieldOption {
                         id: Some(s.id.clone()),
                         option: s.option_name.clone(),
+                        value: s.value.clone(),
                         active: Some(s.active),
                     })
                     .collect::<Vec<FieldOption>>()

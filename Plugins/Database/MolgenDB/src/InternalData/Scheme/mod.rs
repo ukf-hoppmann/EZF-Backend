@@ -369,8 +369,8 @@ impl OdbcSupportedType for EnumOptionsResultData {
 }
 
 #[derive(Default, Debug, Clone, WeldsModel)]
-#[welds(table = "fieldOptionResultData")]
-pub(crate) struct FieldOptionResultData {
+#[welds(table = "formfieldOptionsResultData")]
+pub(crate) struct FormFieldOptionsResultData {
     #[welds(primary_key)]
     pub id: String,
     pub option: String,
@@ -378,7 +378,7 @@ pub(crate) struct FieldOptionResultData {
     pub formFieldId: String,
 }
 
-impl OdbcSupportedType for FieldOptionResultData {
+impl OdbcSupportedType for FormFieldOptionsResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
         cols: i16
@@ -412,6 +412,7 @@ pub(crate) struct FieldOptionsResultData {
     #[welds(primary_key)]
     pub id: String,
     pub option_name: String,
+    pub value: Option<String>,
     pub active: bool,
 }
 
@@ -430,6 +431,9 @@ impl OdbcSupportedType for FieldOptionsResultData {
                     this.option_name = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 3 => {
+                    this.value = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                4 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),

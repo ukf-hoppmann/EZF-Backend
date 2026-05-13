@@ -105,6 +105,10 @@ pub(crate) fn row_not_found() -> WeldsError {
     WeldsError::RowNowFound
 }
 
+pub(crate) fn type_not_found() -> WeldsError {
+    WeldsError::ActionCanceled
+}
+
 fn query_expression(query_type: QueryType) -> Result<String, WeldsError> {
     GetQueryExpression(&query_type.to_string()).ok_or_else(row_not_found)
 }

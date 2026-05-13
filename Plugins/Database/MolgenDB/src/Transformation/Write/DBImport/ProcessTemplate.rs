@@ -29,7 +29,7 @@
 /// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::{ SqlScripts::{ GetWriteExpression }, get_query_expression },
+    DataAccess::{ SqlScripts::GetWriteExpression, get_query_expression },
     InternalData::{
         KindOfFieldType,
         Scheme::{ FieldIdResultData, FormIdResultData, ProcessformByIdResultData },
@@ -184,6 +184,7 @@ async fn upsert_form(
 }
 
 async fn insert_templates(
+    loading: bool,
     processes: &mut Vec<Process>,
     user_id: &str,
     affected_rows: &mut u64,
@@ -199,13 +200,14 @@ async fn insert_templates(
             transaction
         ).await?;
 
-        insert_forms_for_process(process, user_id, affected_rows, sql, transaction).await?;
+        insert_forms_for_process(loading, process, user_id, affected_rows, sql, transaction).await?;
     }
 
     Ok(*affected_rows)
 }
 
 async fn insert_child_forms(
+    loading: bool,
     field_id: &str,
     forms: &mut Vec<Form>,
     user_id: &str,
@@ -213,18 +215,6 @@ async fn insert_child_forms(
     sql: &InsertExpressions,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    // for form in forms.iter_mut() {
-    //     if let Some(form_id) = form.form_id.as_ref() {
-    //         update_form_form_fields(
-    //             field_id,
-    //             form_id,
-    //             affected_rows,
-    //             &sql.update_form_form_fields,
-    //             transaction
-    //         ).await?;
-    //     }
-    // }
-
     for form in forms.iter_mut() {
         upsert_form(form, user_id, affected_rows, &sql.insert_form, transaction).await?;
 
@@ -239,13 +229,14 @@ async fn insert_child_forms(
             ).await?;
         }
 
-        insert_fields(form, user_id, affected_rows, sql, transaction).await?;
+        insert_fields(loading, form, user_id, affected_rows, sql, transaction).await?;
     }
 
     Ok(*affected_rows)
 }
 
 async fn insert_forms_for_process(
+    loading: bool,
     process: &mut Process,
     user_id: &str,
     affected_rows: &mut u64,
@@ -294,13 +285,14 @@ async fn insert_forms_for_process(
             *affected_rows += transaction_result.rows_affected();
         }
 
-        insert_fields(form, user_id, affected_rows, sql, transaction).await?;
+        insert_fields(loading, form, user_id, affected_rows, sql, transaction).await?;
     }
 
     Ok(*affected_rows)
 }
 
 async fn insert_fields(
+    loading: bool,
     form: &mut Form,
     user_id: &str,
     affected_rows: &mut u64,
@@ -354,6 +346,15 @@ async fn insert_fields(
             ).await?;
             *affected_rows += transaction_result.rows_affected();
 
+            *affected_rows += super::import_field_options_and_values(
+                &sql.insert_field_option,
+                &field_id,
+                &form_id,
+                &user_id.to_string(),
+                field_options.as_mut(),
+                transaction
+            ).await?;
+
             if let Ok(field_enum_type) = field_type.to_uppercase().parse::<KindOfFieldType>() {
                 match field_enum_type {
                     KindOfFieldType::ENUM => {
@@ -367,19 +368,10 @@ async fn insert_fields(
                         ).await?;
                     }
                     KindOfFieldType::FORM => {
-                        *affected_rows += super::import_field_options(
-                            &sql.insert_field_option,
-                            &field_id,
-                            &form_id,
-                            &user_id.to_string(),
-                            field_options.as_mut(),
-                            transaction
-                        ).await?;
-
                         if let Some(forms) = field.field_child_forms.as_mut() {
-                            // indirekte Rekursion: insert_child_forms -> insert_fields -> insert_child_forms
                             Box::pin(
                                 insert_child_forms(
+                                    loading,
                                     &field_id,
                                     forms,
                                     user_id,
@@ -408,6 +400,15 @@ async fn insert_fields(
                 transaction
             ).await?;
             *affected_rows += transaction_result.rows_affected();
+
+            super::apply_form_field_options(
+                loading,
+                field,
+                &form_id,
+                user_id,
+                affected_rows,
+                transaction
+            ).await?;
         }
     }
 
@@ -445,9 +446,17 @@ pub(crate) async fn LoadProcessTemplates(
         ::from_str(&json)
         .map_err(|e| WeldsError::InsertFailed(format!("- {}", e)))?;
 
+    let loading = false;
     let mut affected_rows = 0;
 
-    insert_templates(&mut processes, &user_id, &mut affected_rows, &sql, transaction).await?;
+    insert_templates(
+        loading,
+        &mut processes,
+        &user_id,
+        &mut affected_rows,
+        &sql,
+        transaction
+    ).await?;
 
     Ok(affected_rows)
 }

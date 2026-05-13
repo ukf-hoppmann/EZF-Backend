@@ -96,6 +96,9 @@ pub struct Field {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    #[serde(rename = "field_option_values")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_option_values: Option<Vec<String>>,
     #[serde(rename = "child_form_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_child_form_id: Option<String>,
@@ -129,6 +132,8 @@ pub struct FieldOption {
     pub id: Option<String>,
     #[serde(rename = "option")]
     pub option: String,
+    #[serde(rename = "value")]
+    pub value: Option<String>,
     #[serde(rename = "active")]
     pub active: Option<bool>,
 }

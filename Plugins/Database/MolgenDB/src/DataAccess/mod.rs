@@ -106,7 +106,6 @@ pub(crate) mod SqlScripts {
     const QUERY_NUMBERVALUERESULTDATA: &'static str = "numberValueResultData.sql";
     const QUERY_DATETIMEVALUERESULTDATA: &'static str = "datetimeValueResultData.sql";
     const QUERY_BOOLEANVALUERESULTDATA: &'static str = "booleanValueResultData.sql";
-    const QUERY_FIELDOPTIONRESULTDATA: &'static str = "fieldOptionResultData.sql";
 
     // Insert or update ------------------
     const INSERT_USER: &'static str = "insertuser.sql";
@@ -147,8 +146,9 @@ pub(crate) mod SqlScripts {
     const INSERT_OR_UPDATE_BOOLEANVALUE: &'static str = "booleanvalue.sql";
     const DEACTIVATE_BOOLEANVALUE: &'static str = "booleanvaluedeactivate.sql";
 
-    const INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE: &'static str = "formfieldoptionsvalue.sql";
-    const DEACTIVATE_FORMFIELDOPTIONSVALUE: &'static str = "formfieldoptionsvaluedeactivate.sql";
+    const INSERT_OR_UPDATE_FORMFIELDOPTIONS: &'static str = "formfieldoptions.sql";
+    const DEACTIVATE_FORMFIELDOPTIONS: &'static str = "formfieldoptionsdeactivate.sql";
+    const QUERY_FORMFIELDOPTIONSRESULTDATA: &'static str = "formfieldOptionsResultData.sql";
 
     pub(crate) fn GetQueryExpression(query: &str) -> Option<String> {
         let test = query.parse::<QueryType>();
@@ -278,6 +278,16 @@ pub(crate) mod SqlScripts {
                 }
                 QueryType::QueryFieldOptionsByFormIdResultData => {
                     let ref resourceOption = QueryAssets::get(QUERY_FIELDOPTIONSBYFORMIDRESULTDATA);
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryFormFieldOptionsResultData => {
+                    let ref resourceOption = QueryAssets::get(QUERY_FORMFIELDOPTIONSRESULTDATA);
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
                             ::from_utf8(resource.data.as_ref())
@@ -527,17 +537,6 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                QueryType::QueryFieldOptionResultData => {
-                    let ref resourceOption = QueryValueAssets::get(QUERY_FIELDOPTIONRESULTDATA);
-                    if let Some(resource) = resourceOption.as_ref() {
-                        let expression = std::str
-                            ::from_utf8(resource.data.as_ref())
-                            .unwrap()
-                            .to_string();
-                        return Some(expression);
-                    }
-                }
-
                 _ => unreachable!(),
             }
         }
@@ -829,9 +828,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::InsertOrUpdateFormFieldOptionsValue => {
+                WriteToDBType::InsertOrUpdateFormFieldOptions => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(
-                        INSERT_OR_UPDATE_FORMFIELDOPTIONSVALUE
+                        INSERT_OR_UPDATE_FORMFIELDOPTIONS
                     );
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str
@@ -893,9 +892,9 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
-                WriteToDBType::DeactivateFormFieldOptionsValue => {
+                WriteToDBType::DeactivateFormFieldOptions => {
                     let ref resourceOption = InsertOrUpdateValueAssets::get(
-                        DEACTIVATE_FORMFIELDOPTIONSVALUE
+                        DEACTIVATE_FORMFIELDOPTIONS
                     );
                     if let Some(resource) = resourceOption.as_ref() {
                         let expression = std::str

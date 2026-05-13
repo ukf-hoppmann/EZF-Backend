@@ -49,7 +49,6 @@
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
-        process::DBProcess,
         KindOfFieldType,
         Scheme::{
             ChildFormValueResultData,
@@ -59,8 +58,9 @@ use crate::{
             FormListByProcessIdResultData,
             ProcessValueIdResultData,
         },
+        process::DBProcess,
     },
-    Transformation::Query::{ parse_bool_flag, row_not_found, ChildFormPivotId },
+    Transformation::Query::{ ChildFormPivotId, parse_bool_flag, row_not_found, type_not_found },
 };
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::create_recursive_pattern };
 use Entities::{
@@ -428,11 +428,10 @@ async fn load_field_value(
                 connector
             ).await?
         }
-        KindOfFieldType::FORM => {
-            super::Entities::FieldOptionValue::GetFieldOptionAsId(field_id, connector).await?
-        }
+        KindOfFieldType::FORM => Value::Null, // FORM field values are not loaded as part of the field value loading, but rather through the child form loading logic.
+
         _ => {
-            return Err(row_not_found());
+            return Err(type_not_found());
         }
     };
 
@@ -458,13 +457,6 @@ async fn populate_field_options(
             ).await?;
         }
         KindOfFieldType::FORM => {
-            field.field_options = super::Entities::FieldOptions::GetFieldOptions(
-                field_id,
-                &parsed.form_id,
-                parsed.include_inactives,
-                connector
-            ).await?;
-
             let pivot_id = ChildFormPivotId::FieldId(&field_result.id);
             let pivot_id_string = pivot_id.as_str().to_string();
             let expression = query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
@@ -564,6 +556,20 @@ async fn build_populated_field(
     let mut read_form_value_id = non_empty_string(&context.child_form_value_id);
 
     populate_field_options(parsed, &mut field, field_result, &field_type, connector).await?;
+
+    field.field_options = super::Entities::FieldOptions::GetFieldOptions(
+        field_id,
+        &parsed.form_id,
+        parsed.include_inactives,
+        connector
+    ).await?;
+
+    // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
+    // field.field_option_values =
+    //     super::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId(
+    //         field_id,
+    //         connector
+    //     ).await?;
 
     if context.patient_id != "*" && parsed.process_value_id != "*" {
         field.field_value = load_field_value(

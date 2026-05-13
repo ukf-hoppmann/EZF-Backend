@@ -48,17 +48,12 @@ use crate::InternalData::Scheme::{ FieldIdResultData, FormIdResultData };
 use crate::Transformation::Query::Entities::BooleanValue::GetBoolValue;
 use crate::Transformation::Query::Entities::DatetimeValue::{ GetDateValue, GetDatetimeValue };
 use crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId;
-use crate::Transformation::Query::Entities::FieldOptionValue::GetFieldOptionAsId;
 use crate::Transformation::Query::Entities::NumberValue::{ GetFloatValue, GetIntValue };
 use crate::Transformation::Query::Entities::TextValue::GetTextValue;
 use crate::Transformation::Write::DBImport::{ ValueContext, insert_form_form_fields };
 use crate::Transformation::Write::Entities::BooleanValue::InvalidateBooleanValue;
 use crate::Transformation::Write::Entities::DatetimeValue::InvalidateDateTimeValue;
 use crate::Transformation::Write::Entities::EnumValue::InvalidateEnumValue;
-use crate::Transformation::Write::Entities::FieldOptionValue::{
-    InvalidateFieldOptionValue,
-    SetFieldOptionValue,
-};
 use crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue;
 use crate::Transformation::Write::Entities::TextValue::InvalidateTextValue;
 use crate::{
@@ -91,10 +86,6 @@ use Infrastructure::Datasource::QueryType;
 struct Dataset {
     #[serde(rename = "process")]
     pub process: Process,
-}
-
-fn should_set(loading: bool, exists: bool) -> bool {
-    !loading || !exists
 }
 
 fn _is_empty_value(v: &serde_json::Value) -> bool {
@@ -416,7 +407,7 @@ async fn apply_value_change_without_invalidation<GetFut, SetFut, GetFn, SetFn>(
 {
     let exists = getter().await?;
 
-    if should_set(loading, !exists.is_null()) {
+    if super::should_set(loading, !exists.is_null()) {
         if !treat_as_empty {
             *affected_rows += setter().await?;
         }
@@ -444,7 +435,7 @@ async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, Invalid
 {
     let exists = getter().await?;
 
-    if should_set(loading, !exists.is_null()) {
+    if super::should_set(loading, !exists.is_null()) {
         if !treat_as_empty {
             *affected_rows += setter().await?;
         } else {
@@ -580,6 +571,15 @@ pub(crate) async fn insert_fields(
             ).await?;
             *affected_rows += result.rows_affected();
 
+            *affected_rows += super::import_field_options_and_values(
+                insert_field_option_expression,
+                &field_id,
+                &form_id,
+                &user_id_string,
+                field_options.as_mut(),
+                transaction
+            ).await?;
+
             if let Ok(field_kind) = field_type.to_uppercase().parse::<KindOfFieldType>() {
                 match field_kind {
                     KindOfFieldType::ENUM => {
@@ -593,15 +593,6 @@ pub(crate) async fn insert_fields(
                         ).await?;
                     }
                     KindOfFieldType::FORM => {
-                        *affected_rows += super::import_field_options(
-                            insert_field_option_expression,
-                            &field_id,
-                            &form_id,
-                            &user_id_string,
-                            field_options.as_mut(),
-                            transaction
-                        ).await?;
-
                         if let Some(forms) = field.field_child_forms.as_mut() {
                             let parent_form_id = Some(&form_id);
 
@@ -711,6 +702,15 @@ pub(crate) async fn insert_values(
             .as_str()
             .map(|s| s.trim().is_empty())
             .unwrap_or(false);
+
+        super::apply_form_field_options(
+            loading,
+            field,
+            &form_id,
+            &user_id_string,
+            ctx.affected_rows,
+            ctx.transaction
+        ).await?;
 
         match field_type {
             KindOfFieldType::ENUM => {
@@ -958,33 +958,7 @@ pub(crate) async fn insert_values(
                 ).await?;
             }
 
-            KindOfFieldType::FORM => {
-                apply_value_change(
-                    loading,
-                    ctx.affected_rows,
-                    || async { GetFieldOptionAsId(field_id, ctx.transaction).await },
-                    || async {
-                        SetFieldOptionValue(
-                            form_id,
-                            field_id,
-                            &user_id_string,
-                            value,
-                            ctx.transaction
-                        ).await
-                    },
-                    || async {
-                        InvalidateFieldOptionValue(
-                            active_form_value_id,
-                            field_id,
-                            &user_id_string,
-                            ctx.transaction
-                        ).await
-                    },
-                    is_null
-                ).await?;
-            }
-
-            KindOfFieldType::Unknown => {
+            KindOfFieldType::FORM | KindOfFieldType::Unknown => {
                 // optional: loggen statt ignorieren
             }
         }

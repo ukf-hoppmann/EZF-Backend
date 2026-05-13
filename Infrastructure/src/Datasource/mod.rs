@@ -87,15 +87,15 @@ custom_derive! {
         QueryProcessViewPivotColumns = 0x121,
         QueryFieldOptionsResultData = 0x122,
         QueryFieldOptionsByFormIdResultData = 0x123,
-        // Values ----------------
+        QueryFormFieldOptionsResultData = 0x124,
+        // Special ----------------
         QueryChildFormValueResultData = 0x200,
-        // ***************************
+        // Values -----------------
         QueryEnumOptionResultData = 0x220,
         QueryTextValueResultData = 0x221,
         QueryNumberValueResultData = 0x222,
         QueryDatetimeValueResultData = 0x223,
         QueryBooleanValueResultData = 0x224,
-        QueryFieldOptionResultData = 0x225,
     }
 }
 
@@ -124,13 +124,13 @@ custom_derive! {
         InsertOrUpdateTextValue = 0x120,
         InsertOrUpdateNumberValue = 0x130,
         InsertOrUpdateBooleanValue = 0x140,
-        InsertOrUpdateFormFieldOptionsValue = 0x150,
+        InsertOrUpdateFormFieldOptions = 0x150,
         DeactivateEnumValue = 0x200,
         DeactivateDatetimeValue = 0x210,
         DeactivateTextValue = 0x220,
         DeactivateNumberValue = 0x230,
         DeactivateBooleanValue = 0x240,
-        DeactivateFormFieldOptionsValue = 0x250,
+        DeactivateFormFieldOptions = 0x250,
         InsertProcess = 0x400,
         InsertForm = 0x410,
         InsertField = 0x420,

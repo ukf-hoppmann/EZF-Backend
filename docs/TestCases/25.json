@@ -16,23 +16,30 @@
       {
         "form_id": "51a8d23f-dd77-4fc7-bb6c-63c4cd612eba",
         "form_name": "Organoids|$|mnk",
-        "form_label": "mnk",
+        "form_label": "Freeze Organoids",
         "form_position": 0,
         "form_fields": [
           {
             "field_id": "57d6b05f-ef13-4047-ab1b-0208a2d9334b",
             "field_name": "Organoids|$|mnk|$|a",
-            "field_label": "a",
+            "field_label": "Freeze-O Id",
             "field_type": "str",
             "field_value": "Test organoid",
             "field_order": 0,
             "field_mandatory": false,
-            "active": null
+            "active": null,
+            "field_options": [
+              {
+                "id": "a5786ba8-21e3-45c3-a2b9-b18323854eb4",
+                "option": "requiredField",
+                "value": "true"
+              }
+            ]
           },
           {
             "field_id": "581d6cab-8fbb-41ab-a657-c01560912377",
             "field_name": "Organoids|$|mnk|$|b",
-            "field_label": "b",
+            "field_label": "Freeze Date",
             "field_type": "date",
             "field_value": null,
             "field_order": 1,
@@ -42,20 +49,22 @@
           {
             "field_id": "ee3b8185-c50d-4f2b-aeca-f04f0fb14941",
             "field_name": "Organoids|$|mnk|$|c",
-            "field_label": "c",
+            "field_label": "Aliquots",
             "field_type": "form",
-            "field_value": "5824f460-3925-494d-9916-d105d6c2e73f",
+            "field_value": null,
             "field_order": 2,
             "field_mandatory": false,
             "active": null,
             "field_options": [
               {
                 "id": "5824f460-3925-494d-9916-d105d6c2e73f",
-                "option": "Single"
+                "option": "singleChildFormValue",
+                "value": "true"
               },
               {
-                "id": "049c4fc9-8867-499f-8c15-0ea83c3466d2",
-                "option": "List"
+                "id": "4738c45f-bcfb-420f-a9f4-5529161e712a",
+                "option": "childFormValueLabel",
+                "value": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e"
               }
             ],
             "child_forms": [
@@ -70,17 +79,24 @@
                   {
                     "field_id": "fefadb5b-c9fb-438a-bce5-41102da8c946",
                     "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|baa",
-                    "field_label": "label 2",
+                    "field_label": "Number of Aliquots",
                     "field_type": "float",
                     "field_value": null,
                     "field_order": 1,
                     "field_mandatory": false,
-                    "active": null
+                    "active": null,
+                    "field_options": [
+                      {
+                        "id": "f2859e59-d2ea-4a75-a052-659ca0979546",
+                        "option": "uniqueFieldValue",
+                        "value": "true"
+                      }
+                    ]
                   },
                   {
                     "field_id": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
                     "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|csdaf",
-                    "field_label": "label 3",
+                    "field_label": "Aliquot Id",
                     "field_type": "str",
                     "field_value": null,
                     "field_order": 2,
@@ -90,7 +106,7 @@
                   {
                     "field_id": "99f9b45d-204b-497b-975f-74a642f80cc6",
                     "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj",
-                    "field_label": "hj",
+                    "field_label": "Passage Form",
                     "field_type": "form",
                     "field_value": null,
                     "field_order": 0,
@@ -108,7 +124,7 @@
                           {
                             "field_id": "5ca27aa5-c75b-4941-bf8f-318671cb1276",
                             "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|a",
-                            "field_label": "label 1",
+                            "field_label": "Is it true?",
                             "field_type": "bool",
                             "field_value": true,
                             "field_order": 0,
@@ -118,7 +134,7 @@
                           {
                             "field_id": "fefadb5b-c9fb-438a-bce5-41102da8c946",
                             "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|b",
-                            "field_label": "label 2",
+                            "field_label": "How often",
                             "field_type": "float",
                             "field_value": null,
                             "field_order": 1,
@@ -126,9 +142,9 @@
                             "active": null
                           },
                           {
-                            "field_id": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
+                            "field_id": "4ea916c5-06bd-4108-aa94-b8ffad009588",
                             "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|c",
-                            "field_label": "label 3",
+                            "field_label": "When",
                             "field_type": "date",
                             "field_value": null,
                             "field_order": 2,
@@ -138,7 +154,7 @@
                           {
                             "field_id": "0cbdc96c-1d54-4c90-8c83-6e60cde229ba",
                             "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|d",
-                            "field_label": "label 4",
+                            "field_label": "Again when",
                             "field_type": "date",
                             "field_value": null,
                             "field_order": 3,
@@ -159,7 +175,7 @@
                           {
                             "field_id": "5ca27aa5-c75b-4941-bf8f-318671cb1276",
                             "field_name": "Organoids|$|mnk|$|c|$|c_child_form|$|hj|$|hj_child_form|$|a",
-                            "field_label": "label 1",
+                            "field_label": "Still true?",
                             "field_type": "bool",
                             "field_value": true,
                             "field_order": 0,

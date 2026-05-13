@@ -154,6 +154,9 @@ struct FormField {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    #[serde(rename = "field_option_values")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_option_values: Option<Vec<String>>,
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
@@ -181,6 +184,7 @@ struct FieldOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub option: String,
+    pub value: Option<String>,
     pub active: Option<bool>,
 }
 
@@ -325,6 +329,8 @@ fn CreateMappedChildFieldData(
                         exportStarted,
                         &field.field_child_forms
                     ),
+                    // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
+                    // field_option_values: field.field_option_values.clone(),
                     enum_options: field.enum_options.as_ref().map(|options| {
                         options
                             .iter()
@@ -353,11 +359,13 @@ fn CreateMappedChildFieldData(
                                 FieldOption {
                                     id: assignedOptionId,
                                     option: opt.option.clone(),
+                                    value: opt.value.clone(),
                                     active: opt.active,
                                 }
                             })
                             .collect()
                     }),
+                    ..Default::default()
                 };
                 formField
             })
@@ -433,6 +441,8 @@ fn map_field(field: &Field) -> FormField {
         field_mandatory: field.field_mandatory.unwrap(),
         field_order: field.field_order.unwrap(),
         active: field.active,
+        // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
+        // field_option_values: field.field_option_values.clone(),
         child_forms: CreateRecursiveMappedChildFormData(false, true, &field.field_child_forms),
         enum_options: field.enum_options.as_ref().map(|opts| {
             opts.iter()
@@ -449,10 +459,12 @@ fn map_field(field: &Field) -> FormField {
                 .map(|o| FieldOption {
                     id: o.id.clone(),
                     option: o.option.clone(),
+                    value: o.value.clone(),
                     active: o.active,
                 })
                 .collect()
         }),
+        ..Default::default()
     }
 }
 
