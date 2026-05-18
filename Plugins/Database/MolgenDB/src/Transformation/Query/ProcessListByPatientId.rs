@@ -34,7 +34,6 @@ use crate::{
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{ Data::ProcessCore::Process, Repositories::CoreDataRepository::CoreDataRepository };
 use Infrastructure::Datasource::QueryType;
-use serde_json::Value;
 use std::collections::HashMap;
 use welds::{ state::DbState, Client, WeldsError };
 
@@ -74,24 +73,32 @@ pub(crate) async fn create_process_list_by_patient_id(
         .map(|process| (process.id.clone(), process))
         .collect();
 
+    // TODO GKO We need initialCreatedAt in the process value query to be able to set it here in the process, otherwise we would need to fetch it for each process separately which would be a performance issue.
     for process_value in &process_values {
         let Some(found_process) = processes_by_id.get(&process_value.processId) else {
             continue;
         };
 
-        let process = Process {
+        let mut process = Process {
             process_id: Some(found_process.id.clone()),
             process_name: found_process.process_name.clone(),
             current_step: Some(process_value.currentStep),
             process_value_id: Some(process_value.id.clone()),
-            created_at: Value::from(process_value.createdAt.to_string()),
             active: Some(process_value.active),
-            initial_created_at: if process_value.initialCreatedAt.is_some() {
-                Some(serde_json::Value::from(process_value.initialCreatedAt.unwrap().to_string()))
-            } else {
-                None
-            },
             ..Default::default()
+        };
+
+        process.initial_created_at = if process.process_value_id.as_ref().is_some() {
+            let value_id = process.process_value_id.as_ref().unwrap();
+            super::get_initial_created_timestamp(
+                &crate::DataAccess::get_query_expression(
+                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
+                )?,
+                value_id,
+                connector
+            ).await?
+        } else {
+            None
         };
 
         repository.molgenDbData.push(Box::new(process));

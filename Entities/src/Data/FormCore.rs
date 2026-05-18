@@ -44,8 +44,7 @@ pub struct Form {
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<Field>>,
-    #[serde(rename = "initial_created_at")]
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "created_at")]
     pub initial_created_at: Option<Value>,
 }
 

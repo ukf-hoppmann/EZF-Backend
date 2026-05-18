@@ -9,7 +9,7 @@
 //! - Loads the target form (first by process context, then by direct form lookup fallback).
 //! - Loads all fields for the form.
 //! - For each field:
-//!   - Creates base metadata (`id`, label, type, order, mandatory, active).
+//!   - Creates base metadata (`id`, label, type, order, active).
 //!   - Loads field options for specific types (`ENUM`, `FORM`).
 //!   - Loads persisted field value when a concrete process value is provided.
 //!   - Resolves and validates child forms for nested `FORM` fields.
@@ -162,9 +162,14 @@ pub(crate) async fn create_form_fields_by_form_id(
         form_position: found_form.form_position,
         active: Some(found_form.active),
         form_fields: Some(fields),
-        child_form_value_id: form_value_id, // used for the UI, because the form value id is needed to link child forms to their parent form value and the child_form_value_id is needed for it's own.
-        initial_created_at: if found_form.initialCreatedAt.is_some() {
-            Some(serde_json::Value::from(found_form.initialCreatedAt.unwrap().to_string()))
+        child_form_value_id: form_value_id.clone(), // used for the UI, because the form value id is needed to link child forms to their parent form value and the child_form_value_id is needed for it's own.
+        initial_created_at: if form_value_id.as_ref().is_some() {
+            let value_id = form_value_id.as_ref().unwrap();
+            super::get_initial_created_timestamp(
+                &get_query_expression(QueryType::QueryInitialCreatedAtByFormValueIdResultData)?,
+                value_id,
+                connector
+            ).await?
         } else {
             None
         },
@@ -269,6 +274,8 @@ async fn load_process_context(
         connector
     ).await?;
 
+    // TODO GKO: Here we need to push initial created at timestamp
+
     Ok(ProcessContext {
         patient_id,
         process_id,
@@ -296,7 +303,6 @@ async fn load_form(
             form_name: form.form_name.clone(),
             form_label: form.form_label.clone(),
             form_position: form.form_position,
-            initialCreatedAt: form.initialCreatedAt,
             active: form.active,
         });
     }
@@ -328,7 +334,6 @@ async fn load_form_by_form_id(
         form_label: form.form_label.clone(),
         form_position: 0,
         active: form.active,
-        initialCreatedAt: form.initialCreatedAt,
     })
 }
 
@@ -403,7 +408,6 @@ fn build_base_field(
         field_type: field_result.field_type.clone(),
         field_order: Some(field_result.field_order),
         active: Some(field_result.active),
-        field_mandatory: Some(field_result.field_mandatory),
         ..Default::default()
     };
 

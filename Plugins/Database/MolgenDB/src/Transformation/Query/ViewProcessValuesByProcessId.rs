@@ -430,7 +430,6 @@ fn map_field(field_value: &FieldValue) -> Field {
         field_abbreviation: field_value.fieldAbbreviation.clone(),
         field_label: field_value.fieldLabel.clone(),
         field_type: field_type.clone(),
-        field_mandatory: field_value.fieldMandatory,
         field_value: map_field_json_value(field_value, &field_type),
         field_order: field_value.fieldPos,
         active: field_value.fieldActive,

@@ -53,7 +53,6 @@ WITH baseValues AS (
         flds.field_name,
         flds.field_abbreviation,
         flds.field_type AS fieldType,
-        ff.field_mandatory,
         ff.field_position,
         flds.active AS fieldActive,
         COALESCE(
@@ -154,7 +153,6 @@ staticValues AS (
         NULL AS field_name,
         NULL AS field_abbreviation,
         NULL AS fieldType,
-        NULL AS field_mandatory,
         NULL AS field_position,
         NULL AS fieldActive,
         NULL AS compareValue,
@@ -312,7 +310,6 @@ outputDynamicRows AS (
                 bv.field_name AS fieldName,
                 bv.field_abbreviation AS fieldAbbreviation,
                 bv.fieldType AS fieldType,
-                bv.field_mandatory AS fieldMandatory,
                 bv.field_position AS fieldPos,
                 bv.fieldActive AS fieldActive,
                 fov.formValueId AS parentFormValueId,

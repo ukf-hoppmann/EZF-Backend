@@ -1,12 +1,6 @@
 DECLARE @includeInactive BIT = @p1;
 
-WITH initFormsCreatedAtData AS (
-    SELECT
-        MIN(forms.created_at) AS initialCreatedAt
-    FROM forms forms
-),
-
-FilteredForms AS (
+WITH FilteredForms AS (
     SELECT *
     FROM (
         SELECT *,
@@ -33,16 +27,14 @@ formListByFormIdResultData AS (
             ORDER BY ff.changed_at DESC
         ) AS rn_name
     FROM FilteredForms ff
-
 )
 
 SELECT
     id,
     form_name,
     form_label,
-    active,
-    initFormsCreatedAtData.initialCreatedAt
+    active
 FROM formListByFormIdResultData
-CROSS JOIN initFormsCreatedAtData
 WHERE rn_name = 1
 ORDER BY id ASC;
+

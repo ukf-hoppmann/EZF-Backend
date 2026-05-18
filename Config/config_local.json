@@ -1,5 +1,5 @@
 {
-    "function_modules": [
+  "function_modules": [
     [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
     [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
     [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
@@ -14,12 +14,9 @@
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
-  "allowedOrigins": [
-    "https://localhost",
-    "http://localhost:5173"
-  ],
+  "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/target/release/",
-  "loglevel": "info",
+  "loglevel": "debug",
   "apikey": "1234",
   "domain": "localhost",
   "secureCookie": true,
@@ -38,6 +35,6 @@
   "oiloginaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id={}&response_type=id_token&redirect_uri={}&response_mode=form_post&scope=openid&nonce={}",
   "oiconfiguration": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "systemuser": "test_generator",
-  "usergroupsupport" : true,
+  "usergroupsupport": true,
   "usergroupsimulation": null
 }

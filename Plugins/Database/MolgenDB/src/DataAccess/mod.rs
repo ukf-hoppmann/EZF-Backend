@@ -43,6 +43,10 @@ pub(crate) mod SqlScripts {
     struct QueryAssets;
 
     #[derive(RustEmbed)]
+    #[folder = "sqlscripts/read/specials/"]
+    struct QuerySpecialAssets;
+
+    #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/values/"]
     struct QueryValueAssets;
     #[derive(RustEmbed)]
@@ -107,6 +111,11 @@ pub(crate) mod SqlScripts {
     const QUERY_DATETIMEVALUERESULTDATA: &'static str = "datetimeValueResultData.sql";
     const QUERY_BOOLEANVALUERESULTDATA: &'static str = "booleanValueResultData.sql";
 
+    const QUERY_INITIALCREATEDATBYFORMVALUEIDRESULTDATA: &'static str =
+        "initialCreatedAtByFormValueIdResultData.sql";
+    const QUERY_INITIALCREATEDATBYPROCESSVALUEIDRESULTDATA: &'static str =
+        "initialCreatedAtByProcessValueIdResultData.sql";
+
     // Insert or update ------------------
     const INSERT_USER: &'static str = "insertuser.sql";
     const UPDATE_USER: &'static str = "updateuser.sql";
@@ -120,6 +129,7 @@ pub(crate) mod SqlScripts {
     const INSERT_FORMFIELD: &'static str = "insertformfield.sql";
     const INSERT_ENUMOPTION: &'static str = "insertenumoption.sql";
     const INSERT_FIELDOPTION: &'static str = "insertfieldoption.sql";
+    //const INSERT_FIELDOPTIONVALUE: &'static str = "fieldoptionvalue.sql";
     const INSERT_PROCESSFORMS: &'static str = "insertprocessforms.sql";
     const INSERT_FORMFORMFIELDS: &'static str = "insertformformfields.sql";
     const UPDATE_FORMFORMFIELDS: &'static str = "updateformformfields.sql";
@@ -537,6 +547,31 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                // Initial created at queries for form and process value ids
+                QueryType::QueryInitialCreatedAtByFormValueIdResultData => {
+                    let ref resourceOption = QuerySpecialAssets::get(
+                        QUERY_INITIALCREATEDATBYFORMVALUEIDRESULTDATA
+                    );
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
+                QueryType::QueryInitialCreatedAtByProcessValueIdResultData => {
+                    let ref resourceOption = QuerySpecialAssets::get(
+                        QUERY_INITIALCREATEDATBYPROCESSVALUEIDRESULTDATA
+                    );
+                    if let Some(resource) = resourceOption.as_ref() {
+                        let expression = std::str
+                            ::from_utf8(resource.data.as_ref())
+                            .unwrap()
+                            .to_string();
+                        return Some(expression);
+                    }
+                }
                 _ => unreachable!(),
             }
         }
@@ -668,6 +703,16 @@ pub(crate) mod SqlScripts {
                         return Some(expression);
                     }
                 }
+                // WriteToDBType::InsertFieldOptionValue => {
+                //     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_FIELDOPTIONVALUE);
+                //     if let Some(resource) = resourceOption.as_ref() {
+                //         let expression = std::str
+                //             ::from_utf8(resource.data.as_ref())
+                //             .unwrap()
+                //             .to_string();
+                //         return Some(expression);
+                //     }
+                // }
                 WriteToDBType::InsertProcessForms => {
                     let ref resourceOption = InsertOrUpdateAssets::get(INSERT_PROCESSFORMS);
                     if let Some(resource) = resourceOption.as_ref() {

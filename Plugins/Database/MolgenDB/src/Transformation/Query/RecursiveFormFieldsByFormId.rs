@@ -269,7 +269,6 @@ async fn resolve_form(
             form_label: form.form_label.clone(),
             form_position: form.form_position,
             active: form.active,
-            initialCreatedAt: form.initialCreatedAt,
         });
     }
 
@@ -290,23 +289,30 @@ async fn resolve_form(
         form_label: form.form_label.clone(),
         form_position: 0,
         active: form.active,
-        initialCreatedAt: form.initialCreatedAt,
     })
 }
 
-fn build_form(
+async fn build_form(
     found_form: &FormListByProcessIdResultData,
     parent_form_value_id: &str,
-    child_form_value_id: &str
-) -> Box<Form> {
-    Box::new(Form {
+    child_form_value_id: &str,
+    connector: &dyn Client
+) -> Result<Box<Form>, WeldsError> {
+    let result = Box::new(Form {
         form_id: Some(found_form.form_id.clone()),
         form_name: found_form.form_name.clone(),
         form_label: Some(found_form.form_label.clone()),
         form_position: found_form.form_position,
         active: Some(found_form.active),
-        initial_created_at: if found_form.initialCreatedAt.is_some() {
-            Some(serde_json::Value::from(found_form.initialCreatedAt.unwrap().to_string()))
+        initial_created_at: if !child_form_value_id.is_empty() {
+            let ref value_id = child_form_value_id.to_string();
+            super::get_initial_created_timestamp(
+                &crate::DataAccess::get_query_expression(
+                    QueryType::QueryInitialCreatedAtByFormValueIdResultData
+                )?,
+                value_id,
+                connector
+            ).await?
         } else {
             None
         },
@@ -321,7 +327,9 @@ fn build_form(
             None
         },
         ..Default::default()
-    })
+    });
+
+    Ok(result)
 }
 
 fn build_field(field_result: &FieldListResultData) -> Field {
@@ -332,7 +340,6 @@ fn build_field(field_result: &FieldListResultData) -> Field {
         field_type: field_result.field_type.clone(),
         field_order: Some(field_result.field_order),
         active: Some(field_result.active),
-        field_mandatory: Some(field_result.field_mandatory),
         ..Default::default()
     }
 }
@@ -620,8 +627,9 @@ pub(crate) async fn create_recursive_form_fields_by_form_id(
     let mut form = build_form(
         &found_form,
         &parsed.parent_form_value_id,
-        &context.child_form_value_id
-    );
+        &context.child_form_value_id,
+        connector
+    ).await?;
 
     if parsed.full_recursion {
         let field_list_result = fetchDataAsync::<FieldListResultData>(

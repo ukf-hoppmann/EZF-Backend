@@ -46,7 +46,6 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
-use serde_json::Value;
 use welds::{ state::DbState, Client, WeldsError };
 
 #[derive(Debug, Default)]
@@ -215,9 +214,15 @@ async fn build_process(
         process.process_value_id = Some(process_value.id.clone());
         process.current_step = Some(process_value.currentStep);
         process.active = Some(process_value.active);
-        process.created_at = Value::from(process_value.createdAt.to_string());
-        process.initial_created_at = if process_value.initialCreatedAt.is_some() {
-            Some(serde_json::Value::from(process_value.initialCreatedAt.unwrap().to_string()))
+        process.initial_created_at = if process.process_value_id.as_ref().is_some() {
+            let value_id = process.process_value_id.as_ref().unwrap();
+            super::get_initial_created_timestamp(
+                &crate::DataAccess::get_query_expression(
+                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
+                )?,
+                value_id,
+                connector
+            ).await?
         } else {
             None
         };
@@ -253,11 +258,6 @@ async fn create_forms(
             form_label: Some(form_row.form_label.clone()),
             form_position: form_row.form_position,
             active: Some(form_row.active),
-            initial_created_at: if form_row.initialCreatedAt.is_some() {
-                Some(serde_json::Value::from(form_row.initialCreatedAt.unwrap().to_string()))
-            } else {
-                None
-            },
             form_fields: match field_list_expression {
                 Some(field_list_expression) => {
                     let field_rows = fetchDataAsync::<FieldListResultData>(
@@ -294,7 +294,6 @@ fn map_field(field_row: FieldListResultData) -> Field {
         field_type: field_row.field_type,
         field_order: Some(field_row.field_order),
         active: Some(field_row.active),
-        field_mandatory: Some(field_row.field_mandatory),
         ..Default::default()
     }
 }

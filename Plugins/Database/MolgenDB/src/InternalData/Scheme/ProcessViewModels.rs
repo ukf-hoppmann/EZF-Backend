@@ -8,7 +8,6 @@
 /// - `fieldName`: Optional name of the field.
 /// - `fieldAbbreviation`: Optional abbreviation of the field.
 /// - `fieldType`: Optional type of the field.
-/// - `fieldMandatory`: Optional flag indicating if the field is mandatory.
 /// - `fieldPos`: Optional position of the field.
 /// - `fieldActive`: Optional flag indicating if the field is active.
 /// - `parentFormValueId`: Optional parent form value ID, used for field options with child forms.

@@ -174,8 +174,8 @@ pub(crate) async fn dataset_import(
         WeldsError::InsertFailed(format!("Decoded JSON is not valid UTF-8: {}", err))
     })?;
 
-    let mut affected_rows = 0;
     let loading = true;
+    let mut affected_rows = 0;
 
     let patient_id = ImportPatient(
         &json,

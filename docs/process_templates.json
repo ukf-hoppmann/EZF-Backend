@@ -16,7 +16,6 @@
             "field_name": "Diagnose",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -24,7 +23,7 @@
             "field_name": "Einbestellung & MTB Ambulanz",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
+
             "field_order": 1
           },
           {
@@ -32,7 +31,6 @@
             "field_name": "Teilnahmeerkl\u00e4rung MV\u00a764e",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 2
           },
           {
@@ -40,7 +38,6 @@
             "field_name": "Aufkl\u00e4rung MTB Registerstudie",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 4
           },
           {
@@ -48,7 +45,6 @@
             "field_name": "MII Broad Consent",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 5
           },
           {
@@ -56,7 +52,6 @@
             "field_name": "Freeze-O",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 6
           },
           {
@@ -64,7 +59,6 @@
             "field_name": "Vorstellung MTB",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 7
           },
           {
@@ -72,7 +66,6 @@
             "field_name": "Einschluss MV\u00a764e im MTB",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 8
           },
           {
@@ -80,7 +73,6 @@
             "field_name": "Begr\u00fcndung bei Nicht-Teilnahme",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 9
           },
           {
@@ -88,7 +80,6 @@
             "field_name": "Nicht-Teilnahme MV",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 10,
             "enum_options": [
               {
@@ -123,7 +114,6 @@
             "field_name": "Sequenzierungsempfehlung",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 11,
             "enum_options": [
               {
@@ -148,7 +138,6 @@
             "field_name": "Wieder-Vorstellung MTB",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 12
           },
           {
@@ -156,7 +145,6 @@
             "field_name": "KDK dokumentiert",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 13
           },
           {
@@ -164,7 +152,6 @@
             "field_name": "Kommentar Allgemein",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 13
           }
         ]
@@ -180,7 +167,6 @@
             "field_name": "Probeneingang Tumor",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -188,7 +174,6 @@
             "field_name": "Typ Tumor-Probe",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1,
             "enum_options": [
               {
@@ -228,7 +213,6 @@
             "field_name": "Probeneingang Keimbahn (falls WGS/WES)",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 2
           },
           {
@@ -236,7 +220,6 @@
             "field_name": "Typ Keimbahn-Probe",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 3,
             "enum_options": [
               {
@@ -266,7 +249,6 @@
             "field_name": "Sequenzierung (WGS/WES/Panel, inkl. Pr\u00e4-Analytik/Library)",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 4,
             "enum_options": [
               {
@@ -291,7 +273,6 @@
             "field_name": "Befund (inkl. Auswertung, Plausibilit\u00e4tspr\u00fcfung)",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 5
           },
           {
@@ -299,7 +280,6 @@
             "field_name": "Sequenzierungsdaten\u00fcbergabe mit Metadaten",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 6
           },
           {
@@ -307,7 +287,6 @@
             "field_name": "Durchf\u00fchrung m\u00f6glich?",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 7
           },
           {
@@ -315,7 +294,6 @@
             "field_name": "MV Nummer",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 8
           },
           {
@@ -323,7 +301,6 @@
             "field_name": "QC erfolgreich",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 9
           }
         ]
@@ -339,7 +316,6 @@
             "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -347,7 +323,6 @@
             "field_name": "Daten an KDK",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]
@@ -363,7 +338,6 @@
             "field_name": "Vollst\u00e4ndigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -371,7 +345,6 @@
             "field_name": "Daten an GRZ",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]
@@ -387,7 +360,6 @@
             "field_name": "Abrechnungssignal",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -395,7 +367,6 @@
             "field_name": "abgerechnet",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]
@@ -419,7 +390,6 @@
             "field_name": "Indikation HumGen",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -427,7 +397,6 @@
             "field_name": "Kommentar Allgemein HumGen",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           },
           {
@@ -435,7 +404,6 @@
             "field_name": "Analyseart HumGen",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 2,
             "enum_options": [
               {
@@ -465,7 +433,6 @@
             "field_name": "Versicherungsverh\u00e4ltnis HumGen",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 3,
             "enum_options": [
               {
@@ -495,7 +462,6 @@
             "field_name": "Ambulanz/Einsender HumGen",
             "field_type": "enum",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 4,
             "enum_options": [
               {
@@ -565,7 +531,6 @@
             "field_name": "Verantwortlicher Arzt HumGen",
             "field_type": "str",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 5
           },
           {
@@ -573,7 +538,6 @@
             "field_name": "Teilnahmeerkl\u00e4rung HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 6
           },
           {
@@ -581,7 +545,6 @@
             "field_name": "Broad Consent HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 7
           },
           {
@@ -589,7 +552,6 @@
             "field_name": "EW nach GenDG HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 8
           },
           {
@@ -597,7 +559,6 @@
             "field_name": "Anforderung Labor HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 9
           },
           {
@@ -605,7 +566,6 @@
             "field_name": "Klinischer Datenkranz - Kliniker  HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 10
           },
           {
@@ -613,7 +573,6 @@
             "field_name": "Freeze-O HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 11
           },
           {
@@ -621,7 +580,6 @@
             "field_name": "Unterlagen vollst\u00e4ndig und dokumentiert HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 12
           }
         ]
@@ -637,7 +595,6 @@
             "field_name": "Genom-Board 1 HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -645,7 +602,6 @@
             "field_name": "Einschluss MV\u00a764e WGS HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           },
           {
@@ -653,7 +609,6 @@
             "field_name": "Ende Sequenzierung HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 2
           },
           {
@@ -661,7 +616,6 @@
             "field_name": "Auswertungsabschluss HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 3
           },
           {
@@ -669,7 +623,6 @@
             "field_name": "Genom-Board 2 HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 4
           },
           {
@@ -677,7 +630,6 @@
             "field_name": "Klinischer Datensatz Humangenetik fertig HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 5
           },
           {
@@ -685,7 +637,6 @@
             "field_name": "Genetischer Datensatz Humangenetik fertig HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 6
           },
           {
@@ -693,7 +644,6 @@
             "field_name": "Befunddatum HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 7
           }
         ]
@@ -709,7 +659,6 @@
             "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -717,7 +666,6 @@
             "field_name": "Daten an KDK HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]
@@ -733,7 +681,6 @@
             "field_name": "Vollst\u00e4ndigkeit Genomischer Datenkranz HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -741,7 +688,6 @@
             "field_name": "Daten an GRZ HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]
@@ -757,7 +703,6 @@
             "field_name": "Abrechnungssignal HumGen",
             "field_type": "date",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 0
           },
           {
@@ -765,7 +710,6 @@
             "field_name": "abgerechnet HumGen",
             "field_type": "bool",
             "field_value": null,
-            "field_mandatory": false,
             "field_order": 1
           }
         ]

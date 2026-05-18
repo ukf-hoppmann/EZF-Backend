@@ -26,7 +26,6 @@
             "field_type": "str",
             "field_value": "Test organoid",
             "field_order": 0,
-            "field_mandatory": false,
             "active": null,
             "field_options": [
               {
@@ -43,7 +42,6 @@
             "field_type": "date",
             "field_value": null,
             "field_order": 1,
-            "field_mandatory": false,
             "active": null
           },
           {
@@ -53,7 +51,6 @@
             "field_type": "form",
             "field_value": null,
             "field_order": 2,
-            "field_mandatory": false,
             "active": null,
             "field_options": [
               {
@@ -83,7 +80,6 @@
                     "field_type": "float",
                     "field_value": null,
                     "field_order": 1,
-                    "field_mandatory": false,
                     "active": null,
                     "field_options": [
                       {
@@ -100,7 +96,6 @@
                     "field_type": "str",
                     "field_value": null,
                     "field_order": 2,
-                    "field_mandatory": false,
                     "active": null
                   },
                   {
@@ -110,7 +105,6 @@
                     "field_type": "form",
                     "field_value": null,
                     "field_order": 0,
-                    "field_mandatory": false,
                     "active": null,
                     "child_forms": [
                       {
@@ -128,7 +122,6 @@
                             "field_type": "bool",
                             "field_value": true,
                             "field_order": 0,
-                            "field_mandatory": false,
                             "active": null
                           },
                           {
@@ -138,7 +131,6 @@
                             "field_type": "float",
                             "field_value": null,
                             "field_order": 1,
-                            "field_mandatory": false,
                             "active": null
                           },
                           {
@@ -148,7 +140,6 @@
                             "field_type": "date",
                             "field_value": null,
                             "field_order": 2,
-                            "field_mandatory": false,
                             "active": null
                           },
                           {
@@ -158,7 +149,6 @@
                             "field_type": "date",
                             "field_value": null,
                             "field_order": 3,
-                            "field_mandatory": false,
                             "active": null
                           }
                         ],
@@ -179,7 +169,6 @@
                             "field_type": "bool",
                             "field_value": true,
                             "field_order": 0,
-                            "field_mandatory": false,
                             "active": null
                           },
                           {
@@ -189,7 +178,6 @@
                             "field_type": "form",
                             "field_value": null,
                             "field_order": 1,
-                            "field_mandatory": false,
                             "active": null,
                             "child_forms": [
                               {
@@ -204,7 +192,6 @@
                                   {
                                     "field_id": "a9bf72d5-6a92-4889-a485-1e46cce8fca5",
                                     "field_label": "boolean field",
-                                    "field_mandatory": false,
                                     "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c|fffffffffff",
                                     "field_order": 0,
                                     "field_type": "bool",
@@ -218,7 +205,6 @@
                                     "field_type": "form",
                                     "field_value": null,
                                     "field_order": 1,
-                                    "field_mandatory": false,
                                     "active": null,
                                     "child_forms": [
                                       {
@@ -233,7 +219,6 @@
                                           {
                                             "field_id": "f114a8d2-1713-4f24-bd73-e641a372413c",
                                             "field_label": "schau mer mol",
-                                            "field_mandatory": false,
                                             "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c|$|schau mer mol",
                                             "field_order": 0,
                                             "field_type": "str",

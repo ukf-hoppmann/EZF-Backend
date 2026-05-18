@@ -10,7 +10,6 @@
 		,flds.field_abbreviation AS field_abbreviation
 		,flds.field_label AS field_label
 		,flds.field_type AS field_type
-		,frmfields.field_mandatory AS field_mandatory
 		,frmfields.field_position AS field_order
 		,flds.active AS fieldactive
 	FROM forms frms

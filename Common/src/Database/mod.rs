@@ -64,7 +64,9 @@ pub mod MySql;
 pub mod Odbc;
 pub mod TransactionMacros;
 
+use chrono::{ NaiveDateTime, Timelike };
 use serde::{ Deserialize, Serialize };
+use welds::WeldsError;
 use welds_connections::{ Param };
 
 pub(crate) const USERNAME: &'static str = "USERNAME";
@@ -78,6 +80,8 @@ pub(crate) const NUMBER_VALUE: &'static str = "numberValue";
 pub(crate) const ENUM_VALUE: &'static str = "enumValue";
 pub(crate) const DATETIME_VALUE: &'static str = "dateValue";
 pub(crate) const FORMFORM_VALUE: &'static str = "formFormValue";
+
+pub const DATABASE_TIMESTAMP_FORMAT: &'static str = "%Y-%m-%d %H:%M:%S%.3f";
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -215,6 +219,17 @@ impl SqlBuilder {
         let token = format!("{{{}}}", key);
         self.sql = self.sql.replace(&token, value);
     }
+}
+
+pub fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
+    let utc = chrono::Utc::now();
+    let time = chrono::NaiveTime
+        ::from_hms_milli_opt(utc.hour(), utc.minute(), utc.second(), utc.nanosecond() / 1_000_000)
+        .ok_or_else(||
+            WeldsError::InsertFailed("- failed to construct current UTC time".to_string())
+        )?;
+
+    Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
 }
 
 #[cfg(feature = "db_mssql")]

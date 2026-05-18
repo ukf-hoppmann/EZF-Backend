@@ -1,6 +1,3 @@
-use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
-use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
-use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// Exports datasets for patients accessible by the given user, writing each dataset as a JSON file.
 ///
 /// This function performs the following steps:
@@ -38,9 +35,14 @@ use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 /// let count = dataset_export("user1", &["export:/tmp"], &mut repo, &transaction).await?;
 /// println!("Exported {} datasets", count);
 /// ```
+use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
+use crate::InternalData::Scheme::FormValueIdResultData;
 use crate::InternalData::patient::DBPatient;
 use crate::InternalData::process::DBProcess;
 use crate::Transformation::Query::FormFieldsByFormId::create_form_fields_by_form_id;
+use crate::Transformation::Query::get_initial_created_timestamp;
 use crate::Transformation::Write::DBImport::Creator;
 use crate::{
     DataAccess::{ SqlScripts::GetQueryExpression },
@@ -52,7 +54,6 @@ use crate::{
 };
 use Common::Helper::Functions::create_recursive_pattern;
 use Entities::Data::FieldCore::Field;
-use chrono::NaiveDateTime;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use uuid::Uuid;
@@ -99,12 +100,12 @@ struct Process {
     pub process_name: String,
     #[serde(rename = "process_value_id")]
     pub process_value_id: String,
-    #[serde(rename = "process_active")]
+    #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub process_active: Option<bool>,
-    #[serde(rename = "created_at")]
-    pub created_at: NaiveDateTime,
+    pub active: Option<bool>,
     pub forms: Vec<FormData>,
+    #[serde(rename = "created_at")]
+    pub initial_created_at: Value,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -131,6 +132,8 @@ struct FormData {
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<FormField>>,
+    #[serde(rename = "created_at")]
+    pub initial_created_at: Value,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,8 +150,6 @@ struct FormField {
     pub field_type: String,
     #[serde(rename = "field_value")]
     pub field_value: Value,
-    #[serde(rename = "field_mandatory")]
-    pub field_mandatory: bool,
     #[serde(rename = "field_order")]
     pub field_order: i32,
     #[serde(rename = "active")]
@@ -251,9 +252,42 @@ async fn map_form(
 
     let json = repo.to_json(true).ok();
     let forms: Vec<Form> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
-    let form = forms.iter().find(|f| f.form_id.as_ref() == Some(&form_result.form_id));
+    let mut form = forms.into_iter().find(|f| f.form_id.as_ref() == Some(&form_result.form_id));
 
-    Ok(form.map(map_form_data))
+    let form_value_expression = GetQueryExpression(
+        &QueryType::QueryFormValueIdResultData.to_string()
+    ).unwrap();
+
+    let form_value_results = fetchDataAsync::<FormValueIdResultData>(
+        &form_value_expression,
+        &[&pv.patientId, &pv.id, form.as_ref().unwrap().form_id.as_ref().unwrap()],
+        transaction
+    ).await?;
+
+    if !form_value_results.is_empty() {
+        let form_value_result = form_value_results.first().unwrap();
+        if let Some(f) = form.as_mut() {
+            f.initial_created_at = if !form_value_result.id.is_empty() {
+                let ref value_id = form_value_result.id;
+                match
+                    get_initial_created_timestamp(
+                        &crate::DataAccess::get_query_expression(
+                            QueryType::QueryInitialCreatedAtByFormValueIdResultData
+                        )?,
+                        value_id,
+                        transaction
+                    ).await
+                {
+                    Ok(ts) => ts,
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
+        }
+    }
+
+    Ok(form.map(|f| map_form_data(&f)))
 }
 
 async fn fetch_creator(
@@ -321,7 +355,6 @@ fn CreateMappedChildFieldData(
                     field_label: field.field_label.clone(),
                     field_type: field.field_type.clone(),
                     field_value: newFieldValue.clone(),
-                    field_mandatory: field.field_mandatory.unwrap(),
                     field_order: field.field_order.unwrap(),
                     active: field.active,
                     child_forms: CreateRecursiveMappedChildFormData(
@@ -407,6 +440,10 @@ fn CreateRecursiveMappedChildFormData(
                     active: f.active,
                     parent_form_value_id: exportStarted.1,
                     child_form_value_id: childFormValueId,
+                    initial_created_at: f.initial_created_at
+                        .as_ref()
+                        .cloned()
+                        .unwrap_or(Value::Null),
                     form_fields: Some(
                         CreateMappedChildFieldData(isTemplate, exportStarted.0, &f.form_fields)
                     ),
@@ -427,6 +464,7 @@ fn map_form_data(form: &Form) -> FormData {
         active: form.active,
         parent_form_value_id: form.parent_form_value_id.clone(),
         child_form_value_id: form.child_form_value_id.clone(),
+        initial_created_at: form.initial_created_at.as_ref().cloned().unwrap_or(Value::Null),
         form_fields: Some(form.form_fields.as_ref().unwrap().iter().map(map_field).collect()),
     }
 }
@@ -438,7 +476,6 @@ fn map_field(field: &Field) -> FormField {
         field_label: field.field_label.clone(),
         field_type: field.field_type.clone(),
         field_value: field.field_value.clone(),
-        field_mandatory: field.field_mandatory.unwrap(),
         field_order: field.field_order.unwrap(),
         active: field.active,
         // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
@@ -481,23 +518,37 @@ fn map_creator(creator: &DbState<DBUser>, user_id: &str) -> Creator {
     }
 }
 
-fn build_process(
+async fn build_process(
     pv: &ProcessValueIdByPatientIdResultData,
-    processes: &Vec<DbState<DBProcess>>
-) -> Process {
+    processes: &Vec<DbState<DBProcess>>,
+    transaction: &dyn Client
+) -> anyhow::Result<Process, WeldsError> {
     let db_process = processes
         .iter()
         .find(|p| p.id == pv.processId)
         .unwrap();
 
-    Process {
+    let process = Process {
         process_id: Some(db_process.id.to_string()),
         process_name: db_process.process_name.clone(),
-        process_active: Some(db_process.active),
+        active: Some(db_process.active),
         process_value_id: pv.id.clone(),
-        created_at: db_process.created_at,
-        forms: Vec::new(),
-    }
+        initial_created_at: if !pv.id.is_empty() {
+            let ref value_id = pv.id;
+            get_initial_created_timestamp(
+                &crate::DataAccess::get_query_expression(
+                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
+                )?,
+                value_id,
+                transaction
+            ).await?.unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        },
+        ..Default::default()
+    };
+
+    Ok(process)
 }
 
 fn write_dataset_file(filename: &str, dataset: &Dataset, count: u64) {
@@ -536,7 +587,7 @@ pub(crate) async fn dataset_export(
         let process_values = fetch_process_values(&patient.id, transaction).await?;
 
         for pv in process_values {
-            let process_data = build_process(&pv, &processes);
+            let process_data = build_process(&pv, &processes, transaction).await?;
             dataset.process = Some(process_data);
 
             let forms = fetch_forms(&pv.processId, transaction).await?;

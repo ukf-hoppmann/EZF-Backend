@@ -294,6 +294,7 @@ async fn insert_forms(
     let new = false;
     let mut process_id = required_process_id(process)?.clone();
     let mut tmp_process_value_id = Uuid::new_v4().to_string();
+    let initial_created_at_by_process = process.initial_created_at.clone();
     let process_value_id = process.process_value_id.as_mut().unwrap_or(&mut tmp_process_value_id);
 
     let forms = process.forms
@@ -314,6 +315,7 @@ async fn insert_forms(
         ).await?;
 
         let form_position = form.form_position;
+        let initial_created_at_by_form = form.initial_created_at.clone();
 
         let form_value_data = super::fetch_form_value_data(
             new,
@@ -325,6 +327,8 @@ async fn insert_forms(
             &mut process_id,
             patient_id,
             process_value_id,
+            initial_created_at_by_process.as_ref(),
+            initial_created_at_by_form.as_ref(),
             insert_form_values_expression,
             insert_process_values_expression,
             update_process_values_expression,
@@ -535,11 +539,7 @@ pub(crate) async fn insert_fields(
             let field_abbreviation = field.field_abbreviation
                 .clone()
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
-            let field_mandatory = field.field_mandatory.unwrap_or(false);
             let active = *field.active.get_or_insert(true);
-
-            let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
-            let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
 
             let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
             let existing_fields = fetchDataAsync::<FieldIdResultData>(
@@ -555,6 +555,8 @@ pub(crate) async fn insert_fields(
             };
 
             field.field_id = Some(field_id.clone());
+            let ref mut enum_options: Option<Vec<EnumOption>> = field.enum_options;
+            let ref mut field_options: Option<Vec<FieldOption>> = field.field_options;
 
             let result = executeAsync(
                 insert_field_expression,
@@ -626,10 +628,19 @@ pub(crate) async fn insert_fields(
             let field_position = field_position as i32;
             let result = executeAsync(
                 insert_form_field_expression,
-                &[&form_id, &field_id, &field_mandatory, &field_position, &active, &user_id_string],
+                &[&form_id, &field_id, &field_position, &active, &user_id_string],
                 transaction
             ).await?;
             *affected_rows += result.rows_affected();
+
+            super::apply_form_field_options(
+                loading,
+                field,
+                &form_id,
+                user_id,
+                affected_rows,
+                transaction
+            ).await?;
         }
     }
 
@@ -702,15 +713,6 @@ pub(crate) async fn insert_values(
             .as_str()
             .map(|s| s.trim().is_empty())
             .unwrap_or(false);
-
-        super::apply_form_field_options(
-            loading,
-            field,
-            &form_id,
-            &user_id_string,
-            ctx.affected_rows,
-            ctx.transaction
-        ).await?;
 
         match field_type {
             KindOfFieldType::ENUM => {

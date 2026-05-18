@@ -96,6 +96,9 @@ pub(crate) async fn insert_or_update_form(
         .ok_or_else(|| { WeldsError::InsertFailed("Form does not contain a form_id".to_string()) })?
         .clone();
 
+    let initial_created_at_by_process = None;
+    let initial_created_at_by_form = request.form.initial_created_at.clone();
+
     let form_value_data = super::DBImport::fetch_form_value_data(
         request.is_new,
         loading,
@@ -106,6 +109,8 @@ pub(crate) async fn insert_or_update_form(
         &request.process_id,
         &request.patient_id,
         &request.process_value_id,
+        initial_created_at_by_process,
+        initial_created_at_by_form.as_ref(),
         &write_expressions.insert_form_values,
         &write_expressions.insert_process_values,
         &write_expressions.update_process_values,

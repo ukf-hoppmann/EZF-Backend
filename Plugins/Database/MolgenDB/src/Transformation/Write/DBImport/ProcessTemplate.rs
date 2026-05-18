@@ -310,12 +310,7 @@ async fn insert_fields(
                 .clone()
                 .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-            let field_mandatory = field.field_mandatory.unwrap_or(false);
             let active = *field.active.get_or_insert(true);
-
-            let mut enum_options: Option<Vec<EnumOption>> = field.enum_options.clone();
-            let mut field_options: Option<Vec<FieldOption>> = field.field_options.clone();
-
             let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
             let fields = fetchDataAsync::<FieldIdResultData>(
                 &expression,
@@ -330,6 +325,8 @@ async fn insert_fields(
             };
 
             field.field_id = Some(field_id.clone());
+            let ref mut enum_options: Option<Vec<EnumOption>> = field.enum_options;
+            let ref mut field_options: Option<Vec<FieldOption>> = field.field_options;
 
             let transaction_result = executeAsync(
                 &sql.insert_field,
@@ -389,14 +386,7 @@ async fn insert_fields(
             let field_position = field_position as i32;
             let transaction_result = executeAsync(
                 &sql.insert_form_field,
-                &[
-                    &form_id,
-                    &field_id,
-                    &field_mandatory,
-                    &field_position,
-                    &active,
-                    &user_id.to_string(),
-                ],
+                &[&form_id, &field_id, &field_position, &active, &user_id.to_string()],
                 transaction
             ).await?;
             *affected_rows += transaction_result.rows_affected();

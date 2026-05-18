@@ -25,7 +25,6 @@
             "field_name": "Indikation HumGen",
             "field_label": "Indikation",
             "field_type": "str",
-            "field_mandatory": false,
             "field_value": "V.a. famili\u00e4res Angio\u00f6dem",
             "field_order": 0,
             "active": true
@@ -35,7 +34,6 @@
             "field_name": "Kommentar Allgemein HumGen",
             "field_label": "Kommentar Allgemein",
             "field_type": "str",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 1,
             "active": true
@@ -45,7 +43,6 @@
             "field_name": "Versicherungsverh\u00e4ltnis HumGen",
             "field_label": "Versicherungsverh\u00e4ltnis",
             "field_type": "enum",
-            "field_mandatory": false,
             "field_value": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
             "field_order": 2,
             "active": true,
@@ -77,7 +74,6 @@
             "field_name": "Ambulanz/Einsender HumGen",
             "field_label": "Ambulanz/Einsender",
             "field_type": "enum",
-            "field_mandatory": false,
             "field_value": "fb8669a6-52e0-4e9f-a99c-1c230c9b48d2",
             "field_order": 3,
             "active": true,
@@ -124,7 +120,6 @@
             "field_name": "Teilnahmeerkl\u00e4rung HumGen",
             "field_label": "Teilnahmeerkl\u00e4rung",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 4,
             "active": true
@@ -134,7 +129,6 @@
             "field_name": "Verantwortlicher Arzt HumGen",
             "field_label": "Verantwortlicher Arzt",
             "field_type": "str",
-            "field_mandatory": false,
             "field_value": "MH",
             "field_order": 5,
             "active": true
@@ -144,7 +138,6 @@
             "field_name": "Broad Consent HumGen",
             "field_label": "Broad Consent",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 6,
             "active": true
@@ -154,7 +147,6 @@
             "field_name": "EW nach GenDG HumGen",
             "field_label": "EW nach GenDG",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 7,
             "active": true
@@ -164,7 +156,6 @@
             "field_name": "Anforderung Labor HumGen",
             "field_label": "Anforderung Labor",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 8,
             "active": true
@@ -174,7 +165,6 @@
             "field_name": "Klinischer Datenkranz - Kliniker  HumGen",
             "field_label": "Klinischer Datenkranz - Kliniker",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 9,
             "active": true
@@ -184,7 +174,6 @@
             "field_name": "Freeze-O HumGen",
             "field_label": "Freeze-O",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 10,
             "active": true
@@ -194,7 +183,6 @@
             "field_name": "Unterlagen vollst\u00e4ndig und dokumentiert HumGen",
             "field_label": "Unterlagen vollst\u00e4ndig und dokumentiert",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 11,
             "active": true
@@ -213,7 +201,6 @@
             "field_name": "Genom-Board 1 HumGen",
             "field_label": "Genom-Board 1",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": "2025-03-21",
             "field_order": 0,
             "active": true
@@ -223,7 +210,6 @@
             "field_name": "Einschluss MV\u00a764e WGS HumGen",
             "field_label": "Einschluss MV\u00a764e WGS",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": true,
             "field_order": 1,
             "active": true
@@ -233,7 +219,6 @@
             "field_name": "Ende Sequenzierung HumGen",
             "field_label": "Ende Sequenzierung",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": "2025-04-01",
             "field_order": 2,
             "active": true
@@ -243,7 +228,6 @@
             "field_name": "Auswertungsabschluss HumGen",
             "field_label": "Auswertungsabschluss",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": "2025-09-01",
             "field_order": 3,
             "active": true
@@ -253,7 +237,6 @@
             "field_name": "Genom-Board 2 HumGen",
             "field_label": "Genom-Board 2",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": "2025-09-05",
             "field_order": 4,
             "active": true
@@ -263,7 +246,6 @@
             "field_name": "Klinischer Datensatz Humangenetik fertig HumGen",
             "field_label": "Klinischer Datensatz Humangenetik fertig",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 5,
             "active": true
@@ -273,7 +255,6 @@
             "field_name": "Genetischer Datensatz Humangenetik fertig HumGen",
             "field_label": "Genetischer Datensatz Humangenetik fertig",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 6,
             "active": true
@@ -283,7 +264,6 @@
             "field_name": "Befunddatum HumGen",
             "field_label": "Befunddatum",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": "2025-09-24",
             "field_order": 7,
             "active": true
@@ -302,7 +282,6 @@
             "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz HumGen",
             "field_label": "Vollst\u00e4ndigkeit Klinischer Datensatz",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 0,
             "active": true
@@ -312,7 +291,6 @@
             "field_name": "Daten an KDK HumGen",
             "field_label": "Daten an KDK",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 1,
             "active": true
@@ -331,7 +309,6 @@
             "field_name": "Vollst\u00e4ndigkeit Genetischer Datenkranz HumGen",
             "field_label": "Vollst\u00e4ndigkeit Genetischer Datenkranz",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 0,
             "active": true
@@ -341,7 +318,6 @@
             "field_name": "Daten an GRZ HumGen",
             "field_label": "Daten an GRZ",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 1,
             "active": true
@@ -360,7 +336,6 @@
             "field_name": "Abrechnungssignal HumGen",
             "field_label": "Abrechnungssignal",
             "field_type": "date",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 0,
             "active": true
@@ -370,7 +345,6 @@
             "field_name": "abgerechnet HumGen",
             "field_label": "abgerechnet",
             "field_type": "bool",
-            "field_mandatory": false,
             "field_value": null,
             "field_order": 1,
             "active": true

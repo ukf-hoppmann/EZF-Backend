@@ -88,8 +88,8 @@
       "args": [
         //"-g"
         //"-u",
-        "-e",
-        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/export_prod"
+        "-i",
+        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases/25.json"
       ],
       "cwd": "${workspaceFolder}"
     }

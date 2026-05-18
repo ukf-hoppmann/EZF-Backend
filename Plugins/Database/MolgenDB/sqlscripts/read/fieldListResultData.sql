@@ -52,7 +52,6 @@ fieldListResultData AS (
         fld.field_name,
         fld.field_label,
         fld.field_type,
-        ff.field_mandatory,
         ff.field_position AS field_order,
         fld.active,
         ROW_NUMBER() OVER (
@@ -71,7 +70,6 @@ SELECT
     field_name,
     field_label,
     field_type,
-    field_mandatory,
     field_order,
     active
 FROM fieldListResultData

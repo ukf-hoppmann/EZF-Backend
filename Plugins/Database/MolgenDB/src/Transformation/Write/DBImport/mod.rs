@@ -42,7 +42,6 @@ use crate::{
     DataAccess::{ get_query_expression, get_write_expression },
     InternalData::Scheme::{
         EnumOptionsResultData,
-        FieldOptionsResultData,
         FormIdResultData,
         FormValueIdResultData,
         ProcessValueIdByPatientIdAndProcessIdResultData,
@@ -52,10 +51,11 @@ use crate::{
         Write::Entities::FormFieldOption::{ InvalidateFormFieldOptions, SetFormFieldOptions },
     },
 };
-use chrono::{ NaiveDateTime, Timelike };
+use chrono::NaiveDateTime;
 use serde::{ Deserialize, Serialize };
+use serde_json::Value;
 use welds::{ state::DbState, Client, WeldsError };
-use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
+use Common::Database::{ MsSqlWorker::{ executeAsync, fetchDataAsync }, current_utc_naive };
 use Entities::Data::{ FieldCore::{ EnumOption, Field, FieldOption }, FormCore::Form };
 use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
@@ -92,17 +92,6 @@ fn create_form_value_tuple(
     data: &DbState<FormValueIdResultData>
 ) -> (String, (String, (NaiveDateTime, NaiveDateTime))) {
     (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
-}
-
-fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
-    let utc = chrono::Utc::now();
-    let time = chrono::NaiveTime
-        ::from_hms_milli_opt(utc.hour(), utc.minute(), utc.second(), utc.nanosecond() / 1_000_000)
-        .ok_or_else(||
-            WeldsError::InsertFailed("- failed to construct current UTC time".to_string())
-        )?;
-
-    Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
 }
 
 async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
@@ -222,6 +211,8 @@ pub(crate) async fn fetch_form_value_data(
     process_id: &str,
     patient_id: &str,
     process_value_id: &str,
+    initial_created_at_by_process: Option<&Value>,
+    initial_created_at_by_form: Option<&Value>,
     insert_form_values_expression: &str,
     insert_process_values_expression: &str,
     update_process_values_expression: &str,
@@ -255,7 +246,20 @@ pub(crate) async fn fetch_form_value_data(
     let is_new = new || found_process_value.is_none();
 
     if is_new {
-        let created_at = current_utc_naive()?;
+        let created_at = match initial_created_at_by_process {
+            Some(Value::String(timestamp_str)) => {
+                let s = timestamp_str.trim_matches('\"');
+                NaiveDateTime::parse_from_str(
+                    s,
+                    Common::Database::DATABASE_TIMESTAMP_FORMAT
+                ).map_err(|err| {
+                    WeldsError::InsertFailed(
+                        format!("- failed to parse initial created_at for process: {}", err)
+                    )
+                })?
+            }
+            _ => current_utc_naive()?,
+        };
 
         let result = executeAsync(
             insert_process_values_expression,
@@ -316,9 +320,24 @@ pub(crate) async fn fetch_form_value_data(
     ).await?;
 
     if form_value_results.is_empty() {
+        let created_at = match initial_created_at_by_form {
+            Some(Value::String(timestamp_str)) => {
+                let s = timestamp_str.trim_matches('\"');
+                NaiveDateTime::parse_from_str(
+                    s,
+                    Common::Database::DATABASE_TIMESTAMP_FORMAT
+                ).map_err(|err| {
+                    WeldsError::InsertFailed(
+                        format!("- failed to parse initial created_at for form: {}", err)
+                    )
+                })?
+            }
+            _ => current_utc_naive()?,
+        };
+
         let result = executeAsync(
             insert_form_values_expression,
-            &[&process_value_id, form_id, &patient_id, user_id],
+            &[&process_value_id, form_id, &patient_id, user_id, &created_at],
             transaction
         ).await?;
         *affected_rows += result.rows_affected();
@@ -530,38 +549,56 @@ pub(crate) async fn import_field_options_and_values(
     let form_id = &form_id.to_string();
     let field_id = &field_id.to_string();
 
-    let expression = get_query_expression(QueryType::QueryFieldOptionsResultData)?;
-    let option_result = fetchDataAsync::<FieldOptionsResultData>(
-        &expression,
-        &[&false, field_id, form_id],
+    let fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
+        &field_id,
+        &form_id,
+        false,
         transaction
     ).await?;
 
-    for field_option in field_options.iter_mut() {
-        let field_option_id = option_result
-            .iter()
-            .find(|row|
-                row.id
-                    .to_lowercase()
-                    .eq(&field_option.id.as_ref().unwrap_or(&String::new()).to_lowercase())
-            )
-            .map(|row| row.id.clone())
-            .unwrap_or_else(|| {
-                field_option.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
-            });
+    let cloned_field_options = field_options.clone();
 
-        let active = *field_option.active.get_or_insert(true);
-
-        if field_option.value.is_some() {
-            let option_value = field_option.value.as_ref().unwrap();
-            let result = executeAsync(
-                insert_field_option_expression,
-                &[&field_option_id, field_id, &field_option.option, option_value, &active, user_id],
-                transaction
-            ).await?;
-            affected_rows += result.rows_affected();
+    *field_options = match fieldOptions.as_ref() {
+        Some(options) => {
+            if !options.is_empty() { options.clone() } else { cloned_field_options }
         }
+        None => cloned_field_options,
+    };
+
+    for field_option in field_options.iter_mut() {
+        let field_option_id = field_option.id.as_ref().unwrap();
+        let option_value = match field_option.value.as_ref() {
+            Some(v) => v,
+            None => &String::default(),
+        };
+
+        //if field_option.value.is_some() {
+        //let option_value = field_option.value.as_ref().unwrap();
+        let result = executeAsync(
+            insert_field_option_expression,
+            &[field_option_id, field_id, &field_option.option, option_value, user_id],
+            transaction
+        ).await?;
+        affected_rows += result.rows_affected();
+        //}
     }
+
+    // OK read back the field options to ensure we have the correct IDs for the options, which are needed for setting the form field options in the next step. This is necessary because when importing templates, the field option IDs are not retained and are set to None, so we need to fetch the correct IDs from the database after insertion.
+    let fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
+        &field_id,
+        &form_id,
+        false,
+        transaction
+    ).await?;
+
+    let cloned_field_options = field_options.clone();
+
+    *field_options = match fieldOptions.as_ref() {
+        Some(options) => {
+            if !options.is_empty() { options.clone() } else { cloned_field_options }
+        }
+        None => cloned_field_options,
+    };
 
     Ok(affected_rows)
 }

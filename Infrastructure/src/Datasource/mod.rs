@@ -96,6 +96,9 @@ custom_derive! {
         QueryNumberValueResultData = 0x222,
         QueryDatetimeValueResultData = 0x223,
         QueryBooleanValueResultData = 0x224,
+        // Initial values -----------------
+        QueryInitialCreatedAtByFormValueIdResultData = 0x225,
+        QueryInitialCreatedAtByProcessValueIdResultData = 0x226,
     }
 }
 
@@ -136,10 +139,11 @@ custom_derive! {
         InsertField = 0x420,
         InsertEnumOption = 0x430,
         InsertFieldOption = 0x440,
-        InsertFormField = 0x450,
-        InsertProcessForms = 0x460,
-        InsertFormFormFields = 0x470,
-        UpdateFormFormFields = 0x480,
+        //InsertFieldOptionValue = 0x450,
+        InsertFormField = 0x460,
+        InsertProcessForms = 0x470,
+        InsertFormFormFields = 0x480,
+        UpdateFormFormFields = 0x490,
     }
 }
 

@@ -48,15 +48,12 @@ pub struct Process {
     pub process_value_id: Option<String>,
     #[serde(rename = "current_step")]
     pub current_step: Option<i32>,
-    #[serde(rename = "created_at")]
-    pub created_at: Value,
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
     #[serde(rename = "forms")]
     pub forms: Option<Vec<Form>>,
-    #[serde(rename = "initial_created_at")]
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "created_at")]
     pub initial_created_at: Option<Value>,
 }
 

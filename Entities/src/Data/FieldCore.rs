@@ -9,7 +9,6 @@
 /// - `field_abbreviation`
 /// - `field_label`
 /// - `field_type`
-/// - `field_mandatory`
 /// - `field_value`
 /// - `field_order`
 /// - `active`
@@ -85,9 +84,6 @@ pub struct Field {
     pub field_label: Option<String>,
     #[serde(rename = "field_type")]
     pub field_type: String,
-    #[serde(rename = "field_mandatory")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_mandatory: Option<bool>,
     #[serde(rename = "field_value")]
     pub field_value: Value,
     #[serde(rename = "field_order")]

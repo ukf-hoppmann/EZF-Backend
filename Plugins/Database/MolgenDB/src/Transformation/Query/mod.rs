@@ -57,10 +57,14 @@ pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 use ::Entities::{ Data::FormCore::Form, Repositories::CoreDataRepository::CoreDataRepository };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
+use serde_json::Value;
 use welds::{ state::DbState, Client, WeldsError };
 use crate::{
     DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::{ Scheme::{ ChildFormValueResultData, FormIdResultData }, process::DBProcess },
+    InternalData::{
+        Scheme::{ ChildFormValueResultData, FormIdResultData, InitialCreatedAtResultData },
+        process::DBProcess,
+    },
     Transformation::Query::RecursiveFormFieldsByFormId::create_recursive_form_fields_by_form_id,
 };
 
@@ -126,6 +130,36 @@ fn form_has_self_reference(form: &Form) -> bool {
         (Some(parent_value_id), Some(child_value_id)) => parent_value_id == child_value_id,
         _ => false,
     }
+}
+
+pub(crate) async fn get_initial_created_timestamp(
+    expression: &str,
+    value_id: &str,
+    connector: &dyn Client
+) -> anyhow::Result<Option<Value>, WeldsError> {
+    let result = fetchDataAsync::<InitialCreatedAtResultData>(
+        &expression,
+        &[&value_id.to_string()],
+        connector
+    ).await?;
+    if !result.is_empty() {
+        let v = result
+            .into_iter()
+            .map(|f| { f.initialCreatedAt })
+            .collect::<Vec<chrono::NaiveDateTime>>();
+        let res = match v.into_iter().min().as_ref() {
+            Some(timestamp) =>
+                Some(
+                    Value::from(
+                        timestamp.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                    )
+                ),
+            None => None,
+        };
+        return Ok(res);
+    }
+
+    Ok(None)
 }
 
 pub(crate) fn has_errors(parent_form: Option<&Form>, childs: &[Form], form_value_id: &str) -> bool {

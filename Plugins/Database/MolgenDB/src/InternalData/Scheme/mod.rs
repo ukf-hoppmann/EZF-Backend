@@ -164,6 +164,43 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
 }
 
 #[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "initialCreatedAtResultData")]
+pub(crate) struct InitialCreatedAtResultData {
+    #[welds(primary_key)]
+    pub initialCreatedAt: NaiveDateTime,
+}
+
+impl OdbcSupportedType for InitialCreatedAtResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = chrono::NaiveDate
+                        ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                        .unwrap()
+                        .and_hms_micro_opt(
+                            ts.hour as u32,
+                            ts.minute as u32,
+                            ts.second as u32,
+                            ts.fraction as u32
+                        )
+                        .unwrap();
+                }
+
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formListByFormIdResultData")]
 pub(crate) struct FormListByFormIdResultData {
     #[welds(primary_key)]
@@ -171,7 +208,6 @@ pub(crate) struct FormListByFormIdResultData {
     pub form_name: String,
     pub form_label: String,
     pub active: bool,
-    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for FormListByFormIdResultData {
@@ -194,22 +230,6 @@ impl OdbcSupportedType for FormListByFormIdResultData {
                 4 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
-                5 => {
-                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
-                    this.initialCreatedAt = Some(
-                        chrono::NaiveDate
-                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
-                            .unwrap()
-                            .and_hms_micro_opt(
-                                ts.hour as u32,
-                                ts.minute as u32,
-                                ts.second as u32,
-                                ts.fraction as u32
-                            )
-                            .unwrap()
-                    );
-                }
-
                 _ => unreachable!(),
             }
         }
@@ -228,7 +248,6 @@ pub(crate) struct FormListByProcessIdResultData {
     pub form_label: String,
     pub form_position: i32,
     pub active: bool,
-    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for FormListByProcessIdResultData {
@@ -257,21 +276,6 @@ impl OdbcSupportedType for FormListByProcessIdResultData {
                 6 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
-                7 => {
-                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
-                    this.initialCreatedAt = Some(
-                        chrono::NaiveDate
-                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
-                            .unwrap()
-                            .and_hms_micro_opt(
-                                ts.hour as u32,
-                                ts.minute as u32,
-                                ts.second as u32,
-                                ts.fraction as u32
-                            )
-                            .unwrap()
-                    );
-                }
                 _ => unreachable!(),
             }
         }
@@ -288,7 +292,6 @@ pub(crate) struct FieldListResultData {
     pub field_name: String,
     pub field_label: String,
     pub field_type: String,
-    pub field_mandatory: bool,
     pub field_order: i32,
     pub active: bool,
 }
@@ -314,12 +317,9 @@ impl OdbcSupportedType for FieldListResultData {
                     this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 5 => {
-                    this.field_mandatory = cursor.get_data::<bool>(i as u16)?.unwrap();
-                }
-                6 => {
                     this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
-                7 => {
+                6 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
@@ -597,7 +597,6 @@ pub(crate) struct ProcessValueIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
-    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdResultData {
@@ -636,21 +635,6 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                         )
                         .unwrap();
                 }
-                7 => {
-                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
-                    this.initialCreatedAt = Some(
-                        chrono::NaiveDate
-                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
-                            .unwrap()
-                            .and_hms_micro_opt(
-                                ts.hour as u32,
-                                ts.minute as u32,
-                                ts.second as u32,
-                                ts.fraction as u32
-                            )
-                            .unwrap()
-                    );
-                }
                 _ => unreachable!(),
             }
         }
@@ -669,7 +653,6 @@ pub(crate) struct ProcessValueIdByPatientIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
-    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
@@ -708,21 +691,6 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
                         )
                         .unwrap();
                 }
-                7 => {
-                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
-                    this.initialCreatedAt = Some(
-                        chrono::NaiveDate
-                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
-                            .unwrap()
-                            .and_hms_micro_opt(
-                                ts.hour as u32,
-                                ts.minute as u32,
-                                ts.second as u32,
-                                ts.fraction as u32
-                            )
-                            .unwrap()
-                    );
-                }
 
                 _ => unreachable!(),
             }
@@ -742,7 +710,6 @@ pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     pub currentStep: i32,
     pub active: bool,
     pub createdAt: NaiveDateTime,
-    pub initialCreatedAt: Option<NaiveDateTime>,
 }
 
 impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
@@ -780,21 +747,6 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
                             ts.fraction as u32
                         )
                         .unwrap();
-                }
-                7 => {
-                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
-                    this.initialCreatedAt = Some(
-                        chrono::NaiveDate
-                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
-                            .unwrap()
-                            .and_hms_micro_opt(
-                                ts.hour as u32,
-                                ts.minute as u32,
-                                ts.second as u32,
-                                ts.fraction as u32
-                            )
-                            .unwrap()
-                    );
                 }
                 _ => unreachable!(),
             }
