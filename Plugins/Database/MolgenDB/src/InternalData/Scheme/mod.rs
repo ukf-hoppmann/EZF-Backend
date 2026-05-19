@@ -369,7 +369,7 @@ impl OdbcSupportedType for EnumOptionsResultData {
 }
 
 #[derive(Default, Debug, Clone, WeldsModel)]
-#[welds(table = "formfieldOptionsResultData")]
+#[welds(table = "formFieldOptionsResultData")]
 pub(crate) struct FormFieldOptionsResultData {
     #[welds(primary_key)]
     pub id: String,

@@ -1,5 +1,5 @@
 use crate::{
-    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
     Transformation::Write::DBImport::{
         Patient::ImportPatient,
@@ -45,9 +45,7 @@ impl DatasetImportSqlScripts {
                 continue;
             };
 
-            let sql = GetWriteExpression(script_name).ok_or_else(|| {
-                WeldsError::InsertFailed(format!("SQL script '{}' not found", script_name))
-            })?;
+            let sql = get_write_expression(write_type)?;
 
             match write_type {
                 WriteToDBType::InsertPatient => {
@@ -126,10 +124,7 @@ pub(crate) async fn dataset_import(
     expressions: &[String],
     transaction: &dyn Client
 ) -> Result<u64, WeldsError> {
-    let user_expression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).ok_or_else(
-        || { WeldsError::InsertFailed("SQL script for user lookup not found".to_string()) }
-    )?;
-
+    let user_expression = get_query_expression(QueryType::QueryUserByName)?;
     let users = fetchDataAsync::<DBUser>(
         &user_expression,
         &[&username.to_string()],

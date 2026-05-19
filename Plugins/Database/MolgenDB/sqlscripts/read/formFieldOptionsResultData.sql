@@ -1,4 +1,4 @@
-WITH formfieldOptionsResultData AS (
+WITH formFieldOptionsResultData AS (
 SELECT DISTINCT
 	fieldoptions.id AS id
 	,fieldoptions.option_name AS [option]
@@ -15,4 +15,4 @@ WHERE
    	AND ffo.active = 1
 	AND fieldoptions.active = 1
 )
-SELECT DISTINCT * FROM formfieldOptionsResultData
+SELECT DISTINCT * FROM formFieldOptionsResultData

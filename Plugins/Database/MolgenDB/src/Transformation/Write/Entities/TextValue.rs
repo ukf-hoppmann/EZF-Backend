@@ -21,11 +21,12 @@
 /// ```rust,ignore
 /// let affected = SetTextValue(&form_value_id, &field_id, &user_id, &json_value, transaction).await?;
 /// ```
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetTextValue(
     formValueId: &str,
@@ -36,9 +37,7 @@ pub(crate) async fn SetTextValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(strValue) = value.as_str() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateTextValue.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateTextValue)?;
         let transactionResult = executeAsync(
             &expression,
             &[
@@ -65,7 +64,7 @@ pub(crate) async fn InvalidateTextValue(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateTextValue.to_string()).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateTextValue)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],

@@ -39,7 +39,7 @@
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
     Transformation::Write::DBImport::{ ProcessDataset::insert_values, ValueContext },
 };
@@ -144,11 +144,7 @@ pub(crate) async fn insert_or_update_form(
 }
 
 async fn load_user_id(username: &str, transaction: &dyn Client) -> Result<String, WeldsError> {
-    let user_expression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).ok_or_else(
-        || {
-            WeldsError::InsertFailed("SQL query expression 'QueryUserByName' not found".to_string())
-        }
-    )?;
+    let user_expression = get_query_expression(QueryType::QueryUserByName)?;
 
     let users = fetchDataAsync::<DBUser>(
         &user_expression,
@@ -174,12 +170,7 @@ impl FormWriteExpressions {
                 continue;
             };
 
-            let sql = GetWriteExpression(script_name).ok_or_else(|| {
-                WeldsError::InsertFailed(
-                    format!("SQL write expression '{}' not found", script_name)
-                )
-            })?;
-
+            let sql = get_write_expression(write_type)?;
             match write_type {
                 WriteToDBType::InsertProcessValues => {
                     expressions.insert_process_values = sql;

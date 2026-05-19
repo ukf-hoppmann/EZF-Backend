@@ -19,10 +19,11 @@
 /// # Errors
 ///
 /// Returns an error if the database operation fails.
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetFormFieldOptions(
     formId: &str,
@@ -33,9 +34,7 @@ pub(crate) async fn SetFormFieldOptions(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(options_ids) = option_values {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateFormFieldOptions.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateFormFieldOptions)?;
         for option_id in options_ids {
             let transactionResult = executeAsync(
                 &expression,
@@ -56,9 +55,7 @@ pub(crate) async fn InvalidateFormFieldOptions(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(
-        &WriteToDBType::DeactivateFormFieldOptions.to_string()
-    ).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateFormFieldOptions)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formId.to_string(), &fieldId.to_string(), &userId.to_string()],

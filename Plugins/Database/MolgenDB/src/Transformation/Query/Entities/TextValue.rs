@@ -30,10 +30,7 @@
 ///     connector,
 /// ).await?;
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::TextValueResultData,
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::TextValueResultData };
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -47,7 +44,7 @@ pub(crate) async fn GetTextValue(
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
+    let expression = get_query_expression(QueryType::QueryTextValueResultData)?;
     let valueVec = fetchDataAsync::<TextValueResultData>(
         &expression,
         &[

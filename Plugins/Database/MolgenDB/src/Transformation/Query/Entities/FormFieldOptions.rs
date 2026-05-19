@@ -18,10 +18,7 @@
 /// ```rust
 /// let result = GetFieldOptionAsId(&field_id, &connector).await?;
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::FormFieldOptionsResultData,
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::FormFieldOptionsResultData };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
@@ -30,9 +27,7 @@ pub(crate) async fn GetFormFieldOptionAsFieldOptionId(
     fieldId: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<String>>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFormFieldOptionsResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryFormFieldOptionsResultData)?;
     let formFieldOptions = fetchDataAsync::<FormFieldOptionsResultData>(
         &expression,
         &[&fieldId.to_string()],

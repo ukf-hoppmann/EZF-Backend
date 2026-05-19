@@ -32,16 +32,17 @@
 /// get_patient_row_count(&expressions, &mut repository, &connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::get_query_expression,
     Filtering::CachedFilterManager::cache_factory::{
+        SingletonReader,
         create_filter_manager,
         get_table_filter_results,
-        SingletonReader,
     },
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
 use Common::Helper::Functions::to_static_str;
+use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
 use Entities::{
     Data::Result::ResultData,
@@ -76,9 +77,13 @@ pub(crate) async fn get_patient_row_count(
         .filter(|value| !value.is_empty())
         .ok_or(WeldsError::RowNowFound)?;
 
-    let sql_template = GetQueryExpression(query_name).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("SQL query expression '{}' not found", query_name))
-    })?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+
+    let sql_template = get_query_expression(query_type)?;
 
     let filter_uri = options.get(2).copied().map(str::trim).unwrap_or_default();
 

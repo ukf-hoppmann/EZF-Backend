@@ -29,7 +29,7 @@
 /// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::{ SqlScripts::GetWriteExpression, get_query_expression },
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::{
         KindOfFieldType,
         Scheme::{ FieldIdResultData, FormIdResultData, ProcessformByIdResultData },
@@ -92,10 +92,7 @@ fn parse_insert_expressions(
 
     for expression in sql_scripts {
         if let Ok(expr) = expression.parse::<WriteToDBType>() {
-            let sql = GetWriteExpression(expression).ok_or_else(|| {
-                WeldsError::InsertFailed(format!("- GetWriteExpression failed for {}", expression))
-            })?;
-
+            let sql = get_write_expression(expr)?;
             match expr {
                 WriteToDBType::InsertForm => {
                     insert_form = Some(sql);

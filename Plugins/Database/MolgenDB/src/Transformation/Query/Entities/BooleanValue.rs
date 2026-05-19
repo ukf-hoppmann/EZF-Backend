@@ -23,10 +23,7 @@
 /// let mut form_value_id = None;
 /// let result = GetBoolValue(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::BooleanValueResultData,
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::BooleanValueResultData };
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -40,9 +37,7 @@ pub(crate) async fn GetBoolValue(
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryBooleanValueResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryBooleanValueResultData)?;
     let valueVec = fetchDataAsync::<BooleanValueResultData>(
         &expression,
         &[

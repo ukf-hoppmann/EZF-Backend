@@ -81,13 +81,12 @@ custom_derive! {
         QueryFieldIdByFieldNameResultData = 0x115,
         QueryFieldIdByFormFormValueResultData = 0x116,
         QueryFieldIdByChildFormIdResultData = 0x117,
-        QueryViewResultData = 0x118,
-        QueryProcessViewPivotTable = 0x119,
-        QueryProcessViewPivotTableCount = 0x120,
-        QueryProcessViewPivotColumns = 0x121,
-        QueryFieldOptionsResultData = 0x122,
-        QueryFieldOptionsByFormIdResultData = 0x123,
-        QueryFormFieldOptionsResultData = 0x124,
+        QueryProcessViewPivotTable = 0x118,
+        QueryProcessViewPivotTableCount = 0x119,
+        QueryProcessViewPivotColumns = 0x120,
+        QueryFieldOptionsResultData = 0x121,
+        QueryFieldOptionsByFormIdResultData = 0x122,
+        QueryFormFieldOptionsResultData = 0x123,
         // Special ----------------
         QueryChildFormValueResultData = 0x200,
         // Values -----------------
@@ -139,11 +138,10 @@ custom_derive! {
         InsertField = 0x420,
         InsertEnumOption = 0x430,
         InsertFieldOption = 0x440,
-        //InsertFieldOptionValue = 0x450,
-        InsertFormField = 0x460,
-        InsertProcessForms = 0x470,
-        InsertFormFormFields = 0x480,
-        UpdateFormFormFields = 0x490,
+        InsertFormField = 0x450,
+        InsertProcessForms = 0x460,
+        InsertFormFormFields = 0x470,
+        UpdateFormFormFields = 0x480,
     }
 }
 

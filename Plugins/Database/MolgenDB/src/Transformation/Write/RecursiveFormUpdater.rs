@@ -37,7 +37,7 @@
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{ GetQueryExpression, GetWriteExpression },
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::{
         Scheme::{ FieldIdResultData, FormIdResultData, FormValueIdResultData },
         users::DBUser,
@@ -172,11 +172,7 @@ pub(crate) async fn insert_or_update_recursive_form(
 }
 
 async fn load_user_id(username: &str, transaction: &dyn Client) -> Result<String, WeldsError> {
-    let user_expression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).ok_or_else(
-        || {
-            WeldsError::InsertFailed("SQL query expression 'QueryUserByName' not found".to_string())
-        }
-    )?;
+    let user_expression = get_query_expression(QueryType::QueryUserByName)?;
 
     let users = fetchDataAsync::<DBUser>(
         &user_expression,
@@ -202,11 +198,7 @@ impl RecursiveFormValueWriteExpressions {
                 continue;
             };
 
-            let sql = GetWriteExpression(script_name).ok_or_else(|| {
-                WeldsError::InsertFailed(
-                    format!("SQL write expression '{}' not found", script_name)
-                )
-            })?;
+            let sql = get_write_expression(write_type)?;
 
             match write_type {
                 WriteToDBType::InsertProcessValues => {
@@ -244,23 +236,15 @@ impl RecursiveFormValueWriteExpressions {
 impl RecursiveFormStructureWriteExpressions {
     fn load() -> Result<Self, WeldsError> {
         Ok(Self {
-            insert_form: load_write_expression(WriteToDBType::InsertForm)?,
-            insert_field: load_write_expression(WriteToDBType::InsertField)?,
-            insert_enum_option: load_write_expression(WriteToDBType::InsertEnumOption)?,
-            insert_field_option: load_write_expression(WriteToDBType::InsertFieldOption)?,
-            insert_form_field: load_write_expression(WriteToDBType::InsertFormField)?,
-            insert_form_form_fields: load_write_expression(WriteToDBType::InsertFormFormFields)?,
-            update_form_form_fields: load_write_expression(WriteToDBType::UpdateFormFormFields)?,
+            insert_form: get_write_expression(WriteToDBType::InsertForm)?,
+            insert_field: get_write_expression(WriteToDBType::InsertField)?,
+            insert_enum_option: get_write_expression(WriteToDBType::InsertEnumOption)?,
+            insert_field_option: get_write_expression(WriteToDBType::InsertFieldOption)?,
+            insert_form_field: get_write_expression(WriteToDBType::InsertFormField)?,
+            insert_form_form_fields: get_write_expression(WriteToDBType::InsertFormFormFields)?,
+            update_form_form_fields: get_write_expression(WriteToDBType::UpdateFormFormFields)?,
         })
     }
-}
-
-fn load_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
-    let name = write_type.to_string();
-
-    GetWriteExpression(&name).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("SQL write expression '{}' not found", name))
-    })
 }
 
 fn parse_recursive_form_request(raw_params: &str) -> Result<RecursiveFormRequest, WeldsError> {
@@ -342,13 +326,7 @@ async fn load_parent_form_id_by_form_value_id(
     parent_form_value_id: &str,
     transaction: &dyn Client
 ) -> Result<String, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFormIdByFormValueIdResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::InsertFailed(
-            "SQL query expression 'QueryFormIdByFormValueIdResultData' not found".to_string()
-        )
-    })?;
+    let expression = get_query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
 
     let rows = fetchDataAsync::<FormIdResultData>(
         &expression,
@@ -367,13 +345,7 @@ async fn load_form_value_id(
     parent_form_id: &str,
     transaction: &dyn Client
 ) -> Result<Option<String>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFormValueIdResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::InsertFailed(
-            "SQL query expression 'QueryFormValueIdResultData' not found".to_string()
-        )
-    })?;
+    let expression = get_query_expression(QueryType::QueryFormValueIdResultData)?;
 
     let rows = fetchDataAsync::<FormValueIdResultData>(
         &expression,
@@ -388,13 +360,7 @@ async fn load_pivot_field_id_by_child_form_id(
     child_form_id: &str,
     transaction: &dyn Client
 ) -> Result<Option<String>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFieldIdByChildFormIdResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::InsertFailed(
-            "SQL query expression 'QueryFieldIdByChildFormIdResultData' not found".to_string()
-        )
-    })?;
+    let expression = get_query_expression(QueryType::QueryFieldIdByChildFormIdResultData)?;
 
     let rows = fetchDataAsync::<FieldIdResultData>(
         &expression,

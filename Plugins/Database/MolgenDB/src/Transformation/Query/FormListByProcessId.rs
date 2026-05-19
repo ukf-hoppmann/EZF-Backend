@@ -34,10 +34,10 @@
 /// ).await;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::get_query_expression,
     InternalData::{
-        process::DBProcess,
         Scheme::{ FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData },
+        process::DBProcess,
     },
 };
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -151,22 +151,10 @@ fn load_form_query_expressions(
 
         match query_type {
             QueryType::QueryFormListByProcessIdResultData => {
-                form_list_expression = Some(
-                    GetQueryExpression(script_name).ok_or_else(|| {
-                        WeldsError::InsertFailed(
-                            format!("SQL query expression '{}' not found", script_name)
-                        )
-                    })?
-                );
+                form_list_expression = Some(get_query_expression(query_type)?);
             }
             QueryType::QueryFieldListResultData => {
-                field_list_expression = Some(
-                    GetQueryExpression(script_name).ok_or_else(|| {
-                        WeldsError::InsertFailed(
-                            format!("SQL query expression '{}' not found", script_name)
-                        )
-                    })?
-                );
+                field_list_expression = Some(get_query_expression(query_type)?);
             }
             unsupported => {
                 return Err(
@@ -195,13 +183,7 @@ async fn build_process(
     let mut process_id = fallback_process_id.to_string();
 
     if process_value_id != "*" {
-        let expression = GetQueryExpression(
-            &QueryType::QueryProcessValueIdResultData.to_string()
-        ).ok_or_else(|| {
-            WeldsError::InsertFailed(
-                "SQL query expression 'QueryProcessValueIdResultData' not found".to_string()
-            )
-        })?;
+        let expression = get_query_expression(QueryType::QueryProcessValueIdResultData)?;
 
         let process_values = fetchDataAsync::<ProcessValueIdResultData>(
             &expression,
@@ -217,9 +199,7 @@ async fn build_process(
         process.initial_created_at = if process.process_value_id.as_ref().is_some() {
             let value_id = process.process_value_id.as_ref().unwrap();
             super::get_initial_created_timestamp(
-                &crate::DataAccess::get_query_expression(
-                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
-                )?,
+                &get_query_expression(QueryType::QueryInitialCreatedAtByProcessValueIdResultData)?,
                 value_id,
                 connector
             ).await?

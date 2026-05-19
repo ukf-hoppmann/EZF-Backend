@@ -21,11 +21,12 @@
 /// ```ignore
 /// let affected = SetBoolValue(&form_value_id, &field_id, &user_id, &json_value, &transaction).await?;
 /// ```
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetBoolValue(
     formValueId: &str,
@@ -36,9 +37,7 @@ pub(crate) async fn SetBoolValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(boolValue) = value.as_bool() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateBooleanValue.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateBooleanValue)?;
         let transactionResult = executeAsync(
             &expression,
             &[&formValueId.to_string(), &fieldId.to_string(), &boolValue, &userId.to_string()],
@@ -58,9 +57,7 @@ pub(crate) async fn InvalidateBooleanValue(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(
-        &WriteToDBType::DeactivateBooleanValue.to_string()
-    ).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateBooleanValue)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],

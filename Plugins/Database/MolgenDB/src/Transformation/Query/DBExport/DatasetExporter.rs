@@ -37,6 +37,7 @@
 /// ```
 use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
 use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+use crate::DataAccess::get_query_expression;
 use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 use crate::InternalData::Scheme::FormValueIdResultData;
 use crate::InternalData::patient::DBPatient;
@@ -45,7 +46,6 @@ use crate::Transformation::Query::FormFieldsByFormId::create_form_fields_by_form
 use crate::Transformation::Query::get_initial_created_timestamp;
 use crate::Transformation::Write::DBImport::Creator;
 use crate::{
-    DataAccess::{ SqlScripts::GetQueryExpression },
     InternalData::{
         users::DBUser,
         Scheme::{ FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData },
@@ -103,9 +103,10 @@ struct Process {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
-    pub forms: Vec<FormData>,
     #[serde(rename = "created_at")]
     pub initial_created_at: Value,
+    #[serde(rename = "forms")]
+    pub forms: Vec<FormData>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -129,11 +130,11 @@ struct FormData {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    #[serde(rename = "created_at")]
+    pub initial_created_at: Value,
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<FormField>>,
-    #[serde(rename = "created_at")]
-    pub initial_created_at: Value,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,9 +194,7 @@ async fn fetch_process_values(
     patient_id: &str,
     transaction: &dyn Client
 ) -> Result<Vec<DbState<ProcessValueIdByPatientIdResultData>>, WeldsError> {
-    let query = GetQueryExpression(
-        &QueryType::QueryProcessValueIdByPatientIdResultData.to_string()
-    ).unwrap();
+    let query = get_query_expression(QueryType::QueryProcessValueIdByPatientIdResultData)?;
 
     fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
         &query,
@@ -208,9 +207,7 @@ async fn fetch_forms(
     process_id: &str,
     transaction: &dyn Client
 ) -> Result<Vec<DbState<FormListByProcessIdResultData>>, WeldsError> {
-    let query = GetQueryExpression(
-        &QueryType::QueryFormListByProcessIdResultData.to_string()
-    ).unwrap();
+    let query = get_query_expression(QueryType::QueryFormListByProcessIdResultData)?;
 
     fetchDataAsync::<FormListByProcessIdResultData>(
         &query,
@@ -254,9 +251,7 @@ async fn map_form(
     let forms: Vec<Form> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
     let mut form = forms.into_iter().find(|f| f.form_id.as_ref() == Some(&form_result.form_id));
 
-    let form_value_expression = GetQueryExpression(
-        &QueryType::QueryFormValueIdResultData.to_string()
-    ).unwrap();
+    let form_value_expression = get_query_expression(QueryType::QueryFormValueIdResultData)?;
 
     let form_value_results = fetchDataAsync::<FormValueIdResultData>(
         &form_value_expression,
@@ -271,7 +266,7 @@ async fn map_form(
                 let ref value_id = form_value_result.id;
                 match
                     get_initial_created_timestamp(
-                        &crate::DataAccess::get_query_expression(
+                        &get_query_expression(
                             QueryType::QueryInitialCreatedAtByFormValueIdResultData
                         )?,
                         value_id,
@@ -294,7 +289,7 @@ async fn fetch_creator(
     creator_id: &str,
     transaction: &dyn Client
 ) -> Result<Vec<DbState<DBUser>>, WeldsError> {
-    let query = GetQueryExpression(&QueryType::QueryUserById.to_string()).unwrap();
+    let query = get_query_expression(QueryType::QueryUserById)?;
 
     let result = fetchDataAsync::<DBUser>(&query, &[&creator_id.to_string()], transaction).await?;
     Ok(result)
@@ -304,7 +299,7 @@ async fn fetch_user_by_name(
     username: &str,
     transaction: &dyn Client
 ) -> Result<Vec<DbState<DBUser>>, WeldsError> {
-    let query = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
+    let query = get_query_expression(QueryType::QueryUserByName)?;
 
     let result = fetchDataAsync::<DBUser>(&query, &[&username.to_string()], transaction).await?;
     Ok(result)
@@ -536,9 +531,7 @@ async fn build_process(
         initial_created_at: if !pv.id.is_empty() {
             let ref value_id = pv.id;
             get_initial_created_timestamp(
-                &crate::DataAccess::get_query_expression(
-                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
-                )?,
+                &get_query_expression(QueryType::QueryInitialCreatedAtByProcessValueIdResultData)?,
                 value_id,
                 transaction
             ).await?.unwrap_or(Value::Null)

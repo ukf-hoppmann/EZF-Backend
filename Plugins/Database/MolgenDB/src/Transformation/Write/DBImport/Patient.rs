@@ -33,13 +33,12 @@
 ///   - Updates the `userId` accordingly.
 /// - Calls `SavePatient` to persist the patient data.
 /// - Returns the patient ID on success.
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use crate::InternalData::users::DBUser;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::Scheme::PatientResultData,
     Transformation::Write::PatientUpdater::SavePatient,
 };
+use crate::DataAccess::{ get_query_expression, get_write_expression };
 use serde::{ Deserialize, Serialize };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
@@ -75,9 +74,7 @@ pub(crate) async fn ImportPatient(
     let mut patientResult = serde_json::from_str::<PatientCreatorCombined>(json);
     if let Ok(patientRef) = patientResult.as_mut() {
         let ref mut patient = patientRef.patient.dataassoc;
-        let expression = GetQueryExpression(
-            &QueryType::QueryPatientResultData.to_string()
-        ).unwrap();
+        let expression = get_query_expression(QueryType::QueryPatientResultData)?;
         let patients = fetchDataAsync::<PatientResultData>(
             &expression,
             &[&patient.primary_hospital_id],
@@ -97,18 +94,14 @@ pub(crate) async fn ImportPatient(
 
         let foundUserId = match &patientRef.createdBy {
             Some(creator) => {
-                let userExpression = GetQueryExpression(
-                    &QueryType::QueryUserById.to_string()
-                ).unwrap();
+                let userExpression = get_query_expression(QueryType::QueryUserById)?;
                 let foundUser = fetchDataAsync::<DBUser>(
                     &userExpression,
                     &[&creator.id],
                     transaction
                 ).await?;
                 if foundUser.is_empty() {
-                    let insertuserExpression = GetWriteExpression(
-                        &WriteToDBType::InsertUser.to_string()
-                    ).unwrap();
+                    let insertuserExpression = get_write_expression(WriteToDBType::InsertUser)?;
                     executeAsync(
                         &insertuserExpression,
                         &[

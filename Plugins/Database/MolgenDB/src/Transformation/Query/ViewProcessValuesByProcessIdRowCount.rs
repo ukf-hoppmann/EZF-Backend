@@ -1,3 +1,4 @@
+use crate::DataAccess::get_query_expression;
 /// Retrieves the row count of process values for a given process ID, applying optional filters and user group support.
 ///
 /// # Parameters
@@ -33,7 +34,6 @@
 /// ```
 use crate::Filtering::CachedFilterManager::cache_factory::SingletonReader;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::cache_factory::{
         create_filter_manager,
         get_cached_data,
@@ -42,9 +42,11 @@ use crate::{
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
 use function_name::named;
 use std::sync::OnceLock;
+use anyhow::anyhow;
 use uuid::Uuid;
 use welds::{ Client, WeldsError };
 use Common::{ Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey };
@@ -68,7 +70,15 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
 
     let options = expressions[0].split(';').collect::<Vec<&str>>();
     let ref user = options.get(0).unwrap().to_string();
-    let ref sqlCountExpression = GetQueryExpression(options.get(1).unwrap()).unwrap();
+    let query_name = options
+        .get(1)
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+    let ref sqlCountExpression = get_query_expression(query_type)?;
     let filter = options.get(2);
 
     let usergroupSupport =

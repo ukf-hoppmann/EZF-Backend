@@ -47,7 +47,7 @@
 /// ).await;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::get_query_expression,
     InternalData::{
         KindOfFieldType,
         Scheme::{
@@ -98,10 +98,6 @@ fn non_empty_string(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
-fn query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    GetQueryExpression(&query_type.to_string()).ok_or_else(row_not_found)
-}
-
 fn assign_query_expression(
     script: &str,
     form_list_query: &mut Option<String>,
@@ -111,7 +107,7 @@ fn assign_query_expression(
         return Ok(());
     };
 
-    let query = GetQueryExpression(script).ok_or_else(row_not_found)?;
+    let query = get_query_expression(query_type)?;
 
     match query_type {
         QueryType::QueryFormListByProcessIdResultData => {
@@ -180,7 +176,7 @@ async fn resolve_child_form_value_id(
     patient_id: &str,
     connector: &dyn Client
 ) -> Result<Option<String>, WeldsError> {
-    let expression = query_expression(QueryType::QueryChildFormValueResultData)?;
+    let expression = get_query_expression(QueryType::QueryChildFormValueResultData)?;
 
     let results = fetchDataAsync::<ChildFormValueResultData>(
         &expression,
@@ -219,7 +215,7 @@ async fn resolve_context(
         });
     }
 
-    let expression = query_expression(QueryType::QueryProcessValueIdResultData)?;
+    let expression = get_query_expression(QueryType::QueryProcessValueIdResultData)?;
 
     let process_values = fetchDataAsync::<ProcessValueIdResultData>(
         &expression,
@@ -272,7 +268,7 @@ async fn resolve_form(
         });
     }
 
-    let expression = query_expression(QueryType::QueryFormListByFormIdResultData)?;
+    let expression = get_query_expression(QueryType::QueryFormListByFormIdResultData)?;
 
     let form_id_results = fetchDataAsync::<FormListByFormIdResultData>(
         &expression,
@@ -307,9 +303,7 @@ async fn build_form(
         initial_created_at: if !child_form_value_id.is_empty() {
             let ref value_id = child_form_value_id.to_string();
             super::get_initial_created_timestamp(
-                &crate::DataAccess::get_query_expression(
-                    QueryType::QueryInitialCreatedAtByFormValueIdResultData
-                )?,
+                &get_query_expression(QueryType::QueryInitialCreatedAtByFormValueIdResultData)?,
                 value_id,
                 connector
             ).await?
@@ -466,7 +460,7 @@ async fn populate_field_options(
         KindOfFieldType::FORM => {
             let pivot_id = ChildFormPivotId::FieldId(&field_result.id);
             let pivot_id_string = pivot_id.as_str().to_string();
-            let expression = query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
+            let expression = get_query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
 
             let child_form_ids = fetchDataAsync::<FormIdResultData>(
                 &expression,

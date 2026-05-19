@@ -22,10 +22,7 @@
 /// ```rust
 /// let options = GetFieldOptions(&field_id, &form_id, true, &connector).await?;
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::{ FieldOptionsResultData },
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::FieldOptionsResultData };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::FieldOption;
@@ -37,9 +34,7 @@ pub(crate) async fn GetFieldOptions(
     includeInactives: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFieldOptionsResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryFieldOptionsResultData)?;
     let valueVec = fetchDataAsync::<FieldOptionsResultData>(
         &expression,
         &[&includeInactives, &fieldId.to_string(), &formId.to_string()],

@@ -22,13 +22,13 @@
 use crate::{
     DataAccess::{
         PatientReader::PatientReader::read_patient_table,
-        SqlScripts::{ GetQueryExpression, GetWriteExpression },
+        get_query_expression,
+        get_write_expression,
     },
     Filtering::CachedFilterManager::CREATED_BY_COLUMN,
     InternalData::{ Scheme::PatientIdentifierListResultData, users::DBUser },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
-use anyhow::anyhow;
 use dyn_fmt::AsStrFormatExt;
 use std::collections::BTreeSet;
 use base64::{ engine::general_purpose, Engine };
@@ -119,13 +119,9 @@ pub(crate) async fn SavePatient(
         .map(|p| p.id.as_ref().unwrap().clone())
         .collect();
 
-    let sql_identifier_query = GetQueryExpression(
-        &QueryType::QueryPatientIdentifierListResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::Other(
-            anyhow!("Query expression for batch patient identifier loading not found.")
-        )
-    })?;
+    let sql_identifier_query = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
 
     let joined_ids = patient_ids
         .iter()
@@ -181,7 +177,7 @@ pub(crate) async fn InsertOrUpdatePatient(
     repository: &mut Box<PersistDataRepository>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
+    let userExpression = get_query_expression(QueryType::QueryUserByName)?;
     let user = fetchDataAsync::<DBUser>(
         &userExpression,
         &[&username.to_string()],
@@ -209,16 +205,16 @@ pub(crate) async fn InsertOrUpdatePatient(
         if let Ok(expr) = expressionEnum {
             match expr {
                 WriteToDBType::InsertPatient => {
-                    *insertPatientExpression = GetWriteExpression(expression).unwrap();
+                    *insertPatientExpression = get_write_expression(expr)?;
                 }
                 WriteToDBType::UpdatePatient => {
-                    *updatePatientExpression = GetWriteExpression(expression).unwrap();
+                    *updatePatientExpression = get_write_expression(expr)?;
                 }
                 WriteToDBType::InsertPatientIdentifier => {
-                    *insertPatientIdentifierExpression = GetWriteExpression(expression).unwrap();
+                    *insertPatientIdentifierExpression = get_write_expression(expr)?;
                 }
                 WriteToDBType::UpdatePatientIdentifier => {
-                    *updatePatientIdentifierExpression = GetWriteExpression(expression).unwrap();
+                    *updatePatientIdentifierExpression = get_write_expression(expr)?;
                 }
                 _ => unimplemented!(),
             }

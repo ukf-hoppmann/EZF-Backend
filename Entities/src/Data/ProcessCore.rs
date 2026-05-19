@@ -51,10 +51,10 @@ pub struct Process {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
-    #[serde(rename = "forms")]
-    pub forms: Option<Vec<Form>>,
     #[serde(rename = "created_at")]
     pub initial_created_at: Option<Value>,
+    #[serde(rename = "forms")]
+    pub forms: Option<Vec<Form>>,
 }
 
 /*

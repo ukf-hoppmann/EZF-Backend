@@ -24,10 +24,7 @@
 /// let mut form_value_id = None;
 /// let result = GetDateValue(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::DatetimeValueResultData,
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::DatetimeValueResultData };
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -41,9 +38,7 @@ pub(crate) async fn GetDateValue(
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryDatetimeValueResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryDatetimeValueResultData)?;
     let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[
@@ -77,9 +72,7 @@ pub(crate) async fn GetDatetimeValue(
     formValueId: &mut Option<String>,
     connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryDatetimeValueResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryDatetimeValueResultData)?;
     let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
         &[

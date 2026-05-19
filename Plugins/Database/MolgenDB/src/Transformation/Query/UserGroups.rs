@@ -23,8 +23,8 @@
 ///
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::{ SELECT_TABLE_PART },
+    DataAccess::get_query_expression,
+    Filtering::CachedFilterManager::SELECT_TABLE_PART,
     InternalData::users::DBUser,
 };
 use dyn_fmt::AsStrFormatExt;
@@ -41,7 +41,7 @@ use Entities::{
     Interfaces::IData::IData,
     Repositories::ConfigUserGroupRepository::ConfigUserGroupRepository,
 };
-use Infrastructure::MainSetup::ConfigUsergroupFactory;
+use Infrastructure::{ Datasource::QueryType, MainSetup::ConfigUsergroupFactory };
 
 const USER_TABLENAME: &'static str = "users";
 const USERNAME_COLUMN: &'static str = "username";
@@ -81,7 +81,14 @@ pub(crate) async fn InitUserGroupsConfiguration(
     repository: &mut Box<ConfigUserGroupRepository>,
     transaction: &dyn Client
 ) -> anyhow::Result<Vec<DbState<DBUser>>, WeldsError> {
-    let ref expression = GetQueryExpression(expressions[0].as_str()).unwrap();
+    let ref query_name = expressions[0];
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+
+    let ref expression = get_query_expression(query_type)?;
     ConfigUsergroupFactory::createInstance(&UserGroupsConfig::default());
 
     let userGroups = fetchDataAsync::<DBUser>(expression, &[&"AD".to_string()], transaction).await?;

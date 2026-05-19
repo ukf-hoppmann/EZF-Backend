@@ -35,37 +35,40 @@
 /// let affected = InsertOrUpdateUser("true|sysuser|authuser", &expressions, transaction).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
 };
-use base64::{engine::general_purpose, Engine};
+use base64::{ engine::general_purpose, Engine };
 use uuid::Uuid;
-use welds::{Client, WeldsError};
-use Common::Database::MsSqlWorker::{executeAsync, fetchDataAsync};
+use welds::{ Client, WeldsError };
+use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
 use Entities::Data::UserCore::UserCore;
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 
 pub(crate) async fn InsertOrUpdateUser(
     username: &str,
     expressions: &Vec<String>,
-    transaction: &dyn Client,
+    transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let api_key = Uuid::new_v4().to_string();
-    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
+    let userExpression = get_query_expression(QueryType::QueryUserByName)?;
     let userParams = username.split('|').collect::<Vec<_>>();
-    let isSystemUser = userParams
-        .get(0)
-        .map_or(false, |&s| s.parse::<bool>().unwrap_or(false));
-    let systemUser = userParams
-        .get(1)
-        .map_or_else(|| Common::User::SYSSUSER.to_string(), |&s| s.to_string());
-    let authUser = userParams
-        .get(2)
-        .map_or_else(|| systemUser.clone(), |&s| s.to_string());
+    let isSystemUser = userParams.get(0).map_or(false, |&s| s.parse::<bool>().unwrap_or(false));
+    let systemUser = userParams.get(1).map_or_else(
+        || Common::User::SYSSUSER.to_string(),
+        |&s| s.to_string()
+    );
+    let authUser = userParams.get(2).map_or_else(
+        || systemUser.clone(),
+        |&s| s.to_string()
+    );
 
     let mut systemUserId = String::default();
-    let mut _foundUser =
-        fetchDataAsync::<DBUser>(&userExpression, &[&systemUser], transaction).await?;
+    let mut _foundUser = fetchDataAsync::<DBUser>(
+        &userExpression,
+        &[&systemUser],
+        transaction
+    ).await?;
     if !_foundUser.is_empty() {
         systemUserId = _foundUser.first().unwrap().id.clone();
     }
@@ -87,10 +90,10 @@ pub(crate) async fn InsertOrUpdateUser(
         if let Ok(expr) = expressionEnum {
             match expr {
                 WriteToDBType::InsertUser => {
-                    insertuserExpression = GetWriteExpression(expression).unwrap();
+                    insertuserExpression = get_write_expression(expr)?;
                 }
                 WriteToDBType::UpdateUser => {
-                    _updateuserExpression = GetWriteExpression(expression).unwrap();
+                    _updateuserExpression = get_write_expression(expr)?;
                 }
                 _ => unimplemented!(),
             }
@@ -115,9 +118,8 @@ pub(crate) async fn InsertOrUpdateUser(
                         &api_key,
                         &userCore.id,
                     ],
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
                 affectedRows = transactionResult.rows_affected();
             } else {
                 if systemUserId.is_empty() {
@@ -133,9 +135,8 @@ pub(crate) async fn InsertOrUpdateUser(
                         &api_key,
                         &systemUserId,
                     ],
-                    transaction,
-                )
-                .await?;
+                    transaction
+                ).await?;
                 affectedRows = transactionResult.rows_affected();
             }
         }

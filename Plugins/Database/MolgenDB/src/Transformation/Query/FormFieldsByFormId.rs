@@ -50,7 +50,6 @@ use crate::InternalData::Scheme::{
 };
 use crate::Transformation::Query::{ ChildFormPivotId, row_not_found };
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
         process::DBProcess,
@@ -221,11 +220,11 @@ fn resolve_queries(scripts_part: &str) -> Result<(String, String), WeldsError> {
 
         match query_type {
             QueryType::QueryFormListByProcessIdResultData => {
-                form_list_query = Some(GetQueryExpression(script).ok_or_else(row_not_found)?);
+                form_list_query = Some(get_query_expression(query_type)?);
             }
 
             QueryType::QueryFieldListResultData => {
-                field_list_query = Some(GetQueryExpression(script).ok_or_else(row_not_found)?);
+                field_list_query = Some(get_query_expression(query_type)?);
             }
 
             _ => {}
@@ -249,9 +248,7 @@ async fn load_process_context(
         });
     }
 
-    let process_value_expression = GetQueryExpression(
-        &QueryType::QueryProcessValueIdResultData.to_string()
-    ).ok_or_else(row_not_found)?;
+    let process_value_expression = get_query_expression(QueryType::QueryProcessValueIdResultData)?;
 
     let process_values = fetchDataAsync::<ProcessValueIdResultData>(
         &process_value_expression,
@@ -264,9 +261,7 @@ async fn load_process_context(
     let patient_id = process_value.patientId.clone();
     let process_id = process_value.processId.clone();
 
-    let form_value_expression = GetQueryExpression(
-        &QueryType::QueryFormValueIdResultData.to_string()
-    ).ok_or_else(row_not_found)?;
+    let form_value_expression = get_query_expression(QueryType::QueryFormValueIdResultData)?;
 
     let form_value_results = fetchDataAsync::<FormValueIdResultData>(
         &form_value_expression,
@@ -315,9 +310,7 @@ async fn load_form_by_form_id(
     form_id: &str,
     connector: &dyn Client
 ) -> Result<FormListByProcessIdResultData, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryFormListByFormIdResultData.to_string()
-    ).ok_or_else(row_not_found)?;
+    let expression = get_query_expression(QueryType::QueryFormListByFormIdResultData)?;
 
     let results = fetchDataAsync::<FormListByFormIdResultData>(
         &expression,
@@ -434,9 +427,7 @@ async fn populate_field_options(
         KindOfFieldType::FORM => {
             let pivot_id = ChildFormPivotId::FieldId(&field_id);
             let pivot_id_string = pivot_id.as_str().to_string();
-            let expression = GetQueryExpression(
-                &QueryType::QueryFormIdByParentFieldIdResultData.to_string()
-            ).unwrap();
+            let expression = get_query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
             let child_form_Ids = fetchDataAsync::<FormIdResultData>(
                 &expression,
                 &[&pivot_id_string],

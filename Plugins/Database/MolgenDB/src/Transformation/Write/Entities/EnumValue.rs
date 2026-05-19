@@ -21,11 +21,12 @@
 /// ```ignore
 /// let affected = SetEnumValue(&form_value_id, &field_id, &user_id, &json_value, transaction).await?;
 /// ```
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetEnumValue(
     formValueId: &str,
@@ -36,9 +37,7 @@ pub(crate) async fn SetEnumValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(enumId) = value.as_str() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateEnumValue.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateEnumValue)?;
 
         let transactionResult = executeAsync(
             &expression,
@@ -63,7 +62,7 @@ pub(crate) async fn InvalidateEnumValue(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateEnumValue.to_string()).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateEnumValue)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],

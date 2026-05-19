@@ -12,11 +12,12 @@
 ///
 /// # Errors
 /// Returns an error if the provided value is not a valid integer or if the database operation fails.
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetIntValue(
     formValueId: &str,
@@ -27,9 +28,7 @@ pub(crate) async fn SetIntValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(intValue) = value.as_i64() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateNumberValue.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;
         let transactionResult = executeAsync(
             &expression,
             &[&formValueId.to_string(), &fieldId.to_string(), &intValue, &userId.to_string()],
@@ -55,9 +54,7 @@ pub(crate) async fn SetFloatValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(floatValue) = value.as_f64() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateNumberValue.to_string()
-        ).unwrap();
+        let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;
         let transactionResult = executeAsync(
             &expression,
             &[&formValueId.to_string(), &fieldId.to_string(), &floatValue, &userId.to_string()],
@@ -81,7 +78,7 @@ pub(crate) async fn InvalidateNumberValue(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateNumberValue.to_string()).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateNumberValue)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],

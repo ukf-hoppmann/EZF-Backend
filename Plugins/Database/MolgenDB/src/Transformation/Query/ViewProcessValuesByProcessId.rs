@@ -1,3 +1,4 @@
+use crate::DataAccess::get_query_expression;
 /// Retrieves and processes patient view data for a given process ID, applying filters, user group permissions,
 /// and mapping the results into the appropriate view models for further use.
 ///
@@ -48,7 +49,6 @@
 use crate::Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader;
 use crate::Transformation::Query::STATIC_COLUMN_LABEL;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     Filtering::CachedFilterManager::raw_cache_factory::{
         create_filter_manager,
         get_cached_data,
@@ -148,17 +148,25 @@ fn parse_request_params(expressions: &[String]) -> anyhow::Result<RequestParams,
         .ok_or_else(|| WeldsError::Other(anyhow!("Missing user in expressions.")))?
         .to_string();
 
-    let sql_pivot_columns_expression = GetQueryExpression(
-        options.get(1).ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?
-    )
-        .ok_or_else(|| WeldsError::Other(anyhow!("Pivot-column query expression not found.")))?
-        .to_string();
+    let query_name = options
+        .get(1)
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+    let sql_pivot_columns_expression = get_query_expression(query_type)?;
 
-    let sql_table_expression = GetQueryExpression(
-        options.get(2).ok_or_else(|| WeldsError::Other(anyhow!("Missing table query key.")))?
-    )
-        .ok_or_else(|| WeldsError::Other(anyhow!("Table query expression not found.")))?
-        .to_string();
+    let query_name = options
+        .get(2)
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+    let sql_table_expression = get_query_expression(query_type)?;
 
     let filter_uri = options
         .get(3)
@@ -271,13 +279,9 @@ async fn load_identifiers_batch(
         return Ok(BTreeMap::new());
     }
 
-    let sql_identifier_query = GetQueryExpression(
-        &QueryType::QueryPatientIdentifierListResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::Other(
-            anyhow!("Query expression for batch patient identifier loading not found.")
-        )
-    })?;
+    let sql_identifier_query = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
 
     let joined_ids = patient_ids
         .iter()

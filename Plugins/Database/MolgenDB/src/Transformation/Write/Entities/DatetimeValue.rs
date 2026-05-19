@@ -12,11 +12,12 @@
 ///
 /// # Errors
 /// Returns an error if the date format is invalid or if the database operation fails.
-use crate::DataAccess::SqlScripts::GetWriteExpression;
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+
+use crate::DataAccess::get_write_expression;
 
 pub(crate) async fn SetDateValue(
     formValueId: &str,
@@ -29,9 +30,7 @@ pub(crate) async fn SetDateValue(
     if let Some(dateStr) = value.as_str() {
         let valueResult = chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d");
         if let Ok(date) = valueResult.as_ref() {
-            let expression = GetWriteExpression(
-                &WriteToDBType::InsertOrUpdateDatetimeValue.to_string()
-            ).unwrap();
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateDatetimeValue)?;
             let transactionResult = executeAsync(
                 &expression,
                 &[&formValueId.to_string(), &fieldId.to_string(), date, &userId.to_string()],
@@ -60,9 +59,7 @@ pub(crate) async fn SetDatetimeValue(
     if let Some(datetimeStr) = value.as_str() {
         let valueResult = chrono::NaiveDateTime::parse_from_str(datetimeStr, "%Y-%m-%dT%H:%M");
         if let Ok(timestamp) = valueResult.as_ref() {
-            let expression = GetWriteExpression(
-                &WriteToDBType::InsertOrUpdateDatetimeValue.to_string()
-            ).unwrap();
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateDatetimeValue)?;
             let transactionResult = executeAsync(
                 &expression,
                 &[&formValueId.to_string(), &fieldId.to_string(), timestamp, &userId.to_string()],
@@ -89,9 +86,7 @@ pub(crate) async fn InvalidateDateTimeValue(
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(
-        &WriteToDBType::DeactivateDatetimeValue.to_string()
-    ).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateDatetimeValue)?;
     let transactionResult = executeAsync(
         &expression,
         &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],

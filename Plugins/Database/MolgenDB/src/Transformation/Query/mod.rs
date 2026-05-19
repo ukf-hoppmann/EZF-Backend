@@ -60,7 +60,7 @@ use Infrastructure::Datasource::QueryType;
 use serde_json::Value;
 use welds::{ state::DbState, Client, WeldsError };
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::get_query_expression,
     InternalData::{
         Scheme::{ ChildFormValueResultData, FormIdResultData, InitialCreatedAtResultData },
         process::DBProcess,
@@ -111,10 +111,6 @@ pub(crate) fn row_not_found() -> WeldsError {
 
 pub(crate) fn type_not_found() -> WeldsError {
     WeldsError::ActionCanceled
-}
-
-fn query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    GetQueryExpression(&query_type.to_string()).ok_or_else(row_not_found)
 }
 
 fn value_ids_are_equal(left: &Option<String>, right: &Option<String>) -> bool {
@@ -227,7 +223,9 @@ async fn get_process_child_forms(
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> Result<Vec<Form>, WeldsError> {
-    let child_form_value_expression = query_expression(QueryType::QueryChildFormValueResultData)?;
+    let child_form_value_expression = get_query_expression(
+        QueryType::QueryChildFormValueResultData
+    )?;
 
     let child_form_value_results = fetchDataAsync::<ChildFormValueResultData>(
         &child_form_value_expression,
@@ -240,7 +238,7 @@ async fn get_process_child_forms(
         connector
     ).await?;
 
-    let form_id_expression = query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
+    let form_id_expression = get_query_expression(QueryType::QueryFormIdByFormValueIdResultData)?;
     let mut forms = Vec::new();
 
     for child_form_value_result in child_form_value_results {
@@ -298,7 +296,7 @@ async fn get_template_child_forms(
     recursion_pattern: &str,
     connector: &dyn Client
 ) -> Result<Vec<Form>, WeldsError> {
-    let expression = query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
+    let expression = get_query_expression(QueryType::QueryFormIdByParentFieldIdResultData)?;
 
     let form_id_results = fetchDataAsync::<FormIdResultData>(
         &expression,

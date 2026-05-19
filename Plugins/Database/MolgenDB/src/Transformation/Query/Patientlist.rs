@@ -30,18 +30,15 @@
 /// let result = CreatePatientlist(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::{
-        raw_cache_factory::{
-            create_filter_manager,
-            get_table_filter_raw_results,
-            SingletonRawReader,
-        },
+    DataAccess::get_query_expression,
+    Filtering::CachedFilterManager::raw_cache_factory::{
+        SingletonRawReader,
+        create_filter_manager,
+        get_table_filter_raw_results,
     },
     InternalData::Scheme::{ PatientIdentifierListResultData, PatientViewModel::SimplePatientRow },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
-use anyhow::anyhow;
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str };
 use dyn_fmt::AsStrFormatExt;
 use Entities::{
@@ -118,12 +115,13 @@ fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListReque
         .filter(|value| !value.is_empty())
         .ok_or(WeldsError::RowNowFound)?;
 
-    let sql_template = GetQueryExpression(query_name)
-        .ok_or_else(|| {
-            WeldsError::Other(anyhow!("Query expression '{}' not found.", query_name))
-        })?
-        .to_string();
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
 
+    let sql_template = get_query_expression(query_type)?;
     let filter_uri = options.get(2).copied().unwrap_or_default().to_string();
 
     Ok(PatientListRequest {
@@ -182,13 +180,9 @@ async fn load_identifiers_batch(
         return Ok(BTreeMap::new());
     }
 
-    let sql_identifier_template = GetQueryExpression(
-        &QueryType::QueryPatientIdentifierListResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::Other(
-            anyhow!("Query expression for batch patient identifier loading not found.")
-        )
-    })?;
+    let sql_identifier_template = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
 
     let joined_ids = patient_ids
         .iter()

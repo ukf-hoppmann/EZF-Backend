@@ -25,10 +25,7 @@
 /// let result = create_process_list_by_patient_id(&expressions, &mut repository, connector).await;
 /// ```
 use crate::{
-    DataAccess::{
-        ProcessReader::ProcessReader::read_process_table,
-        SqlScripts::GetQueryExpression,
-    },
+    DataAccess::{ ProcessReader::ProcessReader::read_process_table, get_query_expression },
     InternalData::{ Scheme::ProcessValueIdByPatientIdResultData, process::DBProcess },
 };
 use Common::Database::MsSqlWorker::fetchDataAsync;
@@ -48,13 +45,9 @@ pub(crate) async fn create_process_list_by_patient_id(
         .filter(|value| !value.is_empty())
         .ok_or(WeldsError::RowNowFound)?;
 
-    let query_expression = GetQueryExpression(
-        &QueryType::QueryProcessValueIdByPatientIdResultData.to_string()
-    ).ok_or_else(|| {
-        WeldsError::InsertFailed(
-            "SQL script 'QueryProcessValueIdByPatientIdResultData' not found".to_string()
-        )
-    })?;
+    let query_expression = get_query_expression(
+        QueryType::QueryProcessValueIdByPatientIdResultData
+    )?;
 
     let processes = read_process_table(connector).await?;
 
@@ -91,9 +84,7 @@ pub(crate) async fn create_process_list_by_patient_id(
         process.initial_created_at = if process.process_value_id.as_ref().is_some() {
             let value_id = process.process_value_id.as_ref().unwrap();
             super::get_initial_created_timestamp(
-                &crate::DataAccess::get_query_expression(
-                    QueryType::QueryInitialCreatedAtByProcessValueIdResultData
-                )?,
+                &get_query_expression(QueryType::QueryInitialCreatedAtByProcessValueIdResultData)?,
                 value_id,
                 connector
             ).await?

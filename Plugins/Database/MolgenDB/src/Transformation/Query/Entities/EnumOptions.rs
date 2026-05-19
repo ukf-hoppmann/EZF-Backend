@@ -24,10 +24,7 @@
 ///     // Process enum options
 /// }
 /// ```
-use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    InternalData::Scheme::EnumOptionsResultData,
-};
+use crate::{ DataAccess::get_query_expression, InternalData::Scheme::EnumOptionsResultData };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::EnumOption;
@@ -39,9 +36,7 @@ pub(crate) async fn GetEnumOptions(
     includeInactives: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<EnumOption>>, WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryEnumOptionsResultData.to_string()
-    ).unwrap();
+    let expression = get_query_expression(QueryType::QueryEnumOptionsResultData)?;
     let valueVec = fetchDataAsync::<EnumOptionsResultData>(
         &expression,
         &[&includeInactives, &fieldId.to_string(), &formId.to_string()],
