@@ -37,7 +37,7 @@
 /// ```
 use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
 use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
-use crate::DataAccess::get_query_expression;
+use crate::DataAccess::SqlAssets::get_query_expression;
 use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
 use crate::InternalData::Scheme::FormValueIdResultData;
 use crate::InternalData::patient::DBPatient;

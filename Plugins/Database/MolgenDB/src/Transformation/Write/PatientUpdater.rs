@@ -22,8 +22,7 @@
 use crate::{
     DataAccess::{
         PatientReader::PatientReader::read_patient_table,
-        get_query_expression,
-        get_write_expression,
+        SqlAssets::{ get_query_expression, get_write_expression },
     },
     Filtering::CachedFilterManager::CREATED_BY_COLUMN,
     InternalData::{ Scheme::PatientIdentifierListResultData, users::DBUser },

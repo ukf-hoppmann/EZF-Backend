@@ -25,7 +25,10 @@
 /// let result = create_process_list_by_patient_id(&expressions, &mut repository, connector).await;
 /// ```
 use crate::{
-    DataAccess::{ ProcessReader::ProcessReader::read_process_table, get_query_expression },
+    DataAccess::{
+        ProcessReader::ProcessReader::read_process_table,
+        SqlAssets::get_query_expression,
+    },
     InternalData::{ Scheme::ProcessValueIdByPatientIdResultData, process::DBProcess },
 };
 use Common::Database::MsSqlWorker::fetchDataAsync;

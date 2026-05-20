@@ -35,7 +35,7 @@
 /// let affected = InsertOrUpdateUser("true|sysuser|authuser", &expressions, transaction).await?;
 /// ```
 use crate::{
-    DataAccess::{ get_query_expression, get_write_expression },
+    DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
 };
 use base64::{ engine::general_purpose, Engine };

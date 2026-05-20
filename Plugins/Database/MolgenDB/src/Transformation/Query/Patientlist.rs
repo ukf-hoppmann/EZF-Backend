@@ -30,7 +30,7 @@
 /// let result = CreatePatientlist(&expressions, &mut repository, &connector).await;
 /// ```
 use crate::{
-    DataAccess::get_query_expression,
+    DataAccess::SqlAssets::get_query_expression,
     Filtering::CachedFilterManager::raw_cache_factory::{
         SingletonRawReader,
         create_filter_manager,

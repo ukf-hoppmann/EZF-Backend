@@ -23,7 +23,7 @@
 ///
 /// Returns an error if fetching user data fails or if the query expression cannot be retrieved.
 use crate::{
-    DataAccess::get_query_expression,
+    DataAccess::SqlAssets::get_query_expression,
     Filtering::CachedFilterManager::SELECT_TABLE_PART,
     InternalData::users::DBUser,
 };

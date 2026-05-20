@@ -30,7 +30,10 @@
 ///     connector,
 /// ).await?;
 /// ```
-use crate::{ DataAccess::get_query_expression, InternalData::Scheme::TextValueResultData };
+use crate::{
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::TextValueResultData,
+};
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;

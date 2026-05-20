@@ -1,4 +1,3 @@
-use crate::DataAccess::get_query_expression;
 /// Retrieves and processes patient view data for a given process ID, applying filters, user group permissions,
 /// and mapping the results into the appropriate view models for further use.
 ///
@@ -46,6 +45,7 @@ use crate::DataAccess::get_query_expression;
 ///     &connector
 /// ).await;
 /// ```
+use crate::DataAccess::SqlAssets::get_query_expression;
 use crate::Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader;
 use crate::Transformation::Query::STATIC_COLUMN_LABEL;
 use crate::{

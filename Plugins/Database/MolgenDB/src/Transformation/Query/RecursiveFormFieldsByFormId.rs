@@ -47,7 +47,7 @@
 /// ).await;
 /// ```
 use crate::{
-    DataAccess::get_query_expression,
+    DataAccess::SqlAssets::get_query_expression,
     InternalData::{
         KindOfFieldType,
         Scheme::{

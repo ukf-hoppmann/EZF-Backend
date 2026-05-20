@@ -29,7 +29,7 @@
 /// let affected_rows = LoadProcessTemplates("alice", &expressions, &transaction).await?;
 /// ```
 use crate::{
-    DataAccess::{ get_query_expression, get_write_expression },
+    DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
     InternalData::{
         KindOfFieldType,
         Scheme::{ FieldIdResultData, FormIdResultData, ProcessformByIdResultData },

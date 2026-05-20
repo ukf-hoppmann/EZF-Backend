@@ -34,11 +34,10 @@
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
-use Infrastructure::Datasource::{ QueryType, WriteToDBType };
-use welds::WeldsError;
-pub(crate) mod SqlScripts {
+pub(crate) mod SqlAssets {
     use Infrastructure::Datasource::{ QueryType, WriteToDBType };
     use rust_embed::RustEmbed;
+    use welds::WeldsError;
 
     #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/"]
@@ -157,7 +156,7 @@ pub(crate) mod SqlScripts {
     const INSERT_OR_UPDATE_FORMFIELDOPTIONS: &str = "formfieldoptions.sql";
     const DEACTIVATE_FORMFIELDOPTIONS: &str = "formfieldoptionsdeactivate.sql";
 
-    pub(crate) fn get_query_expression(query_type: QueryType) -> Option<String> {
+    fn query_expression(query_type: QueryType) -> Option<String> {
         match query_type {
             QueryType::Unknown => None,
             QueryType::QueryUserById => { read_asset::<QueryAssets>(QUERY_USERBYID) }
@@ -276,7 +275,7 @@ pub(crate) mod SqlScripts {
         }
     }
 
-    pub(crate) fn get_write_expression(write_type: WriteToDBType) -> Option<String> {
+    fn write_expression(write_type: WriteToDBType) -> Option<String> {
         match write_type {
             WriteToDBType::Unknown => None,
             WriteToDBType::InsertUser => { read_asset::<InsertOrUpdateAssets>(INSERT_USER) }
@@ -369,16 +368,16 @@ pub(crate) mod SqlScripts {
             }
         }
     }
-}
 
-pub(crate) fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
-    SqlScripts::get_query_expression(query_type).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
-    })
-}
+    pub(crate) fn get_query_expression(query_type: QueryType) -> Result<String, WeldsError> {
+        query_expression(query_type).ok_or_else(|| {
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_type))
+        })
+    }
 
-pub(crate) fn get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
-    SqlScripts::get_write_expression(write_type).ok_or_else(|| {
-        WeldsError::InsertFailed(format!("- missing write expression for {}", write_type))
-    })
+    pub(crate) fn get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError> {
+        write_expression(write_type).ok_or_else(|| {
+            WeldsError::InsertFailed(format!("- missing write expression for {}", write_type))
+        })
+    }
 }

@@ -41,7 +41,7 @@
 //! # Public entrypoint
 //! [`CreateFormFieldsByFormId`] is a compatibility wrapper around
 //! [`create_form_fields_by_form_id`].
-use crate::DataAccess::get_query_expression;
+use crate::DataAccess::SqlAssets::get_query_expression;
 use crate::InternalData::Scheme::{
     FormIdResultData,
     FormListByFormIdResultData,

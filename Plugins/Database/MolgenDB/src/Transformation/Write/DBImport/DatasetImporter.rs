@@ -1,5 +1,5 @@
 use crate::{
-    DataAccess::{ get_query_expression, get_write_expression },
+    DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
     Transformation::Write::DBImport::{
         Patient::ImportPatient,

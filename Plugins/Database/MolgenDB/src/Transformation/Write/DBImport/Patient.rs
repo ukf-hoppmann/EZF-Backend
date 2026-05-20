@@ -38,7 +38,7 @@ use crate::{
     InternalData::Scheme::PatientResultData,
     Transformation::Write::PatientUpdater::SavePatient,
 };
-use crate::DataAccess::{ get_query_expression, get_write_expression };
+use crate::DataAccess::SqlAssets::{ get_query_expression, get_write_expression };
 use serde::{ Deserialize, Serialize };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };

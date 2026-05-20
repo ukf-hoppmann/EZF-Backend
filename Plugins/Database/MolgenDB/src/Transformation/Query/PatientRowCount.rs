@@ -32,7 +32,7 @@
 /// get_patient_row_count(&expressions, &mut repository, &connector).await?;
 /// ```
 use crate::{
-    DataAccess::get_query_expression,
+    DataAccess::SqlAssets::get_query_expression,
     Filtering::CachedFilterManager::cache_factory::{
         SingletonReader,
         create_filter_manager,

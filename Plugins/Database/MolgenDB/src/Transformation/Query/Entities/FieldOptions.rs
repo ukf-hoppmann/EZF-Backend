@@ -22,7 +22,10 @@
 /// ```rust
 /// let options = GetFieldOptions(&field_id, &form_id, true, &connector).await?;
 /// ```
-use crate::{ DataAccess::get_query_expression, InternalData::Scheme::FieldOptionsResultData };
+use crate::{
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::FieldOptionsResultData,
+};
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
