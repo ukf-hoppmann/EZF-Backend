@@ -94,6 +94,23 @@ fn create_form_value_tuple(
     (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
 }
 
+fn overwrite_values_from_runtime(
+    db_options: &mut Vec<FieldOption>,
+    runtime_options: &[FieldOption]
+) {
+    for db_option in db_options.iter_mut() {
+        if let Some(db_id) = &db_option.id {
+            if
+                let Some(runtime_option) = runtime_options
+                    .iter()
+                    .find(|runtime_option| runtime_option.id.as_ref() == Some(db_id))
+            {
+                db_option.value = runtime_option.value.clone();
+            }
+        }
+    }
+}
+
 async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
     loading: bool,
     affected_rows: &mut u64,
@@ -549,7 +566,7 @@ pub(crate) async fn import_field_options_and_values(
     let form_id = &form_id.to_string();
     let field_id = &field_id.to_string();
 
-    let fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
+    let mut fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
         &field_id,
         &form_id,
         false,
@@ -558,9 +575,14 @@ pub(crate) async fn import_field_options_and_values(
 
     let cloned_field_options = field_options.clone();
 
-    *field_options = match fieldOptions.as_ref() {
+    *field_options = match fieldOptions.as_mut() {
         Some(options) => {
-            if !options.is_empty() { options.clone() } else { cloned_field_options }
+            if !options.is_empty() {
+                overwrite_values_from_runtime(options, &cloned_field_options);
+                options.clone()
+            } else {
+                cloned_field_options
+            }
         }
         None => cloned_field_options,
     };
@@ -569,7 +591,12 @@ pub(crate) async fn import_field_options_and_values(
         let field_option_id = field_option.id.as_ref().unwrap();
         let option_value = match field_option.value.as_ref() {
             Some(v) => v,
-            None => &String::default(),
+            None => {
+                // TODO GKO should be verified
+                let v = Value::Null.to_string();
+                let s = v.trim_matches('\"');
+                &s.to_string()
+            }
         };
 
         //if field_option.value.is_some() {
