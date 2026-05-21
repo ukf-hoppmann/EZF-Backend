@@ -107,6 +107,9 @@ pub struct Field {
     #[serde(rename = "field_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_options: Option<Vec<FieldOption>>,
+    #[serde(rename = "unique_field_values")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_by_unique_field_values: Option<Vec<Value>>,
 }
 
 #[repr(C)]

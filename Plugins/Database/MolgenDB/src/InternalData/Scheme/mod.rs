@@ -201,6 +201,36 @@ impl OdbcSupportedType for InitialCreatedAtResultData {
 }
 
 #[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "uniqueFieldValuesOption")]
+pub(crate) struct UniqueFieldValuesOption {
+    #[welds(primary_key)]
+    pub uniqueValue: String,
+    pub fieldType: String,
+}
+
+impl OdbcSupportedType for UniqueFieldValuesOption {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.uniqueValue = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.fieldType = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formListByFormIdResultData")]
 pub(crate) struct FormListByFormIdResultData {
     #[welds(primary_key)]

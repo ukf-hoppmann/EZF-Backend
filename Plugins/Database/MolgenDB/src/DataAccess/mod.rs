@@ -38,6 +38,10 @@ pub(crate) mod SqlAssets {
     struct QueryValueAssets;
 
     #[derive(RustEmbed)]
+    #[folder = "sqlscripts/read/values/option"]
+    struct QueryOptionValuesAssets;
+
+    #[derive(RustEmbed)]
     #[folder = "sqlscripts/write/"]
     struct InsertOrUpdateAssets;
 
@@ -48,6 +52,9 @@ pub(crate) mod SqlAssets {
     fn read_asset<T: RustEmbed>(path: &str) -> Option<String> {
         T::get(path).and_then(|resource| { String::from_utf8(resource.data.into_owned()).ok() })
     }
+
+    // Options ----------------------------
+    const QUERY_UNIQUEVALUESOPTIONRESULTDATA: &str = "uniqueValuesOptionResultData.sql";
 
     // Select ----------------------------
     const QUERY_USERBYID: &str = "userbyid.sql";
@@ -252,6 +259,9 @@ pub(crate) mod SqlAssets {
             }
             QueryType::QueryInitialCreatedAtByProcessValueIdResultData => {
                 read_asset::<QuerySpecialAssets>(QUERY_INITIALCREATEDATBYPROCESSVALUEIDRESULTDATA)
+            }
+            QueryType::QueryUniqueValuesOptionResultData => {
+                read_asset::<QueryOptionValuesAssets>(QUERY_UNIQUEVALUESOPTIONRESULTDATA)
             }
         }
     }

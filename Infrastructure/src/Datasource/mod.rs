@@ -97,6 +97,8 @@ custom_derive! {
         // Initial values -----------------
         QueryInitialCreatedAtByFormValueIdResultData = 0x225,
         QueryInitialCreatedAtByProcessValueIdResultData = 0x226,
+        // Option uinique values ----------
+        QueryUniqueValuesOptionResultData = 0x330,
     }
 }
 

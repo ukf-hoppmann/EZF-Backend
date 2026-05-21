@@ -33,3 +33,15 @@ custom_derive! {
         FORM = 0x8,
     }
 }
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum KindOfOptionType {
+        #[default]
+        Unknown = 0x0,
+        CHILDFORMVALUELABEL = 0x1,
+        UNIQUEFIELDVALUE = 0x2,
+        REQUIREDFIELD = 0x3,
+        SINGLECHILDFORMVALUE = 0x4,
+    }
+}

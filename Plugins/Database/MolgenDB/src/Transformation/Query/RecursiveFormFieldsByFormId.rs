@@ -350,14 +350,22 @@ fn child_recursion_pattern(parsed: &ParsedExpression) -> String {
 }
 
 async fn load_field_value(
-    field_type: &KindOfFieldType,
+    field: &mut Field,
     field_id: &str,
+    field_type: &KindOfFieldType,
     patient_id: &str,
     process_value_id: &str,
     form_id: &str,
     read_form_value_id: &mut Option<String>,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
+    let fieldId = field_id.to_string();
+
+    field.field_by_unique_field_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
+        &fieldId,
+        connector
+    ).await?;
+
     let value = match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(
@@ -574,8 +582,9 @@ async fn build_populated_field(
 
     if context.patient_id != "*" && parsed.process_value_id != "*" {
         field.field_value = load_field_value(
-            &field_type,
+            &mut field,
             field_id,
+            &field_type,
             &context.patient_id,
             &parsed.process_value_id,
             &parsed.form_id,

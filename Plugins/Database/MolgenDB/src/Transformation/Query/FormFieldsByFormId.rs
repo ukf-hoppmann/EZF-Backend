@@ -457,6 +457,11 @@ async fn load_field_value(
 ) -> Result<Value, WeldsError> {
     let fieldId = field_id.to_string();
 
+    field.field_by_unique_field_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
+        &fieldId,
+        connector
+    ).await?;
+
     match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(

@@ -6,3 +6,4 @@ pub(crate) mod FormFieldOptions;
 pub(crate) mod FieldOptions;
 pub(crate) mod NumberValue;
 pub(crate) mod TextValue;
+pub(crate) mod UniqueFieldValues;
