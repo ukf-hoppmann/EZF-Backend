@@ -36,19 +36,41 @@ pub(crate) async fn SetEnumValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(enumId) = value.as_str() {
-        let expression = get_write_expression(WriteToDBType::InsertOrUpdateEnumValue)?;
+        let field_by_unique_field_values =
+            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
+                &fieldId,
+                transaction
+            ).await?;
 
-        let transactionResult = executeAsync(
-            &expression,
-            &[
-                &formValueId.to_string(),
-                &fieldId.to_string(),
-                &enumId.to_string(),
-                &userId.to_string(),
-            ],
-            transaction
-        ).await?;
-        affectedRows += transactionResult.rows_affected();
+        let can_persist = match field_by_unique_field_values.as_ref() {
+            Some(unique_values) => {
+                unique_values.iter().all(|v| {
+                    let ret = match v.as_str() {
+                        Some(existing_str) => existing_str.ne(enumId),
+                        None => true,
+                    };
+                    ret
+                })
+            }
+            None => true,
+        };
+
+        if can_persist {
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateEnumValue)?;
+            let transactionResult = executeAsync(
+                &expression,
+                &[
+                    &formValueId.to_string(),
+                    &fieldId.to_string(),
+                    &enumId.to_string(),
+                    &userId.to_string(),
+                ],
+                transaction
+            ).await?;
+            affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(WeldsError::InsertFailed(format!("- duplicate enum value: {}", enumId)));
+        }
     }
 
     Ok(affectedRows)

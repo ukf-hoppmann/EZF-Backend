@@ -36,19 +36,42 @@ pub(crate) async fn SetTextValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(strValue) = value.as_str() {
-        let expression = get_write_expression(WriteToDBType::InsertOrUpdateTextValue)?;
-        let transactionResult = executeAsync(
-            &expression,
-            &[
-                &formValueId.to_string(),
-                &fieldId.to_string(),
-                &strValue.to_string(),
-                &userId.to_string(),
-            ],
-            transaction
-        ).await?;
+        let field_by_unique_field_values =
+            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
+                &fieldId,
+                transaction
+            ).await?;
 
-        affectedRows += transactionResult.rows_affected();
+        let can_persist = match field_by_unique_field_values.as_ref() {
+            Some(unique_values) => {
+                unique_values.iter().all(|v| {
+                    let ret = match v.as_str() {
+                        Some(existing_str) => existing_str.ne(strValue),
+                        None => true,
+                    };
+                    ret
+                })
+            }
+            None => true,
+        };
+
+        if can_persist {
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateTextValue)?;
+            let transactionResult = executeAsync(
+                &expression,
+                &[
+                    &formValueId.to_string(),
+                    &fieldId.to_string(),
+                    &strValue.to_string(),
+                    &userId.to_string(),
+                ],
+                transaction
+            ).await?;
+
+            affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(WeldsError::InsertFailed(format!("- duplicate string value: {}", strValue)));
+        }
     } else {
         return Err(WeldsError::Other(anyhow::anyhow!("Invalid text value format: {:?}", value)));
     }

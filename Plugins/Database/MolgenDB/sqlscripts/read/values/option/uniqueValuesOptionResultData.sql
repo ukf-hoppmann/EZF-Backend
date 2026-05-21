@@ -84,15 +84,15 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                enumoptions.enum_option AS uniqueValue
-            FROM enum_options enumoptions
-            INNER JOIN enum_values ev ON
-            	ev.enum_id = enumoptions.id
+                ev.enum_id AS uniqueValue
+            FROM enum_values ev
+            INNER JOIN enum_options eo ON
+            	eo.id = ev.enum_id
             INNER JOIN form_values fv ON
                 fv.id = ev.form_value_id
             WHERE
-                enumoptions.field_id = @fieldId
-                AND enumoptions.active = 1
+                eo.field_id = @fieldId
+                AND eo.active = 1
                 AND ev.active = 1
                 AND fv.active = 1
             )

@@ -37,14 +37,39 @@ pub(crate) async fn SetBoolValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(boolValue) = value.as_bool() {
-        let expression = get_write_expression(WriteToDBType::InsertOrUpdateBooleanValue)?;
-        let transactionResult = executeAsync(
-            &expression,
-            &[&formValueId.to_string(), &fieldId.to_string(), &boolValue, &userId.to_string()],
-            transaction
-        ).await?;
+        let field_by_unique_field_values =
+            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
+                &fieldId,
+                transaction
+            ).await?;
 
-        affectedRows += transactionResult.rows_affected();
+        let can_persist = match field_by_unique_field_values.as_ref() {
+            Some(unique_values) => {
+                unique_values.iter().all(|v| {
+                    let ret = match v.as_bool() {
+                        Some(existing_bool) => existing_bool != boolValue,
+                        None => true,
+                    };
+                    ret
+                })
+            }
+            None => true,
+        };
+
+        if can_persist {
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateBooleanValue)?;
+            let transactionResult = executeAsync(
+                &expression,
+                &[&formValueId.to_string(), &fieldId.to_string(), &boolValue, &userId.to_string()],
+                transaction
+            ).await?;
+
+            affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(
+                WeldsError::InsertFailed(format!("- duplicate boolean value: {}", boolValue))
+            );
+        }
     }
 
     Ok(affectedRows)
