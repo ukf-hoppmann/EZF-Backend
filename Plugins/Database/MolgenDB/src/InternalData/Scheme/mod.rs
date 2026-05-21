@@ -445,44 +445,6 @@ impl OdbcSupportedType for FieldOptionsResultData {
 }
 
 #[derive(Default, Debug, Clone, WeldsModel)]
-#[welds(table = "fieldOptionsByFormIdResultData")]
-pub(crate) struct _FieldOptionsByFormIdResultData {
-    #[welds(primary_key)]
-    pub id: String,
-    pub field_id: String,
-    pub option_name: String,
-    pub active: bool,
-}
-
-impl OdbcSupportedType for _FieldOptionsByFormIdResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..cols + 1 {
-            match i {
-                1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                2 => {
-                    this.field_id = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                3 => {
-                    this.option_name = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                4 => {
-                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processformByIdResultData")]
 pub(crate) struct ProcessformByIdResultData {
     #[welds(primary_key)]

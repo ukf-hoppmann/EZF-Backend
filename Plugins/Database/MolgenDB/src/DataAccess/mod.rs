@@ -1,36 +1,22 @@
-//! This module provides data access utilities for reading and writing SQL queries and statements
-//! embedded as assets in the binary. It exposes functions to retrieve SQL expressions for various
-//! query and write operations, based on the provided `QueryType` or `WriteToDBType` enums.
+//! This module provides access to embedded SQL assets and functions to retrieve SQL query and write expressions
+//! based on the provided `QueryType` and `WriteToDBType` enums. It uses the `rust-embed` crate to embed SQL scripts
+//! at compile time, organizing them into different asset structs for read, write, and special queries.
 //!
 //! # Modules
-//! - `PatientReader`: Functionality for reading patient data.
-//! - `ProcessReader`: Functionality for reading process data.
-//! - `SqlScripts`: Embeds SQL scripts as assets and provides functions to retrieve them.
+//! - `PatientReader`: Handles patient-related data access.
+//! - `ProcessReader`: Handles process-related data access.
 //!
-//! # Functions
-//! - `get_query_expression(query_type: QueryType) -> Result<String, WeldsError>`:
-//!   Retrieves the SQL query string for the given `QueryType`. Returns an error if the query is missing.
-//!
-//! - `get_write_expression(write_type: WriteToDBType) -> Result<String, WeldsError>`:
-//!   Retrieves the SQL write statement for the given `WriteToDBType`. Returns an error if the statement is missing.
-//!
-//! # Details
-//! The module uses the `rust-embed` crate to embed SQL files from the `sqlscripts/` directory at compile time.
-//! The `SqlScripts` submodule contains constants for each SQL file and functions to retrieve their contents as strings.
-//!
-//! # Errors
-//! If a requested SQL script is missing, the functions return a `WeldsError::InsertFailed` with a descriptive message.
+//! # SqlAssets Submodule
+//! Contains:
+//! - Asset structs for different categories of SQL scripts (read, write, values, specials).
+//! - Constants for each SQL script filename.
+//! - Internal helper function `read_asset` to load embedded SQL as a `String`.
+//! - `query_expression` and `write_expression` functions to map enum variants to SQL script contents.
+//! - Public functions `get_query_expression` and `get_write_expression` to retrieve SQL scripts as `Result<String, WeldsError>`.
 //!
 //! # Usage
-//! ```rust
-//! use crate::DataAccess::{get_query_expression, get_write_expression};
-//! use Infrastructure::Datasource::{QueryType, WriteToDBType};
-//!
-//! let query = get_query_expression(QueryType::QueryUserById)?;
-//! let write = get_write_expression(WriteToDBType::InsertUser)?;
-//! ```
-//! This module provides data access utilities for reading and writing SQL queries and statements
-//! embedded as assets in the binary.
+//! Use `get_query_expression(QueryType)` or `get_write_expression(WriteToDBType)` to retrieve the corresponding SQL script.
+//! Returns an error if the script is missing or the type is unknown.
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
@@ -94,9 +80,7 @@ pub(crate) mod SqlAssets {
         "processValueIdByPatientIdResultData.sql";
     const QUERY_PROCESSVALUEIDBYPATIENTIDANDPROCESSIDRESULTDATA: &str =
         "processValueIdByPatientAndProcessIdResultData.sql";
-
     const QUERY_PROCESSFIELDSBYFORMRESULTDATA: &str = "processFieldsByFormsResultData.sql";
-    const QUERY_FIELDOPTIONSBYFORMIDRESULTDATA: &str = "fieldOptionsByFormIdResultData.sql";
 
     const QUERY_PROCESSVIEW_PIVOT_TABLE: &str = "processViewPivotTable.sql";
     const QUERY_PROCESSVIEW_PIVOT_COLUMNS: &str = "processViewPivotColumns.sql";
@@ -190,9 +174,6 @@ pub(crate) mod SqlAssets {
             }
             QueryType::QueryFieldOptionsResultData => {
                 read_asset::<QueryAssets>(QUERY_FIELDOPTIONSRESULTDATA)
-            }
-            QueryType::QueryFieldOptionsByFormIdResultData => {
-                read_asset::<QueryAssets>(QUERY_FIELDOPTIONSBYFORMIDRESULTDATA)
             }
             QueryType::QueryFormFieldOptionsResultData => {
                 read_asset::<QueryAssets>(QUERY_FORMFIELDOPTIONSRESULTDATA)

@@ -85,8 +85,7 @@ custom_derive! {
         QueryProcessViewPivotTableCount = 0x119,
         QueryProcessViewPivotColumns = 0x120,
         QueryFieldOptionsResultData = 0x121,
-        QueryFieldOptionsByFormIdResultData = 0x122,
-        QueryFormFieldOptionsResultData = 0x123,
+        QueryFormFieldOptionsResultData = 0x122,
         // Special ----------------
         QueryChildFormValueResultData = 0x200,
         // Values -----------------
