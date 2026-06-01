@@ -35,7 +35,7 @@ BEGIN
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
-    ELSE IF (@fieldType = 'date')
+    ELSE IF (@fieldType = 'date') OR (@fieldType = 'datetime')
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
