@@ -53,6 +53,9 @@ pub(crate) mod SqlAssets {
         T::get(path).and_then(|resource| { String::from_utf8(resource.data.into_owned()).ok() })
     }
 
+    pub(crate) const NULL_VALUE: &str = "null";
+    pub(crate) const NULL_UUID: &str = "00000000-0000-0000-0000-000000000000";
+
     // Options ----------------------------
     const QUERY_UNIQUEVALUESOPTIONRESULTDATA: &str = "uniqueValuesOptionResultData.sql";
 

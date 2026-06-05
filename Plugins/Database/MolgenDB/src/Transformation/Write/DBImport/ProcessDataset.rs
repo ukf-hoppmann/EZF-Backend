@@ -576,7 +576,6 @@ pub(crate) async fn insert_fields(
             *affected_rows += super::import_field_options_and_values(
                 insert_field_option_expression,
                 &field_id,
-                &form_id,
                 &user_id_string,
                 field_options.as_mut(),
                 transaction

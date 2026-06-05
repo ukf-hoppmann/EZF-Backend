@@ -26,7 +26,6 @@ use crate::{
     DataAccess::SqlAssets::get_query_expression,
     InternalData::Scheme::FieldOptionsResultData,
 };
-use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::FieldOption;
@@ -35,13 +34,12 @@ use Infrastructure::Datasource::QueryType;
 pub(crate) async fn GetFieldOptions(
     fieldId: &str,
     formId: &str,
-    includeInactives: bool,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<FieldOption>>, WeldsError> {
     let expression = get_query_expression(QueryType::QueryFieldOptionsResultData)?;
     let valueVec = fetchDataAsync::<FieldOptionsResultData>(
         &expression,
-        &[&includeInactives, &fieldId.to_string(), &formId.to_string()],
+        &[&fieldId.to_string(), &formId.to_string()],
         connector
     ).await?;
     if !valueVec.is_empty() {
@@ -52,16 +50,7 @@ pub(crate) async fn GetFieldOptions(
                     .map(|s| FieldOption {
                         id: Some(s.id.clone()),
                         option: s.option_name.clone(),
-                        value: {
-                            // TODO GKO should be verified
-                            let v = Value::Null.to_string();
-                            let null_str = v.trim_matches('\"');
-                            if null_str.eq(s.value.as_ref().unwrap_or(&"null".to_string())) {
-                                None
-                            } else {
-                                s.value.clone()
-                            }
-                        },
+                        value: s.value.clone(),
                         active: Some(s.active),
                     })
                     .collect::<Vec<FieldOption>>()

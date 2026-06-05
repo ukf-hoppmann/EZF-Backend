@@ -343,7 +343,6 @@ async fn insert_fields(
             *affected_rows += super::import_field_options_and_values(
                 &sql.insert_field_option,
                 &field_id,
-                &form_id,
                 &user_id.to_string(),
                 field_options.as_mut(),
                 transaction

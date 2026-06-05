@@ -359,7 +359,6 @@ async fn build_field(
     field.field_options = super::Entities::FieldOptions::GetFieldOptions(
         &field_id.to_string(),
         &request.form_id,
-        request.include_inactives,
         connector
     ).await?;
 

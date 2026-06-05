@@ -1,63 +1,42 @@
-DECLARE @optionId UNIQUEIDENTIFIER
-SET @optionId = @p1
-
-DECLARE @existingValue VARCHAR(256)
-SET @existingValue =
-    (SELECT TOP 1 fieldoptionvalues.option_value
-    FROM field_option_values AS fieldoptionvalues
-    WHERE
-        field_option_id = @optionId
-        AND active = 1)
+DECLARE @optionname VARCHAR(256) = LOWER(@p3);
+DECLARE @value VARCHAR(256) = LOWER(@p4);
 
 IF (NOT EXISTS (SELECT * FROM field_options
     WHERE
-        id = @optionId
+        option_name = @optionname
+    ))
+    INSERT INTO field_options (id, option_name, active, created_by)
+        VALUES (@p1, @optionname, 1, @p5)
+
+DECLARE @existingOptionId UNIQUEIDENTIFIER =
+    (SELECT TOP 1 id
+    FROM field_options AS fo
+    WHERE
+        fo.option_name = @optionname
+        AND fo.active = 1);
+
+IF (NOT EXISTS (SELECT * FROM field_field_options
+    WHERE
+        field_option_id = @existingOptionId
         AND field_id = @p2
     ))
-    INSERT INTO field_options (id, field_id, option_name, active, created_by)
-        VALUES (@optionId, @p2, @p3, 1, @p5)
-ELSE
-BEGIN
-    IF (@existingValue != @p4)
-    BEGIN
-        UPDATE field_options SET active = 0, changed_at = SYSDATETIME()
-        WHERE
-            id = @optionId
-            AND field_id = @p2
+    INSERT INTO field_field_options (field_option_id, field_id, active, created_by)
+        VALUES (@existingOptionId, @p2, 1, @p5)
 
-        UPDATE field_option_values SET active = 0, changed_at = SYSDATETIME()
-        WHERE
-            field_option_id = @optionId
-            AND active = 1
-
-        UPDATE form_field_options SET active = 0, changed_at = SYSDATETIME()
-        WHERE
-            field_option_id = @optionId
-            AND active = 1
-
-        SET @optionId = NEWID();
-        INSERT INTO field_options (id, field_id, option_name, active, created_by)
-            VALUES (@optionId, @p2, @p3, 1, @p5)
-    END
-END
-
-IF (NOT EXISTS (SELECT * FROM field_option_values
+IF (@value = 'false') OR (@value = 'null')
+    UPDATE ffo SET ffo.active = 0, ffo.changed_at = SYSDATETIME()
+    FROM field_field_options AS ffo
     WHERE
-        field_option_id = @optionId
-        AND active = 1
-    ))
-    INSERT INTO field_option_values (field_option_id, option_value, active, created_by)
-        VALUES (@optionId, @p4, 1, @p5)
-ELSE
-BEGIN
-    IF (@existingValue != @p4)
-    BEGIN
-        UPDATE field_option_values SET active = 0, changed_at = SYSDATETIME()
-        WHERE
-            field_option_id = @optionId
-            AND active = 1
+        ffo.field_option_id = @existingOptionId
+        AND ffo.field_id = @p2
+        AND ffo.active = 1
+ELSE IF (@value = 'true') OR (@value != 'null')
+    UPDATE ffo SET ffo.active = 1, ffo.changed_at = SYSDATETIME()
+    FROM field_field_options AS ffo
+    WHERE
+        ffo.field_option_id = @existingOptionId
+        AND ffo.field_id = @p2
+        AND ffo.active = 0
 
-        INSERT INTO field_option_values (field_option_id, option_value, active, created_by)
-            VALUES (@optionId, @p4, 1, @p5)
-    END
-END
+
+

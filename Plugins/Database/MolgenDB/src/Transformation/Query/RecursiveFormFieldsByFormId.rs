@@ -569,16 +569,8 @@ async fn build_populated_field(
     field.field_options = super::Entities::FieldOptions::GetFieldOptions(
         field_id,
         &parsed.form_id,
-        parsed.include_inactives,
         connector
     ).await?;
-
-    // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
-    // field.field_option_values =
-    //     super::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId(
-    //         field_id,
-    //         connector
-    //     ).await?;
 
     if context.patient_id != "*" && parsed.process_value_id != "*" {
         field.field_value = load_field_value(

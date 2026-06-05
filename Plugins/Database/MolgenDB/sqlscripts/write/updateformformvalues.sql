@@ -1,4 +1,4 @@
-F (EXISTS (SELECT * FROM form_form_values 
+IF (EXISTS (SELECT * FROM form_form_values 
     WHERE
         id = @p1
         AND form_value_id = @p2

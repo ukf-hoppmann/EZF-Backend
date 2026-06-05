@@ -94,23 +94,6 @@ fn create_form_value_tuple(
     (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
 }
 
-fn overwrite_values_from_runtime(
-    db_options: &mut Vec<FieldOption>,
-    runtime_options: &[FieldOption]
-) {
-    for db_option in db_options.iter_mut() {
-        if let Some(db_id) = &db_option.id {
-            if
-                let Some(runtime_option) = runtime_options
-                    .iter()
-                    .find(|runtime_option| runtime_option.id.as_ref() == Some(db_id))
-            {
-                db_option.value = runtime_option.value.clone();
-            }
-        }
-    }
-}
-
 async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
     loading: bool,
     affected_rows: &mut u64,
@@ -128,7 +111,8 @@ async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, Invalid
         SetFut: Future<Output = Result<u64, WeldsError>>,
         InvalidateFut: Future<Output = Result<u64, WeldsError>>
 {
-    let exists = getter().await?
+    let exists = false;
+    getter().await?
         .as_ref()
         .map(|v| !v.is_empty())
         .unwrap_or(false);
@@ -170,48 +154,35 @@ pub(crate) async fn apply_form_field_options(
     affected_rows: &mut u64,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    // TODO GKO: We need to decide how to handle the IDs for field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
-    // let ids_vec;
-    // let option_values = match field.field_option_values.as_ref() {
-    //     Some(options) => Some(options).map(|v| &**v),
-    //     None => {
-    //         match field.field_options.as_ref() {
-    //             Some(options) => {
-    //                 ids_vec = options
-    //                     .iter()
-    //                     .map(|v| v.id.clone().unwrap())
-    //                     .collect::<Vec<String>>();
-    //                 Some(ids_vec.as_slice())
-    //             }
-    //             None => None,
-    //         }
-    //     }
-    // };
-    let ids_vec;
-    let option_values = match field.field_options.as_ref() {
-        Some(options) => {
-            ids_vec = options
-                .iter()
-                .map(|v| v.id.clone().unwrap())
-                .collect::<Vec<String>>();
-            Some(ids_vec.as_slice())
-        }
-        None => None,
-    };
-
     let form_id = form_id.to_string();
     let user_id = user_id.to_string();
-    let field_id = field.field_id.as_ref().unwrap();
-    let is_options_null = option_values.is_none() || option_values.unwrap().is_empty();
+    let field_id = field.field_id.as_ref().unwrap().clone();
+    let is_options_null =
+        field.field_options.is_none() || field.field_options.as_ref().unwrap().is_empty();
 
     apply_value_change(
         loading,
         affected_rows,
-        || async { GetFormFieldOptionAsFieldOptionId(field_id, transaction).await },
+        || async { GetFormFieldOptionAsFieldOptionId(&field_id, transaction).await },
         || async {
-            SetFormFieldOptions(&form_id, field_id, &user_id, option_values, transaction).await
+            SetFormFieldOptions(
+                &form_id,
+                &field_id,
+                &user_id,
+                field.field_child_forms.as_ref(),
+                field.field_options.as_ref(),
+                transaction
+            ).await
         },
-        || async { InvalidateFormFieldOptions(&form_id, field_id, &user_id, transaction).await },
+        || async {
+            InvalidateFormFieldOptions(
+                &form_id,
+                &field_id,
+                field.field_child_forms.as_ref(),
+                field.field_options.as_ref(),
+                transaction
+            ).await
+        },
         is_options_null
     ).await?;
 
@@ -551,7 +522,6 @@ pub(crate) async fn import_enum_options(
 pub(crate) async fn import_field_options_and_values(
     insert_field_option_expression: &str,
     field_id: &str,
-    form_id: &str,
     user_id: &str,
     field_options: Option<&mut Vec<FieldOption>>,
     transaction: &dyn Client
@@ -563,69 +533,26 @@ pub(crate) async fn import_field_options_and_values(
     };
 
     let user_id = &user_id.to_string();
-    let form_id = &form_id.to_string();
     let field_id = &field_id.to_string();
-
-    let mut fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
-        &field_id,
-        &form_id,
-        false,
-        transaction
-    ).await?;
-
-    let cloned_field_options = field_options.clone();
-
-    *field_options = match fieldOptions.as_mut() {
-        Some(options) => {
-            if !options.is_empty() {
-                overwrite_values_from_runtime(options, &cloned_field_options);
-                options.clone()
-            } else {
-                cloned_field_options
-            }
-        }
-        None => cloned_field_options,
-    };
 
     for field_option in field_options.iter_mut() {
         let field_option_id = field_option.id.as_ref().unwrap();
         let option_value = match field_option.value.as_ref() {
             Some(v) => v,
             None => {
-                // TODO GKO should be verified
                 let v = Value::Null.to_string();
                 let s = v.trim_matches('\"');
-                &s.to_string()
+                &s.to_lowercase()
             }
         };
 
-        //if field_option.value.is_some() {
-        //let option_value = field_option.value.as_ref().unwrap();
         let result = executeAsync(
             insert_field_option_expression,
             &[field_option_id, field_id, &field_option.option, option_value, user_id],
             transaction
         ).await?;
         affected_rows += result.rows_affected();
-        //}
     }
-
-    // OK read back the field options to ensure we have the correct IDs for the options, which are needed for setting the form field options in the next step. This is necessary because when importing templates, the field option IDs are not retained and are set to None, so we need to fetch the correct IDs from the database after insertion.
-    let fieldOptions = crate::Transformation::Query::Entities::FieldOptions::GetFieldOptions(
-        &field_id,
-        &form_id,
-        false,
-        transaction
-    ).await?;
-
-    let cloned_field_options = field_options.clone();
-
-    *field_options = match fieldOptions.as_ref() {
-        Some(options) => {
-            if !options.is_empty() { options.clone() } else { cloned_field_options }
-        }
-        None => cloned_field_options,
-    };
 
     Ok(affected_rows)
 }

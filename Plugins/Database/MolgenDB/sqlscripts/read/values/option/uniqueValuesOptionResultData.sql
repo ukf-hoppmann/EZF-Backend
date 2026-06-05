@@ -5,10 +5,13 @@ DECLARE @uniqueOptionName VARCHAR(256) = LOWER(@p2);
 SET @savedOptioNname =
     (SELECT TOP 1 fo.option_name
     FROM field_options AS fo
+    INNER JOIN field_field_options ffo ON
+        ffo.field_option_id = fo.id
     WHERE
-        field_id = @fieldId
-        AND LOWER(option_name) = @uniqueOptionName
-        AND active = 1)
+        ffo.field_id = @fieldId
+        AND LOWER(fo.option_name) = @uniqueOptionName
+        AND fo.active = 1
+        AND ffo.active = 1);
 
 IF (@savedOptioNname IS NOT NULL)
 BEGIN
@@ -18,7 +21,7 @@ BEGIN
         FROM fields AS flds
         WHERE
             id = @fieldId
-            AND active = 1)
+            AND active = 1);
     
     IF (@fieldType = 'float') OR (@fieldType = 'int')
     BEGIN

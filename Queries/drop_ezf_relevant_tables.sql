@@ -3,7 +3,7 @@ DELETE FROM boolean_values;
 DELETE FROM datetime_values;
 DELETE FROM enum_values;
 DELETE FROM text_values;
-DELETE FROM field_option_values;
+DELETE FROM field_option_attributes;
 DELETE FROM form_field_options;
 DELETE FROM field_options;
 DELETE FROM form_form_values;
@@ -104,7 +104,6 @@ CREATE TABLE [IBSM-MOLGEN-DB].dbo.form_fields (
 	id uniqueidentifier DEFAULT newid() NOT NULL,
 	form_id uniqueidentifier NOT NULL,
 	field_id uniqueidentifier NOT NULL,
-	field_mandatory bit DEFAULT 1 NOT NULL,
 	field_position int DEFAULT 0 NOT NULL,
 	created_by uniqueidentifier NOT NULL,
 	created_at datetime DEFAULT getdate() NOT NULL,
