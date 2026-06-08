@@ -1,7 +1,7 @@
-DECLARE @uniquefieldvalue VARCHAR(256) = 'uniquefieldvalue';
-DECLARE @requiredfield VARCHAR(256) = 'requiredfield';
-DECLARE @singlechildformvalue VARCHAR(256) = 'singlechildformvalue';
-DECLARE @childformvaluelabel VARCHAR(256) = 'childformvaluelabel';
+DECLARE @requiredfield VARCHAR(256) = LOWER('REQUIRED_FIELD');
+DECLARE @uniquefieldvalue VARCHAR(256) = LOWER('UNIQUE_FIELDVALUE');
+DECLARE @childformvaluelabel VARCHAR(256) = LOWER('CHILD_FORMVALUE_LABEL');
+DECLARE @singlechildformvalue VARCHAR(256) = LOWER('SINGLE_CHILD_FORMVALUE');
 
 WITH fieldOptionsResultData AS (
     SELECT

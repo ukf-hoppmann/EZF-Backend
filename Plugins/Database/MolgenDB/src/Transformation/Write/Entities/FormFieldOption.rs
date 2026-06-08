@@ -22,7 +22,10 @@
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
-use crate::DataAccess::SqlAssets::{ NULL_UUID, NULL_VALUE, get_write_expression };
+use crate::{
+    DataAccess::SqlAssets::{ NULL_UUID, NULL_VALUE, get_write_expression },
+    InternalData::KindOfOptionType,
+};
 use Entities::Data::{ FieldCore::FieldOption, FormCore::Form };
 
 pub(crate) async fn SetFormFieldOptions(
@@ -42,15 +45,22 @@ pub(crate) async fn SetFormFieldOptions(
                 .as_ref()
                 .unwrap_or(&NULL_VALUE.to_string())
                 .to_lowercase();
-            let pivot_values = match field_option.option.to_lowercase().as_str() {
-                "uniquefieldvalue" | "requiredfield" | "singlechildformvalue" =>
+            let option_type = field_option.option
+                .to_uppercase()
+                .parse::<KindOfOptionType>()
+                .map_err(|_| WeldsError::ActionCanceled)?;
+
+            let pivot_values = match option_type {
+                | KindOfOptionType::UNIQUE_FIELDVALUE
+                | KindOfOptionType::REQUIRED_FIELD
+                | KindOfOptionType::SINGLE_CHILD_FORMVALUE =>
                     (
                         formId,
                         fieldId,
                         field_option.option.as_str(),
                         field_option.value.as_ref().unwrap().as_str(),
                     ),
-                "childformvaluelabel" => {
+                KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                     if field_option_value == NULL_VALUE {
                         field_option_value = NULL_UUID.to_string();
                     }
@@ -127,10 +137,17 @@ pub(crate) async fn InvalidateFormFieldOptions(
                 .as_ref()
                 .unwrap_or(&NULL_VALUE.to_string())
                 .to_lowercase();
-            let pivot_ids = match field_option.option.to_lowercase().as_str() {
-                "uniquefieldvalue" | "requiredfield" | "singlechildformvalue" =>
+            let option_type = field_option.option
+                .to_uppercase()
+                .parse::<KindOfOptionType>()
+                .map_err(|_| WeldsError::ActionCanceled)?;
+
+            let pivot_ids = match option_type {
+                | KindOfOptionType::UNIQUE_FIELDVALUE
+                | KindOfOptionType::REQUIRED_FIELD
+                | KindOfOptionType::SINGLE_CHILD_FORMVALUE =>
                     (formId, fieldId, field_option.option.as_str()),
-                "childformvaluelabel" => {
+                KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                     if field_option_value == NULL_VALUE {
                         field_option_value = NULL_UUID.to_string();
                     }

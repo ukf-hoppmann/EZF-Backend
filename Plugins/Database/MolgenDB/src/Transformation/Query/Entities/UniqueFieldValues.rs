@@ -11,12 +11,14 @@ pub(crate) async fn GetUniqueFieldValues(
     fieldId: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Value>>, WeldsError> {
-    let option_type = crate::InternalData::KindOfOptionType::UNIQUEFIELDVALUE.to_string();
+    let option_name = crate::InternalData::KindOfOptionType::UNIQUE_FIELDVALUE
+        .to_string()
+        .to_lowercase();
 
     let expression = get_query_expression(QueryType::QueryUniqueValuesOptionResultData)?;
     let valueVec = fetchDataAsync::<UniqueFieldValuesOption>(
         &expression,
-        &[&fieldId.to_string(), &option_type.to_string()],
+        &[&fieldId.to_string(), &option_name],
         connector
     ).await?;
 

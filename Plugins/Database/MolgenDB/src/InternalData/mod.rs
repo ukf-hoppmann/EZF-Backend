@@ -35,13 +35,14 @@ custom_derive! {
 }
 
 custom_derive! {
+    #[allow(non_camel_case_types)]
     #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum KindOfOptionType {
         #[default]
         Unknown = 0x0,
-        CHILDFORMVALUELABEL = 0x1,
-        UNIQUEFIELDVALUE = 0x2,
-        REQUIREDFIELD = 0x3,
-        SINGLECHILDFORMVALUE = 0x4,
+        CHILD_FORMVALUE_LABEL = 0x1,
+        UNIQUE_FIELDVALUE = 0x2,
+        REQUIRED_FIELD = 0x3,
+        SINGLE_CHILD_FORMVALUE = 0x4,
     }
 }

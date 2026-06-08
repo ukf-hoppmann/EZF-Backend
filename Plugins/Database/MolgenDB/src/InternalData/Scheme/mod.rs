@@ -74,32 +74,6 @@ impl OdbcSupportedType for AggregatedPatientCountResultData {
     }
 }
 
-// #[derive(Default, Debug, Clone, WeldsModel)]
-// #[welds(table = "aggregatedPatients")]
-// pub(crate) struct AggregatedPatientsResultData {
-//     #[welds(primary_key)]
-//     pub resultJson: String,
-// }
-
-// impl OdbcSupportedType for AggregatedPatientsResultData {
-//     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-//         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-//         cols: i16
-//     ) -> anyhow::Result<Self, Box<dyn Error>> {
-//         let mut this = Self::default();
-//         for i in 1..cols + 1 {
-//             match i {
-//                 1 => {
-//                     this.resultJson = cursor.get_data::<String>(i as u16)?.unwrap();
-//                 }
-//                 _ => unreachable!(),
-//             }
-//         }
-
-//         Ok(this)
-//     }
-// }
-
 #[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientResultData")]
 pub(crate) struct PatientResultData {
