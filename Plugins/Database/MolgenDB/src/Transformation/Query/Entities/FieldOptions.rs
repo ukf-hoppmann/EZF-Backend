@@ -62,11 +62,14 @@ pub(crate) async fn GetFieldOptions(
                                 KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                                     let value = match s.value.as_ref() {
                                         Some(s) => {
+                                            let found_field_ids: Vec<_> = s.split(',').collect();
                                             Some(OptionValues {
                                                 on: {
-                                                    let mut this = Vec::default();
-                                                    this.push(s.clone());
-                                                    Some(this)
+                                                    let field_ids = found_field_ids
+                                                        .into_iter()
+                                                        .map(|s| s.to_string())
+                                                        .collect();
+                                                    Some(field_ids)
                                                 },
                                                 ..Default::default()
                                             })

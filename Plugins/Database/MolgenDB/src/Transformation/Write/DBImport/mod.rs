@@ -573,42 +573,17 @@ pub(crate) async fn import_field_options_and_values(
                             Some(v) => Some(v.clone()),
                             None => None,
                         };
-                        if let Some(on) = values {
-                            for _ in on {
-                                let result = executeAsync(
-                                    insert_field_option_expression,
-                                    &[
-                                        field_option_id,
-                                        field_id,
-                                        &field_option.option,
-                                        &"true".to_string(),
-                                        user_id,
-                                    ],
-                                    transaction
-                                ).await?;
-                                affected_rows += result.rows_affected();
-                            }
-                        }
-                        let values = match opt_values.off.as_ref() {
-                            Some(v) => Some(v.clone()),
-                            None => None,
+                        let value = if values.is_none() || values.as_ref().unwrap().is_empty() {
+                            "false".to_string()
+                        } else {
+                            "true".to_string()
                         };
-                        if let Some(off) = values {
-                            for _ in off {
-                                let result = executeAsync(
-                                    insert_field_option_expression,
-                                    &[
-                                        field_option_id,
-                                        field_id,
-                                        &field_option.option,
-                                        &"false".to_string(),
-                                        user_id,
-                                    ],
-                                    transaction
-                                ).await?;
-                                affected_rows += result.rows_affected();
-                            }
-                        }
+                        let result = executeAsync(
+                            insert_field_option_expression,
+                            &[field_option_id, field_id, &field_option.option, &value, user_id],
+                            transaction
+                        ).await?;
+                        affected_rows += result.rows_affected();
                     }
                     None => {
                         return Err(WeldsError::ActionCanceled);

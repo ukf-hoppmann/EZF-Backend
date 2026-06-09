@@ -62,7 +62,10 @@
                 "id": "4738c45f-bcfb-420f-a9f4-5529161e712a",
                 "option": "child_formvalue_label",
                 "value": {
-                  "active": ["e5bc4790-1c7b-41a4-9777-d9cfc68b156e"]
+                  "active": [
+                    "e5bc4790-1c7b-41a4-9777-d9cfc68b156e",
+                    "8e1f6599-9c17-4dfb-97ae-aa25c5cd743a"
+                  ]
                 }
               }
             ],

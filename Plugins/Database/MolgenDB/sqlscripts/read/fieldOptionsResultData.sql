@@ -21,7 +21,7 @@ WITH fieldOptionsResultData AS (
         AND ffo.active = 1
 )
 
-SELECT DISTINCT
+SELECT
     fo.id,
     fo.option_name,
     CASE
@@ -38,7 +38,7 @@ SELECT DISTINCT
 
         WHEN LOWER(fo.option_name) = @childformvaluelabel
         THEN
-            childFormValue.existing_value
+            childFormValue.existing_values
 
         ELSE
             NULL
@@ -47,8 +47,11 @@ SELECT DISTINCT
 FROM fieldOptionsResultData AS fo
 
 OUTER APPLY (
-    SELECT TOP 1
-        LOWER(CONVERT(NVARCHAR(256), ff_child.field_id)) AS existing_value
+    SELECT
+        STRING_AGG(
+            LOWER(CONVERT(NVARCHAR(256), ff_child.field_id)),
+            ','
+        ) AS existing_values
     FROM form_field_options AS ffo_child
     INNER JOIN form_fields AS ff_child
         ON ff_child.id = ffo_child.form_field_id
@@ -57,5 +60,6 @@ OUTER APPLY (
         AND ffo_child.active = 1
         AND ff_child.active = 1
 ) AS childFormValue
+
 ORDER BY
     fo.option_name ASC;

@@ -73,7 +73,7 @@ pub(crate) async fn SetFormFieldOptions(
                                 None => None,
                             };
                             if let Some(on) = values {
-                                for option_value in on {
+                                for child_field_id in on.iter() {
                                     match child_forms {
                                         Some(childs) => {
                                             let found_form = childs.iter().find(|&form| {
@@ -86,16 +86,16 @@ pub(crate) async fn SetFormFieldOptions(
                                                             .as_ref()
                                                             .unwrap()
                                                             .to_lowercase()
-                                                            .eq(&option_value)
+                                                            .eq(&child_field_id.to_lowercase())
                                                     });
                                                 found_field.is_some()
                                             });
-                                            if let Some(form) = found_form {
+                                            if let Some(child_form) = found_form {
                                                 let transactionResult = executeAsync(
                                                     &expression,
                                                     &[
-                                                        form.form_id.as_ref().unwrap(), // child form id
-                                                        &option_value, // child field
+                                                        child_form.form_id.as_ref().unwrap(), // child form id
+                                                        child_field_id, // child field
                                                         &field_option.option, // option name
                                                         &"true".to_string(), // value
                                                         &userId.to_string(),
@@ -114,7 +114,7 @@ pub(crate) async fn SetFormFieldOptions(
                                 None => None,
                             };
                             if let Some(off) = values {
-                                for option_value in off {
+                                for child_field_id in off.iter() {
                                     match child_forms {
                                         Some(childs) => {
                                             let found_form = childs.iter().find(|&form| {
@@ -127,16 +127,16 @@ pub(crate) async fn SetFormFieldOptions(
                                                             .as_ref()
                                                             .unwrap()
                                                             .to_lowercase()
-                                                            .eq(&option_value)
+                                                            .eq(&child_field_id.to_lowercase())
                                                     });
                                                 found_field.is_some()
                                             });
-                                            if let Some(form) = found_form {
+                                            if let Some(child_form) = found_form {
                                                 let transactionResult = executeAsync(
                                                     &expression,
                                                     &[
-                                                        form.form_id.as_ref().unwrap(), // child form id
-                                                        &option_value, // child field
+                                                        child_form.form_id.as_ref().unwrap(), // child form id
+                                                        child_field_id, // child field
                                                         &field_option.option, // option name
                                                         &"false".to_string(), // value
                                                         &userId.to_string(),
@@ -201,7 +201,7 @@ pub(crate) async fn InvalidateFormFieldOptions(
                                 None => None,
                             };
                             if let Some(on) = values {
-                                for option_value in on {
+                                for child_field_id in on.iter() {
                                     match child_forms {
                                         Some(childs) => {
                                             let found_form = childs.iter().find(|&form| {
@@ -214,16 +214,16 @@ pub(crate) async fn InvalidateFormFieldOptions(
                                                             .as_ref()
                                                             .unwrap()
                                                             .to_lowercase()
-                                                            .eq(&option_value)
+                                                            .eq(&child_field_id.to_lowercase())
                                                     });
                                                 found_field.is_some()
                                             });
-                                            if let Some(form) = found_form {
+                                            if let Some(child_form) = found_form {
                                                 let transactionResult = executeAsync(
                                                     &expression,
                                                     &[
-                                                        form.form_id.as_ref().unwrap(), // child form id
-                                                        &option_value, // child field
+                                                        child_form.form_id.as_ref().unwrap(), // child form id
+                                                        child_field_id, // child field
                                                         &field_option.option, // option name
                                                     ],
                                                     transaction
@@ -240,7 +240,7 @@ pub(crate) async fn InvalidateFormFieldOptions(
                                 None => None,
                             };
                             if let Some(off) = values {
-                                for option_value in off {
+                                for child_field_id in off.iter() {
                                     match child_forms {
                                         Some(childs) => {
                                             let found_form = childs.iter().find(|&form| {
@@ -253,16 +253,16 @@ pub(crate) async fn InvalidateFormFieldOptions(
                                                             .as_ref()
                                                             .unwrap()
                                                             .to_lowercase()
-                                                            .eq(&option_value)
+                                                            .eq(&child_field_id.to_lowercase())
                                                     });
                                                 found_field.is_some()
                                             });
-                                            if let Some(form) = found_form {
+                                            if let Some(child_form) = found_form {
                                                 let transactionResult = executeAsync(
                                                     &expression,
                                                     &[
-                                                        form.form_id.as_ref().unwrap(), // child form id
-                                                        &option_value, // child field
+                                                        child_form.form_id.as_ref().unwrap(), // child form id
+                                                        child_field_id, // child field
                                                         &field_option.option, // option name
                                                     ],
                                                     transaction

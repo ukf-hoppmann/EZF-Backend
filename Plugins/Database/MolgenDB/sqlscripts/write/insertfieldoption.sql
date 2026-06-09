@@ -30,14 +30,12 @@ IF (@value = 'false')
     WHERE
         ffo.field_option_id = @existingOptionId
         AND ffo.field_id = @fieldId
-        AND ffo.active = 1
 ELSE IF (@value = 'true')
     UPDATE ffo SET ffo.active = 1, ffo.changed_at = SYSDATETIME()
     FROM field_field_options AS ffo
     WHERE
         ffo.field_option_id = @existingOptionId
         AND ffo.field_id = @fieldId
-        AND ffo.active = 0
 
 
 
