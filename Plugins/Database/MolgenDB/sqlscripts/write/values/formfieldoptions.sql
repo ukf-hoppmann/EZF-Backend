@@ -2,8 +2,7 @@ DECLARE @pivotFormId UNIQUEIDENTIFIER = @p1;
 DECLARE @pivotFieldId UNIQUEIDENTIFIER = @p2;
 DECLARE @optionname VARCHAR(256) = LOWER(@p3);
 DECLARE @value VARCHAR(256) = LOWER(@p4);
-DECLARE @fieldId UNIQUEIDENTIFIER = @p5;
-DECLARE @userId UNIQUEIDENTIFIER = @p6
+DECLARE @userId UNIQUEIDENTIFIER = @p5
 
 DECLARE @formFieldId UNIQUEIDENTIFIER =
     (SELECT TOP 1 ff.id
@@ -29,7 +28,7 @@ IF (@formFieldId IS NOT NULL)
         INSERT INTO form_field_options (form_field_id, field_option_id, active, created_by)
             VALUES (@formFieldId, @existingOptionId, 1, @userId)
 
-IF (@value = 'false') OR (@value = 'null')
+IF (@value = 'false')
     UPDATE ffo SET ffo.active = 0, ffo.changed_at = SYSDATETIME()
     FROM form_field_options AS ffo
     INNER JOIN form_fields ff ON
@@ -38,9 +37,8 @@ IF (@value = 'false') OR (@value = 'null')
         ffo.field_option_id = @existingOptionId
         AND (@formFieldId IS NULL OR ffo.form_field_id = @formFieldId)
         AND (@formFieldId IS NULL OR ff.id = @formFieldId)
-        --AND ff.field_id = @fieldId
 ELSE 
-IF (@value = 'true') OR (@value != 'null')
+IF (@value = 'true')
     UPDATE ffo SET ffo.active = 1, ffo.changed_at = SYSDATETIME()
     FROM form_field_options AS ffo
     INNER JOIN form_fields ff ON
@@ -49,4 +47,3 @@ IF (@value = 'true') OR (@value != 'null')
         ffo.field_option_id = @existingOptionId
         AND ffo.form_field_id = @formFieldId
         AND ff.id = @formFieldId
-        --AND ff.field_id = @fieldId

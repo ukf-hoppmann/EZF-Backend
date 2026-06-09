@@ -181,12 +181,24 @@ struct EnumOption {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct OptionValues {
+    #[serde(rename = "true")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<Vec<String>>,
+    #[serde(rename = "false")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<String>>,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FieldOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub option: String,
-    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<OptionValues>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
 }
 
@@ -387,7 +399,15 @@ fn CreateMappedChildFieldData(
                                 FieldOption {
                                     id: assignedOptionId,
                                     option: opt.option.clone(),
-                                    value: opt.value.clone(),
+                                    value: match opt.value.as_ref() {
+                                        Some(v) => {
+                                            Some(OptionValues {
+                                                on: v.on.clone(),
+                                                off: v.off.clone(),
+                                            })
+                                        }
+                                        None => None,
+                                    },
                                     active: opt.active,
                                 }
                             })
@@ -491,7 +511,15 @@ fn map_field(field: &Field) -> FormField {
                 .map(|o| FieldOption {
                     id: o.id.clone(),
                     option: o.option.clone(),
-                    value: o.value.clone(),
+                    value: match o.value.as_ref() {
+                        Some(v) => {
+                            Some(OptionValues {
+                                on: v.on.clone(),
+                                off: v.off.clone(),
+                            })
+                        }
+                        None => None,
+                    },
                     active: o.active,
                 })
                 .collect()

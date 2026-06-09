@@ -40,11 +40,14 @@ pub(crate) mod ProcessTemplate;
 
 use crate::{
     DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
-    InternalData::Scheme::{
-        EnumOptionsResultData,
-        FormIdResultData,
-        FormValueIdResultData,
-        ProcessValueIdByPatientIdAndProcessIdResultData,
+    InternalData::{
+        KindOfOptionType,
+        Scheme::{
+            EnumOptionsResultData,
+            FormIdResultData,
+            FormValueIdResultData,
+            ProcessValueIdByPatientIdAndProcessIdResultData,
+        },
     },
     Transformation::{
         Query::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId,
@@ -537,21 +540,83 @@ pub(crate) async fn import_field_options_and_values(
 
     for field_option in field_options.iter_mut() {
         let field_option_id = field_option.id.as_ref().unwrap();
-        let option_value = match field_option.value.as_ref() {
-            Some(v) => v,
-            None => {
-                let v = Value::Null.to_string();
-                let s = v.trim_matches('\"');
-                &s.to_lowercase()
-            }
-        };
+        let option_type = field_option.option
+            .to_uppercase()
+            .parse::<KindOfOptionType>()
+            .map_err(|_| WeldsError::ActionCanceled)?;
 
-        let result = executeAsync(
-            insert_field_option_expression,
-            &[field_option_id, field_id, &field_option.option, option_value, user_id],
-            transaction
-        ).await?;
-        affected_rows += result.rows_affected();
+        match option_type {
+            | KindOfOptionType::UNIQUE_FIELDVALUE
+            | KindOfOptionType::REQUIRED_FIELD
+            | KindOfOptionType::SINGLE_CHILD_FORMVALUE => {
+                let option_value = match field_option.active.unwrap_or(true) {
+                    true => "true".to_string(),
+                    false => "false".to_string(),
+                };
+                let result = executeAsync(
+                    insert_field_option_expression,
+                    &[
+                        field_option_id,
+                        field_id,
+                        &field_option.option,
+                        &option_value.to_string(),
+                        user_id,
+                    ],
+                    transaction
+                ).await?;
+                affected_rows += result.rows_affected();
+            }
+            KindOfOptionType::CHILD_FORMVALUE_LABEL => {
+                match field_option.value.as_mut() {
+                    Some(opt_values) => {
+                        let values = match opt_values.on.as_ref() {
+                            Some(v) => Some(v.clone()),
+                            None => None,
+                        };
+                        if let Some(on) = values {
+                            for _ in on {
+                                let result = executeAsync(
+                                    insert_field_option_expression,
+                                    &[
+                                        field_option_id,
+                                        field_id,
+                                        &field_option.option,
+                                        &"true".to_string(),
+                                        user_id,
+                                    ],
+                                    transaction
+                                ).await?;
+                                affected_rows += result.rows_affected();
+                            }
+                        }
+                        let values = match opt_values.off.as_ref() {
+                            Some(v) => Some(v.clone()),
+                            None => None,
+                        };
+                        if let Some(off) = values {
+                            for _ in off {
+                                let result = executeAsync(
+                                    insert_field_option_expression,
+                                    &[
+                                        field_option_id,
+                                        field_id,
+                                        &field_option.option,
+                                        &"false".to_string(),
+                                        user_id,
+                                    ],
+                                    transaction
+                                ).await?;
+                                affected_rows += result.rows_affected();
+                            }
+                        }
+                    }
+                    None => {
+                        return Err(WeldsError::ActionCanceled);
+                    }
+                };
+            }
+            _ => {}
+        }
     }
 
     Ok(affected_rows)

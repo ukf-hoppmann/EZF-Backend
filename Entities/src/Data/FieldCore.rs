@@ -124,6 +124,18 @@ pub struct EnumOption {
     #[serde(rename = "active")]
     pub active: Option<bool>,
 }
+
+#[repr(C)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OptionValues {
+    #[serde(rename = "true")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<Vec<String>>,
+    #[serde(rename = "false")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<String>>,
+}
+
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldOption {
@@ -132,7 +144,9 @@ pub struct FieldOption {
     #[serde(rename = "option")]
     pub option: String,
     #[serde(rename = "value")]
-    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<OptionValues>,
     #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
 }

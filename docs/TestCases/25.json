@@ -31,7 +31,7 @@
               {
                 "id": "a5786ba8-21e3-45c3-a2b9-b18323854eb4",
                 "option": "required_field",
-                "value": "true"
+                "active": true
               }
             ]
           },
@@ -56,12 +56,14 @@
               {
                 "id": "5824f460-3925-494d-9916-d105d6c2e73f",
                 "option": "single_child_formvalue",
-                "value": "true"
+                "active": true
               },
               {
                 "id": "4738c45f-bcfb-420f-a9f4-5529161e712a",
                 "option": "child_formvalue_label",
-                "value": "e5bc4790-1c7b-41a4-9777-d9cfc68b156e"
+                "value": {
+                  "true": ["e5bc4790-1c7b-41a4-9777-d9cfc68b156e"]
+                }
               }
             ],
             "child_forms": [
@@ -85,7 +87,7 @@
                       {
                         "id": "f2859e59-d2ea-4a75-a052-659ca0979546",
                         "option": "unique_fieldvalue",
-                        "value": "true"
+                        "active": true
                       }
                     ]
                   },

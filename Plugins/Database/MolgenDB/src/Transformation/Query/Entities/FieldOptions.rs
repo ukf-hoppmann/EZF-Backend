@@ -24,11 +24,11 @@
 /// ```
 use crate::{
     DataAccess::SqlAssets::get_query_expression,
-    InternalData::Scheme::FieldOptionsResultData,
+    InternalData::{ KindOfOptionType, Scheme::FieldOptionsResultData },
 };
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::FieldCore::FieldOption;
+use Entities::Data::FieldCore::{ FieldOption, OptionValues };
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetFieldOptions(
@@ -50,8 +50,48 @@ pub(crate) async fn GetFieldOptions(
                     .map(|s| FieldOption {
                         id: Some(s.id.clone()),
                         option: s.option_name.clone(),
-                        value: s.value.clone(),
-                        active: Some(s.active),
+                        value: {
+                            let option_type = s.option_name
+                                .to_uppercase()
+                                .parse::<KindOfOptionType>()
+                                .unwrap_or(KindOfOptionType::Unknown);
+                            let value = match option_type {
+                                | KindOfOptionType::UNIQUE_FIELDVALUE
+                                | KindOfOptionType::REQUIRED_FIELD
+                                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => None,
+                                KindOfOptionType::CHILD_FORMVALUE_LABEL => {
+                                    let value = match s.value.as_ref() {
+                                        Some(s) => {
+                                            Some(OptionValues {
+                                                on: {
+                                                    let mut this = Vec::default();
+                                                    this.push(s.clone());
+                                                    Some(this)
+                                                },
+                                                ..Default::default()
+                                            })
+                                        }
+                                        None => None,
+                                    };
+                                    value
+                                }
+                                _ => None,
+                            };
+                            value
+                        },
+                        active: {
+                            let option_type = s.option_name
+                                .to_uppercase()
+                                .parse::<KindOfOptionType>()
+                                .unwrap_or(KindOfOptionType::Unknown);
+                            let value = match option_type {
+                                | KindOfOptionType::UNIQUE_FIELDVALUE
+                                | KindOfOptionType::REQUIRED_FIELD
+                                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => Some(s.active),
+                                _ => None,
+                            };
+                            value
+                        },
                     })
                     .collect::<Vec<FieldOption>>()
             )

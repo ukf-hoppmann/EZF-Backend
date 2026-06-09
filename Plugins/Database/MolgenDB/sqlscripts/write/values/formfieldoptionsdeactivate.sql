@@ -1,10 +1,8 @@
-DECLARE @formFieldId UNIQUEIDENTIFIER;
 DECLARE @pivotFormId UNIQUEIDENTIFIER = @p1;
 DECLARE @pivotFieldId UNIQUEIDENTIFIER = @p2;
 DECLARE @optionname VARCHAR(256) = LOWER(@p3);
-DECLARE @fieldId UNIQUEIDENTIFIER = @p4;
 
-SET @formFieldId =
+DECLARE @formFieldId UNIQUEIDENTIFIER =
     (SELECT TOP 1 ff.id
     FROM form_fields AS ff
         WHERE
@@ -28,5 +26,4 @@ IF (@inactiveExistingOptionId IS NOT NULL)
         ffo.field_option_id = @existingOptionId
         AND (@formFieldId IS NULL OR ffo.form_field_id = @formFieldId)
         AND (@formFieldId IS NULL OR ff.id = @formFieldId)
-        AND ff.field_id = @fieldId
 
