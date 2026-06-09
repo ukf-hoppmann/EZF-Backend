@@ -128,10 +128,10 @@ pub struct EnumOption {
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OptionValues {
-    #[serde(rename = "true")]
+    #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<Vec<String>>,
-    #[serde(rename = "false")]
+    #[serde(rename = "inactive")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<Vec<String>>,
 }
