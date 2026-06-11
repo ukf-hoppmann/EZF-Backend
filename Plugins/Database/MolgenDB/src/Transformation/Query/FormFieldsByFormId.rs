@@ -48,7 +48,12 @@ use crate::InternalData::Scheme::{
     FormValueIdResultData,
     ProcessformByIdResultData,
 };
-use crate::Transformation::Query::{ ChildFormPivotId, row_not_found };
+use crate::Transformation::Query::{
+    ChildFormPivotId,
+    FormFieldRequest,
+    ProcessContext,
+    row_not_found,
+};
 use crate::{
     InternalData::{
         KindOfFieldType,
@@ -57,6 +62,7 @@ use crate::{
     },
 };
 use Common::Database::MsSqlWorker::fetchDataAsync;
+use Entities::Data::FieldCore::FieldExtensions;
 use Entities::{
     Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
@@ -64,28 +70,6 @@ use Entities::{
 use Infrastructure::Datasource::QueryType;
 use serde_json::Value;
 use welds::{ Client, WeldsError, state::DbState };
-
-struct FormFieldRequest {
-    recursion_pattern: String,
-    process_value_id: String,
-    process_id: String,
-    form_id: String,
-    include_inactives: bool,
-    form_list_query: String,
-    field_list_query: String,
-}
-
-struct ProcessContext {
-    patient_id: String,
-    process_id: String,
-    form_value_id: Option<String>,
-}
-
-impl ProcessContext {
-    fn has_process_value(&self, process_value_id: &str) -> bool {
-        self.patient_id != "*" && process_value_id != "*"
-    }
-}
 
 pub(crate) async fn create_form_fields_by_form_id(
     export: bool,
@@ -362,13 +346,6 @@ async fn build_field(
         connector
     ).await?;
 
-    // TODO GKO: We need to decide how to handle the IDs for enum options and field options when creating templates. For now, we will set the IDs to None for templates and retain them for non-template exports. This way, we can ensure that the exported data is consistent with the original data structure while also allowing for flexibility in how templates are created and used.
-    // field.field_option_values =
-    //     super::Entities::FormFieldOptions::GetFormFieldOptionAsFieldOptionId(
-    //         &field_id.to_string(),
-    //         connector
-    //     ).await?;
-
     if context.has_process_value(&request.process_value_id) {
         field.field_value = load_field_value(
             username,
@@ -454,17 +431,30 @@ async fn load_field_value(
     context: &mut ProcessContext,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
-    let fieldId = field_id.to_string();
-
-    field.field_by_unique_field_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
-        &fieldId,
+    let unique_values_option = super::load_unique_field_values(
+        &request.form_id,
+        field_id,
+        field.field_options.as_ref(),
         connector
     ).await?;
+
+    let mut extensions = FieldExtensions {
+        unique_field_values: unique_values_option.clone(),
+        ..Default::default()
+    };
+
+    field.field_extensions = match unique_values_option.as_ref() {
+        Some(unique_values) => {
+            extensions.unique_field_values = Some(unique_values.clone());
+            Some(extensions)
+        }
+        None => field.field_extensions.clone(),
+    };
 
     match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -475,7 +465,7 @@ async fn load_field_value(
 
         KindOfFieldType::STR => {
             super::Entities::TextValue::GetTextValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -486,7 +476,7 @@ async fn load_field_value(
 
         KindOfFieldType::BOOL => {
             super::Entities::BooleanValue::GetBoolValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -497,7 +487,7 @@ async fn load_field_value(
 
         KindOfFieldType::INTEGER => {
             super::Entities::NumberValue::GetIntValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -508,7 +498,7 @@ async fn load_field_value(
 
         KindOfFieldType::FLOAT => {
             super::Entities::NumberValue::GetFloatValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -519,7 +509,7 @@ async fn load_field_value(
 
         KindOfFieldType::DATE => {
             super::Entities::DatetimeValue::GetDateValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,
@@ -530,7 +520,7 @@ async fn load_field_value(
 
         KindOfFieldType::DATETIME => {
             super::Entities::DatetimeValue::GetDatetimeValue(
-                &fieldId,
+                field_id,
                 &context.patient_id,
                 &request.process_value_id,
                 &request.form_id,

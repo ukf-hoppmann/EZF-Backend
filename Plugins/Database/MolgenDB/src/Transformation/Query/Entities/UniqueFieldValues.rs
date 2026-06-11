@@ -8,22 +8,21 @@ use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetUniqueFieldValues(
-    fieldId: &str,
+    form_id: &str,
+    field_id: &str,
+    unique_field_option_name: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Value>>, WeldsError> {
-    let option_name = crate::InternalData::KindOfOptionType::UNIQUE_FIELDVALUE
-        .to_string()
-        .to_lowercase();
-
     let expression = get_query_expression(QueryType::QueryUniqueValuesOptionResultData)?;
     let valueVec = fetchDataAsync::<UniqueFieldValuesOption>(
         &expression,
-        &[&fieldId.to_string(), &option_name],
+        &[&form_id.to_string(), &field_id.to_string(), &unique_field_option_name.to_string()],
         connector
     ).await?;
 
+    let mut result = None;
     if !valueVec.is_empty() {
-        let mut result = Vec::default();
+        let mut unique_values = Vec::default();
         for field_result in &valueVec {
             let field_type = field_result.fieldType
                 .to_uppercase()
@@ -82,14 +81,14 @@ pub(crate) async fn GetUniqueFieldValues(
             };
 
             if v != Value::Null {
-                result.push(v);
+                unique_values.push(v);
             }
         }
 
-        if !result.is_empty() {
-            return Ok(Some(result));
+        if !unique_values.is_empty() {
+            result = Some(unique_values);
         }
     }
 
-    Ok(None)
+    Ok(result)
 }

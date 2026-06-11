@@ -1,17 +1,23 @@
-DECLARE @fieldId UNIQUEIDENTIFIER = @p1;
-DECLARE @savedOptioNname VARCHAR(256) = NULL;
-DECLARE @uniqueOptionName VARCHAR(256) = LOWER(@p2);
+DECLARE @formId UNIQUEIDENTIFIER = @p1;
+DECLARE @fieldId UNIQUEIDENTIFIER = @p2;
+DECLARE @uniqueOptionName VARCHAR(256) = LOWER(@p3);
 
-SET @savedOptioNname =
+DECLARE @savedOptioNname VARCHAR(256) =
     (SELECT TOP 1 fo.option_name
     FROM field_options AS fo
     INNER JOIN field_field_options ffo ON
         ffo.field_option_id = fo.id
+    INNER JOIN form_field_options fffo ON
+        fffo.field_option_id = fo.id
+    INNER JOIN form_fields ff ON
+        ff.id = fffo.form_field_id
     WHERE
-        ffo.field_id = @fieldId
-        AND LOWER(fo.option_name) = @uniqueOptionName
+        ff.form_id = @formId
+        AND ffo.field_id = @fieldId
+        AND fo.option_name = @uniqueOptionName
         AND fo.active = 1
-        AND ffo.active = 1);
+        AND ffo.active = 1
+        AND fffo.active = 1);
 
 IF (@savedOptioNname IS NOT NULL)
 BEGIN
@@ -27,14 +33,23 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                CONVERT(NVARCHAR(128), numvalues.value) AS uniqueValue
-            FROM number_values numvalues
-            INNER JOIN form_values fv ON
-                fv.id = numvalues.form_value_id
-            WHERE
-                numvalues.field_id = @fieldId
-                AND numvalues.active = 1
-                AND fv.active = 1
+                CONVERT(NVARCHAR(128), nv.value) AS uniqueValue
+            FROM number_values nv
+		 	INNER JOIN form_form_values ffv ON
+				ffv.child_form_value_id = nv.form_value_id
+			INNER JOIN form_values fv ON
+				fv.id = ffv.child_form_value_id
+			INNER JOIN form_fields ff ON
+				ff.form_id = fv.form_id
+			INNER JOIN patients pat ON
+				pat.id = fv.patient_id
+			WHERE
+				fv.form_id = @formId
+				AND ff.field_id = @fieldId
+				AND ffv.active = 1
+				AND fv.active = 1
+				AND ff.active = 1
+                AND nv.active = 1
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -42,14 +57,23 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                CONVERT(NVARCHAR(48), dtvalues.[start]) AS uniqueValue
-            FROM date_values dtvalues
-            INNER JOIN form_values fv ON
-                fv.id = dtvalues.form_value_id
-            WHERE
-                dtvalues.field_id = @fieldId
-                AND dtvalues.active = 1
-                AND fv.active = 1
+                CONVERT(NVARCHAR(48), dtv.[start]) AS uniqueValue
+            FROM date_values dtv
+		 	INNER JOIN form_form_values ffv ON
+				ffv.child_form_value_id = dtv.form_value_id
+			INNER JOIN form_values fv ON
+				fv.id = ffv.child_form_value_id
+			INNER JOIN form_fields ff ON
+				ff.form_id = fv.form_id
+			INNER JOIN patients pat ON
+				pat.id = fv.patient_id
+			WHERE
+				fv.form_id = @formId
+				AND ff.field_id = @fieldId
+				AND ffv.active = 1
+				AND fv.active = 1
+				AND ff.active = 1
+                AND dtv.active = 1
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -57,14 +81,23 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                txvalues.value AS uniqueValue
-            FROM text_values txvalues
-            INNER JOIN form_values fv ON
-                fv.id = txvalues.form_value_id
-            WHERE
-                txvalues.field_id = @fieldId
-                AND txvalues.active = 1
-                AND fv.active = 1
+                tv.value AS uniqueValue
+            FROM text_values tv
+		 	INNER JOIN form_form_values ffv ON
+				ffv.child_form_value_id = tv.form_value_id
+			INNER JOIN form_values fv ON
+				fv.id = ffv.child_form_value_id
+			INNER JOIN form_fields ff ON
+				ff.form_id = fv.form_id
+			INNER JOIN patients pat ON
+				pat.id = fv.patient_id
+			WHERE
+				fv.form_id = @formId
+				AND ff.field_id = @fieldId
+				AND ffv.active = 1
+				AND fv.active = 1
+				AND ff.active = 1
+                AND tv.active = 1
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -72,14 +105,23 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                CONVERT(NVARCHAR(8), boolvalues.value) AS uniqueValue
-            FROM booolean_values boolvalues
-            INNER JOIN form_values fv ON
-                fv.id = boolvalues.form_value_id
-            WHERE
-                boolvalues.field_id = @fieldId
-                AND boolvalues.active = 1
-                AND fv.active = 1
+                CONVERT(NVARCHAR(8), bv.value) AS uniqueValue
+            FROM booolean_values bv
+ 		 	INNER JOIN form_form_values ffv ON
+				ffv.child_form_value_id = bv.form_value_id
+			INNER JOIN form_values fv ON
+				fv.id = ffv.child_form_value_id
+			INNER JOIN form_fields ff ON
+				ff.form_id = fv.form_id
+			INNER JOIN patients pat ON
+				pat.id = fv.patient_id
+			WHERE
+				fv.form_id = @formId
+				AND ff.field_id = @fieldId
+				AND ffv.active = 1
+				AND fv.active = 1
+				AND ff.active = 1
+                AND bv.active = 1
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -91,13 +133,23 @@ BEGIN
             FROM enum_values ev
             INNER JOIN enum_options eo ON
             	eo.id = ev.enum_id
-            INNER JOIN form_values fv ON
-                fv.id = ev.form_value_id
+ 		 	INNER JOIN form_form_values ffv ON
+				ffv.child_form_value_id = ev.form_value_id
+			INNER JOIN form_values fv ON
+				fv.id = ffv.child_form_value_id
+				AND fv.id = ev.form_value_id
+			INNER JOIN form_fields ff ON
+				ff.form_id = fv.form_id
+			INNER JOIN patients pat ON
+				pat.id = fv.patient_id
             WHERE
-                eo.field_id = @fieldId
+                fv.form_id = @formId            
+                AND eo.field_id = @fieldId
                 AND eo.active = 1
                 AND ev.active = 1
-                AND fv.active = 1
+   				AND ffv.active = 1
+				AND fv.active = 1
+				AND ff.active = 1
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END

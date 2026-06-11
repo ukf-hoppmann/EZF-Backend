@@ -54,7 +54,10 @@ pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;
 
-use ::Entities::{ Data::FormCore::Form, Repositories::CoreDataRepository::CoreDataRepository };
+use ::Entities::{
+    Data::{ FieldCore::FieldOption, FormCore::Form },
+    Repositories::CoreDataRepository::CoreDataRepository,
+};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 use serde_json::Value;
@@ -83,6 +86,28 @@ custom_derive! {
         FILTERCOLS = 0x2,
         STARTROW = 0x3,
         ENDROW = 0x4,
+    }
+}
+
+pub(crate) struct FormFieldRequest {
+    recursion_pattern: String,
+    process_value_id: String,
+    process_id: String,
+    form_id: String,
+    include_inactives: bool,
+    form_list_query: String,
+    field_list_query: String,
+}
+
+pub(crate) struct ProcessContext {
+    patient_id: String,
+    process_id: String,
+    form_value_id: Option<String>,
+}
+
+impl ProcessContext {
+    pub(crate) fn has_process_value(&self, process_value_id: &str) -> bool {
+        self.patient_id != "*" && process_value_id != "*"
     }
 }
 
@@ -126,6 +151,40 @@ fn form_has_self_reference(form: &Form) -> bool {
         (Some(parent_value_id), Some(child_value_id)) => parent_value_id == child_value_id,
         _ => false,
     }
+}
+
+pub(crate) async fn load_unique_field_values(
+    form_id: &str,
+    field_id: &str,
+    field_options: Option<&Vec<FieldOption>>,
+    connector: &dyn Client
+) -> Result<Option<Vec<Value>>, WeldsError> {
+    let unique_field_option = match field_options {
+        Some(options) => {
+            let option_name = crate::InternalData::KindOfOptionType::UNIQUE_FIELDVALUE
+                .to_string()
+                .to_lowercase();
+            let found_unique_field_option = options.iter().find(|s| { s.option.eq(&option_name) });
+            match found_unique_field_option {
+                Some(field_option) => Some(&field_option.option),
+                None => None,
+            }
+        }
+        None => None,
+    };
+
+    let result = if let Some(unique_field_option_name) = unique_field_option {
+        Entities::UniqueFieldValues::GetUniqueFieldValues(
+            &form_id.to_string(),
+            &field_id.to_string(),
+            unique_field_option_name,
+            connector
+        ).await?
+    } else {
+        None
+    };
+
+    Ok(result)
 }
 
 pub(crate) async fn get_initial_created_timestamp(

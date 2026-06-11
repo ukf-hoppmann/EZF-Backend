@@ -64,7 +64,7 @@ use crate::{
 };
 use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::create_recursive_pattern };
 use Entities::{
-    Data::{ FieldCore::Field, FormCore::Form },
+    Data::{ FieldCore::{ Field, FieldExtensions }, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
@@ -350,21 +350,34 @@ fn child_recursion_pattern(parsed: &ParsedExpression) -> String {
 }
 
 async fn load_field_value(
-    field: &mut Field,
     field_id: &str,
     field_type: &KindOfFieldType,
+    field: &mut Field,
     patient_id: &str,
     process_value_id: &str,
     form_id: &str,
     read_form_value_id: &mut Option<String>,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
-    let fieldId = field_id.to_string();
-
-    field.field_by_unique_field_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
-        &fieldId,
+    let unique_values_option = super::load_unique_field_values(
+        form_id,
+        field_id,
+        field.field_options.as_ref(),
         connector
     ).await?;
+
+    let mut extensions = FieldExtensions {
+        unique_field_values: unique_values_option.clone(),
+        ..Default::default()
+    };
+
+    field.field_extensions = match unique_values_option.as_ref() {
+        Some(unique_values) => {
+            extensions.unique_field_values = Some(unique_values.clone());
+            Some(extensions)
+        }
+        None => field.field_extensions.clone(),
+    };
 
     let value = match field_type {
         KindOfFieldType::ENUM => {
@@ -574,9 +587,9 @@ async fn build_populated_field(
 
     if context.patient_id != "*" && parsed.process_value_id != "*" {
         field.field_value = load_field_value(
-            &mut field,
             field_id,
             &field_type,
+            &mut field,
             &context.patient_id,
             &parsed.process_value_id,
             &parsed.form_id,

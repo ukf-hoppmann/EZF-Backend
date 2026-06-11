@@ -32,25 +32,17 @@ pub(crate) async fn SetTextValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
+    unique_values: Option<&Vec<Value>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    if let Some(strValue) = value.as_str() {
-        let field_by_unique_field_values =
-            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
-                &fieldId,
-                transaction
-            ).await?;
-
-        let can_persist = match field_by_unique_field_values.as_ref() {
+    if let Some(textValue) = value.as_str() {
+        let can_persist = match unique_values {
             Some(unique_values) => {
-                unique_values.iter().all(|v| {
-                    let ret = match v.as_str() {
-                        Some(existing_str) => existing_str.ne(strValue),
-                        None => true,
-                    };
-                    ret
-                })
+                unique_values
+                    .into_iter()
+                    .find(|s| { s.as_str().unwrap().eq(textValue) })
+                    .is_none()
             }
             None => true,
         };
@@ -62,7 +54,7 @@ pub(crate) async fn SetTextValue(
                 &[
                     &formValueId.to_string(),
                     &fieldId.to_string(),
-                    &strValue.to_string(),
+                    &textValue.to_string(),
                     &userId.to_string(),
                 ],
                 transaction
@@ -70,7 +62,7 @@ pub(crate) async fn SetTextValue(
 
             affectedRows += transactionResult.rows_affected();
         } else {
-            return Err(WeldsError::InsertFailed(format!("- duplicate string value: {}", strValue)));
+            return Err(WeldsError::InsertFailed(format!("- duplicate text value: {}", textValue)));
         }
     } else {
         return Err(WeldsError::Other(anyhow::anyhow!("Invalid text value format: {:?}", value)));

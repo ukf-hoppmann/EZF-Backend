@@ -32,25 +32,17 @@ pub(crate) async fn SetEnumValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
+    unique_values: Option<&Vec<Value>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(enumId) = value.as_str() {
-        let field_by_unique_field_values =
-            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
-                &fieldId,
-                transaction
-            ).await?;
-
-        let can_persist = match field_by_unique_field_values.as_ref() {
+        let can_persist = match unique_values {
             Some(unique_values) => {
-                unique_values.iter().all(|v| {
-                    let ret = match v.as_str() {
-                        Some(existing_str) => existing_str.ne(enumId),
-                        None => true,
-                    };
-                    ret
-                })
+                unique_values
+                    .into_iter()
+                    .find(|s| { s.as_str().unwrap().eq(enumId) })
+                    .is_none()
             }
             None => true,
         };
@@ -69,7 +61,7 @@ pub(crate) async fn SetEnumValue(
             ).await?;
             affectedRows += transactionResult.rows_affected();
         } else {
-            return Err(WeldsError::InsertFailed(format!("- duplicate enum value: {}", enumId)));
+            return Err(WeldsError::InsertFailed(format!("- duplicate enum id value: {}", enumId)));
         }
     }
 

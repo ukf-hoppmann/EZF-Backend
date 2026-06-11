@@ -23,25 +23,17 @@ pub(crate) async fn SetIntValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
+    unique_values: Option<&Vec<Value>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(intValue) = value.as_i64() {
-        let field_by_unique_field_values =
-            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
-                &fieldId,
-                transaction
-            ).await?;
-
-        let can_persist = match field_by_unique_field_values.as_ref() {
+        let can_persist = match unique_values {
             Some(unique_values) => {
-                unique_values.iter().all(|v| {
-                    let ret = match v.as_i64() {
-                        Some(existing_int) => existing_int != intValue,
-                        None => true,
-                    };
-                    ret
-                })
+                unique_values
+                    .into_iter()
+                    .find(|s| { s.as_i64().unwrap() == intValue })
+                    .is_none()
             }
             None => true,
         };
@@ -74,25 +66,17 @@ pub(crate) async fn SetFloatValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
+    unique_values: Option<&Vec<Value>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(floatValue) = value.as_f64() {
-        let field_by_unique_field_values =
-            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
-                &fieldId,
-                transaction
-            ).await?;
-
-        let can_persist = match field_by_unique_field_values.as_ref() {
+        let can_persist = match unique_values {
             Some(unique_values) => {
-                unique_values.iter().all(|v| {
-                    let ret = match v.as_f64() {
-                        Some(existing_float) => existing_float != floatValue,
-                        None => true,
-                    };
-                    ret
-                })
+                unique_values
+                    .into_iter()
+                    .find(|s| { s.as_f64().unwrap() == floatValue })
+                    .is_none()
             }
             None => true,
         };
@@ -108,7 +92,7 @@ pub(crate) async fn SetFloatValue(
             affectedRows += transactionResult.rows_affected();
         } else {
             return Err(
-                WeldsError::InsertFailed(format!("- duplicate float value: {}", floatValue))
+                WeldsError::InsertFailed(format!("- duplicate floating value: {}", floatValue))
             );
         }
     } else {

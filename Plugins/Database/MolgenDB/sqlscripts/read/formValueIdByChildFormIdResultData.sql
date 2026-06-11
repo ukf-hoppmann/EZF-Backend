@@ -1,6 +1,6 @@
 WITH formValueIdResultData AS (
 	SELECT DISTINCT
-		ffv.form_value_id AS id,
+		ffv.child_form_value_id AS id,
 		ffv.created_at AS createdAt,
 		ffv.changed_at AS changedAt,
 		ffv.created_by AS createdBy

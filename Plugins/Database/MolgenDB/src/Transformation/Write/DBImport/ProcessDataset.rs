@@ -713,6 +713,13 @@ pub(crate) async fn insert_values(
             .map(|s| s.trim().is_empty())
             .unwrap_or(false);
 
+        let unique_values_option = crate::Transformation::Query::load_unique_field_values(
+            form_id,
+            field_id,
+            field.field_options.as_ref(),
+            ctx.transaction
+        ).await?;
+
         match field_type {
             KindOfFieldType::ENUM => {
                 apply_value_change(
@@ -734,6 +741,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -769,6 +777,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -804,6 +813,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -839,6 +849,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -874,6 +885,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -909,6 +921,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },
@@ -944,6 +957,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
+                            unique_values_option.as_ref(),
                             ctx.transaction
                         ).await
                     },

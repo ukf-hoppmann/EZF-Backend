@@ -25,7 +25,6 @@ use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
-
 use crate::DataAccess::SqlAssets::get_write_expression;
 
 pub(crate) async fn SetBoolValue(
@@ -33,25 +32,17 @@ pub(crate) async fn SetBoolValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
+    unique_values: Option<&Vec<Value>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(boolValue) = value.as_bool() {
-        let field_by_unique_field_values =
-            crate::Transformation::Query::Entities::UniqueFieldValues::GetUniqueFieldValues(
-                &fieldId,
-                transaction
-            ).await?;
-
-        let can_persist = match field_by_unique_field_values.as_ref() {
+        let can_persist = match unique_values {
             Some(unique_values) => {
-                unique_values.iter().all(|v| {
-                    let ret = match v.as_bool() {
-                        Some(existing_bool) => existing_bool != boolValue,
-                        None => true,
-                    };
-                    ret
-                })
+                unique_values
+                    .into_iter()
+                    .find(|s| { s.as_bool().unwrap() == boolValue })
+                    .is_none()
             }
             None => true,
         };
