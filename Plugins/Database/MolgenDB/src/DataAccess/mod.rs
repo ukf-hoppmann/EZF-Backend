@@ -73,7 +73,6 @@ pub(crate) mod SqlAssets {
     const QUERY_FORMLISTBYFORMIDRESULTDATA: &str = "formListByFormIdResultData.sql";
     const QUERY_FIELDLISTRESULTDATA: &str = "fieldListResultData.sql";
     const QUERY_FORMVALUEIDRESULTDATA: &str = "formValueIdResultData.sql";
-    const QUERY_FORMVALUEIDBYCHILDFORMIDRESULTDATA: &str = "formValueIdByChildFormIdResultData.sql";
     const QUERY_PROCESSVALUEIDRESULTDATA: &str = "processValueIdResultData.sql";
     const QUERY_FORMIDBYFORMNAMERESULTDATA: &str = "formIdByFormNameResultData.sql";
     const QUERY_FORMIDBYFORMVALUEIDRESULTDATA: &str = "formIdByFormValueIdResultData.sql";
@@ -214,9 +213,6 @@ pub(crate) mod SqlAssets {
             }
             QueryType::QueryFormValueIdResultData => {
                 read_asset::<QueryAssets>(QUERY_FORMVALUEIDRESULTDATA)
-            }
-            QueryType::QueryFormValueIdByChildFormIdResultData => {
-                read_asset::<QueryAssets>(QUERY_FORMVALUEIDBYCHILDFORMIDRESULTDATA)
             }
             QueryType::QueryProcessValueIdByPatientIdResultData => {
                 read_asset::<QueryAssets>(QUERY_PROCESSVALUEIDBYPATIENTIDRESULTDATA)
