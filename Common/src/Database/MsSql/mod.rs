@@ -249,8 +249,7 @@ pub(crate) mod MsSqlConnectionFactory {
             builder.push_param(param.clone_box());
         }
 
-        let result = ms_sql_query_factory::load_data_sequentially::<T>(&builder, connector).await;
-        result
+        ms_sql_query_factory::load_data_sequentially::<T>(&builder, connector).await
     }
 
     pub(crate) fn execute(
