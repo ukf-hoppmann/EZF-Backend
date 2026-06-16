@@ -185,14 +185,7 @@ async fn build_request_context(
     params: RequestParams,
     connector: &dyn Client
 ) -> anyhow::Result<RequestContext, WeldsError> {
-    let usergroup_support =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
-
-    if usergroup_support {
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    }
-
-    let user_group_ids = CreateUserGroupIds(usergroup_support, &params.user, connector).await?;
+    let user_group_ids = CreateUserGroupIds(connector).await?;
     let process_id = extract_process_id(&params.filter_uri)?;
 
     Ok(RequestContext {

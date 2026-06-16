@@ -241,14 +241,7 @@ pub(crate) async fn InsertOrUpdatePatient(
                 transaction
             ).await?;
 
-            let usergroupSupport =
-                Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
-
-            if usergroupSupport {
-                let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-            }
-
-            let ref elements = CreateUserGroupIds(usergroupSupport, username, transaction).await?;
+            let ref elements = CreateUserGroupIds(transaction).await?;
             let result = read_patient_table(CREATED_BY_COLUMN, elements, transaction).await?;
 
             let foundPatient = result.iter().find(|p| p.id.eq(patient.id.as_ref().unwrap()));

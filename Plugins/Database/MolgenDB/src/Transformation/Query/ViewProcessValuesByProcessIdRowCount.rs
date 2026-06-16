@@ -81,13 +81,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     let ref sqlCountExpression = get_query_expression(query_type)?;
     let filter = options.get(2);
 
-    let usergroupSupport =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
-
-    if usergroupSupport {
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    }
-    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
+    let ref elements = CreateUserGroupIds(connector).await?;
 
     let filterUri = match filter {
         Some(uri) => to_static_str(uri.to_string()),

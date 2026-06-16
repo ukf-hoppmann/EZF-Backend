@@ -588,7 +588,7 @@ pub(crate) async fn dataset_export(
     let user = fetch_user_by_name(username, transaction).await?;
     let user_id = &user.first().ok_or_else(|| WeldsError::RowNowFound)?.id;
 
-    let elements = CreateUserGroupIds(false, username, transaction).await?;
+    let elements = CreateUserGroupIds(transaction).await?;
     let patients = read_patient_table(CREATED_BY_COLUMN, &elements, transaction).await?;
     let processes = read_process_table(transaction).await?;
 

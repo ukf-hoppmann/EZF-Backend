@@ -4,12 +4,7 @@ use std::sync::Mutex;
 use Common::{ Database::testConnection, Helper::Functions::{ readfiletostring, to_static_str } };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
-use UserApi::ApiHelper::ApiCalls::{
-    processExporter,
-    processImporter,
-    processInitUsergroupsConfiguration,
-    processSystemtUser,
-};
+use UserApi::ApiHelper::ApiCalls::{ processExporter, processImporter, processSystemtUser };
 
 pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let mainConfig = MainConfigFactory::getConfig();
@@ -34,14 +29,6 @@ pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let persistingResult = processSystemtUser(username, &userAsJson);
     if persistingResult.is_err() {
         return Err(persistingResult.err().unwrap().userMessage);
-    }
-    Ok(())
-}
-
-pub(crate) fn initUserGroupsConfiguration(username: &str) -> Result<(), String> {
-    let initResult = processInitUsergroupsConfiguration(username);
-    if initResult.is_err() {
-        return Err(initResult.err().unwrap().userMessage);
     }
     Ok(())
 }

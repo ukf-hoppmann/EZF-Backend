@@ -44,12 +44,6 @@ rm -rf $BASE_DIR/target/release/build
 rm -rf $BASE_DIR/target/release/examples
 rm -rf $BASE_DIR/target/release/incremental
 
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-echo "++               Initializing usergroups...            ++"
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-# ./BackendSrv -g
-cargo run --release -q -- -g    # create initial user groups from database
-
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 #echo "++               Creating system user...               ++"
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"

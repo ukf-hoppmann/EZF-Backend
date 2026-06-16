@@ -87,15 +87,7 @@ pub(crate) async fn get_patient_row_count(
 
     let filter_uri = options.get(2).copied().map(str::trim).unwrap_or_default();
 
-    let config = Infrastructure::MainSetup::MainConfigFactory::getConfig();
-
-    if config.usergroupsupport {
-        // Falls reorganizeUserGroups ein Result zurückgibt, sollte der Fehler nicht verschluckt werden.
-        // Wenn die Funktion aktuell kein Result liefert, ist diese Zeile so in Ordnung.
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    }
-
-    let user_group_ids = CreateUserGroupIds(config.usergroupsupport, user, connector).await?;
+    let user_group_ids = CreateUserGroupIds(connector).await?;
 
     let run_filters =
         !filter_uri.is_empty() &&

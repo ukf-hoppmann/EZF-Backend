@@ -43,7 +43,6 @@ use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
     Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction },
     Repositories::{
-        ConfigUserGroupRepository::ConfigUserGroupRepository,
         CoreDataRepository::CoreDataRepository,
         ErrorRepository::ErrorRepository,
         ResultDataRepository::ResultDataRepository,
@@ -188,9 +187,6 @@ impl LoadResponse {
         let repository = match request_ref.as_ref().convert().downcast_ref::<LoadDatabaseRequest>() {
             Some(request) =>
                 match request.repository {
-                    KindOfRepoType::CONFIGUSERGROUPREPO => {
-                        Self::build_config_user_group_repo(connector, request)
-                    }
                     KindOfRepoType::COREDATAREPO => {
                         #[cfg(feature = "support_cache")]
                         {
@@ -222,35 +218,6 @@ impl LoadResponse {
         };
 
         LoadResponse { repository }
-    }
-
-    #[named]
-    fn build_config_user_group_repo(
-        connector: &mut MssqlClient,
-        request: &LoadDatabaseRequest
-    ) -> Option<Box<dyn IDataRepository>> {
-        match request.userFunction {
-            KindOfUserFunction::CONFIGURATION =>
-                Common::run_reading_repo_transaction!(
-                    function_name!(),
-                    connector,
-                    request,
-                    ConfigUserGroupRepository,
-                    "Error while initialize user groups from database",
-                    |repository, transaction|
-                        crate::Transformation::Query::UserGroups::InitUserGroupsConfiguration(
-                            &request.queries,
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-            _ =>
-                Some(
-                    make_simple_error_repo(
-                        "User function not implemented for ConfigUserGroupRepository"
-                    )
-                ),
-        }
     }
 
     #[cfg(feature = "no_cache_support")]

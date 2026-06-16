@@ -26,8 +26,6 @@ pub(crate) mod NetworkResponse;
 pub(crate) mod Redirector;
 #[cfg(feature = "login_required")]
 pub(crate) mod UserAuthorization;
-#[cfg(feature = "login_required")]
-pub(crate) mod UserGroupAuthentication;
 
 pub(crate) mod Urls {
     custom_derive! {
@@ -44,6 +42,6 @@ pub(crate) mod Urls {
         pub enum ApiUrlFunctionCaller {
             #[default]
             VERSION = 0x1,
-         }
+        }
     }
 }

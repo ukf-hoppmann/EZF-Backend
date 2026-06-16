@@ -7,7 +7,7 @@
 /// * `template` - If set, indicates that the JSON file(s) contain template(s) to load into the database.
 /// * `path` - An optional path to a directory or a list of JSON file(s) to load into the database. The value can be a directory or a comma-separated list of files.
 extern crate clap;
-use clap::{ArgAction, Parser};
+use clap::{ ArgAction, Parser };
 use std::path::PathBuf;
 
 ///Struct for the Command Line Arguments
@@ -25,7 +25,7 @@ pub(crate) struct Args {
     #[arg(
         short = 'd',
         long = "dir",
-        action=ArgAction::SetTrue,
+        action = ArgAction::SetTrue,
         help = "Indicates a directory containing JSON file(s) to import into DB."
     )]
     pub dir: bool,
@@ -33,7 +33,7 @@ pub(crate) struct Args {
     #[arg(
         short = 't',
         long = "template",
-        action=ArgAction::SetTrue,
+        action = ArgAction::SetTrue,
         help = "Indicates that JSON file(s) has template(s) to import/export into/from DB."
     )]
     pub template: bool,
@@ -54,17 +54,6 @@ pub(crate) struct Args {
     )]
     pub exportPath: Option<PathBuf>,
 
-    #[arg(
-        short = 'c',
-        long = "connect",
-        help = "Test the connectivity of the database."
-    )]
+    #[arg(short = 'c', long = "connect", help = "Test the connectivity of the database.")]
     pub dbtest: bool,
-
-    #[arg(
-        short = 'g',
-        long = "usrgroups",
-        help = "Create usergroups from users in database"
-    )]
-    pub usergroups: bool,
 }

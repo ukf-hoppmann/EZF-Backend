@@ -6,12 +6,11 @@
 /// 1. Parses command-line arguments using `clap`.
 /// 2. Prepares the application startup by initializing configuration and infrastructure.
 /// 3. Handles system user creation or update if the `--sysuser` flag is provided.
-/// 4. Initializes user group configuration if user group support is enabled and the `--usergroups` flag is set.
-/// 5. Imports files for a user if the `--importPath` argument is provided.
-/// 6. Exports files for a user if the `--exportPath` argument is provided.
-/// 7. Tests the database connection if the `--dbtest` flag is set.
-/// 8. Starts the API server if no other operation is requested.
-/// 9. Sets an appropriate exit code based on the success or failure of each operation.
+/// 4. Imports files for a user if the `--importPath` argument is provided.
+/// 5. Exports files for a user if the `--exportPath` argument is provided.
+/// 6. Tests the database connection if the `--dbtest` flag is set.
+/// 7. Starts the API server if no other operation is requested.
+/// 8. Sets an appropriate exit code based on the success or failure of each operation.
 ///
 /// # Exit Codes
 /// * `0` - Success
@@ -30,7 +29,7 @@
 /// # Panics
 /// The function will exit the process with the corresponding exit code on error.
 use clap::Parser;
-use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
+use Infrastructure::MainSetup::{ prepareStartup, MainConfigFactory };
 use UserApi::ApiHelper::ApiStartUp;
 
 mod args;
@@ -56,22 +55,6 @@ async fn main() {
             }
         } else {
             username = config.systemuser.to_string();
-        }
-
-        if config.usergroupsupport && args.usergroups {
-            let usergroupsConfig = functions::initUserGroupsConfiguration(&username);
-            if usergroupsConfig.is_ok() {
-                println!("Usergroups successfully created.");
-            } else {
-                exitcode = 1;
-                println!("{}", usergroupsConfig.as_ref().err().unwrap());
-            }
-
-            if config.usergroupsimulation.is_some() {
-                println!("User group simulation is switched on!");
-            } else {
-                println!("User group simulation is switched off!");
-            }
         }
 
         if args.importPath.is_some() {
@@ -108,13 +91,13 @@ async fn main() {
             }
         }
 
-        if !args.dbtest
-            && !args.sysuser
-            && !args.dir
-            && !args.usergroups
-            && !args.template
-            && args.importPath.is_none()
-            && args.exportPath.is_none()
+        if
+            !args.dbtest &&
+            !args.sysuser &&
+            !args.dir &&
+            !args.template &&
+            args.importPath.is_none() &&
+            args.exportPath.is_none()
         {
             let apiThread = ApiStartUp::startApi();
             let _ = apiThread.unwrap().join();

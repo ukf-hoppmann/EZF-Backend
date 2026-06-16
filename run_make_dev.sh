@@ -39,11 +39,6 @@ $BASE_DIR/set_enviro.sh $BACKEND_VERSION $LOGIN_REQUIRED $DOCKERIZATION $SWAGGER
 $BASE_DIR/make.sh build
 $BASE_DIR/make.sh build --release
 
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-echo "++               Initializing usergroups...            ++"
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-cargo run --release -q -- -g    # create initial user groups from database
-
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 #echo "++               Creating system user...               ++"
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"

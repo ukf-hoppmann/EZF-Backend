@@ -68,7 +68,7 @@ pub(crate) async fn create_patient_list(
     static INSTANCE: OnceLock<SingletonRawReader<SimplePatientRow>> = OnceLock::new();
 
     let request = parse_patient_list_request(expressions)?;
-    let user_group_ids = resolve_user_group_ids(&request.user, connector).await?;
+    let user_group_ids = resolve_user_group_ids(connector).await?;
 
     let patients = load_patients(
         &INSTANCE,
@@ -131,14 +131,8 @@ fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListReque
     })
 }
 
-async fn resolve_user_group_ids(user: &str, connector: &dyn Client) -> Result<String, WeldsError> {
-    let config = Infrastructure::MainSetup::MainConfigFactory::getConfig();
-
-    if config.usergroupsupport {
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
-    }
-
-    CreateUserGroupIds(config.usergroupsupport, user, connector).await
+async fn resolve_user_group_ids(connector: &dyn Client) -> Result<String, WeldsError> {
+    CreateUserGroupIds(connector).await
 }
 
 async fn load_patients(

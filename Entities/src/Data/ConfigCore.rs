@@ -61,8 +61,6 @@ pub struct MainConfig {
     pub oiloginaddr: String,
     pub oiconfiguration: String,
     pub systemuser: String,
-    pub usergroupsupport: bool,
-    pub usergroupsimulation: Option<String>,
 }
 
 impl MainConfig {
