@@ -23,7 +23,7 @@ pub(crate) mod Builder;
 pub(crate) mod FunctionFactory {
     use UseCases::{
         GeneralFunctionFactory,
-        Protocol::{Builder::Protocol, ProcessTrackerFuncton},
+        Protocol::{ Builder::Protocol, ProcessTrackerFuncton },
     };
 
     pub(crate) fn CreateProtocol(function: &str, params: &str) -> Protocol {
@@ -42,6 +42,9 @@ pub(crate) mod FunctionFactory {
                 }
                 ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId => {
                     super::Builder::BuildRecursiveFormFieldsByFormId(params)
+                }
+                ProcessTrackerFuncton::GetFieldExtension => {
+                    super::Builder::BuildFieldExtension(params)
                 }
                 ProcessTrackerFuncton::GetProcessListByPatientId => {
                     super::Builder::BuildProcessListByPatientId(params)

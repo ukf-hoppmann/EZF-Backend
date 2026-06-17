@@ -112,6 +112,17 @@ custom_derive! {
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum UriExtensionQueryKey {
+        FormId = 0x1,
+        FieldId = 0x2,
+        OptionNames = 0x3,
+        Value = 0x4,
+        ProcessValueId = 0x5,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum PivotColumnType {
         Unknown = 0x0,
         NAME = 0x1,

@@ -57,7 +57,7 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                CONVERT(NVARCHAR(48), dtv.[start]) AS uniqueValue
+                CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
             FROM date_values dtv
 		 	INNER JOIN form_form_values ffv ON
 				ffv.child_form_value_id = dtv.form_value_id

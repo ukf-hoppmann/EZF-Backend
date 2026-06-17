@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 
 pub mod IData;
 pub mod IDataRepository;
@@ -12,7 +12,8 @@ pub enum KindOfDataType {
     UserGroupsConfigCore = 0x3,
     Process = 0x10,
     Form = 0x11,
-    ViewByProcess = 0x12,
+    Fieldextension = 0x12,
+    ViewByProcess = 0x13,
     ResultData = 0x20,
     PersistData = 0x21,
     Error = 0x100,
@@ -53,6 +54,7 @@ custom_derive! {
         RECURSIVEFORMBYPATIENTID = 0x12,
         VIEWBYPROCESSIDROWCOUNT = 0x13,
         VIEWBYPROCESSID = 0x14,
+        FIELDEXTENSION = 0x15,
         // Export ---------------
         DATASETEXPORTER = 0x20,
         // Import ---------------

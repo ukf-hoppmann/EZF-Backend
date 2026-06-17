@@ -68,7 +68,6 @@ use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use crate::Data::FormCore::Form;
-
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Field {
@@ -104,9 +103,6 @@ pub struct Field {
     #[serde(rename = "field_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field_options: Option<Vec<FieldOption>>,
-    #[serde(rename = "field_extensions")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field_extensions: Option<FieldExtensions>,
 }
 
 #[repr(C)]
@@ -146,12 +142,4 @@ pub struct FieldOption {
     #[serde(rename = "active")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
-}
-
-#[repr(C)]
-#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct FieldExtensions {
-    #[serde(rename = "unique_field_values")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unique_field_values: Option<Vec<Value>>,
 }

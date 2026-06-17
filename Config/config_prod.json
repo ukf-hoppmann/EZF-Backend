@@ -1,9 +1,10 @@
 {
-    "function_modules": [
+  "function_modules": [
     [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
     [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
     [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
     [{ "key": "GetRecursiveFormFieldsByFormId" }, "ProcessTracker"],
+    [{ "key": "GetFieldExtension" }, "ProcessTracker"],
     [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
     [{ "key": "GetViewByProcessIdRowCount" }, "ProcessTracker"],
     [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
@@ -14,10 +15,7 @@
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
-  "allowedOrigins": [
-    "https://localhost",
-    "http://localhost:5173"
-  ],
+  "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
   "loglevel": "info",
   "apikey": "1234",
@@ -38,6 +36,6 @@
   "oiloginaddr": "https://auth-adfs.uniklinik-freiburg.de/adfs/oauth2/authorize?client_id={}&response_type=id_token&redirect_uri={}&response_mode=form_post&scope=openid&nonce={}",
   "oiconfiguration": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "systemuser": "test_generator",
-  "usergroupsupport" : true,
+  "usergroupsupport": true,
   "usergroupsimulation": null
 }
