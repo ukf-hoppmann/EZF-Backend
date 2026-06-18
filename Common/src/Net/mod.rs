@@ -27,3 +27,15 @@ pub fn getUrlQueryValueByKey(queryUri: &str, key: &str) -> Option<String> {
         .and_then(|s| s.split('=').nth(1))
         .map(|s| s.to_string())
 }
+
+pub fn getUrlQueryValueByKeySeperatly(queryUri: &str, key: &str) -> Option<String> {
+    queryUri
+        .trim()
+        .split('&')
+        .find(|s| {
+            let part = s.split('=').nth(0);
+            part.is_some() && part.unwrap().to_lowercase().eq(&key.to_lowercase())
+        })
+        .and_then(|s| s.split('=').nth(1))
+        .map(|s| s.to_string())
+}
