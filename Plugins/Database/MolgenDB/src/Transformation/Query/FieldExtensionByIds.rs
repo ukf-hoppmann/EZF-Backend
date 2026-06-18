@@ -17,7 +17,7 @@ struct ParsedExpression {
     form_id: String,
     field_id: String,
     option_names: Vec<String>,
-    process_value_id: Option<String>,
+    process_value_id: String,
     value: Option<String>,
 }
 
@@ -54,7 +54,7 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
 
     let params: Vec<_> = left_part.split(';').map(str::trim).collect();
 
-    let [form_id, field_id, option_names_part, process_value_id_part, value_part]: [
+    let [form_id, field_id, option_names_part, value_part, process_value_id_part]: [
         &str;
         5
     ] = params.try_into().map_err(|_| row_not_found())?;
@@ -67,9 +67,9 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         .collect();
 
     let process_value_id = if process_value_id_part.eq("*") {
-        None
+        "00000000-0000-0000-0000-000000000000".to_string()
     } else {
-        Some(process_value_id_part.to_string())
+        process_value_id_part.to_string()
     };
 
     let value = if value_part.eq("*") {
@@ -116,7 +116,7 @@ pub(crate) async fn create_field_externsions(
     let mut has_extensions = false;
     let mut field_extensions = Box::new(FieldExtensions::default());
 
-    for option_name in &parsed.option_names {
+    for option_name in parsed.option_names.iter() {
         let option = option_name
             .to_uppercase()
             .parse::<KindOfOptionType>()
@@ -128,6 +128,7 @@ pub(crate) async fn create_field_externsions(
                     &parsed.form_id,
                     &parsed.field_id,
                     option_name,
+                    &parsed.process_value_id,
                     connector
                 ).await?;
 
@@ -160,7 +161,7 @@ pub(crate) async fn create_field_externsions(
                                         }
                                         _ => { String::default() }
                                     };
-                                    parsed.process_value_id.is_none() && value.eq(&value_str)
+                                    value.eq(&value_str)
                                 });
                             if let Some((index, _)) = found {
                                 values.remove(index);

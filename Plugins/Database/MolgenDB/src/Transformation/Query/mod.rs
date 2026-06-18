@@ -158,6 +158,7 @@ pub(crate) async fn load_unique_field_values(
     form_id: &str,
     field_id: &str,
     field_options: Option<&Vec<FieldOption>>,
+    process_value_id: &str,
     connector: &dyn Client
 ) -> Result<Option<Vec<Value>>, WeldsError> {
     let unique_field_option = match field_options {
@@ -181,6 +182,7 @@ pub(crate) async fn load_unique_field_values(
             &form_id.to_string(),
             &field_id.to_string(),
             unique_field_option_name,
+            process_value_id,
             connector
         ).await?
     } else {

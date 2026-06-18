@@ -643,8 +643,8 @@ pub(crate) fn processGetFieldExtension(
             form_id,
             field_id,
             option_names,
-            process_value_id_part,
             value_part,
+            process_value_id_part,
             QueryType::QueryUniqueValuesOptionResultData.to_string()
         );
 
