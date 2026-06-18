@@ -1,45 +1,59 @@
-/// Provides a set of helper functions for handling API calls related to user, patient, process, and form management.
+/// API helper module for processing data operations and interactions with plugins and database.
 ///
-/// # Overview
-///
-/// This module contains functions for importing/exporting datasets and templates, persisting and retrieving users, patients, processes, and forms, as well as handling plugin-based operations. The functions interact with plugins and database layers, handling serialization and deserialization of data, error management, and configuration lookups.
+/// This module provides functions to handle various data import/export operations, user management,
+/// patient data retrieval and persistence, process template management, and form operations.
 ///
 /// # Functions
 ///
-/// - `processImporter`: Imports either a dataset or a process template based on the `isTemplate` flag.
-/// - `processExporter`: Exports a dataset or template to a specified path.
-/// - `processSystemtUser`: Persists a system user to the database.
-/// - `processInitUsergroupsConfiguration`: Initializes user group configuration in the database.
-/// - `processPersistUser`: Persists a user to the database, with support for system users.
-/// - `processGetPatientCount`: Retrieves the count of patients matching an optional query.
-/// - `processGetPatientList`: Retrieves a list of patients matching an optional query.
-/// - `getProcessListByTemplate`: Retrieves a list of process templates, optionally including inactive ones.
-/// - `processGetTemplateProcess`: Retrieves a specific process template by ID.
-/// - `processGetTemplateForm`: Retrieves a specific form from a process template, with recursion and filtering options.
-/// - `processGetRecursiveFormByFormId`: Retrieves forms recursively by form ID, supporting parent/child relationships.
-/// - `processGetFormByFormId`: Retrieves a specific form by form ID, with recursion and filtering options.
-/// - `processGetProcessById`: Retrieves a process by its value ID.
-/// - `processGetProcessListByPatientId`: Retrieves all processes associated with a specific patient.
-/// - `processGetViewByProcessIdRowCount`: Retrieves the row count for a process view, with optional filtering.
-/// - `processGetViewByProcessId`: Retrieves a list of patients by process view, with optional filtering.
-/// - `processPersistProcessForm`: Persists a process form, supporting both new and existing forms.
-/// - `processPersistRecursiveProcessForm`: Persists a recursive process form, supporting both new and existing forms.
-/// - `processPersistPatient`: Persists a patient, supporting both new and existing patients.
+/// ## Import/Export Operations
+/// - `processImporter`: Routes dataset or template import requests to the appropriate processor
+/// - `processDatasetImporter`: Imports dataset with all related entities (patients, processes, forms, fields)
+/// - `processDatasetExporter`: Exports dataset to a specified file path with optional templating
+/// - `processProcessesTemplateImporter`: Imports process templates with their associated forms and fields
+/// - `processExporter`: Exports process data to a file (currently delegates to dataset exporter)
 ///
-/// # Error Handling
+/// ## User Management
+/// - `processSystemtUser`: Creates or updates a system user in the database
+/// - `processPersistUser`: Persists user data with system user flag and write operation types
+/// - `processInitUsergroupsConfiguration`: Initializes user groups configuration from the database
 ///
-/// Most functions return a `Result` or `Option` with `ErrorData` to provide detailed error messages and user feedback.
+/// ## Patient Operations
+/// - `processGetPatientCount`: Retrieves the total count of patients, optionally filtered
+/// - `processGetPatientList`: Retrieves a list of all patients with optional filtering
+/// - `processPersistPatient`: Persists a patient entity (insert or update) to the database
 ///
-/// # Dependencies
+/// ## Process/Template Operations
+/// - `getProcessListByTemplate`: Retrieves all process templates from configured plugin
+/// - `processGetTemplateProcess`: Retrieves a specific process template by ID with associated forms
+/// - `processGetProcessById`: Retrieves a process instance by ID with form list
+/// - `processGetProcessListByPatientId`: Retrieves all processes associated with a patient
 ///
-/// - Relies on plugin infrastructure for extensibility.
-/// - Uses serde for JSON serialization/deserialization.
-/// - Utilizes base64 encoding for data transmission.
-/// - Depends on configuration and entity modules for data structures and lookups.
+/// ## Form Operations
+/// - `processGetTemplateForm`: Retrieves a template form with its fields and optional recursive pattern
+/// - `processGetFormByFormId`: Retrieves a form instance with fields by form ID
+/// - `processGetRecursiveFormByFormId`: Retrieves recursive forms (child forms) for a given form
+/// - `processPersistProcessForm`: Persists a form instance with all field values
+/// - `processPersistRecursiveProcessForm`: Persists a form with recursive child forms and values
 ///
-/// # Usage
+/// ## Field Extensions
+/// - `processGetFieldExtension`: Retrieves field extensions (unique values/options) for dynamic field rendering
 ///
-/// These functions are intended to be used by higher-level API handlers to perform core business logic related to user, patient, process, and form management in the backend.
+/// ## View/Reporting Operations
+/// - `processGetViewByProcessIdRowCount`: Gets the row count for a process view with optional filtering
+/// - `processGetViewByProcessId`: Retrieves patient data organized by process using pivot table structure
+///
+/// # Parameters
+/// - `username`: The authenticated user performing the operation
+/// - `userIdent`: User identifier for authorization and audit purposes
+/// - `dbData`: JSON data to be persisted or imported
+/// - `path`: File path for import/export operations
+/// - `template`: Boolean flag indicating template mode
+/// - `includeInactives`: Boolean flag to include inactive records
+/// - `recursion_pattern`: Pattern defining recursive form traversal
+/// - `query`: Optional query filter for result filtering
+///
+/// # Returns
+/// Most functions return `Result` types containing either success data or `ErrorData` with user and detailed messages.
 use anyhow::Result;
 use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
@@ -48,6 +62,7 @@ use Entities::{
     Data::{
         ConfigMapper::findValue,
         Error::ErrorData,
+        FieldExtensions::FieldExtensions,
         FormCore::Form,
         PatientCore::PatientCore,
         PersistCore::PersistData,
@@ -579,6 +594,75 @@ pub(crate) fn processGetTemplateForm(
                     if let Ok(form) = formResult.as_ref() {
                         if !form.is_empty() {
                             returnValue = Ok(form.first().unwrap().clone());
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetFieldExtension(
+    userIdent: &str,
+    form_id: &str,
+    field_id: &str,
+    option_names: &str,
+    value: Option<&String>,
+    process_value_id: Option<&String>
+) -> Result<FieldExtensions, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
+    let process_value_id_part = match process_value_id {
+        Some(id) => id,
+        None => &"*".to_string(),
+    };
+
+    let value_part = match value {
+        Some(v) => &general_purpose::URL_SAFE_NO_PAD.encode(v),
+        None => &"*".to_string(),
+    };
+
+    let mainConfig = MainConfigFactory::getConfig();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFieldExtension.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(pluginname) = pluginnameOption {
+        let params = format!(
+            "{};{};{};{};{};{}:{}",
+            userIdent,
+            form_id,
+            field_id,
+            option_names,
+            value_part,
+            process_value_id_part,
+            QueryType::QueryUniqueValuesOptionResultData.to_string()
+        );
+
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            pluginname,
+            None,
+            &function,
+            &params
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let extensionResult = serde_json::from_str::<Vec<FieldExtensions>>(&json);
+                    if let Ok(extensions) = extensionResult.as_ref() {
+                        if !extensions.is_empty() {
+                            returnValue = Ok(extensions.first().unwrap().clone());
                         }
                     }
                 }

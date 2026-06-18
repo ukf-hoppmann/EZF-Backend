@@ -148,6 +148,21 @@ async fn load_recursive_form_fields_by_form_id(
     Ok(())
 }
 
+async fn load_field_extensions(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<CoreDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let (_, queries) = parse_user_query(&request.queries)?;
+
+    crate::Transformation::Query::FieldExtensionByIds::create_field_externsions(
+        &queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
+}
+
 async fn export_dataset(
     request: &LoadDatabaseRequest,
     repository: &mut Box<ResultDataRepository>,
@@ -310,6 +325,17 @@ impl LoadResponse {
                         )
                 ),
 
+            KindOfUserFunction::FIELDEXTENSION =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading field extension",
+                    |repository, transaction|
+                        load_field_extension(request, &mut repository, &transaction)
+                ),
+
             KindOfUserFunction::VIEWBYPROCESSID =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),
@@ -421,6 +447,17 @@ impl LoadResponse {
                             &mut repository,
                             &transaction
                         )
+                ),
+
+            KindOfUserFunction::FIELDEXTENSION =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading field extension",
+                    |repository, transaction|
+                        load_field_extensions(request, &mut repository, &transaction)
                 ),
 
             KindOfUserFunction::VIEWBYPROCESSID =>

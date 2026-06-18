@@ -62,7 +62,6 @@ use crate::{
     },
 };
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::FieldCore::FieldExtensions;
 use Entities::{
     Data::{ FieldCore::Field, FormCore::Form },
     Repositories::CoreDataRepository::CoreDataRepository,
@@ -431,27 +430,7 @@ async fn load_field_value(
     context: &mut ProcessContext,
     connector: &dyn Client
 ) -> Result<Value, WeldsError> {
-    let unique_values_option = super::load_unique_field_values(
-        &request.form_id,
-        field_id,
-        field.field_options.as_ref(),
-        connector
-    ).await?;
-
-    let mut extensions = FieldExtensions {
-        unique_field_values: unique_values_option.clone(),
-        ..Default::default()
-    };
-
-    field.field_extensions = match unique_values_option.as_ref() {
-        Some(unique_values) => {
-            extensions.unique_field_values = Some(unique_values.clone());
-            Some(extensions)
-        }
-        None => field.field_extensions.clone(),
-    };
-
-    match field_type {
+    let value = match field_type {
         KindOfFieldType::ENUM => {
             super::Entities::EnumValue::GetEnumValueAsId(
                 field_id,
@@ -460,7 +439,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::STR => {
@@ -471,7 +450,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::BOOL => {
@@ -482,7 +461,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::INTEGER => {
@@ -493,7 +472,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::FLOAT => {
@@ -504,7 +483,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::DATE => {
@@ -515,7 +494,7 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::DATETIME => {
@@ -526,15 +505,19 @@ async fn load_field_value(
                 &request.form_id,
                 &mut context.form_value_id,
                 connector
-            ).await
+            ).await?
         }
 
         KindOfFieldType::FORM => {
-            load_form_field_value(username, processes, field, request, context, connector).await
+            load_form_field_value(username, processes, field, request, context, connector).await?
         }
 
-        _ => Err(WeldsError::RowNowFound),
-    }
+        _ => {
+            return Err(WeldsError::RowNowFound);
+        }
+    };
+
+    Ok(value)
 }
 
 async fn load_form_field_value(

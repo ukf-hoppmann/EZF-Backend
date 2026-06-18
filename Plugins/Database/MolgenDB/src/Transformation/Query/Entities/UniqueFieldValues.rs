@@ -1,22 +1,50 @@
-use crate::{
-    DataAccess::SqlAssets::get_query_expression,
-    InternalData::{ KindOfFieldType, Scheme::UniqueFieldValuesOption },
-};
+/// Retrieves unique field values from the database and converts them to the appropriate JSON value type.
+///
+/// This function queries the database for unique values of a specific field and transforms them
+/// based on their declared field type (e.g., string, integer, boolean, date, etc.).
+/// Null values are filtered out from the result.
+///
+/// # Arguments
+///
+/// * `expression` - The SQL query expression to execute
+/// * `form_id` - The ID of the form containing the field
+/// * `field_id` - The ID of the field to retrieve unique values for
+/// * `unique_field_option_name` - The name of the unique field option
+/// * `connector` - A reference to the database client for executing queries
+///
+/// # Returns
+///
+/// * `Ok(Some(Vec<Value>))` - A vector of unique values converted to their appropriate JSON types, if any non-null values exist
+/// * `Ok(None)` - If no unique values are found or all values are null
+/// * `Err(WeldsError)` - If the database query fails or value type parsing fails
+///
+/// # Errors
+///
+/// Returns a `WeldsError::RowNowFound` if:
+/// - The field type cannot be parsed
+/// - A value cannot be parsed into its declared type (e.g., invalid integer format)
+/// - Date/DateTime parsing fails (in which case the value is treated as null instead)
+use crate::InternalData::{ KindOfFieldType, Scheme::UniqueFieldValuesOption };
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetUniqueFieldValues(
+    sql_expression: &str,
     form_id: &str,
     field_id: &str,
     unique_field_option_name: &str,
+    process_value_id: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<Value>>, WeldsError> {
-    let expression = get_query_expression(QueryType::QueryUniqueValuesOptionResultData)?;
     let valueVec = fetchDataAsync::<UniqueFieldValuesOption>(
-        &expression,
-        &[&form_id.to_string(), &field_id.to_string(), &unique_field_option_name.to_string()],
+        sql_expression,
+        &[
+            &form_id.to_string(),
+            &field_id.to_string(),
+            &unique_field_option_name.to_string(),
+            &process_value_id.to_string(),
+        ],
         connector
     ).await?;
 

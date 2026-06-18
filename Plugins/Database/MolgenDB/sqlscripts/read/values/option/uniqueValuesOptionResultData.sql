@@ -1,5 +1,6 @@
 DECLARE @formId UNIQUEIDENTIFIER = @p1;
 DECLARE @fieldId UNIQUEIDENTIFIER = @p2;
+DECLARE @saveProcessValueId UNIQUEIDENTIFIER = NULL;
 DECLARE @uniqueOptionName VARCHAR(256) = LOWER(@p3);
 
 DECLARE @savedOptioNname VARCHAR(256) =
@@ -29,6 +30,17 @@ BEGIN
             id = @fieldId
             AND active = 1);
     
+    SET @saveProcessValueId =
+        (SELECT TOP 1 pv.id
+        FROM process_values AS pv
+        INNER JOIN form_values AS fv ON
+            fv.process_value_id = pv.id
+        WHERE
+            pv.id = @p4
+            AND fv.form_id = @formId
+            AND pv.active = 1
+            AND fv.active = 1);
+
     IF (@fieldType = 'float') OR (@fieldType = 'int')
     BEGIN
         WITH uniqueFieldValuesOption AS (
@@ -50,6 +62,7 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND nv.active = 1
+                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -57,7 +70,7 @@ BEGIN
     BEGIN
         WITH uniqueFieldValuesOption AS (
             SELECT DISTINCT
-                CONVERT(NVARCHAR(48), dtv.[start]) AS uniqueValue
+                CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
             FROM date_values dtv
 		 	INNER JOIN form_form_values ffv ON
 				ffv.child_form_value_id = dtv.form_value_id
@@ -74,6 +87,7 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND dtv.active = 1
+                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -98,6 +112,7 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND tv.active = 1
+                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -122,6 +137,7 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND bv.active = 1
+                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -150,6 +166,7 @@ BEGIN
    				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
+                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END

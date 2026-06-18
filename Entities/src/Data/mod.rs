@@ -34,9 +34,10 @@ pub mod Result;
 pub mod UserCore;
 pub mod UserGroupsConfigCore;
 pub mod ViewByProcessCore;
+pub mod FieldExtensions;
 
 pub mod ConfigMapper {
-    use serde::{Deserialize, Serialize};
+    use serde::{ Deserialize, Serialize };
     use std::collections::HashMap;
     use Common::Helper::Functions::to_static_str;
 
@@ -47,15 +48,15 @@ pub mod ConfigMapper {
 
     pub fn findKeyfromMapping(
         value: &str,
-        searchmap: &HashMap<MappingKey, String>,
+        searchmap: &HashMap<MappingKey, String>
     ) -> Option<&'static str> {
         let indexOption = searchmap
             .iter()
             .enumerate()
-            .find(|&r| r.1 .1.eq(value.to_lowercase().as_str()));
+            .find(|&r| r.1.1.eq(value.to_lowercase().as_str()));
 
         if let Some(index) = indexOption {
-            let key = index.1 .0.key.clone();
+            let key = index.1.0.key.clone();
             return Some(to_static_str(key));
         }
 
@@ -64,14 +65,10 @@ pub mod ConfigMapper {
 
     pub fn findValue(
         functionname: &str,
-        searchmap: &HashMap<MappingKey, String>,
+        searchmap: &HashMap<MappingKey, String>
     ) -> Option<&'static str> {
         let result = searchmap.iter().find_map(|(key, val)| {
-            if key.key.eq(functionname) {
-                Some(to_static_str(val.clone()))
-            } else {
-                None
-            }
+            if key.key.eq(functionname) { Some(to_static_str(val.clone())) } else { None }
         });
 
         result
@@ -79,15 +76,11 @@ pub mod ConfigMapper {
 
     pub(crate) fn find_keys_for_value<'a>(
         map: &'a HashMap<MappingKey, String>,
-        value: &str,
+        value: &str
     ) -> Vec<&'a MappingKey> {
         map.iter()
             .filter_map(|(key, val)| {
-                if val.to_lowercase().eq(value.to_lowercase().as_str()) {
-                    Some(key)
-                } else {
-                    None
-                }
+                if val.to_lowercase().eq(value.to_lowercase().as_str()) { Some(key) } else { None }
             })
             .collect()
     }

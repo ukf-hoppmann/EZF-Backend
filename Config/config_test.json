@@ -4,6 +4,7 @@
     [{ "key": "GetFormListByProcessId" }, "ProcessTracker"],
     [{ "key": "GetFormFieldsByFormId" }, "ProcessTracker"],
     [{ "key": "GetRecursiveFormFieldsByFormId" }, "ProcessTracker"],
+    [{ "key": "GetFieldExtension" }, "ProcessTracker"],
     [{ "key": "GetProcessListByPatientId" }, "ProcessTracker"],
     [{ "key": "GetViewByProcessIdRowCount" }, "ProcessTracker"],
     [{ "key": "GetViewByProcessId" }, "ProcessTracker"],

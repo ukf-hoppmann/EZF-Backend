@@ -717,6 +717,7 @@ pub(crate) async fn insert_values(
             form_id,
             field_id,
             field.field_options.as_ref(),
+            &process_value_id_string,
             ctx.transaction
         ).await?;
 

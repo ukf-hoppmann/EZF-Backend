@@ -61,6 +61,7 @@ use crate::{
     ApiHelper::{
         ApiCalls::{
             getProcessListByTemplate,
+            processGetFieldExtension,
             processGetFormByFormId,
             processGetPatientCount,
             processGetPatientList,
@@ -90,13 +91,14 @@ use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use std::process::Command;
 use Common::{
-    Database::UriQueryKey,
+    Database::{ UriExtensionQueryKey, UriQueryKey },
     Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
     Logging::Logger::Log,
     Net::getUrlQueryValueByKey,
 };
 use Entities::Data::{
     Error::ErrorData,
+    FieldExtensions::FieldExtensions,
     FormCore::Form,
     PatientCore::PatientCore,
     PersistCore::PersistData,
@@ -1237,6 +1239,156 @@ pub fn getRecursiveFormById(
             recursive_pattern
         );
 
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "login_required")]
+#[function_name::named]
+#[openapi(
+    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+)]
+#[get("/getFieldExtensionTest?<query..>")]
+pub fn getFieldExtensionTest(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    query: Option<QuerySearch>
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let _ = key?;
+    Ok(redirectToApiCall(function_name!(), query))
+}
+
+#[cfg(feature = "no_login_required")]
+#[function_name::named]
+#[openapi(
+    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+)]
+#[get("/getFieldExtensionTest?<query..>")]
+pub fn getFieldExtensionTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
+    redirectToApiCall(function_name!(), query)
+}
+
+#[cfg(feature = "login_required")]
+#[function_name::named]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getFieldExtension?<query..>")]
+pub fn getFieldExtension(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>,
+    query: Option<String>
+) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
+    let token = key?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Field extension parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()]
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter.to_lowercase());
+
+        let ref form_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::FormId.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing form id parameter".to_string()))?;
+
+        let ref field_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::FieldId.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
+
+        let ref option_names = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::OptionNames.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing option name parameter".to_string()))?;
+
+        let value = getUrlQueryValueByKey(uri, &UriExtensionQueryKey::Value.to_string());
+
+        let process_value_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::ProcessValueId.to_string()
+        );
+
+        let userIdent = token.0.0.0.to_string();
+        let result = processGetFieldExtension(
+            &userIdent,
+            form_id,
+            field_id,
+            option_names,
+            value.as_ref(),
+            process_value_id.as_ref()
+        );
+        returnData = match result {
+            Ok(data) => Json(Some(data)),
+            Err(_) => Json(None),
+        };
+    }
+
+    Ok(returnData)
+}
+
+#[cfg(feature = "no_login_required")]
+#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[get("/getFieldExtension?<query..>")]
+pub fn getFieldExtension(
+    query: Option<String>
+) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
+    if query.is_some() {
+        Common::Logging::Logger::Log::Dump(
+            "Field extension parameter setting: {}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&query.as_ref().unwrap()]
+        );
+    }
+
+    let mut returnData = Json(None);
+
+    if let Some(filter) = query {
+        let uri = to_static_str(filter.to_lowercase());
+
+        let ref form_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::FormId.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing form id parameter".to_string()))?;
+
+        let ref field_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::FieldId.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
+
+        let ref option_names = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::OptionNames.to_string()
+        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
+
+        let value = getUrlQueryValueByKey(uri, &UriExtensionQueryKey::Value.to_string());
+
+        let process_value_id = getUrlQueryValueByKey(
+            uri,
+            &UriExtensionQueryKey::ProcessValueId.to_string()
+        );
+
+        let mainConfig = MainConfigFactory::getConfig();
+        let userIdent = mainConfig.systemuser;
+        let result = processGetFieldExtension(
+            &userIdent,
+            form_id,
+            field_id,
+            option_names,
+            value.as_ref(),
+            process_value_id.as_ref()
+        );
         returnData = match result {
             Ok(data) => Json(Some(data)),
             Err(_) => Json(None),

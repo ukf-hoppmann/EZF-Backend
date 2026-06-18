@@ -53,6 +53,7 @@ pub(crate) mod RecursiveFormFieldsByFormId;
 pub(crate) mod UserGroups;
 pub(crate) mod ViewProcessValuesByProcessId;
 pub(crate) mod ViewProcessValuesByProcessIdRowCount;
+pub(crate) mod FieldExtensionByIds;
 
 use ::Entities::{
     Data::{ FieldCore::FieldOption, FormCore::Form },
@@ -157,6 +158,7 @@ pub(crate) async fn load_unique_field_values(
     form_id: &str,
     field_id: &str,
     field_options: Option<&Vec<FieldOption>>,
+    process_value_id: &str,
     connector: &dyn Client
 ) -> Result<Option<Vec<Value>>, WeldsError> {
     let unique_field_option = match field_options {
@@ -174,10 +176,13 @@ pub(crate) async fn load_unique_field_values(
     };
 
     let result = if let Some(unique_field_option_name) = unique_field_option {
+        let expression = get_query_expression(QueryType::QueryUniqueValuesOptionResultData)?;
         Entities::UniqueFieldValues::GetUniqueFieldValues(
+            &expression,
             &form_id.to_string(),
             &field_id.to_string(),
             unique_field_option_name,
+            process_value_id,
             connector
         ).await?
     } else {
