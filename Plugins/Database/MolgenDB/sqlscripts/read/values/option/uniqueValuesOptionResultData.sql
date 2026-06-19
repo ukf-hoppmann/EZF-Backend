@@ -47,10 +47,10 @@ BEGIN
             SELECT DISTINCT
                 CONVERT(NVARCHAR(128), nv.value) AS uniqueValue
             FROM number_values nv
-		 	INNER JOIN form_form_values ffv ON
-				ffv.child_form_value_id = nv.form_value_id
 			INNER JOIN form_values fv ON
-				fv.id = ffv.child_form_value_id
+				fv.id = nv.form_value_id
+		 	LEFT JOIN form_form_values ffv ON
+				ffv.child_form_value_id = fv.id
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -58,7 +58,6 @@ BEGIN
 			WHERE
 				fv.form_id = @formId
 				AND ff.field_id = @fieldId
-				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
                 AND nv.active = 1
@@ -72,10 +71,10 @@ BEGIN
             SELECT DISTINCT
                 CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
             FROM date_values dtv
-		 	INNER JOIN form_form_values ffv ON
-				ffv.child_form_value_id = dtv.form_value_id
 			INNER JOIN form_values fv ON
-				fv.id = ffv.child_form_value_id
+				fv.id = dtv.form_value_id
+		 	LEFT JOIN form_form_values ffv ON
+				ffv.child_form_value_id = fv.id
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -83,7 +82,6 @@ BEGIN
 			WHERE
 				fv.form_id = @formId
 				AND ff.field_id = @fieldId
-				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
                 AND dtv.active = 1
@@ -97,18 +95,19 @@ BEGIN
             SELECT DISTINCT
                 tv.value AS uniqueValue
             FROM text_values tv
-		 	INNER JOIN form_form_values ffv ON
-				ffv.child_form_value_id = tv.form_value_id
 			INNER JOIN form_values fv ON
-				fv.id = ffv.child_form_value_id
+				fv.id = tv.form_value_id
+		 	LEFT JOIN form_form_values ffv ON
+				ffv.child_form_value_id = fv.id
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
 				pat.id = fv.patient_id
+			INNER JOIN process_values pv ON
+				pv.id = fv.process_value_id
 			WHERE
 				fv.form_id = @formId
 				AND ff.field_id = @fieldId
-				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
                 AND tv.active = 1
@@ -122,10 +121,10 @@ BEGIN
             SELECT DISTINCT
                 CONVERT(NVARCHAR(8), bv.value) AS uniqueValue
             FROM booolean_values bv
- 		 	INNER JOIN form_form_values ffv ON
-				ffv.child_form_value_id = bv.form_value_id
-			INNER JOIN form_values fv ON
-				fv.id = ffv.child_form_value_id
+ 			INNER JOIN form_values fv ON
+				fv.id = bv.form_value_id
+		 	LEFT JOIN form_form_values ffv ON
+				ffv.child_form_value_id = fv.id
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -133,7 +132,6 @@ BEGIN
 			WHERE
 				fv.form_id = @formId
 				AND ff.field_id = @fieldId
-				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
                 AND bv.active = 1
@@ -149,11 +147,11 @@ BEGIN
             FROM enum_values ev
             INNER JOIN enum_options eo ON
             	eo.id = ev.enum_id
- 		 	INNER JOIN form_form_values ffv ON
+ 		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = ev.form_value_id
 			INNER JOIN form_values fv ON
-				fv.id = ffv.child_form_value_id
-				AND fv.id = ev.form_value_id
+				(fv.id = ffv.child_form_value_id
+				OR fv.id = ev.form_value_id)
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -163,7 +161,6 @@ BEGIN
                 AND eo.field_id = @fieldId
                 AND eo.active = 1
                 AND ev.active = 1
-   				AND ffv.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
