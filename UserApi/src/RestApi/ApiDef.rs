@@ -94,7 +94,7 @@ use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
     Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
     Logging::Logger::Log,
-    Net::getUrlQueryValueByKey,
+    Net::{ getUrlQueryValueByKey, getUrlQueryValueByKeySeperatly },
 };
 use Entities::Data::{
     Error::ErrorData,
@@ -1312,7 +1312,10 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::OptionNames.to_string()
         ).ok_or_else(|| NetworkResponse::BadRequest("Missing option name parameter".to_string()))?;
 
-        let value = getUrlQueryValueByKey(uri, &UriExtensionQueryKey::Value.to_string());
+        let value = getUrlQueryValueByKeySeperatly(
+            &filter,
+            &UriExtensionQueryKey::Value.to_string()
+        );
 
         let process_value_id = getUrlQueryValueByKey(
             uri,
@@ -1372,7 +1375,10 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::OptionNames.to_string()
         ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
 
-        let value = getUrlQueryValueByKey(uri, &UriExtensionQueryKey::Value.to_string());
+        let value = getUrlQueryValueByKeySeperatly(
+            &filter,
+            &UriExtensionQueryKey::Value.to_string()
+        );
 
         let process_value_id = getUrlQueryValueByKey(
             uri,
