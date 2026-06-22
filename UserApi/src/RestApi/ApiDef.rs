@@ -253,19 +253,23 @@ pub fn getAuthorize(
 }
 
 #[cfg(feature = "login_required")]
-#[post("/redirect", format = "form", data = "<id_token>")]
-pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Redirector {
+#[get("/redirect")]
+pub fn getRedirect(cookies: &rocket::http::CookieJar<'_>) -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
     let mut redirectUri = mainConfig.redirectafterlogin;
     redirectUri = format!("{}?firstName=undefined&lastName=undefined", redirectUri);
 
-    let cookie = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Login(
-        id_token,
-        cookies,
-        &mainConfig.oiaudienceid
+    let id_token = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::ReadLdapToken(
+        &mainConfig.oildaptoken
     );
 
-    if cookie.is_some() {
+    if id_token.is_some() {
+        let cookie = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Login(
+            id_token.as_ref().unwrap(),
+            cookies,
+            &mainConfig.oiaudienceid
+        );
+
         let regex = r"(S-\d(?:-\d+)+)(?:(?:;|%3B)([^;]*?))?(?:;|$)";
 
         let mut encodedSessionId = String::new();

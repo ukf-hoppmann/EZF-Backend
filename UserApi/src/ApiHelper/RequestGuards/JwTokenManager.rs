@@ -203,6 +203,11 @@ impl JwTokenManager {
         Value::Null
     }
 
+    fn readOiLdapToken(&mut self, endpoint: &str) -> Option<String> {
+        let result = self.readoiconfig(endpoint);
+        result.as_str().map(|s| s.to_string())
+    }
+
     fn saveOiConfig(&mut self, endpoint: &str) -> bool {
         let result = self.readoiconfig(endpoint);
         self.oiconfig = result;
@@ -412,6 +417,12 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
         jwtManager.logout(token, cookies, audienceId)
+    }
+
+    pub(crate) fn ReadLdapToken(endpoint: &str) -> Option<String> {
+        let s = getInstance();
+        let mut jwtManager = s.inner.lock().unwrap();
+        jwtManager.readOiLdapToken(endpoint)
     }
 
     pub(crate) fn HasValidUserGroup(
