@@ -36,7 +36,7 @@ pub(crate) async fn GetUniqueFieldValues(
     unique_field_option_name: &str,
     process_value_id: &str,
     connector: &dyn Client
-) -> anyhow::Result<Option<Vec<Value>>, WeldsError> {
+) -> anyhow::Result<Option<Vec<(String, Value)>>, WeldsError> {
     let valueVec = fetchDataAsync::<UniqueFieldValuesOption>(
         sql_expression,
         &[
@@ -58,57 +58,84 @@ pub(crate) async fn GetUniqueFieldValues(
                 .map_err(|_| WeldsError::RowNowFound)?;
 
             let v = match field_type {
-                KindOfFieldType::Unknown | KindOfFieldType::FORM => { Value::Null }
-                KindOfFieldType::ENUM => { Value::String(field_result.uniqueValue.clone()) }
-                KindOfFieldType::STR => { Value::String(field_result.uniqueValue.clone()) }
+                KindOfFieldType::Unknown | KindOfFieldType::FORM => {
+                    (String::default(), Value::Null)
+                }
+                KindOfFieldType::ENUM => {
+                    (
+                        field_result.formValueId.clone(),
+                        Value::String(field_result.uniqueValue.clone()),
+                    )
+                }
+                KindOfFieldType::STR => {
+                    (
+                        field_result.formValueId.clone(),
+                        Value::String(field_result.uniqueValue.clone()),
+                    )
+                }
                 KindOfFieldType::BOOL => {
-                    Value::Bool(
-                        field_result.uniqueValue
-                            .parse::<bool>()
-                            .map_err(|_| WeldsError::RowNowFound)?
+                    (
+                        field_result.formValueId.clone(),
+                        Value::Bool(
+                            field_result.uniqueValue
+                                .parse::<bool>()
+                                .map_err(|_| WeldsError::RowNowFound)?
+                        ),
                     )
                 }
                 KindOfFieldType::INTEGER => {
-                    Value::from(
-                        field_result.uniqueValue
-                            .parse::<i64>()
-                            .map_err(|_| WeldsError::RowNowFound)?
+                    (
+                        field_result.formValueId.clone(),
+                        Value::from(
+                            field_result.uniqueValue
+                                .parse::<i64>()
+                                .map_err(|_| WeldsError::RowNowFound)?
+                        ),
                     )
                 }
                 KindOfFieldType::FLOAT => {
-                    Value::from(
-                        field_result.uniqueValue
-                            .parse::<f64>()
-                            .map_err(|_| WeldsError::RowNowFound)?
+                    (
+                        field_result.formValueId.clone(),
+                        Value::from(
+                            field_result.uniqueValue
+                                .parse::<f64>()
+                                .map_err(|_| WeldsError::RowNowFound)?
+                        ),
                     )
                 }
                 KindOfFieldType::DATE => {
-                    if
-                        let Ok(date_time) = chrono::NaiveDateTime::parse_from_str(
-                            field_result.uniqueValue.as_str(),
-                            "%Y-%m-%d %H:%M:%S"
-                        )
-                    {
-                        Value::from(date_time.date().to_string())
-                    } else {
-                        Value::Null
-                    }
+                    (
+                        field_result.formValueId.clone(),
+                        if
+                            let Ok(date_time) = chrono::NaiveDateTime::parse_from_str(
+                                field_result.uniqueValue.as_str(),
+                                "%Y-%m-%d %H:%M:%S"
+                            )
+                        {
+                            Value::from(date_time.date().to_string())
+                        } else {
+                            Value::Null
+                        },
+                    )
                 }
                 KindOfFieldType::DATETIME => {
-                    if
-                        let Ok(date_time) = chrono::NaiveDateTime::parse_from_str(
-                            field_result.uniqueValue.as_str(),
-                            "%Y-%m-%d"
-                        )
-                    {
-                        Value::from(date_time.to_string())
-                    } else {
-                        Value::Null
-                    }
+                    (
+                        field_result.formValueId.clone(),
+                        if
+                            let Ok(date_time) = chrono::NaiveDateTime::parse_from_str(
+                                field_result.uniqueValue.as_str(),
+                                "%Y-%m-%d"
+                            )
+                        {
+                            Value::from(date_time.to_string())
+                        } else {
+                            Value::Null
+                        },
+                    )
                 }
             };
 
-            if v != Value::Null {
+            if v.1 != Value::Null {
                 unique_values.push(v);
             }
         }

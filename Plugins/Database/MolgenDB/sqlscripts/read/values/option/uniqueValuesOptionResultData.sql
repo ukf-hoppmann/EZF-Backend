@@ -29,23 +29,13 @@ BEGIN
         WHERE
             id = @fieldId
             AND active = 1);
-    
-    SET @saveProcessValueId =
-        (SELECT TOP 1 pv.id
-        FROM process_values AS pv
-        INNER JOIN form_values AS fv ON
-            fv.process_value_id = pv.id
-        WHERE
-            pv.id = @p4
-            AND fv.form_id = @formId
-            AND pv.active = 1
-            AND fv.active = 1);
 
     IF (@fieldType = 'float') OR (@fieldType = 'int')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT DISTINCT
-                CONVERT(NVARCHAR(128), nv.value) AS uniqueValue
+            SELECT
+                fv.id AS formValueId
+                , CONVERT(NVARCHAR(128), nv.value) AS uniqueValue
             FROM number_values nv
 			INNER JOIN form_values fv ON
 				fv.id = nv.form_value_id
@@ -63,13 +53,14 @@ BEGIN
                 AND nv.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
-            SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'date') OR (@fieldType = 'datetime')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT DISTINCT
-                CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
+            SELECT
+                fv.id AS formValueId
+                , CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
             FROM date_values dtv
 			INNER JOIN form_values fv ON
 				fv.id = dtv.form_value_id
@@ -87,13 +78,14 @@ BEGIN
                 AND dtv.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
-            SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'str')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT DISTINCT
-                tv.value AS uniqueValue
+            SELECT
+                fv.id AS formValueId
+                , tv.value AS uniqueValue
             FROM text_values tv
 			INNER JOIN form_values fv ON
 				fv.id = tv.form_value_id
@@ -113,13 +105,14 @@ BEGIN
                 AND tv.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
-            SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'bool')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT DISTINCT
-                CONVERT(NVARCHAR(8), bv.value) AS uniqueValue
+            SELECT
+                fv.id AS formValueId
+                , CONVERT(NVARCHAR(8), bv.value) AS uniqueValue
             FROM booolean_values bv
  			INNER JOIN form_values fv ON
 				fv.id = bv.form_value_id
@@ -137,13 +130,14 @@ BEGIN
                 AND bv.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
-            SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'enum')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT DISTINCT
-                ev.enum_id AS uniqueValue
+            SELECT
+                fv.id AS formValueId
+                , ev.enum_id AS uniqueValue
             FROM enum_values ev
             INNER JOIN enum_options eo ON
             	eo.id = ev.enum_id
@@ -165,6 +159,6 @@ BEGIN
 				AND ff.active = 1
                 AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
-            SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
 END

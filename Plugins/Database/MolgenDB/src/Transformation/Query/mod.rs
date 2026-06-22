@@ -160,7 +160,7 @@ pub(crate) async fn load_unique_field_values(
     field_options: Option<&Vec<FieldOption>>,
     process_value_id: &str,
     connector: &dyn Client
-) -> Result<Option<Vec<Value>>, WeldsError> {
+) -> Result<Option<Vec<(String, Value)>>, WeldsError> {
     let unique_field_option = match field_options {
         Some(options) => {
             let option_name = crate::InternalData::KindOfOptionType::UNIQUE_FIELDVALUE
