@@ -178,6 +178,7 @@ impl OdbcSupportedType for InitialCreatedAtResultData {
 #[welds(table = "uniqueFieldValuesOption")]
 pub(crate) struct UniqueFieldValuesOption {
     #[welds(primary_key)]
+    pub formValueId: String,
     pub uniqueValue: String,
     pub fieldType: String,
 }
@@ -191,9 +192,12 @@ impl OdbcSupportedType for UniqueFieldValuesOption {
         for i in 1..cols + 1 {
             match i {
                 1 => {
-                    this.uniqueValue = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
+                    this.uniqueValue = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
                     this.fieldType = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),

@@ -16,27 +16,27 @@ use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
-use crate::DataAccess::SqlAssets::get_write_expression;
+use crate::{
+    DataAccess::SqlAssets::get_write_expression,
+    Transformation::Write::Entities::reduced_unique_values,
+};
 
 pub(crate) async fn SetIntValue(
     formValueId: &str,
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<Value>>,
+    unique_values: Option<&Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(intValue) = value.as_i64() {
-        let can_persist = match unique_values {
-            Some(unique_values) => {
-                unique_values
-                    .into_iter()
-                    .find(|s| { s.as_i64().unwrap() == intValue })
-                    .is_none()
-            }
-            None => true,
-        };
+        let reduced_unique_value = reduced_unique_values(formValueId, unique_values);
+
+        let can_persist = reduced_unique_value
+            .iter()
+            .find(|s| { s.1.as_i64().unwrap() == intValue })
+            .is_none();
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;
@@ -66,20 +66,17 @@ pub(crate) async fn SetFloatValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<Value>>,
+    unique_values: Option<&Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(floatValue) = value.as_f64() {
-        let can_persist = match unique_values {
-            Some(unique_values) => {
-                unique_values
-                    .into_iter()
-                    .find(|s| { s.as_f64().unwrap() == floatValue })
-                    .is_none()
-            }
-            None => true,
-        };
+        let reduced_unique_value = reduced_unique_values(formValueId, unique_values);
+
+        let can_persist = reduced_unique_value
+            .iter()
+            .find(|s| { s.1.as_f64().unwrap() == floatValue })
+            .is_none();
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;

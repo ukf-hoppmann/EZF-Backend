@@ -140,7 +140,7 @@ pub(crate) async fn create_field_externsions(
                                 .iter()
                                 .enumerate()
                                 .find(|e| {
-                                    let value_str = match e.1 {
+                                    let value_str = match &e.1.1 {
                                         Value::String(s) => s.clone(),
                                         Value::Number(n) => {
                                             if n.is_i64() {
@@ -168,7 +168,17 @@ pub(crate) async fn create_field_externsions(
                             }
                         }
                     }
-                    field_extensions.unique_field_values = unique_values;
+                    field_extensions.unique_field_values = Some(
+                        unique_values
+                            .iter()
+                            .map(|s|
+                                s
+                                    .iter()
+                                    .map(|k| k.1.clone())
+                                    .collect::<Value>()
+                            )
+                            .collect::<_>()
+                    );
                 }
             }
             _ => {
