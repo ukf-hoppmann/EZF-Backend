@@ -88,6 +88,7 @@ use crate::{
 };
 use rocket::{ get, options, post, serde::json::Json };
 use rocket_okapi::openapi;
+use rust_embed::{ RustEmbed };
 use schemars::JsonSchema;
 use std::process::Command;
 use Common::{
@@ -114,12 +115,42 @@ use Infrastructure::{
     },
     MainSetup::MainConfigFactory,
 };
+use rocket::form::{ FromForm };
+use rocket::response::content::RawHtml;
 
+#[derive(RustEmbed)]
+#[folder = "assets/"]
+struct QueryAssets;
+
+fn read_asset<'r, T: RustEmbed>(path: &str) -> Option<String> {
+    T::get(path).and_then(|resource| { String::from_utf8(resource.data.into_owned()).ok() })
+}
+
+const REDIRECT_HTML: &str = "redirect.html";
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
 
 #[derive(Default, rocket::form::FromForm, JsonSchema)]
 pub struct QuerySearch {
     pub(crate) testparams: String,
+}
+#[derive(Debug, FromForm)]
+pub struct FragmentParams {
+    pub state: Option<String>,
+    pub session_state: Option<String>,
+    pub iss: Option<String>,
+    pub access_token: Option<String>,
+    pub token_type: Option<String>,
+    pub expires_in: Option<u64>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+#[derive(Clone, rocket::form::FromForm, JsonSchema)]
+pub struct OidcConfig {
+    pub keycloak_base: String, // z. B. "https://keycloak.example.com"
+    pub realm: String, // z. B. "myrealm"
+    pub client_id: String, // z. B. "my-rust-backend"
+    pub client_secret: String, // aus Keycloak Client Credentials
+    pub redirect_uri: String, // exakt wie in Keycloak konfiguriert
 }
 
 fn table_validation(query: &'static str) -> Result<(), NetworkResponse> {
@@ -253,19 +284,64 @@ pub fn getAuthorize(
 }
 
 #[cfg(feature = "login_required")]
+#[function_name::named]
+#[get("/authorized")]
+pub fn authorized() -> Result<Redirector, NetworkResponse> {
+    let mainConfig = MainConfigFactory::getConfig();
+    let firstname = urlencoding::encode("Georg").to_string();
+    let lastname = urlencoding::encode("Kohnke").to_string();
+
+    let url = format!(
+        "{}?firstName={}&lastName={}",
+        mainConfig.redirectafterlogin,
+        &firstname,
+        &lastname
+    );
+
+    Ok(Redirector::to(url))
+}
+
+#[cfg(feature = "login_required")]
 #[get("/redirect")]
-pub fn getRedirect(cookies: &rocket::http::CookieJar<'_>) -> Redirector {
+pub(crate) async fn redirect() -> RawHtml<String> {
+    RawHtml(
+        read_asset::<QueryAssets>(REDIRECT_HTML).unwrap_or_else(||
+            "<p>Redirect HTML not found</p>".to_string()
+        )
+    )
+}
+
+#[cfg(feature = "login_required")]
+#[post("/redirect/fragment", data = "<params>")]
+pub(crate) async fn redirect_fragment(
+    cookies: &rocket::http::CookieJar<'_>,
+    params: rocket::form::Form<FragmentParams>
+) -> Result<Redirector, NetworkResponse> {
+    let params = params.into_inner();
+
+    if let Some(error) = params.error {
+        return Err(
+            NetworkResponse::BadRequest(
+                format!("Keycloak error: {}, description: {:?}", error, params.error_description)
+            )
+        );
+    }
+
+    let id_token = params.access_token.ok_or_else(|| {
+        NetworkResponse::BadRequest("Missing access_token".to_string())
+    })?;
+
+    let state = params.state.ok_or_else(|| {
+        NetworkResponse::BadRequest("Missing state".to_string())
+    })?;
+
     let mainConfig = MainConfigFactory::getConfig();
     let mut redirectUri = mainConfig.redirectafterlogin;
     redirectUri = format!("{}?firstName=undefined&lastName=undefined", redirectUri);
 
-    let id_token = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::ReadLdapToken(
-        &mainConfig.oildaptoken
-    );
-
-    if id_token.is_some() {
+    if !id_token.is_empty() && !state.is_empty() {
         let cookie = crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory::Login(
-            id_token.as_ref().unwrap(),
+            &id_token,
             cookies,
             &mainConfig.oiaudienceid
         );
@@ -323,7 +399,7 @@ pub fn getRedirect(cookies: &rocket::http::CookieJar<'_>) -> Redirector {
         }
     }
 
-    Redirector::to(redirectUri)
+    Ok(Redirector::to(redirectUri))
 }
 
 #[cfg(feature = "login_required")]

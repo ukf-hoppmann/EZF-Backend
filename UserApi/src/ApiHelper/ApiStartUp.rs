@@ -26,7 +26,7 @@
 //! This module is intended to be used as part of the API server startup process, abstracting away
 //! the details of route registration, configuration, and middleware integration.
 use super::ApiFairings::ApiCors;
-use crate::RestApi::ApiDef;
+use crate::RestApi::ApiDef::{ self, OidcConfig };
 use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::openapi_get_routes;
 #[cfg(feature = "swagger")]
@@ -125,16 +125,28 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
     let apiThread = Some(
         thread::spawn(move || {
-            rocket::tokio::runtime::Builder
+            // TODO GK: Add proper configuration for OIDC, possibly from environment variables or a config file
+            let oidc_config = OidcConfig {
+                keycloak_base: "https://keycloak.localhost".to_string(),
+                realm: "ldap-test".to_string(),
+                client_id: "ezf-backend".to_string(),
+                client_secret: "qxpXVvONEJyXNPQXNgfFfUefveC0KOL1".to_string(),
+                redirect_uri: "https://localhost/redirect".to_string(),
+            };
+
+            let runtime = rocket::tokio::runtime::Builder
                 ::new_current_thread()
                 .worker_threads(rocketConfig.workers)
                 .thread_name(threadName)
                 .enable_all()
                 .build()
-                .expect(&format!("Creation of thread {} failed", threadName))
-                .block_on(async move {
-                    let _ = preapreRocketRestApi(rocketConfig, routesMap).launch().await;
-                });
+                .expect(&format!("Creation of thread {} failed", threadName));
+
+            runtime.block_on(async move {
+                let _ = preapreRocketRestApi(rocketConfig, routesMap)
+                    .manage(oidc_config)
+                    .launch().await;
+            });
         })
     );
 
@@ -192,7 +204,9 @@ pub fn preapreRocketRestApi(
     let mut api = rocket::custom(config);
     #[cfg(feature = "login_required")]
     {
-        api = api.mount("/", routes![ApiDef::getRedirect]);
+        api = api.mount("/", routes![ApiDef::redirect]);
+        api = api.mount("/", routes![ApiDef::authorized]);
+        api = api.mount("/", routes![ApiDef::redirect_fragment]);
         api = api.mount("/", routes![ApiDef::getAuthorize]);
     }
     api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);

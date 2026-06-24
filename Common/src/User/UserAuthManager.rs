@@ -92,41 +92,35 @@ impl UserAuthManager {
         audienceId: &str,
         publickey: &str
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
-        let splitter = jwt.split_once('=');
         let mut signature = None;
-        if splitter.is_some() {
-            let TOKEN = splitter.unwrap().1;
-            match decode_header(TOKEN) {
-                Ok(_header) => {
-                    // Die Signatur ist im dritten Teil des Tokens
-                    let parts: Vec<&str> = jwt.split('.').collect();
-                    if parts.len() == 3 {
-                        let signature_b64 = parts[2];
-                        // Base64 decode der Signatur
-                        match general_purpose::URL_SAFE_NO_PAD.decode(signature_b64) {
-                            Ok(signature_bytes) => {
-                                // Optional: Signatur in hex anzeigen
-                                let signature_hex_str: String = signature_bytes
-                                    .iter()
-                                    .map(|byte| format!("{:02x}", byte))
-                                    .collect();
-                                signature = Some(signature_hex_str);
-                            }
-                            Err(e) => {
-                                return Err(ErrorKind::Base64(e));
-                            }
+        match decode_header(jwt) {
+            Ok(_header) => {
+                // Die Signatur ist im dritten Teil des Tokens
+                let parts: Vec<&str> = jwt.split('.').collect();
+                if parts.len() == 3 {
+                    let signature_b64 = parts[2];
+                    // Base64 decode der Signatur
+                    match general_purpose::URL_SAFE_NO_PAD.decode(signature_b64) {
+                        Ok(signature_bytes) => {
+                            // Optional: Signatur in hex anzeigen
+                            let signature_hex_str: String = signature_bytes
+                                .iter()
+                                .map(|byte| format!("{:02x}", byte))
+                                .collect();
+                            signature = Some(signature_hex_str);
+                        }
+                        Err(e) => {
+                            return Err(ErrorKind::Base64(e));
                         }
                     }
                 }
-                Err(e) => {
-                    return Err(e.into_kind());
-                }
             }
-
-            return UserAuthManager::validator(TOKEN, audienceId, signature.as_ref(), publickey);
+            Err(e) => {
+                return Err(e.into_kind());
+            }
         }
 
-        Err(ErrorKind::InvalidToken)
+        return UserAuthManager::validator(jwt, audienceId, signature.as_ref(), publickey);
     }
 
     fn validator(

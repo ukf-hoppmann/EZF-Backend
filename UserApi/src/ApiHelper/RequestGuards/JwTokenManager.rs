@@ -46,6 +46,7 @@
 use chrono::{ Duration, Utc };
 use jsonwebtoken::TokenData;
 use rocket::{ http::{ Cookie, CookieJar, SameSite }, time::OffsetDateTime };
+use serde::Deserialize;
 use serde_json::Value;
 use std::{ collections::HashMap, path::PathBuf };
 use uuid::Uuid;
@@ -57,6 +58,30 @@ use Common::{
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
+
+#[derive(Default, Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LdapToken {
+    #[serde(rename = "access_token")]
+    pub access_token: String,
+    #[serde(rename = "expires_in")]
+    pub expires_in: i64,
+    #[serde(rename = "refresh_expires_in")]
+    pub refresh_expires_in: i64,
+    #[serde(rename = "refresh_token")]
+    pub refresh_token: String,
+    #[serde(rename = "token_type")]
+    pub token_type: String,
+    #[serde(rename = "id_token")]
+    pub id_token: String,
+    #[serde(rename = "not-before-policy")]
+    pub not_before_policy: i64,
+    pub scope: String,
+    #[serde(rename = "refresh_token_expires_in")]
+    pub refresh_token_expires_in: i64,
+    pub resource: String,
+    pub access_token_expiration: i64,
+}
 
 #[derive(Debug, Default)]
 struct JwTokenManager {
@@ -127,33 +152,39 @@ impl IAuthorize for JwTokenManager {
         result
     }
 
-    fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool {
+    fn saveOiPublicKey(&mut self, header: &str, token: &str, keys: (&str, &str)) -> bool {
         let endpoint = self.oiconfig[keys.0].as_str().unwrap().to_string();
-        let json = self.readoiconfig(&endpoint);
-        let object = json.as_object().unwrap();
-        let foundOuter = object
-            .iter()
-            .enumerate()
-            .find(|s| {
-                let arr = s.1.1.as_array().unwrap().clone();
-                let foundInner = arr
-                    .iter()
-                    .enumerate()
-                    .find(|t| {
-                        let object = t.1.as_object().unwrap();
-                        object.contains_key(keys.1) && object[keys.1].is_array()
-                    });
-                let result = foundInner.is_some();
-                if result {
-                    let object = foundInner.unwrap().1.as_object().unwrap();
-                    let x5cArray = object[keys.1].as_array().unwrap().clone();
-                    let x5c = x5cArray.first().unwrap().as_str().unwrap();
-                    self.oipublickey = x5c.to_string();
-                }
-                result
-            });
+        let valueOption = self.readoiconfig::<Value>(header, token, &endpoint);
+        let result = if let Some(json) = valueOption {
+            let object = json.as_object().unwrap();
+            let foundOuter = object
+                .iter()
+                .enumerate()
+                .find(|s| {
+                    let arr = s.1.1.as_array().unwrap().clone();
+                    let foundInner = arr
+                        .iter()
+                        .enumerate()
+                        .find(|t| {
+                            let object = t.1.as_object().unwrap();
+                            object.contains_key(keys.1) && object[keys.1].is_array()
+                        });
+                    let result = foundInner.is_some();
+                    if result {
+                        let object = foundInner.unwrap().1.as_object().unwrap();
+                        let x5cArray = object[keys.1].as_array().unwrap().clone();
+                        let x5c = x5cArray.first().unwrap().as_str().unwrap();
+                        self.oipublickey = x5c.to_string();
+                    }
+                    result
+                });
 
-        foundOuter.is_some()
+            foundOuter.is_some()
+        } else {
+            false
+        };
+
+        result
     }
 }
 
@@ -170,7 +201,9 @@ impl JwTokenManager {
         )
     }
 
-    fn readoiconfig(&mut self, endpoint: &str) -> Value {
+    fn readoiconfig<T>(&mut self, header: &str, token: &str, endpoint: &str) -> Option<T>
+        where T: for<'a> Deserialize<'a> + std::fmt::Debug
+    {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
 
@@ -179,8 +212,8 @@ impl JwTokenManager {
                 path.as_os_str().to_str().unwrap(),
                 endpoint,
                 false,
-                "",
-                Common::Net::SecureHttp::JSONHEADER,
+                token,
+                header,
                 "",
                 "",
                 false,
@@ -191,26 +224,23 @@ impl JwTokenManager {
             Some(response)
         });
 
-        if let Some(response) = responseResult {
+        if let Some(response) = responseResult.as_ref() {
             if response.issuccessstatuscode {
-                let res = serde_json::from_str::<Value>(&response.result);
+                let res = serde_json::from_str::<T>(response.result.as_str());
                 if let Ok(json) = res {
-                    return json;
+                    return Some(json);
                 }
             }
         }
 
-        Value::Null
+        None
     }
 
-    fn readOiLdapToken(&mut self, endpoint: &str) -> Option<String> {
-        let result = self.readoiconfig(endpoint);
-        result.as_str().map(|s| s.to_string())
-    }
-
-    fn saveOiConfig(&mut self, endpoint: &str) -> bool {
-        let result = self.readoiconfig(endpoint);
-        self.oiconfig = result;
+    fn saveOiConfig(&mut self, header: &str, token: &str, endpoint: &str) -> bool {
+        let result = self.readoiconfig::<Value>(header, token, endpoint);
+        if let Some(oiconfig) = result.as_ref() {
+            self.oiconfig = oiconfig.clone();
+        }
         !self.oiconfig.is_null()
     }
 
@@ -218,9 +248,9 @@ impl JwTokenManager {
         let mut cookieValue = None;
         let mainConfig = MainConfigFactory::getConfig();
 
-        if self.saveOiConfig(&mainConfig.oiconfiguration) {
+        if self.saveOiConfig(Common::Net::SecureHttp::JSONHEADER, "", &mainConfig.oiconfiguration) {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
-            if self.saveOiPublicKey(keys) {
+            if self.saveOiPublicKey(Common::Net::SecureHttp::JSONHEADER, "", keys) {
                 Common::Logging::Logger::Log::Dump(
                     "Public key: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
@@ -230,102 +260,112 @@ impl JwTokenManager {
             }
         }
 
-        let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
-        if let Ok(jwt) = jwtResult.as_ref() {
-            let sid = self.GetSid(jwt, &mainConfig.oisidkey);
-            let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
-            let userident = self.CreateIdentifier(jwt, &mainConfig.oiuserkeys);
+        let result = self.readoiconfig::<LdapToken>("", token, &mainConfig.oildaptoken);
+        if let Some(ldap_token) = result.as_ref() {
+            let ref jwt = ldap_token.id_token;
 
-            // Create a cookie with the session ID
-            let doamin = match mainConfig.domain {
-                Some(doamin) => doamin,
-                None => "localhost".to_string(),
-            };
+            let jwtResult = UserAuthManager::decoder(jwt, audienceId, &self.oipublickey);
+            if let Ok(jwt) = jwtResult.as_ref() {
+                let sid = self.GetSid(jwt, &mainConfig.oisidkey);
+                let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
+                let userident = self.CreateIdentifier(jwt, &mainConfig.oiuserkeys);
 
-            let firstlastName = self.CreateUserFirstLastName(&jwt, &mainConfig.oiuserkeys);
-            let cookieSessionValue = format!(
-                "{};{};{}",
-                sid.to_string(),
-                firstlastName.0,
-                firstlastName.1
-            );
+                // Create a cookie with the session ID
+                let doamin = match mainConfig.domain {
+                    Some(doamin) => doamin,
+                    None => "localhost".to_string(),
+                };
 
-            let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
-            // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
-            let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
-            let ref cookie = Cookie::build((
-                Common::User::SESSIONID.to_lowercase(),
-                cookieSessionValue,
-            ))
-                .same_site(SameSite::Lax)
-                .domain(doamin)
-                .secure(mainConfig.secureCookie)
-                .http_only(mainConfig.httpOnlyCookie)
-                .expires(d_offset)
-                .build();
-
-            cookies.add(cookie.clone());
-
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[&format!("\x1b[34m{:?}\x1b[0m", cookie)]
-            );
-
-            // !!this is a temporary solution for a simple user management (GKO)
-            // now should be implemented by keycloak request
-            let mut result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
-            if !result {
-                cookies.remove(cookie.clone());
-                cookieValue = None;
-            }
-
-            if result {
-                let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
-                    &userident,
-                    &userAsJson,
-                    false
+                let firstlastName = self.CreateUserFirstLastName(&jwt, &mainConfig.oiuserkeys);
+                let cookieSessionValue = format!(
+                    "{};{};{}",
+                    sid.to_string(),
+                    firstlastName.0,
+                    firstlastName.1
                 );
 
-                result = persistingResult.is_ok();
+                let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
+                // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
+                let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
+                let ref cookie = Cookie::build((
+                    Common::User::SESSIONID.to_lowercase(),
+                    cookieSessionValue,
+                ))
+                    .same_site(SameSite::Lax)
+                    .domain(doamin)
+                    .secure(mainConfig.secureCookie)
+                    .http_only(mainConfig.httpOnlyCookie)
+                    .expires(d_offset)
+                    .build();
+
+                cookies.add(cookie.clone());
+
+                Common::Logging::Logger::Log::Dump(
+                    "{}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Info,
+                    &[&format!("\x1b[34m{:?}\x1b[0m", cookie)]
+                );
+
+                // !!this is a temporary solution for a simple user management (GKO)
+                // now should be implemented by keycloak request
+                let mut result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
                 if !result {
+                    cookies.remove(cookie.clone());
+                    cookieValue = None;
+                }
+
+                if result {
+                    let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
+                        &userident,
+                        &userAsJson,
+                        false
+                    );
+
+                    result = persistingResult.is_ok();
+                    if !result {
+                        Common::Logging::Logger::Log::Dump(
+                            "Authorization error: {}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Error,
+                            &[&persistingResult.err().unwrap().userMessage]
+                        );
+                    }
+                    result = result && self.addToken(&sid, token);
+                    if result {
+                        cookieValue = Some(cookie.value().to_string());
+
+                        let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
+                        Common::Logging::Logger::Log::Dump(
+                            "User login: {}",
+                            Common::Logging::LogConstants::LOGGERDEF,
+                            log::LevelFilter::Info,
+                            &[
+                                &format!(
+                                    "\x1b[31m{}\x1b[0m",
+                                    jwt.claims[params[1]].as_str().unwrap()
+                                ),
+                            ]
+                        );
+                    }
+                } else {
                     Common::Logging::Logger::Log::Dump(
                         "Authorization error: {}",
                         Common::Logging::LogConstants::LOGGERDEF,
                         log::LevelFilter::Error,
-                        &[&persistingResult.err().unwrap().userMessage]
+                        &[&"No valid user group found".to_string()]
                     );
-                }
-                result = result && self.addToken(&sid, token);
-                if result {
-                    cookieValue = Some(cookie.value().to_string());
 
-                    let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-                    Common::Logging::Logger::Log::Dump(
-                        "User login: {}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[&format!("\x1b[31m{}\x1b[0m", jwt.claims[params[1]].as_str().unwrap())]
-                    );
+                    self.logout(token, cookies, audienceId);
                 }
             } else {
                 Common::Logging::Logger::Log::Dump(
-                    "Authorization error: {}",
+                    "JWT decode error: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&"No valid user group found".to_string()]
+                    &[&format!("{:?}", jwtResult.err().unwrap())]
                 );
-
-                self.logout(token, cookies, audienceId);
             }
-        } else {
-            Common::Logging::Logger::Log::Dump(
-                "JWT decode error: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&format!("{:?}", jwtResult.err().unwrap())]
-            );
         }
 
         cookieValue
@@ -417,12 +457,6 @@ pub(crate) mod JwTokenFactory {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
         jwtManager.logout(token, cookies, audienceId)
-    }
-
-    pub(crate) fn ReadLdapToken(endpoint: &str) -> Option<String> {
-        let s = getInstance();
-        let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.readOiLdapToken(endpoint)
     }
 
     pub(crate) fn HasValidUserGroup(

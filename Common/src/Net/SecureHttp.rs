@@ -55,7 +55,7 @@
 ///
 /// - `combine`: Likely a function or macro used for combining or processing data.
 /// - `Helper::CRLF`: A constant representing the carriage return and line feed sequence, commonly used in HTTP protocols.
-use crate::{combine, Helper::CRLF};
+use crate::{ combine, Helper::CRLF };
 use http::StatusCode;
 use serde::Deserialize;
 use substring::Substring;
@@ -188,9 +188,9 @@ impl SecureHttpResponse {
 /// Secure http helper.
 /// </summary>
 pub mod SecureHttpFactory {
-    use super::{Proxy, SecureHttpResponse};
-    use crate::Helper::Functions::{readfiletostring, to_static_str};
-    use libloading::{Library, Symbol};
+    use super::{ Proxy, SecureHttpResponse };
+    use crate::Helper::Functions::{ readfiletostring, to_static_str };
+    use libloading::{ Library, Symbol };
     use std::env;
     use std::ffi::CString;
     use std::fs;
@@ -213,14 +213,14 @@ pub mod SecureHttpFactory {
     pub async fn Get(
         path: &str,
         endpoint: &str,
-        issecured: bool,      /*= false */
-        token: &str,          /* empty */
-        header: &str,         /*= "Content-Type: application/json"*/
-        auth: &str,           /*null */
-        phrase: &'static str, /*= null */
+        issecured: bool /*= false */,
+        token: &str /* empty */,
+        header: &str /*= "Content-Type: application/json"*/,
+        auth: &str /*null */,
+        phrase: &'static str /*= null */,
         silent: bool,
         selfsignedcert: bool,
-        proxy: Option<&Proxy>,
+        proxy: Option<&Proxy>
     ) -> Option<SecureHttpResponse> {
         let mut builder = Builder::default();
         builder.append(format!("{}/{}.get", path, Uuid::new_v4().to_string()));
@@ -236,20 +236,20 @@ pub mod SecureHttpFactory {
             "GET".to_string(),
             url,
             "--output".to_string(),
-            resultfile.clone(),
+            resultfile.clone()
         ];
 
         if let Some(proxyRef) = proxy {
             arguments.push("--proxy".to_string());
             arguments.push(proxyRef.url.clone());
-        } else {
-            arguments.push("--noproxy".to_string());
-            #[cfg(target_os = "windows")]
-            arguments.push("\"\"".to_string());
-            #[cfg(target_os = "linux")]
-            arguments.push("'*'".to_string());
-            #[cfg(target_os = "macos")]
-            arguments.push("'*'".to_string());
+            // } else {
+            //     arguments.push("--noproxy".to_string());
+            //     #[cfg(target_os = "windows")]
+            //     arguments.push("\"\"".to_string());
+            //     #[cfg(target_os = "linux")]
+            //     arguments.push("'*'".to_string());
+            //     #[cfg(target_os = "macos")]
+            //     arguments.push("'*'".to_string());
         }
 
         if selfsignedcert {
@@ -279,14 +279,16 @@ pub mod SecureHttpFactory {
             arguments.push(cert.to_string());
         }
 
-        if !header.is_empty() {
+        if !header.is_empty() || !token.is_empty() {
             arguments.push("-H".to_string());
 
             builder = Builder::default();
-            builder.append(header);
+            if !header.is_empty() {
+                builder.append(format!("{} ", header));
+            }
 
             if !token.is_empty() {
-                builder.append(format!(" Authorization: {}", token));
+                builder.append(format!("Authorization: Bearer {}", token));
             }
 
             arguments.push(builder.string().unwrap());
@@ -317,15 +319,15 @@ pub mod SecureHttpFactory {
         path: &str,
         endpoint: &str,
         contentvalue: &str,
-        issecured: bool,      /*= true */
-        token: &str,          /*= null */
-        header: &str,         /*= "Content-Type: application/json"*/
-        timeout: &str,        /*= "5"*/
-        auth: &str,           /*= null*/
-        phrase: &'static str, /*= null */
+        issecured: bool /*= true */,
+        token: &str /*= null */,
+        header: &str /*= "Content-Type: application/json"*/,
+        timeout: &str /*= "5"*/,
+        auth: &str /*= null*/,
+        phrase: &'static str /*= null */,
         silent: bool,
         selfsignedcert: bool,
-        proxy: Option<&Proxy>,
+        proxy: Option<&Proxy>
     ) -> Option<SecureHttpResponse> {
         let mut builder = Builder::default();
         builder.append(format!("{}/{}.post", path, Uuid::new_v4().to_string()));
@@ -349,20 +351,20 @@ pub mod SecureHttpFactory {
             "--output".to_string(),
             resultfile.clone(),
             "--connect-timeout".to_string(),
-            timeout.to_string(),
+            timeout.to_string()
         ];
 
         if let Some(proxyRef) = proxy {
             arguments.push("--proxy".to_string());
             arguments.push(proxyRef.url.clone());
-        } else {
-            arguments.push("--noproxy".to_string());
-            #[cfg(target_os = "windows")]
-            arguments.push("\"\"".to_string());
-            #[cfg(target_os = "linux")]
-            arguments.push("'*'".to_string());
-            #[cfg(target_os = "macos")]
-            arguments.push("'*'".to_string());
+            // } else {
+            //     arguments.push("--noproxy".to_string());
+            //     #[cfg(target_os = "windows")]
+            //     arguments.push("\"\"".to_string());
+            //     #[cfg(target_os = "linux")]
+            //     arguments.push("'*'".to_string());
+            //     #[cfg(target_os = "macos")]
+            //     arguments.push("'*'".to_string());
         }
 
         if selfsignedcert {
@@ -392,14 +394,19 @@ pub mod SecureHttpFactory {
             arguments.push(cert.to_string());
         }
 
-        if !header.is_empty() {
+        if !header.is_empty() || !token.is_empty() {
             arguments.push("-H".to_string());
 
-            if !token.is_empty() {
-                arguments.push(format!("Authorization: {} {}", token, header));
-            } else {
-                arguments.push(header.to_string());
+            builder = Builder::default();
+            if !header.is_empty() {
+                builder.append(format!("{} ", header));
             }
+
+            if !token.is_empty() {
+                builder.append(format!("Authorization: Bearer {}", token));
+            }
+
+            arguments.push(builder.string().unwrap());
         }
 
         if !auth.is_empty() {
@@ -418,7 +425,7 @@ pub mod SecureHttpFactory {
     /// <param name="arguments">Base adr.</param>
     fn ProcessHttpResponse(
         resultfile: &String,
-        arguments: &Vec<String>,
+        arguments: &Vec<String>
     ) -> Option<SecureHttpResponse> {
         let mut response: Option<SecureHttpResponse> = None;
         let output = Command::new("curl")
@@ -455,7 +462,10 @@ pub mod SecureHttpFactory {
                             .map(|arg| CString::new(arg.as_str()).unwrap())
                             .collect();
 
-                        let mut p_argv: Vec<_> = cstr_argv.iter().map(|arg| arg.as_ptr()).collect();
+                        let mut p_argv: Vec<_> = cstr_argv
+                            .iter()
+                            .map(|arg| arg.as_ptr())
+                            .collect();
 
                         p_argv.push(std::ptr::null());
                         let p: *const *const c_char = p_argv.as_ptr();
