@@ -9,7 +9,7 @@
 pub mod ApiDef;
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct LogFromUx {
@@ -23,22 +23,19 @@ pub struct LogFromUx {
 #[cfg(feature = "login_required")]
 pub(crate) fn LogAuthorizedUser<'r>(
     function: &'r str,
-    token: &crate::ApiHelper::RequestGuards::JWToken::JwToken<'r>,
+    token: &crate::ApiHelper::RequestGuards::JWToken::JwToken<'r>
 ) {
     Common::Logging::Logger::Log::Dump(
         "User identifier {} for api function '{}' determined ...",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0 .0 .0,), function],
+        &[&format!("\x1b[31m{}\x1b[0m", token.0.0), function]
     );
 
     Common::Logging::Logger::Log::Dump(
         "Authorized for user: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Info,
-        &[&format!(
-            "\x1b[31m{} ({} {})\x1b[0m",
-            token.0 .1 .0, token.0 .1 .1 .0, token.0 .1 .1 .1
-        )],
+        &[&format!("\x1b[31m{} ({} {})\x1b[0m", token.0.2, token.0.3, token.0.4)]
     );
 }

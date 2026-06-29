@@ -252,8 +252,6 @@ async fn load_process_context(
         connector
     ).await?;
 
-    // TODO GKO: Here we need to push initial created at timestamp
-
     Ok(ProcessContext {
         patient_id,
         process_id,

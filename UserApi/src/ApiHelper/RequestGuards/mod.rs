@@ -16,6 +16,11 @@
 //! - `ApiUrlFunctionCaller`: Represents different API function callers, such as version information.
 //!
 //! Both enums derive common traits for ease of use and are annotated for custom derive macros.
+
+use std::path::PathBuf;
+use Common::Net::SecureHttp::SecureHttpFactory;
+use serde::Deserialize;
+
 #[cfg(feature = "login_required")]
 pub(crate) mod ApiKey;
 #[cfg(feature = "login_required")]
@@ -34,6 +39,10 @@ pub(crate) mod Urls {
             #[default]
             LoginUrl = 0x1,
             LogoutUrl = 0x2,
+            AuthUrl = 0x3,
+            LDAPTokenUrl = 0x4,
+            KCTokenUrl = 0x5,
+            ConfigUrl = 0x6,
         }
     }
 
@@ -44,4 +53,104 @@ pub(crate) mod Urls {
             VERSION = 0x1,
         }
     }
+}
+
+pub(crate) async fn post_oi_endpoint<T>(
+    path: &PathBuf,
+    url_encoded_data: Vec<String>,
+    header: &str,
+    token: &str,
+    auth: &str,
+    endpoint: &str
+) -> Option<T>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let response = SecureHttpFactory::Post(
+        path.as_os_str().to_str().unwrap(),
+        endpoint,
+        &url_encoded_data,
+        false,
+        token,
+        header,
+        "10",
+        auth,
+        "",
+        true,
+        true,
+        None
+    ).await?;
+
+    if response.issuccessstatuscode {
+        let res = serde_json::from_str::<T>(response.result.as_str());
+        if let Ok(json) = res {
+            return Some(json);
+        }
+    }
+
+    None
+}
+
+#[allow(dead_code)]
+pub(crate) fn sync_post_oi_endpoint<T>(
+    path: &PathBuf,
+    url_encoded_data: Vec<String>,
+    header: &str,
+    token: &str,
+    auth: &str,
+    endpoint: &str
+) -> Option<T>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let responseResult = async_std::task::block_on(async {
+        post_oi_endpoint::<T>(path, url_encoded_data, header, token, auth, endpoint).await
+    });
+
+    responseResult
+}
+
+pub(crate) async fn get_oi_endpoint<T>(
+    path: &PathBuf,
+    header: &str,
+    token: &str,
+    endpoint: &str
+) -> Option<T>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let response = SecureHttpFactory::Get(
+        path.as_os_str().to_str().unwrap(),
+        endpoint,
+        false,
+        token,
+        header,
+        "",
+        "",
+        true,
+        true,
+        None
+    ).await?;
+
+    if response.issuccessstatuscode {
+        let res = serde_json::from_str::<T>(response.result.as_str());
+        if let Ok(json) = res {
+            return Some(json);
+        }
+    }
+
+    None
+}
+
+#[allow(dead_code)]
+pub(crate) fn sync_get_oi_endpoint<T>(
+    path: &PathBuf,
+    header: &str,
+    token: &str,
+    endpoint: &str
+) -> Option<T>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let responseResult = async_std::task::block_on(async {
+        get_oi_endpoint::<T>(path, header, token, endpoint).await
+    });
+
+    responseResult
 }

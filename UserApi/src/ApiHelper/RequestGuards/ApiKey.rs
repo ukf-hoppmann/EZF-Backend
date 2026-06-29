@@ -48,7 +48,6 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
 
     async fn from_request(request: &'r Request<'_>) -> request::Outcome<Self, Self::Error> {
         fn isValid(key: &str) -> bool {
-            println!("WARNING: API KEY IST FIX SET TO 1234");
             return key == getMyKey();
         }
 

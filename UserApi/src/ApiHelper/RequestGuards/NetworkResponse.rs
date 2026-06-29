@@ -15,23 +15,20 @@
 /// to facilitate OpenAPI documentation generation.
 use rocket::response::Responder;
 use rocket_okapi::{
-    okapi::openapi3::Responses, r#gen::OpenApiGenerator, response::OpenApiResponderInner,
+    okapi::openapi3::Responses,
+    r#gen::OpenApiGenerator,
+    response::OpenApiResponderInner,
 };
 
 #[derive(Responder, Debug)]
 pub enum NetworkResponse {
-    #[response(status = 201)]
-    Created(String),
-    #[response(status = 400)]
-    BadRequest(String),
-    #[response(status = 401)]
-    Unauthorized(String),
-    #[response(status = 404)]
-    NotFound(String),
-    #[response(status = 407)]
-    ProxyRequired(String),
-    #[response(status = 409)]
-    Conflict(String),
+    #[response(status = 200)] Ok(String),
+    #[response(status = 201)] Created(String),
+    #[response(status = 400)] BadRequest(String),
+    #[response(status = 401)] Unauthorized(String),
+    #[response(status = 404)] NotFound(String),
+    #[response(status = 407)] ProxyRequired(String),
+    #[response(status = 409)] Conflict(String),
 }
 
 impl OpenApiResponderInner for NetworkResponse {

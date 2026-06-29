@@ -1,48 +1,59 @@
-/// `JwTokenManager` is responsible for managing JWT tokens, user authentication, and session cookies.
-/// It implements the `IAuthorize` trait, providing methods for extracting session IDs, creating user objects,
-/// generating user identifiers, validating user groups, and managing OpenID public keys. It also supports
-/// simulation of user and user group for testing purposes.
+/// # JwTokenManager
 ///
-/// # Fields
-/// - `oiconfig`: Stores the OpenID configuration as a JSON value.
-/// - `oipublickey`: The OpenID public key as a string.
-/// - `tokens`: A map of session IDs to JWT tokens.
-/// - `simulateduser`: Optionally stores a simulated user identifier for testing.
-/// - `simulatedusergroup`: Optionally stores a simulated user group for testing.
+/// A comprehensive JWT token management system that handles authentication, authorization,
+/// and token lifecycle for OpenID Connect (OIDC) integration with Keycloak.
 ///
-/// # Key Methods
-/// - `GetSid`: Extracts the session ID from a JWT.
-/// - `CreateUserObject`: Constructs a user object from JWT claims.
-/// - `CreateIdentifier`: Generates a unique identifier for the user, optionally including user group information.
-/// - `HasValidUserGroup`: Checks if the JWT contains a valid user group.
-/// - `saveOiPublicKey`: Retrieves and stores the OpenID public key.
-/// - `CreateUserFirstLastName`: Extracts the user's first and last name from JWT claims.
-/// - `isSimulatedUserGroup`: Checks if user group simulation is enabled.
-/// - `readoiconfig`: Reads OpenID configuration from a remote endpoint.
-/// - `saveOiConfig`: Loads and stores OpenID configuration.
-/// - `login`: Handles user login, session cookie creation, and user group validation.
-/// - `logout`: Handles user logout and session cleanup.
-/// - `addToken`, `removeToken`, `getToken`: Manage the session token map.
+/// ## Overview
 ///
-/// # Usage
-/// Use the `JwTokenFactory` module to interact with the singleton instance of `JwTokenManager` for login,
-/// logout, and user/session management operations.
-
-/// `JwTokenFactory` provides a singleton interface to the `JwTokenManager`.
-/// It exposes functions for logging in and out users, validating user groups,
-/// extracting user information, and retrieving tokens and public keys.
+/// This module provides JWT token validation, user authentication, and session management
+/// for API endpoints using OpenID Connect standards. It implements the `IAuthorize` trait
+/// to extract and validate user claims from JWT tokens.
 ///
-/// # Key Functions
-/// - `Login`: Authenticates a user, creates a session, and sets a cookie.
-/// - `Logout`: Logs out a user and removes their session.
-/// - `HasValidUserGroup`: Checks if a JWT contains a valid user group.
-/// - `CreateUserFirstLastName`: Extracts the user's first and last name from JWT claims.
-/// - `GetUserIdentifier`: Generates a unique identifier for the user.
-/// - `GetToken`: Retrieves the JWT token for a given session ID.
-/// - `GetOiPublicKey`: Returns the current OpenID public key.
+/// ## Main Components
 ///
-/// # Thread Safety
-/// All operations are synchronized using a `Mutex` to ensure thread safety for the singleton instance.
+/// ### LdapToken
+/// Represents an LDAP/Keycloak token response containing access tokens, refresh tokens,
+/// and token metadata. Deserializes from snake_case JSON format.
+///
+/// ### JwTokenManager
+/// Core struct managing:
+/// - OpenID configuration caching
+/// - Public key storage for token verification
+/// - Session token storage using HashMap
+///
+/// ## Key Features
+///
+/// - **JWT Validation**: Decodes and validates JWTs using public keys from OpenID endpoints
+/// - **User Object Creation**: Extracts user identity information from token claims
+/// - **User Group Validation**: Verifies user belongs to authorized groups
+/// - **Session Management**: Maintains token-to-sessionId mapping
+/// - **Cookie Management**: Creates secure HTTP-only cookies with configurable expiration
+/// - **OIDC Integration**: Fetches OpenID configuration and public keys dynamically
+///
+/// ## Public API (JwTokenFactory)
+///
+/// Exposes singleton factory methods for:
+/// - `Authenticate`: Validates LDAP token and creates authenticated session cookie
+/// - `Logout`: Removes user session and clears cookies
+/// - `HasValidUserGroup`: Checks if user belongs to authorized groups
+/// - `GetToken`: Retrieves cached token by session ID
+/// - `GetOiPublicKey`: Returns cached OIDC public key
+///
+/// ## Security Considerations
+///
+/// - Tokens stored in-memory with session ID mapping
+/// - Public key fetched and cached from OpenID endpoint
+/// - Cookies configured with HttpOnly, Secure, and SameSite attributes
+/// - User group validation enforces authorization
+///
+/// ## Configuration Dependencies
+///
+/// Requires `MainConfig` providing:
+/// - OIDC endpoint URLs
+/// - Secret key identifiers
+/// - User claim key mappings
+/// - User group validation keys
+/// - Cookie security settings
 use chrono::{ Duration, Utc };
 use jsonwebtoken::TokenData;
 use rocket::{ http::{ Cookie, CookieJar, SameSite }, time::OffsetDateTime };
@@ -51,10 +62,9 @@ use serde_json::Value;
 use std::{ collections::HashMap, path::PathBuf };
 use uuid::Uuid;
 use Common::{
-    Helper::Functions::{ getHomeDir, to_static_str },
+    Helper::Functions::to_static_str,
     Interfaces::IAuthorize::IAuthorize,
-    Net::SecureHttp::SecureHttpFactory,
-    User::UserAuthManager::UserAuthManager,
+    User::{ KC_TOKEN, UserAuthManager::UserAuthManager },
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
@@ -87,7 +97,7 @@ pub struct LdapToken {
 struct JwTokenManager {
     oiconfig: Value,
     oipublickey: String,
-    tokens: HashMap<String, String>,
+    tokens: HashMap<String, (String, String)>,
 }
 
 impl IAuthorize for JwTokenManager {
@@ -152,9 +162,15 @@ impl IAuthorize for JwTokenManager {
         result
     }
 
-    fn saveOiPublicKey(&mut self, header: &str, token: &str, keys: (&str, &str)) -> bool {
+    fn saveOiPublicKey(
+        &mut self,
+        path: &PathBuf,
+        header: &str,
+        token: &str,
+        keys: (&str, &str)
+    ) -> bool {
         let endpoint = self.oiconfig[keys.0].as_str().unwrap().to_string();
-        let valueOption = self.readoiconfig::<Value>(header, token, &endpoint);
+        let valueOption = super::sync_get_oi_endpoint::<Value>(path, header, token, &endpoint);
         let result = if let Some(json) = valueOption {
             let object = json.as_object().unwrap();
             let foundOuter = object
@@ -201,56 +217,34 @@ impl JwTokenManager {
         )
     }
 
-    fn readoiconfig<T>(&mut self, header: &str, token: &str, endpoint: &str) -> Option<T>
-        where T: for<'a> Deserialize<'a> + std::fmt::Debug
-    {
-        let mut path = PathBuf::from(getHomeDir());
-        path.push("deployment");
-
-        let responseResult = async_std::task::block_on(async {
-            let response = SecureHttpFactory::Get(
-                path.as_os_str().to_str().unwrap(),
-                endpoint,
-                false,
-                token,
-                header,
-                "",
-                "",
-                false,
-                true,
-                None
-            ).await?;
-
-            Some(response)
-        });
-
-        if let Some(response) = responseResult.as_ref() {
-            if response.issuccessstatuscode {
-                let res = serde_json::from_str::<T>(response.result.as_str());
-                if let Ok(json) = res {
-                    return Some(json);
-                }
-            }
-        }
-
-        None
-    }
-
-    fn saveOiConfig(&mut self, header: &str, token: &str, endpoint: &str) -> bool {
-        let result = self.readoiconfig::<Value>(header, token, endpoint);
+    fn saveOiConfig(&mut self, path: &PathBuf, header: &str, token: &str, endpoint: &str) -> bool {
+        let result = super::sync_get_oi_endpoint::<Value>(path, header, token, endpoint);
         if let Some(oiconfig) = result.as_ref() {
             self.oiconfig = oiconfig.clone();
         }
         !self.oiconfig.is_null()
     }
 
-    fn login(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
-        let mut cookieValue = None;
+    fn authenticate(
+        &mut self,
+        path: &PathBuf,
+        kc_token: &str,
+        firstname: &mut String,
+        lastname: &mut String
+    ) -> Option<Cookie<'static>> {
+        let mut cookie_value = None;
         let mainConfig = MainConfigFactory::getConfig();
 
-        if self.saveOiConfig(Common::Net::SecureHttp::JSONHEADER, "", &mainConfig.oiconfiguration) {
+        if
+            self.saveOiConfig(
+                path,
+                Common::Net::SecureHttp::JSON_HEADER,
+                "",
+                super::UserAuthorization::UserAuthorization::configurl().as_str()
+            )
+        {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
-            if self.saveOiPublicKey(Common::Net::SecureHttp::JSONHEADER, "", keys) {
+            if self.saveOiPublicKey(path, Common::Net::SecureHttp::JSON_HEADER, "", keys) {
                 Common::Logging::Logger::Log::Dump(
                     "Public key: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
@@ -260,59 +254,55 @@ impl JwTokenManager {
             }
         }
 
-        let result = self.readoiconfig::<LdapToken>("", token, &mainConfig.oildaptoken);
+        let result = super::sync_get_oi_endpoint::<LdapToken>(
+            path,
+            "",
+            kc_token,
+            super::UserAuthorization::UserAuthorization::ldaptokenurl().as_str()
+        );
+
         if let Some(ldap_token) = result.as_ref() {
-            let ref jwt = ldap_token.id_token;
+            let ref ld_token = ldap_token.id_token;
 
-            let jwtResult = UserAuthManager::decoder(jwt, audienceId, &self.oipublickey);
-            if let Ok(jwt) = jwtResult.as_ref() {
-                let sid = self.GetSid(jwt, &mainConfig.oisidkey);
-                let userAsJson = self.CreateUserObject(jwt, &mainConfig.oiuserkeys);
-                let userident = self.CreateIdentifier(jwt, &mainConfig.oiuserkeys);
+            let jwtResult = UserAuthManager::decoder(
+                ld_token,
+                &ldap_token.resource,
+                &self.oipublickey
+            );
+            if let Ok(token_data) = jwtResult.as_ref() {
+                let userAsJson = self.CreateUserObject(token_data, &mainConfig.oiuserkeys);
+                let userident = self.CreateIdentifier(token_data, &mainConfig.oiuserkeys);
 
-                // Create a cookie with the session ID
-                let doamin = match mainConfig.domain {
-                    Some(doamin) => doamin,
-                    None => "localhost".to_string(),
-                };
-
-                let firstlastName = self.CreateUserFirstLastName(&jwt, &mainConfig.oiuserkeys);
-                let cookieSessionValue = format!(
-                    "{};{};{}",
-                    sid.to_string(),
-                    firstlastName.0,
-                    firstlastName.1
+                let firstlastName = self.CreateUserFirstLastName(
+                    &token_data,
+                    &mainConfig.oiuserkeys
                 );
 
+                *firstname = firstlastName.0.to_string();
+                *lastname = firstlastName.1.to_string();
+
+                // let cookie = rocket::http::Cookie
+                //     ::build(rocket::http::Cookie::new("kc_token", kc_token.to_string()))
+                //     .http_only(true)
+                //     .build();
+
                 let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
-                // Convert chrono::DateTime<Utc> to time::OffsetDateTime for cookie expiration
                 let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
-                let ref cookie = Cookie::build((
-                    Common::User::SESSIONID.to_lowercase(),
-                    cookieSessionValue,
-                ))
-                    .same_site(SameSite::Lax)
-                    .domain(doamin)
+                let cookie = rocket::http::Cookie
+                    ::build(rocket::http::Cookie::new(KC_TOKEN, kc_token.to_string()))
+                    .same_site(SameSite::Strict)
+                    .domain(mainConfig.domain.unwrap_or("localhost".to_string()))
                     .secure(mainConfig.secureCookie)
                     .http_only(mainConfig.httpOnlyCookie)
                     .expires(d_offset)
                     .build();
 
-                cookies.add(cookie.clone());
+                cookie_value = Some(cookie);
 
-                Common::Logging::Logger::Log::Dump(
-                    "{}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Info,
-                    &[&format!("\x1b[34m{:?}\x1b[0m", cookie)]
-                );
-
-                // !!this is a temporary solution for a simple user management (GKO)
-                // now should be implemented by keycloak request
-                let mut result = self.HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys);
+                // TODO GKO Hier solltest du die User-Informationen in einer Datenbank oder einem Cache speichern, um sie später für die Autorisierung zu verwenden.
+                let mut result = self.HasValidUserGroup(token_data, &mainConfig.oiusergroupkeys);
                 if !result {
-                    cookies.remove(cookie.clone());
-                    cookieValue = None;
+                    cookie_value = None;
                 }
 
                 if result {
@@ -331,10 +321,8 @@ impl JwTokenManager {
                             &[&persistingResult.err().unwrap().userMessage]
                         );
                     }
-                    result = result && self.addToken(&sid, token);
+                    result = result && self.addToken(&kc_token, (&ldap_token.resource, ld_token));
                     if result {
-                        cookieValue = Some(cookie.value().to_string());
-
                         let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
                         Common::Logging::Logger::Log::Dump(
                             "User login: {}",
@@ -343,7 +331,7 @@ impl JwTokenManager {
                             &[
                                 &format!(
                                     "\x1b[31m{}\x1b[0m",
-                                    jwt.claims[params[1]].as_str().unwrap()
+                                    token_data.claims[params[1]].as_str().unwrap()
                                 ),
                             ]
                         );
@@ -356,7 +344,7 @@ impl JwTokenManager {
                         &[&"No valid user group found".to_string()]
                     );
 
-                    self.logout(token, cookies, audienceId);
+                    //self.logout(ld_token, cookies, audienceId);
                 }
             } else {
                 Common::Logging::Logger::Log::Dump(
@@ -368,52 +356,43 @@ impl JwTokenManager {
             }
         }
 
-        cookieValue
+        cookie_value
     }
 
-    fn logout(&mut self, token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
+    fn logout(&mut self, cookies: &CookieJar<'_>) -> bool {
         let mut result = false;
-        let mainConfig = MainConfigFactory::getConfig();
 
-        cookies.remove(Common::User::SESSIONID.to_lowercase());
-        let jwtResult = UserAuthManager::decoder(token, audienceId, &self.oipublickey);
-        if let Ok(jwt) = jwtResult.as_ref() {
-            let sid = self.GetSid(jwt, &mainConfig.oisidkey);
-            result = self.removeToken(&sid);
-            let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-
-            Common::Logging::Logger::Log::Dump(
-                "User logout: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[&format!("\x1b[31m{}\x1b[0m", jwt.claims[params[1]].as_str().unwrap())]
-            );
+        let cookie = cookies.get(KC_TOKEN);
+        if let Some(cookie) = cookie {
+            let kc_token = cookie.value();
+            result = self.removeToken(&kc_token);
+            cookies.remove(KC_TOKEN);
         }
 
         result
     }
 
-    fn addToken(&mut self, sessionId: &str, token: &str) -> bool {
-        if !self.tokens.contains_key(sessionId) {
-            self.tokens.insert(sessionId.to_string(), token.to_string());
+    fn addToken(&mut self, kc_token: &str, token: (&str, &str)) -> bool {
+        if !self.tokens.contains_key(kc_token) {
+            self.tokens.insert(kc_token.to_string(), (token.0.to_string(), token.1.to_string()));
         }
 
-        let result = self.tokens.contains_key(sessionId);
+        let result = self.tokens.contains_key(kc_token);
         result
     }
 
-    fn removeToken(&mut self, sessionId: &str) -> bool {
-        if self.tokens.contains_key(sessionId) {
-            self.tokens.remove(sessionId);
+    fn removeToken(&mut self, kc_token: &str) -> bool {
+        if self.tokens.contains_key(kc_token) {
+            self.tokens.remove(kc_token);
         }
 
-        let result = !self.tokens.contains_key(sessionId);
+        let result = !self.tokens.contains_key(kc_token);
         result
     }
 
-    fn getToken(&self, sessionId: &str) -> Option<String> {
-        if self.tokens.contains_key(sessionId) {
-            return Some(self.tokens[sessionId].clone());
+    fn getToken(&self, kc_token: &str) -> Option<(String, String)> {
+        if self.tokens.contains_key(kc_token) {
+            return Some(self.tokens[kc_token].clone());
         }
 
         None
@@ -422,9 +401,8 @@ impl JwTokenManager {
 
 pub(crate) mod JwTokenFactory {
     use jsonwebtoken::TokenData;
-    use rocket::http::CookieJar;
-    use serde_json::Value;
-    use std::{ collections::HashMap, sync::{ Mutex, OnceLock } };
+    use rocket::http::{ Cookie, CookieJar };
+    use std::{ collections::HashMap, path::PathBuf, sync::{ Mutex, OnceLock } };
     use Common::Interfaces::IAuthorize::IAuthorize;
 
     struct SingletonReader {
@@ -447,25 +425,21 @@ pub(crate) mod JwTokenFactory {
         })
     }
 
-    pub(crate) fn Login(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> Option<String> {
+    pub(crate) fn Authenticate(
+        path: &PathBuf,
+        token: &str,
+        firstname: &mut String,
+        lastname: &mut String
+    ) -> Option<Cookie<'static>> {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.login(token, cookies, audienceId)
+        jwtManager.authenticate(path, token, firstname, lastname)
     }
 
-    pub(crate) fn Logout(token: &str, cookies: &CookieJar<'_>, audienceId: &str) -> bool {
+    pub(crate) fn Logout(cookies: &CookieJar<'_>) -> bool {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.logout(token, cookies, audienceId)
-    }
-
-    pub(crate) fn HasValidUserGroup(
-        jwt: &TokenData<HashMap<String, Value>>,
-        usergroupkeys: &str
-    ) -> bool {
-        let s = getInstance();
-        let jwtManager = s.inner.lock().unwrap();
-        jwtManager.HasValidUserGroup(jwt, usergroupkeys)
+        jwtManager.logout(cookies)
     }
 
     pub(crate) fn CreateUserFirstLastName(
@@ -486,10 +460,10 @@ pub(crate) mod JwTokenFactory {
         jwtManager.CreateIdentifier(jwt, userkeys)
     }
 
-    pub(crate) fn GetToken(sessionId: &str) -> Option<String> {
+    pub(crate) fn GetToken(kc_token: &str) -> Option<(String, String)> {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.getToken(sessionId)
+        jwtManager.getToken(kc_token)
     }
 
     pub(crate) fn GetOiPublicKey() -> String {

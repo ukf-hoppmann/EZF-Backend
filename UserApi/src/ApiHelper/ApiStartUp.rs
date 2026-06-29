@@ -1,30 +1,37 @@
-//! This module provides helper functions for setting up and starting the Rocket-based REST API server,
-//! including route preparation, configuration, and integration with Swagger UI and CORS fairings.
-//!
-//! # Features
-//! - Conditional compilation for login-required and no-login-required modes
-//! - Dynamic route mounting based on API definitions
-//! - Optional Swagger UI integration for API documentation
-//! - Threaded API server startup
-//! - Logging for different backend modes (secure, development, Swagger UI presence)
-//! - CORS fairing integration
-//!
-//! # Main Functions
-//! - `prepareRocketRoutes`: Prepares the API routes based on enabled features.
-//! - `prepareRocketConfig`: Loads and returns the Rocket configuration.
-//! - `startApi`: Starts the API server in a separate thread, with logging and feature-based configuration.
-//! - `preapreRocketRestApi`: Builds and configures the Rocket instance, mounts routes, and adds Swagger UI if enabled.
-//! - `addFairings`: Adds CORS fairings to the Rocket instance.
-//!
-//! # Conditional Compilation
-//! - `login_required`: Enables routes and logic for secure login.
-//! - `no_login_required`: Enables routes and logic for development mode without login.
-//! - `swagger`: Enables Swagger UI integration for API documentation.
-//! - `noswagger`: Disables Swagger UI integration.
-//!
-//! # Usage
-//! This module is intended to be used as part of the API server startup process, abstracting away
-//! the details of route registration, configuration, and middleware integration.
+/// Initializes and starts the Rocket web server with configured routes and middleware.
+///
+/// This module handles the setup and configuration of the Rocket web framework for the User API.
+/// It supports multiple feature flags for conditional compilation:
+/// - `login_required`: Enables OIDC authentication with Keycloak
+/// - `no_login_required`: Disables authentication for development
+/// - `swagger`: Enables Swagger UI documentation
+/// - `noswagger`: Disables Swagger UI
+///
+/// # Functions
+///
+/// ## prepareRocketRoutes()
+/// Prepares a HashMap of API routes based on the active feature flags.
+/// Routes differ between `login_required` and `no_login_required` configurations.
+/// Returns a HashMap with "/" as the key and a vector of Route objects.
+///
+/// ## prepareRocketConfig()
+/// Reads and prepares the Rocket server configuration from the application's figment configuration.
+/// Returns a Config object with default settings.
+///
+/// ## startApi() -> Option<thread::JoinHandle<()>>
+/// Spawns a new OS thread that runs the Rocket web server asynchronously.
+/// Initializes OIDC configuration from MainConfigFactory and creates a Tokio runtime.
+/// Logs the active configuration features (login mode and Swagger status).
+/// Returns Some(thread handle) for the spawned API thread.
+///
+/// ## preapreRocketRestApi(config: Config, routesMap: HashMap<String, Vec<Route>>) -> Rocket<Build>
+/// Constructs and configures the Rocket application instance.
+/// Mounts routes based on baseUrlExtension configuration and handles conditional login routes.
+/// Configures Swagger UI when enabled with custom display options.
+/// Applies CORS and other fairings before returning the configured Rocket instance.
+///
+/// ## addFairings(mut api: Rocket<Build>) -> Rocket<Build>
+/// Applies middleware fairings to the Rocket instance, including CORS policy customization.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef::{ self, OidcConfig };
 use rocket::{ routes, Build, Config, Rocket, Route };
@@ -34,47 +41,6 @@ use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
 
-#[cfg(feature = "login_required")]
-pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
-    let routesVec = openapi_get_routes![
-        // regulary API functions
-        ApiDef::getLoginUrl,
-        ApiDef::getLogoutUrl,
-        ApiDef::getLogout,
-        // new API function calls
-        ApiDef::getTableRowCount,
-        ApiDef::getPatientList,
-        ApiDef::getProcessListById,
-        ApiDef::getProcessById,
-        ApiDef::getFormById,
-        ApiDef::getRecursiveFormById,
-        ApiDef::getFieldExtension,
-        ApiDef::getViewByProcessIdRowCount,
-        ApiDef::getViewByProcessId,
-        // new API function calls as test version for swagger ui
-        ApiDef::getTableRowCountTest,
-        ApiDef::getPatientListTest,
-        ApiDef::getProcessListByIdTest,
-        ApiDef::getProcessByIdTest,
-        ApiDef::getFormByIdTest,
-        ApiDef::getRecursiveFormByIdTest,
-        ApiDef::getFieldExtensionTest,
-        ApiDef::getViewByProcessIdRowCountTest,
-        ApiDef::getViewByProcessIdTest,
-        // persiting API functon calls
-        ApiDef::persistLogFromUi,
-        ApiDef::persistProcessTemplate,
-        ApiDef::persistProcessForm,
-        ApiDef::persistRecursiveProcessForm,
-        ApiDef::persistPatient
-    ];
-
-    let mut openApiRouteMap = HashMap::new();
-    openApiRouteMap.insert("/".to_string(), routesVec);
-    return openApiRouteMap;
-}
-
-#[cfg(feature = "no_login_required")]
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
         // regulary API functions
@@ -125,13 +91,13 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
     let apiThread = Some(
         thread::spawn(move || {
-            // TODO GK: Add proper configuration for OIDC, possibly from environment variables or a config file
+            let mainConfig = MainConfigFactory::getConfig();
             let oidc_config = OidcConfig {
-                keycloak_base: "https://keycloak.localhost".to_string(),
-                realm: "ldap-test".to_string(),
-                client_id: "ezf-backend".to_string(),
-                client_secret: "qxpXVvONEJyXNPQXNgfFfUefveC0KOL1".to_string(),
-                redirect_uri: "https://localhost/redirect".to_string(),
+                keycloak_base: mainConfig.oikeycloakbase,
+                realm: mainConfig.oirealm,
+                client_id: mainConfig.oiclientid,
+                client_secret: mainConfig.oiclientsecret,
+                redirect_uri: mainConfig.oiredirectendpoint,
             };
 
             let runtime = rocket::tokio::runtime::Builder
@@ -204,10 +170,12 @@ pub fn preapreRocketRestApi(
     let mut api = rocket::custom(config);
     #[cfg(feature = "login_required")]
     {
+        api = api.mount("/", routes![ApiDef::login]);
+        api = api.mount("/", routes![ApiDef::logout]);
         api = api.mount("/", routes![ApiDef::redirect]);
-        api = api.mount("/", routes![ApiDef::authorized]);
-        api = api.mount("/", routes![ApiDef::redirect_fragment]);
-        api = api.mount("/", routes![ApiDef::getAuthorize]);
+        api = api.mount("/", routes![ApiDef::authorizedclient]);
+        api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogout]);
+        api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogoutUrl]);
     }
     api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
 

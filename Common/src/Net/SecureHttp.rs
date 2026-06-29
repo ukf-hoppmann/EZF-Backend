@@ -1,110 +1,69 @@
-//! This module provides secure HTTP request and response handling utilities, including support for proxies, self-signed certificates, and custom authentication.
-//!
-//! # Overview
-//!
-//! - Defines the `SecureHttpResponse` struct for encapsulating HTTP response data, including status code, headers, and result body.
-//! - Provides the `Proxy` struct for specifying proxy settings.
-//! - Contains the `SecureHttpFactory` module with asynchronous `Get` and `Post` functions for performing HTTP requests using `curl` as a subprocess, with extensive options for security and customization.
-//! - Handles response parsing, status code extraction, and optional fallback to a dynamic library for HTTP operations if the subprocess fails.
-//!
-//! # Features
-//!
-//! - Supports both secured (mutual TLS) and unsecured HTTP(S) requests.
-//! - Allows custom headers, tokens, and basic authentication.
-//! - Handles proxies and self-signed certificates.
-//! - Parses HTTP responses to extract status codes and result bodies.
-//! - Cleans up temporary files after processing responses.
-//!
-//! # Usage
-//!
-//! Use the `SecureHttpFactory::Get` and `SecureHttpFactory::Post` async functions to perform HTTP requests. The response is parsed into a `SecureHttpResponse` struct, which provides access to the result, headers, status code, and success status.
-//!
-//! # Example
-//!
-//! ```rust
-//! use crate::Net::SecureHttp::{SecureHttpFactory, Proxy};
-//!
-//! let response = SecureHttpFactory::Get(
-//!     "/tmp",
-//!     "https://example.com/api",
-//!     false,
-//!     "",
-//!     "Content-Type: application/json",
-//!     "",
-//!     "",
-//!     false,
-//!     false,
-//!     None
-//! ).await;
-//! if let Some(resp) = response {
-//!     println!("Status: {:?}", resp.httpstatuscode);
-//!     println!("Body: {}", resp.result);
-//! }
-//! ```
-//!
-//! # Notes
-//!
-//! - Requires `curl` to be available in the system path.
-//! - Uses temporary files to store HTTP responses before parsing.
-//! - Optionally loads a dynamic library (`libRequester`) for HTTP operations if the subprocess fails.
-//! - Designed for use in environments where direct HTTP client libraries may not be available or suitable.
-#![allow(unused_must_use)]
-#![allow(unused_variables)]
-
-/// Imports the `combine` item from the current crate and the `CRLF` constant from the `Helper` module.
+/// Handles secure HTTP communications with support for various authentication methods and proxy configuration.
 ///
-/// - `combine`: Likely a function or macro used for combining or processing data.
-/// - `Helper::CRLF`: A constant representing the carriage return and line feed sequence, commonly used in HTTP protocols.
+/// This module provides structures and functions for making secure HTTP requests using curl,
+/// with support for SSL/TLS certificates, bearer token authentication, basic authentication,
+/// and proxy servers.
+///
+/// # Structures
+///
+/// - `Proxy`: Configuration for proxy server settings
+/// - `SecureHttpResponse`: Encapsulates the response from an HTTP request including status code,
+///   headers, and response body
+///
+/// # Functions
+///
+/// - `Get()`: Performs a GET request with optional security, authentication, and proxy settings
+/// - `Post()`: Performs a POST request with URL-encoded data and optional authentication
+///
+/// # Features
+///
+/// - SSL/TLS certificate support with passphrase protection
+/// - Bearer token and basic authentication
+/// - Proxy server support
+/// - Self-signed certificate handling
+/// - Automatic response parsing and HTTP status code extraction
+/// - Fallback to native library implementation if curl is unavailable
+///
+/// # Example
+///
+/// ```ignore
+/// let proxy = Proxy { url: "http://proxy.example.com:8080".to_string() };
+/// let response = SecureHttpFactory::Get(
+///     "/path/to/certs",
+///     "https://api.example.com/endpoint",
+///     true,
+///     "token123",
+///     JSON_HEADER,
+///     "",
+///     "passphrase",
+///     false,
+///     false,
+///     Some(&proxy)
+/// ).await;
+/// ```
 use crate::{ combine, Helper::CRLF };
 use http::StatusCode;
 use serde::Deserialize;
 use substring::Substring;
 
-pub const JSONHEADER: &'static str = "Content-Type: application/json";
+pub const JSON_HEADER: &str = "Content-Type: application/json";
+pub const FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded";
 
 #[derive(Default, Debug, Clone, Deserialize)]
 pub struct Proxy {
     pub url: String,
 }
 
-/// <summary>
-/// Secure json response.
-/// </summary>
 #[derive(Debug, Clone)]
 pub struct SecureHttpResponse {
-    /// <summary>
-    /// Gets the result.
-    /// </summary>
-    /// <value>The result.</value>
     pub result: String,
-    /// <summary>
-    /// Gets the header.
-    /// </summary>
-    /// <value>The header.</value>
     pub header: String,
-    /// <summary>
-    /// Gets the http result line.
-    /// </summary>
-    /// <value>The http result line.</value>
     pub httpresultline: String,
-    /// <summary>
-    /// Gets the status code.
-    /// </summary>
-    /// <value>The status code.</value>
     pub httpstatuscode: StatusCode,
-    /// <summary>
-    /// Gets a value indicating whether this
-    /// <see cref="T:ZPM.Base.Implementation.Communication.Web.SecureJsonResponse"/> is success status code.
-    /// </summary>
-    /// <value><c>true</c> if is success status code; otherwise, <c>false</c>.</value>
     pub issuccessstatuscode: bool,
 }
 
 impl SecureHttpResponse {
-    /// <summary>
-    /// Initializes a new instance of the
-    /// <see cref="T:ZPM.Base.Implementation.Communication.Web.SecureHttpResponse"/> class.
-    /// </summary>
     pub fn new() -> Self {
         Self {
             result: "".to_string(),
@@ -115,13 +74,9 @@ impl SecureHttpResponse {
         }
     }
 
-    /// <summary>
-    /// Status the specified code.
-    /// </summary>
-    /// <param name="response">Code.</param>
-    fn Parse(&mut self, response: &String) {
-        let s = response.clone();
-        let bytes = s.into_bytes();
+    fn Parse(&mut self, response: &str) {
+        //let s = response.clone();
+        let bytes = response.as_bytes();
 
         self.result = String::from_utf8_lossy(bytes.as_ref()).to_string();
 
@@ -151,11 +106,6 @@ impl SecureHttpResponse {
         }
     }
 
-    /// <summary>
-    /// Gets the status code.
-    /// </summary>
-    /// <returns>The status code.</returns>
-    /// <param name="header">Header.</param>
     fn GetStatusCode(&mut self, header: &str) -> Result<StatusCode, bool> {
         let zeilen: Vec<&str> = header.split(combine!(CRLF, CRLF)).collect();
         self.httpresultline = zeilen.first().unwrap().to_string();
@@ -184,9 +134,6 @@ impl SecureHttpResponse {
     }
 }
 
-/// <summary>
-/// Secure http helper.
-/// </summary>
 pub mod SecureHttpFactory {
     use super::{ Proxy, SecureHttpResponse };
     use crate::Helper::Functions::{ readfiletostring, to_static_str };
@@ -200,16 +147,6 @@ pub mod SecureHttpFactory {
     use string_builder::Builder;
     use tiberius::Uuid;
 
-    /// <summary>
-    /// Get the specified scriptPath, baseAdr, endpoint, isSecured, token and auth.
-    /// </summary>
-    /// <returns>The get.</returns>
-    /// <param name="path">Script path.</param>
-    /// <param name="baseAdr">Base adr.</param>
-    /// <param name="endpoint">Endpoint.</param>
-    /// <param name="isSecured">If set to <c>true</c> is secured.</param>
-    /// <param name="token">Token.</param>
-    /// <param name="auth">Auth.</param>
     pub async fn Get(
         path: &str,
         endpoint: &str,
@@ -242,14 +179,6 @@ pub mod SecureHttpFactory {
         if let Some(proxyRef) = proxy {
             arguments.push("--proxy".to_string());
             arguments.push(proxyRef.url.clone());
-            // } else {
-            //     arguments.push("--noproxy".to_string());
-            //     #[cfg(target_os = "windows")]
-            //     arguments.push("\"\"".to_string());
-            //     #[cfg(target_os = "linux")]
-            //     arguments.push("'*'".to_string());
-            //     #[cfg(target_os = "macos")]
-            //     arguments.push("'*'".to_string());
         }
 
         if selfsignedcert {
@@ -257,7 +186,7 @@ pub mod SecureHttpFactory {
         }
 
         if silent {
-            arguments.push("-s".to_string());
+            arguments.push("-sS".to_string());
         }
 
         if issecured && !phrase.is_empty() {
@@ -302,23 +231,10 @@ pub mod SecureHttpFactory {
         ProcessHttpResponse(&resultfile, &arguments)
     }
 
-    /// <summary>
-    /// Post the specified scriptPath, baseAdr, endpoint, contentValue, isSecured, token, header, timeout and auth.
-    /// </summary>
-    /// <returns>The post.</returns>
-    /// <param name="path">Script path.</param>
-    /// <param name="baseAdr">Base adr.</param>
-    /// <param name="endpoint">Endpoint.</param>
-    /// <param name="contentValue">Content value.</param>
-    /// <param name="isSecured">If set to <c>true</c> is secured.</param>
-    /// <param name="token">Token.</param>
-    /// <param name="header">Header.</param>
-    /// <param name="timeout">Timeout.</param>
-    /// <param name="auth">Auth.</param>
     pub async fn Post(
         path: &str,
         endpoint: &str,
-        contentvalue: &str,
+        url_encoded_data: &[String],
         issecured: bool /*= true */,
         token: &str /*= null */,
         header: &str /*= "Content-Type: application/json"*/,
@@ -337,17 +253,11 @@ pub mod SecureHttpFactory {
         builder.append(endpoint);
         let url = builder.string().unwrap();
 
-        builder = Builder::default();
-        builder.append(format!("@{}", contentvalue));
-        let content = builder.string().unwrap();
-
         let mut arguments: Vec<String> = vec![
             "-i".to_string(),
             "-X".to_string(),
             "POST".to_string(),
             url,
-            "--data".to_string(),
-            content,
             "--output".to_string(),
             resultfile.clone(),
             "--connect-timeout".to_string(),
@@ -357,14 +267,11 @@ pub mod SecureHttpFactory {
         if let Some(proxyRef) = proxy {
             arguments.push("--proxy".to_string());
             arguments.push(proxyRef.url.clone());
-            // } else {
-            //     arguments.push("--noproxy".to_string());
-            //     #[cfg(target_os = "windows")]
-            //     arguments.push("\"\"".to_string());
-            //     #[cfg(target_os = "linux")]
-            //     arguments.push("'*'".to_string());
-            //     #[cfg(target_os = "macos")]
-            //     arguments.push("'*'".to_string());
+        }
+
+        for item in url_encoded_data.iter() {
+            arguments.push("--data-urlencode".to_string());
+            arguments.push(item.to_string());
         }
 
         if selfsignedcert {
@@ -372,7 +279,12 @@ pub mod SecureHttpFactory {
         }
 
         if silent {
-            arguments.push("-s".to_string());
+            arguments.push("-sS".to_string());
+        }
+
+        if !auth.is_empty() {
+            arguments.push("-u".to_string());
+            arguments.push(auth.to_string());
         }
 
         if issecured && !phrase.is_empty() {
@@ -409,22 +321,11 @@ pub mod SecureHttpFactory {
             arguments.push(builder.string().unwrap());
         }
 
-        if !auth.is_empty() {
-            arguments.push("--user".to_string());
-            arguments.push(auth.to_string());
-        }
-
         ProcessHttpResponse(&resultfile, &arguments)
     }
 
-    /// <summary>
-    /// Proccess the http response and parse the content
-    /// </summary>
-    /// <returns>ProcessHttpResponse</returns>
-    /// <param name="resultfile">Script path.</param>
-    /// <param name="arguments">Base adr.</param>
     fn ProcessHttpResponse(
-        resultfile: &String,
+        resultfile: &str,
         arguments: &Vec<String>
     ) -> Option<SecureHttpResponse> {
         let mut response: Option<SecureHttpResponse> = None;
@@ -433,7 +334,7 @@ pub mod SecureHttpFactory {
             .output()
             .unwrap_or_else(|e| panic!("failed to execute process: {}", e));
 
-        let mut processed = Path::new(resultfile).exists();
+        let mut processed = Path::new(resultfile).exists() && output.status.success();
 
         if !processed {
             #[cfg(target_os = "linux")]
@@ -490,7 +391,7 @@ pub mod SecureHttpFactory {
                 }
             }
 
-            fs::remove_file(resultfile);
+            let _ = fs::remove_file(resultfile);
         }
 
         response

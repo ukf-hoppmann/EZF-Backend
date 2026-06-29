@@ -1,44 +1,41 @@
-/// `UserAuthManager` is responsible for decoding and validating JWT tokens within the authentication flow.
+/// UserAuthManager is responsible for decoding and validating JWT tokens.
 ///
-/// # Safety
-///
-/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and sent across threads.
-///
-/// # Trait Implementations
-///
-/// Implements the `IDynamic` trait, providing dynamic casting capabilities for plugin management.
+/// This struct provides functionality to decode JWT tokens and validate their signatures
+/// using RSA public keys. It implements the IDynamic trait for dynamic type casting and
+/// is marked as Send and Sync for thread-safe usage.
 ///
 /// # Methods
 ///
-/// ## `decoder`
+/// ## decoder
+/// Decodes a JWT token and extracts its signature.
 ///
-/// Decodes and validates a JWT token. It extracts the signature, parses the token header, and validates claims such as audience and key identifiers.
-/// Supports RSA-based JWTs and integrates with JWK sets for key discovery.
+/// # Arguments
+/// * `jwt` - The JWT token string to decode
+/// * `clientid` - The client ID for audience validation
+/// * `publickey` - The RSA public key in PEM format for signature verification
 ///
-/// - `jwt`: The JWT token as a string.
-/// - `audienceId`: The expected audience claim.
-/// - `publickey`: The public key in PEM format for signature verification.
+/// # Returns
+/// `Result<TokenData<HashMap<String, Value>>, ErrorKind>` - The decoded token data or an error
 ///
-/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
+/// # Errors
+/// Returns `ErrorKind::Base64` if the signature cannot be base64 decoded
+/// Returns other `ErrorKind` variants if the token header cannot be decoded
 ///
-/// ## `validator`
+/// ## validator (private)
+/// Validates a JWT token using JWK (JSON Web Key) and signature verification.
 ///
-/// Validates the JWT token using the provided audience, signature, and public key.
+/// # Arguments
+/// * `token` - The JWT token to validate
+/// * `clientid` - The client ID for audience validation
+/// * `signature` - Optional hex-encoded signature string
+/// * `publickey` - The RSA public key in PEM format
 ///
-/// - `token`: The JWT token as a string.
-/// - `audienceId`: The expected audience claim.
-/// - `signature`: The extracted signature from the token.
-/// - `publickey`: The public key in PEM format for signature verification.
+/// # Returns
+/// `Result<TokenData<HashMap<String, Value>>, ErrorKind>` - The validated token data or an error
 ///
-/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
-///
-/// # Error Handling
-///
-/// Errors during decoding, validation, or key extraction are mapped to custom error kinds from the `jsonwebtoken` crate.
-///
-/// # Logging
-///
-/// Uses the application's logging system to output debug and error information during the validation process.
+/// # Errors
+/// Returns various `ErrorKind` variants for invalid headers, missing claims, encoding errors,
+/// or signature validation failures
 use crate::Interfaces::IDynamic::IDynamic;
 use base64::{ engine::general_purpose::{ self }, Engine as _ };
 use jsonwebtoken::{
@@ -81,15 +78,10 @@ impl IDynamic for UserAuthManager {
     }
 }
 
-/// `UserAuthManager` provides functionality for decoding and validating JWT tokens
-/// within the authentication flow. It extracts and verifies the JWT signature,
-/// parses token headers, and validates claims such as audience and key identifiers.
-/// The manager supports RSA-based JWTs and integrates with JWK sets for key discovery.
-/// Errors during decoding, validation, or key extraction are mapped to custom error kinds.
 impl UserAuthManager {
     pub fn decoder(
         jwt: &str,
-        audienceId: &str,
+        clientid: &str,
         publickey: &str
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
         let mut signature = None;
@@ -97,7 +89,7 @@ impl UserAuthManager {
             Ok(_header) => {
                 // Die Signatur ist im dritten Teil des Tokens
                 let parts: Vec<&str> = jwt.split('.').collect();
-                if parts.len() == 3 {
+                if 3 == parts.len() {
                     let signature_b64 = parts[2];
                     // Base64 decode der Signatur
                     match general_purpose::URL_SAFE_NO_PAD.decode(signature_b64) {
@@ -120,12 +112,12 @@ impl UserAuthManager {
             }
         }
 
-        return UserAuthManager::validator(jwt, audienceId, signature.as_ref(), publickey);
+        return UserAuthManager::validator(jwt, clientid, signature.as_ref(), publickey);
     }
 
     fn validator(
         token: &str,
-        audienceId: &str,
+        clientid: &str,
         signature: Option<&String>,
         publickey: &str
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
@@ -175,7 +167,7 @@ impl UserAuthManager {
         };
 
         let mut validation = Validation::new(header.alg);
-        validation.set_audience(&[audienceId]);
+        validation.set_audience(&[clientid]);
         validation.validate_exp = false;
 
         let pem = format!("-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----", publickey);

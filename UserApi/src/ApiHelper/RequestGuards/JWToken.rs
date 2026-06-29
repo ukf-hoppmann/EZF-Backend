@@ -1,76 +1,69 @@
-/// Request guard for validating JWT tokens in Rocket routes.
+/// JWT Token extractor for Rocket request guards.
 ///
-/// This module provides the `JwToken` request guard, which is enabled with the `login_required` feature.
-/// It validates JWT tokens from session cookies, checks user group membership, and handles token expiration or invalidity.
-/// If validation succeeds, it extracts user information and makes it available to the route handler.
-/// If validation fails, it returns an appropriate `NetworkResponse` error with a descriptive message.
+/// This struct implements the `FromRequest` trait to automatically extract and validate
+/// JWT tokens from incoming HTTP requests. It performs the following operations:
 ///
-/// # Features
-/// - Enabled only when the `login_required` feature is active.
-/// - Integrates with Rocket's request guard system.
-/// - Supports OpenAPI documentation via `OpenApiFromRequest`.
+/// - Checks for the presence of a `kc_token` cookie in the request
+/// - Decodes and validates the JWT token using the configured OpenID Connect public key
+/// - Extracts user identification, username, and full name information from the token claims
+/// - Handles token expiration and validation errors with appropriate HTTP responses
 ///
-/// # Token Validation
-/// - Extracts the session ID from cookies.
-/// - Retrieves the JWT token associated with the session.
-/// - Decodes and validates the JWT token using the configured public key and audience.
-/// - Checks user group membership if required by configuration.
-/// - Handles expired or invalid tokens by logging out the user and returning an error response.
+/// # Type Parameters
 ///
-/// # Logging
-/// - Logs validation attempts, successes, and failures for auditing and debugging purposes.
+/// * `'r` - Lifetime reference to the request
 ///
-/// # Error Handling
-/// - Returns `NetworkResponse::Unauthorized` for expired or invalid tokens.
-/// - Returns `NetworkResponse::ProxyRequired` if the session or token is missing or the database is unavailable.
+/// # Fields
 ///
-/// # Usage
-/// Add `JwToken<'_>` as a parameter to your Rocket route to require JWT authentication:
-/// ```rust
-/// #[get("/protected")]
-/// fn protected_route(token: JwToken<'_>) -> String {
-///     // Access user info from token
-/// }
-/// ```
+/// The tuple contains:
+/// - User identifier (e.g., "uid=username,ou=people,dc=example,dc=com")
+/// - JWT token string
+/// - Username extracted from the identifier
+/// - First name from token claims
+/// - Last name from token claims
 ///
-/// # Types
-/// - `JwToken<'r>`: Holds extracted user and token information for the request lifetime.
-/// - `ResponseBody`, `Response`: Used for structured error responses.
+/// # Errors
 ///
-/// # Dependencies
-/// - Relies on `jsonwebtoken`, `rocket`, `rocket_okapi`, and project-specific modules for configuration and logging.
-use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
+/// Returns `NetworkResponse` errors in the following cases:
+/// - `Unauthorized`: Missing session cookie, expired token, or invalid token signature
+/// - `ProxyAuthenticationRequired`: Database connection or authentication service unavailable
+///
+/// # OpenAPI Support
+///
+/// Implements `OpenApiFromRequest` to support Rocket OpenAPI documentation generation.
+/// Currently returns `RequestHeaderInput::None` for schema purposes.
+///
+/// # Feature Gate
+///
+/// This implementation is only active when the `login_required` feature is enabled.
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
-use jsonwebtoken::errors::ErrorKind;
+use Common::User::KC_TOKEN;
+use Common::User::UserAuthManager::UserAuthManager;
+use Infrastructure::MainSetup::MainConfigFactory;
 use jsonwebtoken::TokenData;
+use jsonwebtoken::errors::ErrorKind;
 use rocket::http::Status;
 use rocket::request::{ FromRequest, Outcome };
 use rocket::serde::Serialize;
 use rocket::Request;
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
+use Common::Helper::Functions::to_static_str;
 use serde_json::Value;
 use std::collections::HashMap;
-use Common::Helper::Functions::to_static_str;
-use Common::User::UserAuthManager::UserAuthManager;
-use Entities::Data::ConfigCore::MainConfig;
-use Infrastructure::MainSetup::MainConfigFactory;
+use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
 
-#[cfg(feature = "login_required")]
 #[derive(Serialize)]
 pub enum ResponseBody {
     Message(String),
 }
 
-#[cfg(feature = "login_required")]
 #[derive(Serialize)]
 #[serde(crate = "rocket::serde")]
 pub struct Response {
     pub body: ResponseBody,
 }
 
-#[cfg(feature = "login_required")]
 #[derive(Debug)]
-pub struct JwToken<'r>(pub ((&'r str, &'r str), (&'r str, (&'r str, &'r str))));
+pub struct JwToken<'r>(pub (&'r str, &'r str, &'r str, &'r str, &'r str));
 
 #[cfg(feature = "login_required")]
 impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
@@ -83,82 +76,53 @@ impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
     }
 }
 
-#[cfg(feature = "login_required")]
 #[rocket::async_trait]
 impl<'r> FromRequest<'r> for JwToken<'r> {
     type Error = NetworkResponse;
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, NetworkResponse> {
-        fn is_valid(
-            key: &str,
-            mainConfig: &MainConfig
+        fn get_decoded_tokens(
+            ld_token: &str,
+            clientid: &str
         ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
             let jwtResult = UserAuthManager::decoder(
-                key,
-                &mainConfig.oiaudienceid,
+                ld_token,
+                clientid,
                 &JwTokenFactory::GetOiPublicKey()
             );
-            if let Ok(jwt) = jwtResult.as_ref() {
-                if JwTokenFactory::HasValidUserGroup(jwt, &mainConfig.oiusergroupkeys) {
-                    return Ok(jwt.clone());
-                } else {
-                    let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-                    let user = jwt.claims[params[1]].as_str().unwrap();
-                    Common::Logging::Logger::Log::Dump(
-                        "Validation of usergroup for user {} has failed!",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Error,
-                        &[&format!("\x1b[31m{}\x1b[0m", user)]
-                    );
-                    return Err(ErrorKind::MissingRequiredClaim(user.to_string()).into());
-                }
-            }
-            Err(ErrorKind::from(jwtResult.err().unwrap()).into())
+            let tokens = match jwtResult.as_ref() {
+                Ok(jwt) => Ok(jwt.clone()),
+                Err(_) => Err(ErrorKind::from(jwtResult.err().unwrap()).into()),
+            };
+
+            tokens
         }
 
-        let mainConfig = MainConfigFactory::getConfig();
-        let isExpired = request
-            .cookies()
-            .get(&Common::User::SESSIONID.to_lowercase())
-            .map(|cookie| {
-                let exp = cookie.expires();
-                if exp.is_none() {
-                    return Outcome::Success(Status::Ok);
-                } else {
-                    return Outcome::Error((
-                        Status::Unauthorized,
-                        NetworkResponse::Unauthorized(String::default()),
-                    ));
-                }
-            });
-
         let result;
-        if isExpired.is_some() && isExpired.unwrap().is_success() {
+        let main_config = MainConfigFactory::getConfig();
+        let has_cookie = request.cookies().get(KC_TOKEN).is_some();
+        if has_cookie {
             result = request
                 .cookies()
-                .get(&Common::User::SESSIONID.to_lowercase())
+                .get(KC_TOKEN)
                 .map_or(Outcome::Forward(Status::Unauthorized), |cookie| {
                     let cookieValue = cookie.value().to_string();
-                    let sessionId = cookieValue.split_once(';').unwrap_or_default().0;
-                    let tokenOption = JwTokenFactory::GetToken(sessionId);
-                    if let Some(token) = tokenOption {
-                        Common::Logging::Logger::Log::Dump(
-                            "Session id: {}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[&format!("\x1b[34m{}\x1b[0m", sessionId)]
-                        );
-                        match is_valid(&token, &mainConfig) {
+                    let cookieItems = cookieValue.split(';').collect::<Vec<_>>(); // nth(0).unwrap_or_default();
+                    let kc_token = *cookieItems.last().unwrap_or(&"");
+
+                    let result = JwTokenFactory::GetToken(kc_token);
+                    if let Some((resource, ldap_token)) = result.as_ref() {
+                        match get_decoded_tokens(ldap_token, resource) {
                             Ok(jwt) => {
                                 let userident = JwTokenFactory::GetUserIdentifier(
                                     &jwt,
-                                    &mainConfig.oiuserkeys
+                                    &main_config.oiuserkeys
                                 );
 
                                 let username = userident.split_once(',').unwrap().0.to_string();
                                 let firstlastName = JwTokenFactory::CreateUserFirstLastName(
                                     &jwt,
-                                    &mainConfig.oiuserkeys
+                                    &main_config.oiuserkeys
                                 );
 
                                 Common::Logging::Logger::Log::Dump(
@@ -170,19 +134,18 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
 
                                 return Outcome::Success(
                                     JwToken((
-                                        (to_static_str(userident), to_static_str(token)),
-                                        (to_static_str(username), firstlastName),
+                                        to_static_str(userident),
+                                        to_static_str(ldap_token.clone()),
+                                        to_static_str(username),
+                                        firstlastName.0,
+                                        firstlastName.1,
                                     ))
                                 );
                             }
                             Err(err) =>
                                 match &err.kind() {
                                     jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
-                                        JwTokenFactory::Logout(
-                                            &token,
-                                            request.cookies(),
-                                            &mainConfig.oiaudienceid
-                                        );
+                                        JwTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
                                                 format!(
@@ -198,11 +161,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                         ));
                                     }
                                     jsonwebtoken::errors::ErrorKind::InvalidToken => {
-                                        JwTokenFactory::Logout(
-                                            &token,
-                                            request.cookies(),
-                                            &mainConfig.oiaudienceid
-                                        );
+                                        JwTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
                                                 format!(
@@ -218,11 +177,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                         ));
                                     }
                                     _ => {
-                                        JwTokenFactory::Logout(
-                                            &token,
-                                            request.cookies(),
-                                            &mainConfig.oiaudienceid
-                                        );
+                                        JwTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
                                                 format!("Error validating JWT token - {}", err)
