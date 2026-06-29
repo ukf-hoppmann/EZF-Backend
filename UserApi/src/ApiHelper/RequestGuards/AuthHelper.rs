@@ -25,7 +25,7 @@
 ///     "https://token.endpoint"
 /// ).await?;
 /// ```
-pub(crate) mod UserAuthorization {
+pub(crate) mod AuthHelper {
     use crate::{
         ApiHelper::RequestGuards::{
             NetworkResponse::NetworkResponse,

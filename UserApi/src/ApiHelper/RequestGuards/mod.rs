@@ -24,13 +24,13 @@ use serde::Deserialize;
 #[cfg(feature = "login_required")]
 pub(crate) mod ApiKey;
 #[cfg(feature = "login_required")]
-pub(crate) mod JWToken;
+pub(crate) mod AuthenticateToken;
 #[cfg(feature = "login_required")]
-pub(crate) mod JwTokenManager;
+pub(crate) mod AuthenticateManager;
 pub(crate) mod NetworkResponse;
 pub(crate) mod Redirector;
 #[cfg(feature = "login_required")]
-pub(crate) mod UserAuthorization;
+pub(crate) mod AuthHelper;
 
 pub(crate) mod Urls {
     custom_derive! {

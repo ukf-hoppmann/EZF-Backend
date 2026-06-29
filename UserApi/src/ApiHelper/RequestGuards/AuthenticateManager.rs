@@ -94,13 +94,13 @@ pub struct LdapToken {
 }
 
 #[derive(Debug, Default)]
-struct JwTokenManager {
+struct AuthenticateManager {
     oiconfig: Value,
     oipublickey: String,
     tokens: HashMap<String, (String, String)>,
 }
 
-impl IAuthorize for JwTokenManager {
+impl IAuthorize for AuthenticateManager {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>, sidkey: &str) -> String {
         let sessionId = jwt.claims[sidkey].as_str().unwrap().to_string();
         sessionId
@@ -204,7 +204,7 @@ impl IAuthorize for JwTokenManager {
     }
 }
 
-impl JwTokenManager {
+impl AuthenticateManager {
     fn CreateUserFirstLastName(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
@@ -240,7 +240,7 @@ impl JwTokenManager {
                 path,
                 Common::Net::SecureHttp::JSON_HEADER,
                 "",
-                super::UserAuthorization::UserAuthorization::configurl().as_str()
+                super::AuthHelper::AuthHelper::configurl().as_str()
             )
         {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
@@ -258,7 +258,7 @@ impl JwTokenManager {
             path,
             "",
             kc_token,
-            super::UserAuthorization::UserAuthorization::ldaptokenurl().as_str()
+            super::AuthHelper::AuthHelper::ldaptokenurl().as_str()
         );
 
         if let Some(ldap_token) = result.as_ref() {
@@ -290,7 +290,7 @@ impl JwTokenManager {
                 let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
                 let cookie = rocket::http::Cookie
                     ::build(rocket::http::Cookie::new(KC_TOKEN, kc_token.to_string()))
-                    .same_site(SameSite::Strict)
+                    .same_site(SameSite::Lax)
                     .domain(mainConfig.domain.unwrap_or("localhost".to_string()))
                     .secure(mainConfig.secureCookie)
                     .http_only(mainConfig.httpOnlyCookie)
@@ -399,14 +399,14 @@ impl JwTokenManager {
     }
 }
 
-pub(crate) mod JwTokenFactory {
+pub(crate) mod AuthenticateTokenFactory {
     use jsonwebtoken::TokenData;
     use rocket::http::{ Cookie, CookieJar };
     use std::{ collections::HashMap, path::PathBuf, sync::{ Mutex, OnceLock } };
     use Common::Interfaces::IAuthorize::IAuthorize;
 
     struct SingletonReader {
-        inner: Mutex<super::JwTokenManager>,
+        inner: Mutex<super::AuthenticateManager>,
     }
 
     ///Function to create the singelton for the configuration
@@ -421,7 +421,7 @@ pub(crate) mod JwTokenFactory {
     fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(super::JwTokenManager::default()),
+            inner: Mutex::new(super::AuthenticateManager::default()),
         })
     }
 

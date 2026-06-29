@@ -49,7 +49,7 @@ use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use Common::Helper::Functions::to_static_str;
 use serde_json::Value;
 use std::collections::HashMap;
-use crate::ApiHelper::RequestGuards::JwTokenManager::JwTokenFactory;
+use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory;
 
 #[derive(Serialize)]
 pub enum ResponseBody {
@@ -63,10 +63,10 @@ pub struct Response {
 }
 
 #[derive(Debug)]
-pub struct JwToken<'r>(pub (&'r str, &'r str, &'r str, &'r str, &'r str));
+pub struct AuthenticateToken<'r>(pub (&'r str, &'r str, &'r str, &'r str, &'r str));
 
 #[cfg(feature = "login_required")]
-impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
+impl<'r> OpenApiFromRequest<'r> for AuthenticateToken<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::r#gen::OpenApiGenerator,
         _name: String,
@@ -77,7 +77,7 @@ impl<'r> OpenApiFromRequest<'r> for JwToken<'r> {
 }
 
 #[rocket::async_trait]
-impl<'r> FromRequest<'r> for JwToken<'r> {
+impl<'r> FromRequest<'r> for AuthenticateToken<'r> {
     type Error = NetworkResponse;
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, NetworkResponse> {
@@ -88,7 +88,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
             let jwtResult = UserAuthManager::decoder(
                 ld_token,
                 clientid,
-                &JwTokenFactory::GetOiPublicKey()
+                &AuthenticateTokenFactory::GetOiPublicKey()
             );
             let tokens = match jwtResult.as_ref() {
                 Ok(jwt) => Ok(jwt.clone()),
@@ -110,20 +110,21 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                     let cookieItems = cookieValue.split(';').collect::<Vec<_>>(); // nth(0).unwrap_or_default();
                     let kc_token = *cookieItems.last().unwrap_or(&"");
 
-                    let result = JwTokenFactory::GetToken(kc_token);
+                    let result = AuthenticateTokenFactory::GetToken(kc_token);
                     if let Some((resource, ldap_token)) = result.as_ref() {
                         match get_decoded_tokens(ldap_token, resource) {
                             Ok(jwt) => {
-                                let userident = JwTokenFactory::GetUserIdentifier(
+                                let userident = AuthenticateTokenFactory::GetUserIdentifier(
                                     &jwt,
                                     &main_config.oiuserkeys
                                 );
 
                                 let username = userident.split_once(',').unwrap().0.to_string();
-                                let firstlastName = JwTokenFactory::CreateUserFirstLastName(
-                                    &jwt,
-                                    &main_config.oiuserkeys
-                                );
+                                let firstlastName =
+                                    AuthenticateTokenFactory::CreateUserFirstLastName(
+                                        &jwt,
+                                        &main_config.oiuserkeys
+                                    );
 
                                 Common::Logging::Logger::Log::Dump(
                                     "Validation of user {} successfully done.",
@@ -133,7 +134,7 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                 );
 
                                 return Outcome::Success(
-                                    JwToken((
+                                    AuthenticateToken((
                                         to_static_str(userident),
                                         to_static_str(ldap_token.clone()),
                                         to_static_str(username),
@@ -145,11 +146,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                             Err(err) =>
                                 match &err.kind() {
                                     jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
-                                        JwTokenFactory::Logout(request.cookies());
+                                        AuthenticateTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
                                                 format!(
-                                                    "Error validating JWT token - Expired Token"
+                                                    "Error validating authentication token - Expired Token"
                                                 )
                                             ),
                                         };
@@ -161,11 +162,11 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                         ));
                                     }
                                     jsonwebtoken::errors::ErrorKind::InvalidToken => {
-                                        JwTokenFactory::Logout(request.cookies());
+                                        AuthenticateTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
                                                 format!(
-                                                    "Error validating JWT token - Invalid Token"
+                                                    "Error validating authentication token - Invalid Token"
                                                 )
                                             ),
                                         };
@@ -177,10 +178,10 @@ impl<'r> FromRequest<'r> for JwToken<'r> {
                                         ));
                                     }
                                     _ => {
-                                        JwTokenFactory::Logout(request.cookies());
+                                        AuthenticateTokenFactory::Logout(request.cookies());
                                         let response = Response {
                                             body: ResponseBody::Message(
-                                                format!("Error validating JWT token - {}", err)
+                                                format!("Error validating authentication token - {}", err)
                                             ),
                                         };
                                         return Outcome::Error((

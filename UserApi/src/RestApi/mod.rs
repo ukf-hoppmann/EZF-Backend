@@ -23,7 +23,7 @@ pub struct LogFromUx {
 #[cfg(feature = "login_required")]
 pub(crate) fn LogAuthorizedUser<'r>(
     function: &'r str,
-    token: &crate::ApiHelper::RequestGuards::JWToken::JwToken<'r>
+    token: &crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'r>
 ) {
     Common::Logging::Logger::Log::Dump(
         "User identifier {} for api function '{}' determined ...",
