@@ -1,18 +1,22 @@
-/// Represents common network-related HTTP responses for API endpoints.
+/// Standardized HTTP response wrapper for API endpoints.
 ///
-/// This enum is used to standardize the API's response types and status codes,
-/// making it easier to handle and document various outcomes in Rocket-based applications.
+/// `NetworkResponse` provides a typed set of common response variants used by
+/// Rocket handlers, each carrying a human-readable payload (`String`) and a
+/// fixed HTTP status code:
 ///
-/// # Variants
-/// - `Created(String)`: Indicates a successful creation of a resource (HTTP 201).
-/// - `BadRequest(String)`: Indicates a malformed request or validation error (HTTP 400).
-/// - `Unauthorized(String)`: Indicates authentication is required or has failed (HTTP 401).
-/// - `NotFound(String)`: Indicates the requested resource could not be found (HTTP 404).
-/// - `ProxyRequired(String)`: Indicates that a proxy is required to access the resource (HTTP 407).
-/// - `Conflict(String)`: Indicates a conflict with the current state of the resource (HTTP 409).
+/// - `Ok` → `200 OK`
+/// - `Created` → `201 Created`
+/// - `BadRequest` → `400 Bad Request`
+/// - `Unauthorized` → `401 Unauthorized`
+/// - `NotFound` → `404 Not Found`
+/// - `ProxyRequired` → `407 Proxy Authentication Required`
+/// - `Conflict` → `409 Conflict`
 ///
-/// This enum also implements [`OpenApiResponderInner`] for integration with `rocket_okapi`
-/// to facilitate OpenAPI documentation generation.
+/// This enum derives `Responder`, allowing it to be returned directly from
+/// route handlers.
+///
+/// OpenAPI integration is provided via `OpenApiResponderInner`; currently,
+/// `responses` returns a default (empty) `Responses` object.
 use rocket::response::Responder;
 use rocket_okapi::{
     okapi::openapi3::Responses,

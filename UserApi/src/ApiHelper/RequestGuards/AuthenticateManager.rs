@@ -1,59 +1,38 @@
-/// # JwTokenManager
-///
-/// A comprehensive JWT token management system that handles authentication, authorization,
-/// and token lifecycle for OpenID Connect (OIDC) integration with Keycloak.
-///
-/// ## Overview
-///
-/// This module provides JWT token validation, user authentication, and session management
-/// for API endpoints using OpenID Connect standards. It implements the `IAuthorize` trait
-/// to extract and validate user claims from JWT tokens.
-///
-/// ## Main Components
-///
-/// ### LdapToken
-/// Represents an LDAP/Keycloak token response containing access tokens, refresh tokens,
-/// and token metadata. Deserializes from snake_case JSON format.
-///
-/// ### JwTokenManager
-/// Core struct managing:
-/// - OpenID configuration caching
-/// - Public key storage for token verification
-/// - Session token storage using HashMap
-///
-/// ## Key Features
-///
-/// - **JWT Validation**: Decodes and validates JWTs using public keys from OpenID endpoints
-/// - **User Object Creation**: Extracts user identity information from token claims
-/// - **User Group Validation**: Verifies user belongs to authorized groups
-/// - **Session Management**: Maintains token-to-sessionId mapping
-/// - **Cookie Management**: Creates secure HTTP-only cookies with configurable expiration
-/// - **OIDC Integration**: Fetches OpenID configuration and public keys dynamically
-///
-/// ## Public API (JwTokenFactory)
-///
-/// Exposes singleton factory methods for:
-/// - `Authenticate`: Validates LDAP token and creates authenticated session cookie
-/// - `Logout`: Removes user session and clears cookies
-/// - `HasValidUserGroup`: Checks if user belongs to authorized groups
-/// - `GetToken`: Retrieves cached token by session ID
-/// - `GetOiPublicKey`: Returns cached OIDC public key
-///
-/// ## Security Considerations
-///
-/// - Tokens stored in-memory with session ID mapping
-/// - Public key fetched and cached from OpenID endpoint
-/// - Cookies configured with HttpOnly, Secure, and SameSite attributes
-/// - User group validation enforces authorization
-///
-/// ## Configuration Dependencies
-///
-/// Requires `MainConfig` providing:
-/// - OIDC endpoint URLs
-/// - Secret key identifiers
-/// - User claim key mappings
-/// - User group validation keys
-/// - Cookie security settings
+//! Authentication and authorization helper for OIDC/LDAP-based manager login flows.
+//!
+//! # Overview
+//! This module implements an `IAuthorize`-based authentication manager that:
+//! - Loads OpenID configuration from a configured endpoint.
+//! - Extracts and stores the OIDC public key used for JWT verification.
+//! - Exchanges an incoming Keycloak token for an LDAP/OIDC token payload.
+//! - Decodes and validates the returned `id_token`.
+//! - Builds user identity data (`UserCore`, identifier, first/last name) from JWT claims.
+//! - Verifies group membership based on configured claim keys.
+//! - Persists authenticated users via API call.
+//! - Issues a login cookie (`KC_TOKEN`) with configured security attributes.
+//! - Tracks token mappings in an in-memory token store.
+//!
+//! # Main Components
+//! - `LdapToken`: Deserializable representation of token response fields.
+//! - `AuthenticateManager`: Internal stateful manager containing OIDC config, public key,
+//!   and in-memory token mapping.
+//! - `AuthenticateTokenFactory`: Thread-safe singleton access wrapper exposing authentication,
+//!   logout, and token lookup operations.
+//!
+//! # Behavior Notes
+//! - User/group claim extraction relies on configured semicolon-separated claim key lists.
+//! - Token mappings are stored in-memory and scoped to process lifetime.
+//! - Cookie expiration is derived from current UTC time plus configured TTL.
+//! - Several claim/config lookups use `unwrap()` and assume presence/shape correctness.
+//!   Invalid or missing data may cause runtime panics unless upstream validation guarantees them.
+//!
+//! # Thread Safety
+//! `AuthenticateTokenFactory` uses `OnceLock` + `Mutex<AuthenticateManager>` to provide
+//! synchronized singleton access across requests.
+//!
+//! # Logging
+//! Successful login, authorization failures, and JWT decoding issues are logged through
+//! the shared logging utility.
 use chrono::{ Duration, Utc };
 use jsonwebtoken::TokenData;
 use rocket::{ http::{ Cookie, CookieJar, SameSite }, time::OffsetDateTime };
@@ -362,11 +341,11 @@ impl AuthenticateManager {
     fn logout(&mut self, cookies: &CookieJar<'_>) -> bool {
         let mut result = false;
 
-        let cookie = cookies.get(KC_TOKEN);
+        let cookie = cookies.get_private(KC_TOKEN);
         if let Some(cookie) = cookie {
             let kc_token = cookie.value();
             result = self.removeToken(&kc_token);
-            cookies.remove(KC_TOKEN);
+            cookies.remove_private(KC_TOKEN);
         }
 
         result

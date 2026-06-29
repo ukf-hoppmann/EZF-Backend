@@ -1,22 +1,63 @@
-//! This module contains various request guards and helpers for API request handling.
-//!
-//! The following submodules are included, some of which are conditionally compiled with the `login_required` feature:
-//! - `ApiKey`: Handles API key authentication (requires `login_required`).
-//! - `JWToken`: Handles JWT token authentication (requires `login_required`).
-//! - `JwTokenManager`: Manages JWT tokens (requires `login_required`).
-//! - `NetworkResponse`: Provides utilities for network responses.
-//! - `Redirector`: Handles HTTP redirects.
-//! - `UserAuthorization`: Manages user authorization logic (requires `login_required`).
-//! - `UserGroupAuthentication`: Handles user group authentication (requires `login_required`).
-//!
-//! The `Urls` submodule defines enums for various URL types and API function callers used within the application.
-//!
-//! # Enums
-//! - `OIUrlType`: Represents different operational interface URL types, such as login and logout URLs.
-//! - `ApiUrlFunctionCaller`: Represents different API function callers, such as version information.
-//!
-//! Both enums derive common traits for ease of use and are annotated for custom derive macros.
-
+/// # RequestGuards Module
+///
+/// This module provides HTTP request guard utilities for the API, including authentication,
+/// authorization, and network response handling.
+///
+/// ## Features
+///
+/// - **Conditional Authentication**: Login-required features can be enabled via the `login_required` feature flag
+/// - **OpenID/OAuth Integration**: Support for OpenID Connect endpoints (login, logout, auth, token URLs)
+/// - **Secure HTTP Communication**: Integration with `SecureHttpFactory` for POST and GET requests
+/// - **Generic Deserialization**: Type-safe JSON response parsing
+///
+/// ## Modules
+///
+/// - `ApiKey` - API key authentication (requires `login_required` feature)
+/// - `AuthenticateToken` - Token-based authentication (requires `login_required` feature)
+/// - `AuthenticateManager` - Authentication management (requires `login_required` feature)
+/// - `NetworkResponse` - HTTP response handling
+/// - `Redirector` - Request redirection logic
+/// - `AuthHelper` - Authentication utilities (requires `login_required` feature)
+///
+/// ## Enums
+///
+/// ### `OIUrlType`
+/// OpenID endpoint URL types for authentication flows.
+///
+/// ### `ApiUrlFunctionCaller`
+/// API function caller identifiers for version management.
+///
+/// ## Functions
+///
+/// ### `post_oi_endpoint<T>`
+/// Sends an asynchronous POST request to an OpenID endpoint with authentication.
+///
+/// **Parameters:**
+/// - `path` - File path to configuration
+/// - `url_encoded_data` - URL-encoded request payload
+/// - `header` - HTTP header value
+/// - `token` - Authentication token
+/// - `auth` - Authorization credentials
+/// - `endpoint` - Target endpoint URL
+///
+/// **Returns:** `Option<T>` - Deserialized response or `None` if request fails
+///
+/// ### `sync_post_oi_endpoint<T>`
+/// Synchronous wrapper for `post_oi_endpoint`.
+///
+/// ### `get_oi_endpoint<T>`
+/// Sends an asynchronous GET request to an OpenID endpoint with authentication.
+///
+/// **Parameters:**
+/// - `path` - File path to configuration
+/// - `header` - HTTP header value
+/// - `token` - Authentication token
+/// - `endpoint` - Target endpoint URL
+///
+/// **Returns:** `Option<T>` - Deserialized response or `None` if request fails
+///
+/// ### `sync_get_oi_endpoint<T>`
+/// Synchronous wrapper for `get_oi_endpoint`.
 use std::path::PathBuf;
 use Common::Net::SecureHttp::SecureHttpFactory;
 use serde::Deserialize;

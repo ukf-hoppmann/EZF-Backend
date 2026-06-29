@@ -1,82 +1,77 @@
-/// # API Definition Module
-///
-/// This module defines the REST API endpoints for the EZF Backend system. It provides a comprehensive
-/// set of endpoints for managing patients, processes, forms, and related operations with support for
-/// both authenticated (login_required) and unauthenticated (no_login_required) modes.
-///
-/// ## Features
-///
-/// - **Authentication**: Supports JWT token-based authentication via Keycloak OIDC integration
-/// - **Feature Flags**: Conditional compilation for login-required vs. no-login-required modes
-/// - **OpenAPI Documentation**: Integrated OpenAPI/Swagger support via `rocket_okapi`
-/// - **Dual Implementations**: Most endpoints have two implementations for different security modes
-///
-/// ## Main Endpoint Groups
-///
-/// ### Authentication Endpoints
-/// - `GET /version` - Get backend service version
-/// - `GET /getLoginUrl` - Retrieve login URL
-/// - `GET /getLogoutUrl` - Retrieve logout URL
-/// - `GET /getlogout` - Perform logout
-/// - `GET /login` - Initiate OIDC login flow
-/// - `GET /redirect` - Handle OAuth2/OIDC redirect callback
-/// - `GET /authorizedclient/<firstname>/<lastname>` - Handle authorized client access
-///
-/// ### Query Endpoints (Read Operations)
-/// - `GET /getTableRowCount` - Get row count for a table
-/// - `GET /getPatientList` - Retrieve patient records
-/// - `GET /getProcessListById` - Get processes by ID (template or patient)
-/// - `GET /getProcessById` - Get a single process
-/// - `GET /getFormById` - Get form definition
-/// - `GET /getRecursiveFormById` - Get recursive form structures
-/// - `GET /getFieldExtension` - Get field extension data
-/// - `GET /getViewByProcessId` - Get view data by process ID
-/// - `GET /getViewByProcessIdRowCount` - Get row count for process view
-///
-/// ### Test Endpoints
-/// - `GET /<endpoint>Test` - Test versions of query endpoints for development/debugging
-///
-/// ### Persist Endpoints (Write Operations)
-/// - `POST /persistLogFromUi` - Log frontend interactions
-/// - `POST /persistProcessTemplate` - Save process template
-/// - `POST /persistProcessForm` - Save process form data
-/// - `POST /persistRecursiveProcessForm` - Save recursive form data
-/// - `POST /persistPatient` - Save patient data
-///
-/// ## Configuration
-///
-/// The module uses `OidcConfig` for OAuth2/OIDC configuration including:
-/// - Keycloak base URL
-/// - Realm name
-/// - Client ID and secret
-/// - Redirect URI
-///
-/// ## Query Parameters
-///
-/// Most endpoints accept optional query parameters for filtering and configuration:
-/// - `table` - Database table name
-/// - `filter` - Base64-encoded JSON filter
-/// - `template` - Boolean flag for template vs. instance operations
-/// - `pid` - Patient/Process ID
-/// - `fid` - Form ID
-/// - `includeInactives` - Include inactive records
-///
-/// ## Error Handling
-///
-/// All endpoints return `NetworkResponse` errors for validation failures, authorization issues,
-/// and processing errors. Query validation ensures only the 'patients' table is supported.
-///
-/// ## Authorization
-///
-/// - **Login Required Mode**: Validates JWT tokens and extracts user identity
-/// - **No Login Mode**: Uses system user from configuration
-/// - Token information includes user identifier, name, and email
-///
-/// ## Logging
-///
-/// - Authorized operations log user identity and function names
-/// - UI interaction logs include contextual information (action, element, message)
-/// - Debug-level parameter logging for tracing
+//! REST API route definitions for the User API, implemented with Rocket and `rocket_okapi`.
+//!
+//! # Overview
+//! This module exposes read/query and persist endpoints for:
+//! - patients
+//! - processes (template and non-template)
+//! - forms (including recursive forms)
+//! - field extensions
+//! - views by process
+//! - authentication/login/logout helpers
+//! - UX log persistence
+//!
+//! Most endpoints are implemented in two variants controlled by feature flags:
+//! - `login_required`: requires authentication guards and uses the authenticated user identity.
+//! - `no_login_required`: skips auth and uses `MainConfigFactory::getConfig().systemuser`.
+//!
+//! # Authentication and session flow
+//! In `login_required` mode, the module supports an OIDC-style flow:
+//! - `/login` builds and redirects to authorization URL.
+//! - `/redirect` handles auth callback, exchanges code for tokens, creates session cookie, then redirects.
+//! - `/getLoginUrl`, `/getLogoutUrl`, `/getlogout`, `/logout` provide login/logout utility routes.
+//!
+//! # Test redirect routes
+//! Several `*Test` endpoints exist to redirect to the corresponding non-test route while passing
+//! URL-encoded query content via `query=...`. The helper functions:
+//! - strip the `Test` suffix from function names,
+//! - preserve/encode test query input,
+//! - redirect to configured `baseUrlExtension`.
+//!
+//! # Query handling and validation
+//! Query values are parsed from raw URI query strings via helper functions.
+//! Common validations include:
+//! - mandatory parameter checks (`template`, `pid`, `fid`, etc.),
+//! - boolean parsing (`template`, `includeinactives`),
+//! - table restriction checks (currently only `patients` for table-validated operations).
+//!
+//! Invalid/missing inputs return `NetworkResponse::BadRequest`.
+//!
+//! # Read/query endpoints
+//! Query endpoints typically return `Result<Json<Option<T>>, NetworkResponse>` where:
+//! - `Some(data)` indicates successful retrieval,
+//! - `None` indicates underlying processing returned an error/empty fallback path,
+//! - `Err(NetworkResponse)` indicates request/authorization/validation failure.
+//!
+//! Main read capabilities include:
+//! - row counts (`getTableRowCount`, `getViewByProcessIdRowCount`),
+//! - patient listing,
+//! - process listing/by-id (template and process-value modes),
+//! - form by id,
+//! - recursive form retrieval,
+//! - field extension retrieval,
+//! - views by process id.
+//!
+//! # Persist endpoints
+//! Persist operations accept JSON payloads and return `Json<Option<ErrorData>>`:
+//! - `persistProcessTemplate` imports template JSON,
+//! - `persistProcessForm` stores process form data,
+//! - `persistRecursiveProcessForm` stores recursive child form data,
+//! - `persistPatient` stores patient data,
+//! - `persistLogFromUi` stores/logs UX interaction messages.
+//!
+//! Persist wrappers (`WrapupProcess`, `WrapupRecursiveProcess`, `WrapupPatient`) are unpacked and
+//! delegated to `processPersist*` functions. Processing errors are normalized into `ErrorData`.
+//!
+//! # Logging
+//! The module logs:
+//! - authorized user access per route (in auth mode),
+//! - query parameter payloads for debugging,
+//! - UX interaction details with level mapping and fallback behavior for unknown levels.
+//!
+//! # Notes
+//! - `all_options` provides catch-all `OPTIONS` handling.
+//! - `/version` executes backend service with `-V` and returns stdout as version string.
+//! - OpenAPI exposure is selective (`openapi(skip = true)` on internal/helper-style routes).
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -440,7 +435,7 @@ pub async fn redirect(
             };
 
             if cookie_value.is_some() {
-                cookies.add(cookie_value.unwrap());
+                cookies.add_private(cookie_value.unwrap());
 
                 let encoded_url = format!(
                     "{}/{}",

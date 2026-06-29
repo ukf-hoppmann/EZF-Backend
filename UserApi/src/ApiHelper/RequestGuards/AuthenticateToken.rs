@@ -1,40 +1,39 @@
-/// JWT Token extractor for Rocket request guards.
+/// Request guard that validates the user session from the private `KC_TOKEN` cookie.
 ///
-/// This struct implements the `FromRequest` trait to automatically extract and validate
-/// JWT tokens from incoming HTTP requests. It performs the following operations:
+/// This guard performs authentication and user extraction for protected Rocket routes:
 ///
-/// - Checks for the presence of a `kc_token` cookie in the request
-/// - Decodes and validates the JWT token using the configured OpenID Connect public key
-/// - Extracts user identification, username, and full name information from the token claims
-/// - Handles token expiration and validation errors with appropriate HTTP responses
+/// 1. Reads the private `KC_TOKEN` cookie from the incoming request.
+/// 2. Resolves the token pair via `AuthenticateTokenFactory::GetToken`.
+/// 3. Decodes and verifies the JWT using OpenID public key material.
+/// 4. Extracts user identity fields (`userident`, LDAP token, username, first name, last name).
+/// 5. Returns `Outcome::Success(AuthenticateToken(...))` on success.
 ///
-/// # Type Parameters
+/// # Returned Tuple Contents
 ///
-/// * `'r` - Lifetime reference to the request
+/// `AuthenticateToken<'r>` wraps:
+/// - `0`: user identifier
+/// - `1`: LDAP token
+/// - `2`: username (derived from identifier prefix before `,`)
+/// - `3`: first name
+/// - `4`: last name
 ///
-/// # Fields
+/// # Failure Behavior
 ///
-/// The tuple contains:
-/// - User identifier (e.g., "uid=username,ou=people,dc=example,dc=com")
-/// - JWT token string
-/// - Username extracted from the identifier
-/// - First name from token claims
-/// - Last name from token claims
+/// - Missing cookie → `401 Unauthorized` (`"Session expired"`).
+/// - Expired/invalid JWT → logs out cookie session and returns `401 Unauthorized`.
+/// - Other JWT validation failures → logs out and returns `401 Unauthorized` with error detail.
+/// - Missing token mapping (e.g., backend/session source unavailable) →
+///   `407 Proxy Authentication Required` with host-related diagnostic.
 ///
-/// # Errors
+/// # OpenAPI
 ///
-/// Returns `NetworkResponse` errors in the following cases:
-/// - `Unauthorized`: Missing session cookie, expired token, or invalid token signature
-/// - `ProxyAuthenticationRequired`: Database connection or authentication service unavailable
+/// When the `login_required` feature is enabled, this guard contributes no explicit
+/// request header schema (`RequestHeaderInput::None`), because auth is cookie-based.
 ///
-/// # OpenAPI Support
+/// # Notes
 ///
-/// Implements `OpenApiFromRequest` to support Rocket OpenAPI documentation generation.
-/// Currently returns `RequestHeaderInput::None` for schema purposes.
-///
-/// # Feature Gate
-///
-/// This implementation is only active when the `login_required` feature is enabled.
+/// - The guard performs side effects on auth failures by invoking `AuthenticateTokenFactory::Logout`.
+/// - User-visible error payloads are serialized into `NetworkResponse`.
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use Common::User::KC_TOKEN;
 use Common::User::UserAuthManager::UserAuthManager;
@@ -100,11 +99,11 @@ impl<'r> FromRequest<'r> for AuthenticateToken<'r> {
 
         let result;
         let main_config = MainConfigFactory::getConfig();
-        let has_cookie = request.cookies().get(KC_TOKEN).is_some();
+        let has_cookie = request.cookies().get_private(KC_TOKEN).is_some();
         if has_cookie {
             result = request
                 .cookies()
-                .get(KC_TOKEN)
+                .get_private(KC_TOKEN)
                 .map_or(Outcome::Forward(Status::Unauthorized), |cookie| {
                     let cookieValue = cookie.value().to_string();
                     let cookieItems = cookieValue.split(';').collect::<Vec<_>>(); // nth(0).unwrap_or_default();

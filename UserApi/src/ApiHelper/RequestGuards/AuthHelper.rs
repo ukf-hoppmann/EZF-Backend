@@ -1,30 +1,82 @@
-/// Module for handling user authorization and OIDC (OpenID Connect) token management.
+//! Authentication helper utilities for building OpenID Connect (OIDC) URLs
+//! and exchanging an authorization code for tokens.
+//!
+//! This module centralizes:
+//! - Resolution of configured OIDC-related endpoints (login, logout, auth, token, config)
+//! - Parsing endpoint URLs into `reqwest::Url`
+//! - Token exchange via the authorization code grant flow
+
+/// Token payload returned by the OIDC token endpoint.
 ///
-/// This module provides functionality for:
-/// - Retrieving OIDC configuration URLs (login, logout, auth, token endpoints)
-/// - Exchanging authorization codes for access tokens
-/// - Managing token responses and authentication flows
+/// Contains the access token and optional refresh/id token fields, together
+/// with expiration metadata and scope information.
+#[doc = " "]
+/// # Fields
+/// - `access_token`: Bearer token used to access protected resources.
+/// - `expires_in`: Lifetime of the access token in seconds.
+/// - `refresh_token`: Optional token used to refresh expired access tokens.
+/// - `refresh_expires_in`: Optional lifetime of the refresh token in seconds.
+/// - `id_token`: Optional ID token (JWT) containing identity claims.
+/// - `token_type`: Token type (commonly `Bearer`).
+/// - `scope`: Optional granted scope string.
+
+/// Returns the configured login endpoint as a parsed `Url`.
 ///
-/// # Structures
-/// - [`TokenResponse`]: Represents the response from a token exchange containing access tokens and metadata
+/// # Panics
+/// Panics if the configured login URL is missing or invalid.
+
+/// Returns the configured logout endpoint as a parsed `Url`.
 ///
-/// # Public Functions
-/// - [`loginurl()`]: Returns the login URL for user authentication
-/// - [`logouturl()`]: Returns the logout URL for session termination
-/// - [`authurl()`]: Returns the authorization endpoint URL
-/// - [`ldaptokenurl()`]: Returns the LDAP token endpoint URL
-/// - [`kctokenurl()`]: Returns the Keycloak token endpoint URL
-/// - [`configurl()`]: Returns the LDAP configuration endpoint URL
-/// - [`exchange_code_for_tokens()`]: Exchanges an authorization code for tokens using OAuth2 flow
+/// # Panics
+/// Panics if the configured logout URL is missing or invalid.
+
+/// Returns the configured authorization endpoint as a parsed `Url`.
 ///
-/// # Example
-/// ```ignore
-/// let token_response = exchange_code_for_tokens(
-///     "auth_code",
-///     &oidc_config,
-///     "https://token.endpoint"
-/// ).await?;
-/// ```
+/// # Panics
+/// Panics if the configured auth URL is missing or invalid.
+
+/// Returns the configured LDAP token endpoint as a parsed `Url`.
+///
+/// # Panics
+/// Panics if the configured LDAP token URL is missing or invalid.
+
+/// Returns the configured Keycloak token endpoint as a parsed `Url`.
+///
+/// # Panics
+/// Panics if the configured token URL is missing or invalid.
+
+/// Returns the configured OIDC discovery/configuration endpoint as a parsed `Url`.
+///
+/// # Panics
+/// Panics if the configured config URL is missing or invalid.
+
+/// Exchanges an authorization `code` for tokens using the token endpoint.
+///
+/// Builds a form-encoded authorization-code grant request and submits it
+/// through `post_oi_endpoint`.
+///
+/// # Parameters
+/// - `path`: Context path used by the network helper.
+/// - `code`: Authorization code received from the authorization server.
+/// - `cfg`: OIDC client configuration (`client_id`, `client_secret`, `redirect_uri`).
+/// - `endpoint`: Token endpoint URL.
+///
+/// # Returns
+/// - `Ok(TokenResponse)` on successful token exchange.
+/// - `Err(NetworkResponse::BadRequest)` if the exchange fails.
+///
+/// # Notes
+/// Uses HTTP Basic-style credential material (`client_id:client_secret`) as
+/// expected by the underlying request helper.
+
+/// Resolves a configured URL string for the provided `OIUrlType` identifier.
+///
+/// Supported values include login, logout, auth, LDAP token, Keycloak token,
+/// and configuration endpoints.
+///
+/// # Returns
+/// - `Some(String)` when the URL type is recognized and configuration exists.
+/// - `None` when parsing the URL type fails.
 pub(crate) mod AuthHelper {
     use crate::{
         ApiHelper::RequestGuards::{

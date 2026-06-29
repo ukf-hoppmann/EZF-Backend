@@ -1,22 +1,21 @@
-/// Represents HTTP status codes as defined in RFC 7231 and other relevant RFCs.
-///
-/// This enum is used to indicate the result of an HTTP request, such as `200 OK`, `404 Not Found`, or `500 Internal Server Error`.
-/// It provides a comprehensive set of status codes commonly used in HTTP responses.
-///
-/// # Examples
-///
-/// ```rust
-/// use rocket::http::Status;
-///
-/// let ok = Status::Ok;
-/// let not_found = Status::NotFound;
-/// assert_eq!(ok.code, 200);
-/// assert_eq!(not_found.reason, "Not Found");
-/// ```
-///
-/// # See Also
-/// - [RFC 7231: Hypertext Transfer Protocol (HTTP/1.1): Semantics and Content](https://tools.ietf.org/html/rfc7231)
-/// - [MDN Web Docs: HTTP response status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status)
+//! Request guard and OpenAPI integration for API key authentication.
+//!
+//! This module defines:
+//! - [`ApiKey`]: a Rocket request guard that extracts the `x-api-key` header.
+//! - [`ApiKeyError`]: error states for missing or invalid keys.
+//! - `FromRequest` implementation: validates the incoming key against the
+//!   configured value from `MainConfigFactory`.
+//! - `OpenApiFromRequest` implementation: registers an API-key security scheme
+//!   (`ApiKeyAuth`) in the OpenAPI specification using the `x-api-key` header.
+//!
+//! Authentication behavior:
+//! - Missing `x-api-key` header -> `400 Bad Request` with `ApiKeyError::Missing`.
+//! - Present but invalid key -> `401 Unauthorized` with `ApiKeyError::Invalid`.
+//! - Valid key -> request succeeds with `ApiKey`.
+//!
+//! # Security note
+//! The OpenAPI description currently includes the configured API key value in
+//! plain text. In production, avoid exposing secret values in generated docs.
 use rocket::http::Status;
 use rocket::request::{ self, FromRequest, Outcome, Request };
 use rocket_okapi::okapi::openapi3::{
