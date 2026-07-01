@@ -72,6 +72,8 @@
 //! - `all_options` provides catch-all `OPTIONS` handling.
 //! - `/version` executes backend service with `-V` and returns stdout as version string.
 //! - OpenAPI exposure is selective (`openapi(skip = true)` on internal/helper-style routes).
+#[cfg(feature = "login_required")]
+use crate::{ ApiHelper::RequestGuards::{ AuthorizeToken::AuthorizeToken } };
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -227,17 +229,14 @@ pub fn all_options() {}
 #[function_name::named]
 #[get("/version")]
 pub fn getVersion(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >
+    token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<String, NetworkResponse> {
-    let token = key?;
+    let authenticate = token?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0.2), function_name!()]
+        &[&format!("\x1b[31m{}\x1b[0m", authenticate.user.user_id), function_name!()]
     );
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -294,13 +293,10 @@ pub fn getLoginUrl() -> Redirector {
 #[function_name::named]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >
+    token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
 }
@@ -309,14 +305,11 @@ pub fn getLogoutUrl(
 #[function_name::named]
 #[get("/getlogout")]
 pub fn getLogout(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
     if
         crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
             cookies
@@ -326,7 +319,14 @@ pub fn getLogout(
             "Authorized user {} logged out successfully.",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Info,
-            &[&format!("\x1b[31m{} ({} {})\x1b[0m", token.0.2, token.0.3, token.0.4)]
+            &[
+                &format!(
+                    "\x1b[31m{} ({} {})\x1b[0m",
+                    authenticate.user.username,
+                    authenticate.user.given_name,
+                    authenticate.user.family_name
+                ),
+            ]
         );
     }
 
@@ -435,7 +435,7 @@ pub async fn redirect(
             };
 
             if cookie_value.is_some() {
-                cookies.add_private(cookie_value.unwrap());
+                cookies.add(cookie_value.unwrap());
 
                 let encoded_url = format!(
                     "{}/{}",
@@ -460,13 +460,10 @@ pub async fn redirect(
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
 pub fn getTableRowCountTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -483,14 +480,11 @@ pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Red
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -502,7 +496,7 @@ pub fn getTableRowCount(
         );
     }
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let result = processGetPatientCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -543,13 +537,10 @@ pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, Netw
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getPatientListTest?<query..>")]
 pub fn getPatientListTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -566,14 +557,11 @@ pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redir
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -585,7 +573,7 @@ pub fn getPatientList(
         );
     }
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let result = processGetPatientList(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -627,13 +615,10 @@ pub fn getPatientList(
 #[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
 #[get("/getProcessListByIdTest?<query..>")]
 pub fn getProcessListByIdTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -650,14 +635,11 @@ pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::R
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -687,7 +669,7 @@ pub fn getProcessListById(
             })?;
 
         let result;
-        let ref userIdent = token.0.2.to_string();
+        let ref userIdent = authenticate.user.user_id.clone();
 
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
@@ -799,13 +781,10 @@ pub fn getProcessListById(
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
 #[get("/getProcessByIdTest?<query..>")]
 pub fn getProcessByIdTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -822,14 +801,11 @@ pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redir
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -858,7 +834,7 @@ pub fn getProcessById(
                 Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
             })?;
 
-        let ref userIdent = token.0.2.to_string();
+        let ref userIdent = authenticate.user.user_id.clone();
         let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
             NetworkResponse::BadRequest("Missing ID parameter".to_string())
         )?;
@@ -969,13 +945,10 @@ pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, Ne
 #[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
 #[get("/getFormByIdTest?<query..>")]
 pub fn getFormByIdTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -992,14 +965,11 @@ pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getFormById?<query..>")]
 pub fn getFormById(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -1037,7 +1007,7 @@ pub fn getFormById(
         )?;
 
         let result;
-        let ref userIdent = token.0.2.to_string();
+        let ref userIdent = authenticate.user.user_id.clone();
 
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
@@ -1185,13 +1155,10 @@ pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkR
 )]
 #[get("/getRecursiveFormByIdTest?<query..>")]
 pub fn getRecursiveFormByIdTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -1210,14 +1177,11 @@ pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response:
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -1254,7 +1218,7 @@ pub fn getRecursiveFormById(
         ).unwrap_or("*".to_string());
 
         let result;
-        let ref userIdent = token.0.2.to_string();
+        let ref userIdent = authenticate.user.user_id.clone();
 
         let ref recursive_pattern = create_recursive_pattern((
             RECURSIVE_VALUE,
@@ -1356,13 +1320,10 @@ pub fn getRecursiveFormById(
 )]
 #[get("/getFieldExtensionTest?<query..>")]
 pub fn getFieldExtensionTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -1381,14 +1342,11 @@ pub fn getFieldExtensionTest(query: Option<QuerySearch>) -> rocket::response::Re
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getFieldExtension?<query..>")]
 pub fn getFieldExtension(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -1429,7 +1387,7 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::ProcessValueId.to_string()
         );
 
-        let userIdent = token.0.2.to_string();
+        let userIdent = authenticate.user.user_id.clone();
         let result = processGetFieldExtension(
             &userIdent,
             form_id,
@@ -1516,13 +1474,10 @@ pub fn getFieldExtension(
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdRowCountTest?<query..>")]
 pub fn getViewByProcessIdRowCountTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -1539,14 +1494,11 @@ pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::res
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -1558,7 +1510,7 @@ pub fn getViewByProcessIdRowCount(
         );
     }
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1600,13 +1552,10 @@ pub fn getViewByProcessIdRowCount(
 #[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getViewByProcessIdTest?<query..>")]
 pub fn getViewByProcessIdTest(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<QuerySearch>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = key?;
+    let _ = token?;
     Ok(redirectToApiCall(function_name!(), query))
 }
 
@@ -1623,15 +1572,12 @@ pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::R
 #[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -1643,7 +1589,7 @@ pub fn getViewByProcessId(
         );
     }
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let result = processGetViewByProcessId(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1693,14 +1639,11 @@ pub fn getViewByProcessId(
 #[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
     let logObjects = &message.0;
 
@@ -1721,9 +1664,9 @@ pub fn persistLogFromUi(
         if logObjects.action.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Action: \x1b[33m{}\x1b[0m",
-                token.0.2,
-                token.0.3,
-                token.0.4,
+                authenticate.user.username,
+                authenticate.user.given_name,
+                authenticate.user.family_name,
                 logObjects.action.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1737,9 +1680,9 @@ pub fn persistLogFromUi(
         if logObjects.element.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Element: \x1b[33m{}\x1b[0m",
-                token.0.2,
-                token.0.3,
-                token.0.4,
+                authenticate.user.username,
+                authenticate.user.given_name,
+                authenticate.user.family_name,
                 logObjects.element.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1753,9 +1696,9 @@ pub fn persistLogFromUi(
         if logObjects.message.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Message: \x1b[33m{}\x1b[0m",
-                token.0.2,
-                token.0.3,
-                token.0.4,
+                authenticate.user.username,
+                authenticate.user.given_name,
+                authenticate.user.family_name,
                 logObjects.message.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1769,9 +1712,9 @@ pub fn persistLogFromUi(
         if logObjects.logObject.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Object: \x1b[33m{}\x1b[0m",
-                token.0.2,
-                token.0.3,
-                token.0.4,
+                authenticate.user.username,
+                authenticate.user.given_name,
+                authenticate.user.family_name,
                 logObjects.logObject.as_ref().unwrap().to_string()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1867,16 +1810,13 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
         Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
@@ -1928,16 +1868,13 @@ pub fn persistProcessTemplate(
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let data: WrapupProcess = process.into_inner();
     let result = processPersistProcessForm(
         &userIdent,
@@ -1999,16 +1936,13 @@ pub fn persistProcessForm(
 #[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let data: WrapupRecursiveProcess = process.into_inner();
     let result = processPersistRecursiveProcessForm(
         &userIdent,
@@ -2070,16 +2004,13 @@ pub fn persistRecursiveProcessForm(
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
-    key: Result<
-        crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken<'_>,
-        NetworkResponse
-    >,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let token = key?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &token);
+    let authenticate = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
 
-    let userIdent = token.0.2.to_string();
+    let userIdent = authenticate.user.user_id.clone();
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&userIdent, data.isNew, data.patient);
 

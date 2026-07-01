@@ -49,6 +49,9 @@ use substring::Substring;
 pub const JSON_HEADER: &str = "Content-Type: application/json";
 pub const FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded";
 
+pub const AUTHORIZATION_BASIC_HEADER: &str = "Authorization: Basic {}";
+pub const AUTHORIZATION_BEARER_HEADER: &str = "Authorization: Bearer {}";
+
 #[derive(Default, Debug, Clone, Deserialize)]
 pub struct Proxy {
     pub url: String,
@@ -189,6 +192,11 @@ pub mod SecureHttpFactory {
             arguments.push("-sS".to_string());
         }
 
+        if !auth.is_empty() {
+            arguments.push("-u".to_string());
+            arguments.push(auth.to_string());
+        }
+
         if issecured && !phrase.is_empty() {
             builder = Builder::default();
             builder.append(format!("{}/key.pem", path));
@@ -208,24 +216,14 @@ pub mod SecureHttpFactory {
             arguments.push(cert.to_string());
         }
 
-        if !header.is_empty() || !token.is_empty() {
+        if !header.is_empty() {
             arguments.push("-H".to_string());
-
-            builder = Builder::default();
-            if !header.is_empty() {
-                builder.append(format!("{} ", header));
-            }
-
-            if !token.is_empty() {
-                builder.append(format!("Authorization: Bearer {}", token));
-            }
-
-            arguments.push(builder.string().unwrap());
+            arguments.push(header.to_string());
         }
 
-        if !auth.is_empty() {
-            arguments.push("--user".to_string());
-            arguments.push(auth.to_string());
+        if !token.is_empty() {
+            arguments.push("-H".to_string());
+            arguments.push(token.to_string());
         }
 
         ProcessHttpResponse(&resultfile, &arguments)
@@ -306,19 +304,14 @@ pub mod SecureHttpFactory {
             arguments.push(cert.to_string());
         }
 
-        if !header.is_empty() || !token.is_empty() {
+        if !header.is_empty() {
             arguments.push("-H".to_string());
+            arguments.push(header.to_string());
+        }
 
-            builder = Builder::default();
-            if !header.is_empty() {
-                builder.append(format!("{} ", header));
-            }
-
-            if !token.is_empty() {
-                builder.append(format!("Authorization: Bearer {}", token));
-            }
-
-            arguments.push(builder.string().unwrap());
+        if !token.is_empty() {
+            arguments.push("-H".to_string());
+            arguments.push(token.to_string());
         }
 
         ProcessHttpResponse(&resultfile, &arguments)

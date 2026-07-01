@@ -24,7 +24,7 @@ use rocket_okapi::{
     response::OpenApiResponderInner,
 };
 
-#[derive(Responder, Debug)]
+#[derive(Clone, Responder, Debug)]
 pub enum NetworkResponse {
     #[response(status = 200)] Ok(String),
     #[response(status = 201)] Created(String),

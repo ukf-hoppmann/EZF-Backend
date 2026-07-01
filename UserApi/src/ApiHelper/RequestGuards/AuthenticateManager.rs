@@ -34,6 +34,7 @@
 //! Successful login, authorization failures, and JWT decoding issues are logged through
 //! the shared logging utility.
 use chrono::{ Duration, Utc };
+use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::TokenData;
 use rocket::{ http::{ Cookie, CookieJar, SameSite }, time::OffsetDateTime };
 use serde::Deserialize;
@@ -43,6 +44,7 @@ use uuid::Uuid;
 use Common::{
     Helper::Functions::to_static_str,
     Interfaces::IAuthorize::IAuthorize,
+    Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
     User::{ KC_TOKEN, UserAuthManager::UserAuthManager },
 };
 use Entities::Data::UserCore::UserCore;
@@ -141,15 +143,9 @@ impl IAuthorize for AuthenticateManager {
         result
     }
 
-    fn saveOiPublicKey(
-        &mut self,
-        path: &PathBuf,
-        header: &str,
-        token: &str,
-        keys: (&str, &str)
-    ) -> bool {
+    fn saveOiPublicKey(&mut self, path: &PathBuf, header: &str, keys: (&str, &str)) -> bool {
         let endpoint = self.oiconfig[keys.0].as_str().unwrap().to_string();
-        let valueOption = super::sync_get_oi_endpoint::<Value>(path, header, token, &endpoint);
+        let valueOption = super::sync_get_oi_endpoint::<Value>(path, header, "", &endpoint);
         let result = if let Some(json) = valueOption {
             let object = json.as_object().unwrap();
             let foundOuter = object
@@ -196,8 +192,8 @@ impl AuthenticateManager {
         )
     }
 
-    fn saveOiConfig(&mut self, path: &PathBuf, header: &str, token: &str, endpoint: &str) -> bool {
-        let result = super::sync_get_oi_endpoint::<Value>(path, header, token, endpoint);
+    fn saveOiConfig(&mut self, path: &PathBuf, header: &str, endpoint: &str) -> bool {
+        let result = super::sync_get_oi_endpoint::<Value>(path, header, "", endpoint);
         if let Some(oiconfig) = result.as_ref() {
             self.oiconfig = oiconfig.clone();
         }
@@ -218,12 +214,11 @@ impl AuthenticateManager {
             self.saveOiConfig(
                 path,
                 Common::Net::SecureHttp::JSON_HEADER,
-                "",
                 super::AuthHelper::AuthHelper::configurl().as_str()
             )
         {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
-            if self.saveOiPublicKey(path, Common::Net::SecureHttp::JSON_HEADER, "", keys) {
+            if self.saveOiPublicKey(path, Common::Net::SecureHttp::JSON_HEADER, keys) {
                 Common::Logging::Logger::Log::Dump(
                     "Public key: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
@@ -236,7 +231,7 @@ impl AuthenticateManager {
         let result = super::sync_get_oi_endpoint::<LdapToken>(
             path,
             "",
-            kc_token,
+            &AUTHORIZATION_BEARER_HEADER.format(&[&kc_token]),
             super::AuthHelper::AuthHelper::ldaptokenurl().as_str()
         );
 
@@ -259,11 +254,6 @@ impl AuthenticateManager {
 
                 *firstname = firstlastName.0.to_string();
                 *lastname = firstlastName.1.to_string();
-
-                // let cookie = rocket::http::Cookie
-                //     ::build(rocket::http::Cookie::new("kc_token", kc_token.to_string()))
-                //     .http_only(true)
-                //     .build();
 
                 let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
                 let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
@@ -341,11 +331,11 @@ impl AuthenticateManager {
     fn logout(&mut self, cookies: &CookieJar<'_>) -> bool {
         let mut result = false;
 
-        let cookie = cookies.get_private(KC_TOKEN);
+        let cookie = cookies.get(KC_TOKEN);
         if let Some(cookie) = cookie {
             let kc_token = cookie.value();
             result = self.removeToken(&kc_token);
-            cookies.remove_private(KC_TOKEN);
+            cookies.remove(KC_TOKEN);
         }
 
         result

@@ -32,13 +32,7 @@ pub trait IAuthorize {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, Value>>, sidkey: &str) -> String;
     fn CreateUserObject(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
     fn CreateIdentifier(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
-    fn saveOiPublicKey(
-        &mut self,
-        path: &PathBuf,
-        header: &str,
-        token: &str,
-        keys: (&str, &str)
-    ) -> bool;
+    fn saveOiPublicKey(&mut self, path: &PathBuf, header: &str, keys: (&str, &str)) -> bool;
     fn HasValidUserGroup(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,

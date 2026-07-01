@@ -72,6 +72,41 @@ pub(crate) mod NetworkResponse;
 pub(crate) mod Redirector;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthHelper;
+#[cfg(feature = "login_required")]
+pub(crate) mod AuthorizeToken;
+
+#[cfg(feature = "login_required")]
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum AuthError {
+    MissingToken,
+    InvalidToken,
+    TokenExpired,
+    Forbidden,
+    KeycloakError,
+    OtherError(String),
+}
+
+#[allow(unused)]
+#[cfg(feature = "login_required")]
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum AuthScope {
+    Read,
+    Write,
+    Delete,
+}
+
+#[cfg(feature = "login_required")]
+#[derive(serde::Serialize)]
+pub enum ResponseBody {
+    Message(String),
+}
+
+#[cfg(feature = "login_required")]
+#[derive(serde::Serialize)]
+#[serde(crate = "rocket::serde")]
+pub struct Response {
+    pub body: ResponseBody,
+}
 
 pub(crate) mod Urls {
     custom_derive! {
@@ -106,19 +141,26 @@ pub(crate) async fn post_oi_endpoint<T>(
 ) -> Option<T>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
+    let issecured = false;
+    let timeout = "10";
+    let phrase = "";
+    let silent = true;
+    let selfsignedcert = true;
+    let proxy = None;
+
     let response = SecureHttpFactory::Post(
         path.as_os_str().to_str().unwrap(),
         endpoint,
         &url_encoded_data,
-        false,
+        issecured,
         token,
         header,
-        "10",
+        timeout,
         auth,
-        "",
-        true,
-        true,
-        None
+        phrase,
+        silent,
+        selfsignedcert,
+        proxy
     ).await?;
 
     if response.issuccessstatuscode {
@@ -157,17 +199,24 @@ pub(crate) async fn get_oi_endpoint<T>(
 ) -> Option<T>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
+    let issecured = false;
+    let auth = "";
+    let phrase = "";
+    let silent = true;
+    let selfsignedcert = true;
+    let proxy = None;
+
     let response = SecureHttpFactory::Get(
         path.as_os_str().to_str().unwrap(),
         endpoint,
-        false,
+        issecured,
         token,
         header,
-        "",
-        "",
-        true,
-        true,
-        None
+        auth,
+        phrase,
+        silent,
+        selfsignedcert,
+        proxy
     ).await?;
 
     if response.issuccessstatuscode {

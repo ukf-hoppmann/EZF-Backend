@@ -105,6 +105,11 @@ pub(crate) mod AuthHelper {
         pub scope: Option<String>,
     }
 
+    #[derive(Debug, Deserialize)]
+    pub(crate) struct UmaDecisionResponse {
+        pub result: bool,
+    }
+
     pub(crate) fn loginurl() -> Url {
         let url = getUrl(&OIUrlType::LoginUrl.to_string()).unwrap();
         Url::from_str(&url).unwrap()
