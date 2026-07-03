@@ -10,7 +10,8 @@
 //! - Verifies group membership based on configured claim keys.
 //! - Persists authenticated users via API call.
 //! - Issues a login cookie (`KC_TOKEN`) with configured security attributes.
-//! - Tracks token mappings in an in-memory token store.
+//! - Tracks access, refresh, and ID-token mappings in an in-memory token store.
+//! - Refreshes Keycloak access tokens server-side when a request guard detects expiry.
 //!
 //! # Main Components
 //! - `LdapToken`: Deserializable representation of token response fields.
@@ -22,6 +23,7 @@
 //! # Behavior Notes
 //! - User/group claim extraction relies on configured semicolon-separated claim key lists.
 //! - Token mappings are stored in-memory and scoped to process lifetime.
+//! - Refresh tokens are never exposed to the frontend; only the opaque session cookie is used by the browser.
 //! - Cookie expiration is derived from current UTC time plus configured TTL.
 //! - Several claim/config lookups use `unwrap()` and assume presence/shape correctness.
 //!   Invalid or missing data may cause runtime panics unless upstream validation guarantees them.
@@ -45,7 +47,7 @@ use Common::{
     Helper::Functions::to_static_str,
     Interfaces::IAuthorize::IAuthorize,
     Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
-    User::{ KC_TOKEN, UserAuthManager::UserAuthManager },
+    User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
@@ -78,7 +80,28 @@ pub struct LdapToken {
 struct AuthenticateManager {
     oiconfig: Value,
     oipublickey: String,
-    tokens: HashMap<String, (String, String)>,
+    tokens: HashMap<String, StoredToken>,
+}
+
+#[allow(unused)]
+#[derive(Debug, Clone)]
+struct StoredToken {
+    resource: String,
+    id_token: String,
+    keycloak_access_token: String,
+    refresh_token: Option<String>,
+    access_token_expires_at: Option<i64>,
+    refresh_token_expires_at: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+struct RefreshTokenContext {
+    refresh_token: String,
+    refresh_token_expires_at: Option<i64>,
+}
+
+fn expires_at_from_now(expires_in_seconds: Option<u64>) -> Option<i64> {
+    expires_in_seconds.map(|seconds| Utc::now().timestamp() + (seconds as i64))
 }
 
 impl IAuthorize for AuthenticateManager {
@@ -204,6 +227,9 @@ impl AuthenticateManager {
         &mut self,
         path: &PathBuf,
         kc_token: &str,
+        kc_refresh_token: Option<&String>,
+        kc_access_token_expires_in: Option<u64>,
+        kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
     ) -> Option<Cookie<'static>> {
@@ -244,6 +270,7 @@ impl AuthenticateManager {
                 &self.oipublickey
             );
             if let Ok(token_data) = jwtResult.as_ref() {
+                let sid = self.GetSid(token_data, &mainConfig.oisidkey);
                 let userAsJson = self.CreateUserObject(token_data, &mainConfig.oiuserkeys);
                 let userident = self.CreateIdentifier(token_data, &mainConfig.oiuserkeys);
 
@@ -255,10 +282,11 @@ impl AuthenticateManager {
                 *firstname = firstlastName.0.to_string();
                 *lastname = firstlastName.1.to_string();
 
+                let session_token = format!("{}-{}-{}", sid, firstname, lastname);
                 let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
                 let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
                 let cookie = rocket::http::Cookie
-                    ::build(rocket::http::Cookie::new(KC_TOKEN, kc_token.to_string()))
+                    ::build(rocket::http::Cookie::new(SID_TOKEN, session_token.clone()))
                     .same_site(SameSite::Lax)
                     .domain(mainConfig.domain.unwrap_or("localhost".to_string()))
                     .secure(mainConfig.secureCookie)
@@ -290,7 +318,16 @@ impl AuthenticateManager {
                             &[&persistingResult.err().unwrap().userMessage]
                         );
                     }
-                    result = result && self.addToken(&kc_token, (&ldap_token.resource, ld_token));
+                    let stored_token = StoredToken {
+                        resource: ldap_token.resource.clone(),
+                        id_token: ld_token.to_string(),
+                        keycloak_access_token: kc_token.to_string(),
+                        refresh_token: kc_refresh_token.map(|token| token.clone()),
+                        access_token_expires_at: expires_at_from_now(kc_access_token_expires_in),
+                        refresh_token_expires_at: expires_at_from_now(kc_refresh_token_expires_in),
+                    };
+
+                    result = result && self.addToken(&session_token, stored_token);
                     if result {
                         let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
                         Common::Logging::Logger::Log::Dump(
@@ -331,48 +368,68 @@ impl AuthenticateManager {
     fn logout(&mut self, cookies: &CookieJar<'_>) -> bool {
         let mut result = false;
 
-        let cookie = cookies.get(KC_TOKEN);
+        let cookie = cookies.get(SID_TOKEN);
         if let Some(cookie) = cookie {
-            let kc_token = cookie.value();
-            result = self.removeToken(&kc_token);
-            cookies.remove(KC_TOKEN);
+            let session_token = cookie.value();
+            result = self.removeToken(&session_token);
+            cookies.remove(SID_TOKEN);
         }
 
         result
     }
 
-    fn addToken(&mut self, kc_token: &str, token: (&str, &str)) -> bool {
-        if !self.tokens.contains_key(kc_token) {
-            self.tokens.insert(kc_token.to_string(), (token.0.to_string(), token.1.to_string()));
+    fn addToken(&mut self, session_token: &str, token: StoredToken) -> bool {
+        if !self.tokens.contains_key(session_token) {
+            self.tokens.insert(session_token.to_string(), token);
         }
 
-        let result = self.tokens.contains_key(kc_token);
+        let result = self.tokens.contains_key(session_token);
         result
     }
 
-    fn removeToken(&mut self, kc_token: &str) -> bool {
-        if self.tokens.contains_key(kc_token) {
-            self.tokens.remove(kc_token);
+    fn replaceToken(&mut self, session_token: &str, token: StoredToken) -> bool {
+        self.tokens.insert(session_token.to_string(), token);
+        self.tokens.contains_key(session_token)
+    }
+
+    fn removeToken(&mut self, session_token: &str) -> bool {
+        if self.tokens.contains_key(session_token) {
+            self.tokens.remove(session_token);
         }
 
-        let result = !self.tokens.contains_key(kc_token);
+        let result = !self.tokens.contains_key(session_token);
         result
     }
 
-    fn getToken(&self, kc_token: &str) -> Option<(String, String)> {
-        if self.tokens.contains_key(kc_token) {
-            return Some(self.tokens[kc_token].clone());
-        }
+    fn getToken(&self, session_token: &str) -> Option<(String, String)> {
+        self.tokens
+            .get(session_token)
+            .map(|token| { (token.resource.clone(), token.id_token.clone()) })
+    }
 
-        None
+    fn getRefreshContext(&self, session_token: &str) -> Option<RefreshTokenContext> {
+        self.tokens.get(session_token).and_then(|token| {
+            token.refresh_token.as_ref().map(|refresh_token| RefreshTokenContext {
+                refresh_token: refresh_token.clone(),
+                refresh_token_expires_at: token.refresh_token_expires_at,
+            })
+        })
     }
 }
 
 pub(crate) mod AuthenticateTokenFactory {
+    use crate::ApiHelper::RequestGuards::{ AuthError, get_oi_endpoint };
+    use chrono::Utc;
+    use dyn_fmt::AsStrFormatExt;
     use jsonwebtoken::TokenData;
     use rocket::http::{ Cookie, CookieJar };
     use std::{ collections::HashMap, path::PathBuf, sync::{ Mutex, OnceLock } };
-    use Common::Interfaces::IAuthorize::IAuthorize;
+    use Common::{
+        Interfaces::IAuthorize::IAuthorize,
+        Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
+        User::UserAuthManager::UserAuthManager,
+    };
+    use Infrastructure::MainSetup::MainConfigFactory;
 
     struct SingletonReader {
         inner: Mutex<super::AuthenticateManager>,
@@ -397,12 +454,124 @@ pub(crate) mod AuthenticateTokenFactory {
     pub(crate) fn Authenticate(
         path: &PathBuf,
         token: &str,
+        refresh_token: Option<&String>,
+        access_token_expires_in: Option<u64>,
+        refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
     ) -> Option<Cookie<'static>> {
         let s = getInstance();
         let mut jwtManager = s.inner.lock().unwrap();
-        jwtManager.authenticate(path, token, firstname, lastname)
+        jwtManager.authenticate(
+            path,
+            token,
+            refresh_token,
+            access_token_expires_in,
+            refresh_token_expires_in,
+            firstname,
+            lastname
+        )
+    }
+
+    pub(crate) async fn Refresh(
+        path: &PathBuf,
+        session_token: &str
+    ) -> Result<(String, String), AuthError> {
+        let refresh_context = (
+            {
+                let s = getInstance();
+                let jwtManager = s.inner.lock().unwrap();
+                jwtManager.getRefreshContext(session_token)
+            }
+        ).ok_or(AuthError::TokenExpired)?;
+
+        if let Some(refresh_expires_at) = refresh_context.refresh_token_expires_at {
+            if Utc::now().timestamp() >= refresh_expires_at {
+                RemoveToken(session_token);
+                return Err(AuthError::TokenExpired);
+            }
+        }
+
+        let token_response = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+            ::refresh_tokens(
+                path,
+                &refresh_context.refresh_token,
+                crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
+            ).await
+            .map_err(|err| AuthError::OtherError(format!("{:?}", err)))?;
+
+        if token_response.access_token.is_empty() {
+            RemoveToken(session_token);
+            return Err(AuthError::TokenExpired);
+        }
+
+        let ldap_token = get_oi_endpoint::<super::LdapToken>(
+            path,
+            "",
+            &AUTHORIZATION_BEARER_HEADER.format(&[&token_response.access_token]),
+            crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::ldaptokenurl().as_str()
+        ).await.ok_or(AuthError::KeycloakError)?;
+
+        let main_config = MainConfigFactory::getConfig();
+        let public_key = GetOiPublicKey();
+        let jwtResult = UserAuthManager::decoder(
+            &ldap_token.id_token,
+            &ldap_token.resource,
+            &public_key
+        );
+
+        let token_data = match jwtResult {
+            Ok(token_data) => token_data,
+            Err(err) => {
+                RemoveToken(session_token);
+                return Err(
+                    AuthError::OtherError(format!("JWT decode error after refresh: {:?}", err))
+                );
+            }
+        };
+
+        let has_valid_user_group = {
+            let s = getInstance();
+            let jwtManager = s.inner.lock().unwrap();
+            jwtManager.HasValidUserGroup(&token_data, &main_config.oiusergroupkeys)
+        };
+
+        if !has_valid_user_group {
+            RemoveToken(session_token);
+            return Err(AuthError::Forbidden);
+        }
+
+        let refresh_token = token_response.refresh_token
+            .clone()
+            .or(Some(refresh_context.refresh_token.clone()));
+
+        let refresh_token_expires_at = token_response.refresh_expires_in
+            .and_then(|expires_in| super::expires_at_from_now(Some(expires_in)))
+            .or(refresh_context.refresh_token_expires_at);
+
+        let stored_token = super::StoredToken {
+            resource: ldap_token.resource.clone(),
+            id_token: ldap_token.id_token.clone(),
+            keycloak_access_token: token_response.access_token.clone(),
+            refresh_token,
+            access_token_expires_at: super::expires_at_from_now(Some(token_response.expires_in)),
+            refresh_token_expires_at,
+        };
+
+        let result = {
+            let s = getInstance();
+            let mut jwtManager = s.inner.lock().unwrap();
+            jwtManager.replaceToken(session_token, stored_token);
+            jwtManager.getToken(session_token)
+        };
+
+        result.ok_or(AuthError::TokenExpired)
+    }
+
+    pub(crate) fn RemoveToken(session_token: &str) -> bool {
+        let s = getInstance();
+        let mut jwtManager = s.inner.lock().unwrap();
+        jwtManager.removeToken(session_token)
     }
 
     pub(crate) fn Logout(cookies: &CookieJar<'_>) -> bool {
@@ -429,10 +598,10 @@ pub(crate) mod AuthenticateTokenFactory {
         jwtManager.CreateIdentifier(jwt, userkeys)
     }
 
-    pub(crate) fn GetToken(kc_token: &str) -> Option<(String, String)> {
+    pub(crate) fn GetToken(session_token: &str) -> Option<(String, String)> {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.getToken(kc_token)
+        jwtManager.getToken(session_token)
     }
 
     pub(crate) fn GetOiPublicKey() -> String {

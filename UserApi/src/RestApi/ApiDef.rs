@@ -418,6 +418,9 @@ pub async fn redirect(
                 crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
                     &path,
                     &tokens.access_token,
+                    tokens.refresh_token.as_ref(),
+                    Some(tokens.expires_in),
+                    tokens.refresh_expires_in,
                     &mut firstname,
                     &mut lastname
                 );

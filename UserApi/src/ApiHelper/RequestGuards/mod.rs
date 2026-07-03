@@ -133,9 +133,9 @@ pub(crate) mod Urls {
 
 pub(crate) async fn post_oi_endpoint<T>(
     path: &PathBuf,
-    url_encoded_data: Vec<String>,
+    url_encoded_data: &Vec<String>,
     header: &str,
-    token: &str,
+    auth_header: &str,
     auth: &str,
     endpoint: &str
 ) -> Option<T>
@@ -151,9 +151,9 @@ pub(crate) async fn post_oi_endpoint<T>(
     let response = SecureHttpFactory::Post(
         path.as_os_str().to_str().unwrap(),
         endpoint,
-        &url_encoded_data,
+        url_encoded_data,
         issecured,
-        token,
+        auth_header,
         header,
         timeout,
         auth,
@@ -176,16 +176,16 @@ pub(crate) async fn post_oi_endpoint<T>(
 #[allow(dead_code)]
 pub(crate) fn sync_post_oi_endpoint<T>(
     path: &PathBuf,
-    url_encoded_data: Vec<String>,
+    url_encoded_data: &Vec<String>,
     header: &str,
-    token: &str,
+    auth_header: &str,
     auth: &str,
     endpoint: &str
 ) -> Option<T>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let responseResult = async_std::task::block_on(async {
-        post_oi_endpoint::<T>(path, url_encoded_data, header, token, auth, endpoint).await
+        post_oi_endpoint::<T>(path, url_encoded_data, header, auth_header, auth, endpoint).await
     });
 
     responseResult
@@ -194,7 +194,7 @@ pub(crate) fn sync_post_oi_endpoint<T>(
 pub(crate) async fn get_oi_endpoint<T>(
     path: &PathBuf,
     header: &str,
-    token: &str,
+    auth_header: &str,
     endpoint: &str
 ) -> Option<T>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
@@ -210,7 +210,7 @@ pub(crate) async fn get_oi_endpoint<T>(
         path.as_os_str().to_str().unwrap(),
         endpoint,
         issecured,
-        token,
+        auth_header,
         header,
         auth,
         phrase,
@@ -233,13 +233,13 @@ pub(crate) async fn get_oi_endpoint<T>(
 pub(crate) fn sync_get_oi_endpoint<T>(
     path: &PathBuf,
     header: &str,
-    token: &str,
+    auth_header: &str,
     endpoint: &str
 ) -> Option<T>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let responseResult = async_std::task::block_on(async {
-        get_oi_endpoint::<T>(path, header, token, endpoint).await
+        get_oi_endpoint::<T>(path, header, auth_header, endpoint).await
     });
 
     responseResult

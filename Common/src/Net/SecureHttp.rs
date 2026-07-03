@@ -154,7 +154,7 @@ pub mod SecureHttpFactory {
         path: &str,
         endpoint: &str,
         issecured: bool /*= false */,
-        token: &str /* empty */,
+        auth_header: &str /* empty */,
         header: &str /*= "Content-Type: application/json"*/,
         auth: &str /*null */,
         phrase: &'static str /*= null */,
@@ -221,9 +221,9 @@ pub mod SecureHttpFactory {
             arguments.push(header.to_string());
         }
 
-        if !token.is_empty() {
+        if !auth_header.is_empty() {
             arguments.push("-H".to_string());
-            arguments.push(token.to_string());
+            arguments.push(auth_header.to_string());
         }
 
         ProcessHttpResponse(&resultfile, &arguments)
@@ -234,7 +234,7 @@ pub mod SecureHttpFactory {
         endpoint: &str,
         url_encoded_data: &[String],
         issecured: bool /*= true */,
-        token: &str /*= null */,
+        auth_header: &str /*= null */,
         header: &str /*= "Content-Type: application/json"*/,
         timeout: &str /*= "5"*/,
         auth: &str /*= null*/,
@@ -309,9 +309,9 @@ pub mod SecureHttpFactory {
             arguments.push(header.to_string());
         }
 
-        if !token.is_empty() {
+        if !auth_header.is_empty() {
             arguments.push("-H".to_string());
-            arguments.push(token.to_string());
+            arguments.push(auth_header.to_string());
         }
 
         ProcessHttpResponse(&resultfile, &arguments)

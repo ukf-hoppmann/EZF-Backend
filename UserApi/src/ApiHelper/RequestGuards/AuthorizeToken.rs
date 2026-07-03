@@ -1,7 +1,7 @@
 use Common::{
     Helper::Functions::getHomeDir,
     Net::SecureHttp::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
-    User::KC_TOKEN,
+    User::SID_TOKEN,
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
@@ -13,6 +13,7 @@ use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
 use crate::ApiHelper::RequestGuards::{
     AuthError,
+    AuthHelper::AuthHelper::build_form_pairs,
     AuthScope,
     NetworkResponse::NetworkResponse,
     Response,
@@ -88,27 +89,17 @@ async fn check_permission_with_keycloak<'r>(
             ("permission_resource_matching_uri", "true"),
         ];
 
-        let form_body = format!(
-            "grant_type={}&audience={}&response_mode={}&permission_resource_format={}&permission={}&permission_resource_matching_uri={}",
-            params[0].1,
-            params[1].1,
-            params[2].1,
-            params[3].1,
-            params[4].1,
-            params[5].1
-        );
-
-        let mut url_encoded_data = form_body
-            .split('&')
-            .map(|s| s.to_string())
-            .collect::<Vec<String>>();
+        let mut url_encoded_data = build_form_pairs(&params);
 
         let claims_option = prepare_resource_claims(user);
         if let Some(claims) = claims_option.as_ref() {
-            url_encoded_data.push(
-                format!("claim_token_format=urn:ietf:params:oauth:token-type:jwt")
-            );
-            url_encoded_data.push(format!("claim_token={}", claims));
+            let params = [
+                ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
+                ("claim_token", &claims),
+            ];
+
+            let mut appended_url_encoded_data = build_form_pairs(&params);
+            url_encoded_data.append(&mut appended_url_encoded_data);
         }
 
         let ref mut path = std::path::PathBuf::from(getHomeDir());
@@ -120,7 +111,7 @@ async fn check_permission_with_keycloak<'r>(
 
         let decisioon = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
             path,
-            url_encoded_data,
+            &url_encoded_data,
             FORM_HEADER,
             &AUTHORIZATION_BASIC_HEADER.format(&[&authosization_basic]),
             "",
@@ -171,7 +162,7 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         println!("Resource: {:?}", resource);
 
-        let has_cookie = request.cookies().get(KC_TOKEN).is_some();
+        let has_cookie = request.cookies().get(SID_TOKEN).is_some();
         result = if has_cookie {
             let user = match request.guard::<&AuthenticateToken>().await {
                 Outcome::Success(user) => user,

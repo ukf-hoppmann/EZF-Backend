@@ -1,6 +1,8 @@
 use crate::ApiHelper::RequestGuards::{ AuthError, Response, ResponseBody };
-use Common::User::KC_TOKEN;
-use Common::User::UserAuthManager::UserAuthManager;
+use Common::{
+    Helper::Functions::getHomeDir,
+    User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
+};
 use Infrastructure::MainSetup::MainConfigFactory;
 use jsonwebtoken::TokenData;
 use jsonwebtoken::errors::ErrorKind;
@@ -52,91 +54,95 @@ async fn authenticate_user_from_request<'r>(
         tokens
     }
 
-    let result;
-    let main_config = MainConfigFactory::getConfig();
-    let has_cookie = request.cookies().get(KC_TOKEN).is_some();
-    if has_cookie {
-        result = request
-            .cookies()
-            .get(KC_TOKEN)
-            .map_or(Err(AuthError::MissingToken), |cookie| {
-                let cookieValue = cookie.value().to_string();
-                let cookieItems = cookieValue.split(';').collect::<Vec<_>>(); // nth(0).unwrap_or_default();
-                let kc_token = *cookieItems.last().unwrap_or(&"");
-
-                let result = AuthenticateTokenFactory::GetToken(kc_token);
-                if let Some((clientid, token)) = result.as_ref() {
-                    match get_decoded_tokens(token, clientid) {
-                        Ok(jwt) => {
-                            let ldap_token = token.clone();
-                            let user_id = AuthenticateTokenFactory::GetUserIdentifier(
-                                &jwt,
-                                &main_config.oiuserkeys
-                            );
-
-                            let username = user_id.split_once(',').unwrap().0.to_string();
-                            let (given_name, family_name) = {
-                                let (given, family) =
-                                    AuthenticateTokenFactory::CreateUserFirstLastName(
-                                        &jwt,
-                                        &main_config.oiuserkeys
-                                    );
-                                (given.to_string(), family.to_string())
-                            };
-
-                            Common::Logging::Logger::Log::Dump(
-                                "Validation of user {} successfully done.",
-                                Common::Logging::LogConstants::LOGGERDEF,
-                                log::LevelFilter::Debug,
-                                &[&format!("\x1b[31m{}\x1b[0m", &username)]
-                            );
-
-                            return Ok(AuthenticateToken {
-                                user_id,
-                                username,
-                                given_name,
-                                family_name,
-                                ldap_token,
-                            });
-                        }
-                        Err(err) =>
-                            match &err.kind() {
-                                jsonwebtoken::errors::ErrorKind::ExpiredSignature => {
-                                    AuthenticateTokenFactory::Logout(request.cookies());
-                                    return Err(AuthError::TokenExpired);
-                                }
-                                jsonwebtoken::errors::ErrorKind::InvalidToken => {
-                                    AuthenticateTokenFactory::Logout(request.cookies());
-                                    return Err(AuthError::InvalidToken);
-                                }
-                                _ => {
-                                    AuthenticateTokenFactory::Logout(request.cookies());
-                                    return Err(AuthError::OtherError(format!("{}", err)));
-                                }
-                            }
-                    }
-                }
-                Err(
-                    AuthError::OtherError(
-                        serde_json
-                            ::to_string(
-                                &format!(
-                                    "Host error: Is the database for {} possibly not running or you're not signed in?",
-                                    request.host().unwrap().domain().to_string()
-                                )
-                            )
-                            .unwrap()
-                    )
-                )
-            });
-    } else {
-        let response = Response {
-            body: ResponseBody::Message(format!("Session expired")),
-        };
-        result = Err(AuthError::OtherError(serde_json::to_string(&response).unwrap()));
+    fn map_jwt_error(err: jsonwebtoken::errors::Error) -> AuthError {
+        match err.kind() {
+            jsonwebtoken::errors::ErrorKind::ExpiredSignature => AuthError::TokenExpired,
+            jsonwebtoken::errors::ErrorKind::InvalidToken => AuthError::InvalidToken,
+            _ => AuthError::OtherError(format!("{}", err)),
+        }
     }
 
-    result
+    let main_config = MainConfigFactory::getConfig();
+    let cookie = match request.cookies().get(SID_TOKEN) {
+        Some(cookie) => cookie,
+        None => {
+            let response = Response {
+                body: ResponseBody::Message(format!("Session expired")),
+            };
+            return Err(AuthError::OtherError(serde_json::to_string(&response).unwrap()));
+        }
+    };
+
+    let cookieValue = cookie.value().to_string();
+    let cookieItems = cookieValue.split(';').collect::<Vec<_>>();
+    let session_token = *cookieItems.last().unwrap_or(&"");
+
+    if session_token.is_empty() {
+        return Err(AuthError::MissingToken);
+    }
+
+    let build_authenticate_token = |jwt: TokenData<HashMap<String, Value>>, token: String| -> Result<AuthenticateToken, AuthError> {
+        let user_id = AuthenticateTokenFactory::GetUserIdentifier(
+            &jwt,
+            &main_config.oiuserkeys
+        );
+
+        let username = user_id.split_once(',').unwrap().0.to_string();
+        let (given_name, family_name) = {
+            let (given, family) = AuthenticateTokenFactory::CreateUserFirstLastName(
+                &jwt,
+                &main_config.oiuserkeys
+            );
+            (given.to_string(), family.to_string())
+        };
+
+        Common::Logging::Logger::Log::Dump(
+            "Validation of user {} successfully done.",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Debug,
+            &[&format!("\x1b[31m{}\x1b[0m", &username)]
+        );
+
+        Ok(AuthenticateToken {
+            user_id,
+            username,
+            given_name,
+            family_name,
+            ldap_token: token,
+        })
+    };
+
+    let token_result = AuthenticateTokenFactory::GetToken(session_token);
+    if let Some((clientid, token)) = token_result.as_ref() {
+        match get_decoded_tokens(token, clientid) {
+            Ok(jwt) => return build_authenticate_token(jwt, token.clone()),
+            Err(err) => {
+                if err.kind() != &jsonwebtoken::errors::ErrorKind::ExpiredSignature {
+                    AuthenticateTokenFactory::Logout(request.cookies());
+                    return Err(map_jwt_error(err));
+                }
+            }
+        }
+    }
+
+    let mut path = std::path::PathBuf::from(getHomeDir());
+    path.push(main_config.deploymentlocation.clone());
+
+    match AuthenticateTokenFactory::Refresh(&path, session_token).await {
+        Ok((clientid, token)) => {
+            match get_decoded_tokens(&token, &clientid) {
+                Ok(jwt) => build_authenticate_token(jwt, token),
+                Err(err) => {
+                    AuthenticateTokenFactory::Logout(request.cookies());
+                    Err(map_jwt_error(err))
+                }
+            }
+        }
+        Err(err) => {
+            AuthenticateTokenFactory::Logout(request.cookies());
+            Err(err)
+        }
+    }
 }
 
 #[rocket::async_trait]
