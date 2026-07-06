@@ -29,10 +29,6 @@ custom_derive! {
     pub enum GeneralFuncton {
         #[default]
         GetMainConfig = 0x1,
-        ProcessInitUserGroups = 0x2,
-        GetConfigUserGroups = 0x3,
-        SetConfigUserGroups = 0x4,
-
         // reading data
         GetPatientListFromFiles = 0x10,
         GetPatientListFromDatabase = 0x11,

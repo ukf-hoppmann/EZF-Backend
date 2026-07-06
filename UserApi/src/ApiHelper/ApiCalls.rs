@@ -5,7 +5,7 @@
 ///
 /// # Functions
 ///
-/// ## Import/Export Operations
+/// ## Import/Export Operationss
 /// - `processImporter`: Routes dataset or template import requests to the appropriate processor
 /// - `processDatasetImporter`: Imports dataset with all related entities (patients, processes, forms, fields)
 /// - `processDatasetExporter`: Exports dataset to a specified file path with optional templating
@@ -15,7 +15,6 @@
 /// ## User Management
 /// - `processSystemtUser`: Creates or updates a system user in the database
 /// - `processPersistUser`: Persists user data with system user flag and write operation types
-/// - `processInitUsergroupsConfiguration`: Initializes user groups configuration from the database
 ///
 /// ## Patient Operations
 /// - `processGetPatientCount`: Retrieves the total count of patients, optionally filtered
@@ -256,35 +255,6 @@ pub fn processSystemtUser(
 ) -> Result<Box<dyn IResponse>, ErrorData> {
     let isSystemUser = true;
     processPersistUser(username, userAsJson, isSystemUser)
-}
-
-pub fn processInitUsergroupsConfiguration(username: &str) -> Result<Box<dyn IResponse>, ErrorData> {
-    let database = KindOfDatabase::MolgenDB.to_string();
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::ProcessInitUserGroups.to_string(),
-        &format!("{}|{}", database, QueryType::QueryUserByName.to_string())
-    );
-
-    let responseResult = UseCases::ApplyPatientManager(
-        username,
-        &database,
-        None,
-        &protocol,
-        BuildOperationHandler
-    );
-
-    let response = (match responseResult {
-        Ok(response) => Ok(response),
-        Err(e) => {
-            let err = Err(Entities::Data::Error::ErrorData {
-                userMessage: format!("Database -> {}", e.to_string()),
-                detailedMessage: None,
-            });
-            err
-        }
-    })?;
-
-    Ok(response)
 }
 
 pub(crate) fn processPersistUser(

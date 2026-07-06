@@ -1,34 +1,43 @@
-/// Creates a patient list by processing the given expressions, loading patient data,
-/// resolving user group IDs, applying filters, and mapping results into the repository.
+/// Loads a list of patients based on filtering criteria and user group permissions.
 ///
-/// # Arguments
+/// This module provides functionality to retrieve and transform patient data from a database,
+/// including patient demographics and associated identifiers. It supports optional caching
+/// and filtering capabilities.
 ///
-/// * `expressions` - A slice of strings containing the user, query name, and filter URI.
-/// * `repository` - A mutable reference to the core data repository where results are stored.
-/// * `connector` - A reference to the database client.
+/// # Main Functions
 ///
-/// # Returns
+/// - `create_patient_list`: Orchestrates the complete patient list creation workflow
+/// - `CreatePatientlist`: Wrapper function maintaining naming convention compatibility
 ///
-/// Returns `Ok(())` if the patient list was successfully created and stored in the repository,
-/// or a `WeldsError` if any step fails (e.g., missing data, query errors).
+/// # Key Operations
+///
+/// 1. Parses the request parameters (user, query type, filter URI)
+/// 2. Retrieves patients based on user group permissions and optional filters
+/// 3. Loads associated patient identifiers in batch
+/// 4. Maps database rows to domain model objects
+/// 5. Populates the repository with transformed patient core data
+///
+/// # Parameters
+///
+/// - `expressions`: Input array containing user identifier, query type, and optional filter URI
+///   Format: `[user_id; query_type; filter_uri]`
+/// - `repository`: Mutable reference to the core data repository for result storage
+/// - `connector`: Database client for executing queries
 ///
 /// # Errors
 ///
-/// Returns an error if:
-/// - The expressions are missing or malformed.
-/// - The query template cannot be found.
-/// - No patients are found.
-/// - There is a failure in loading identifiers or mapping data.
+/// Returns `WeldsError` if:
+/// - Input expressions are malformed or incomplete
+/// - Query type cannot be parsed
+/// - Database queries fail
+/// - No patients are found matching criteria
 ///
 /// # Features
 ///
-/// If the `support_cache` feature is enabled, caching is used for filter results.
-///
-/// # Example
-///
-/// ```ignore
-/// let result = CreatePatientlist(&expressions, &mut repository, &connector).await;
-/// ```
+/// - Conditional caching support via `support_cache` feature flag
+/// - Efficient batch loading of patient identifiers
+/// - SQL injection prevention through proper string escaping
+/// - Support for multiple language sex value representations
 use crate::{
     DataAccess::SqlAssets::get_query_expression,
     Filtering::CachedFilterManager::raw_cache_factory::{
@@ -57,44 +66,6 @@ struct PatientListRequest {
     user: String,
     sql_template: String,
     filter_uri: String,
-}
-
-#[named]
-pub(crate) async fn create_patient_list(
-    expressions: &[String],
-    repository: &mut CoreDataRepository,
-    connector: &dyn Client
-) -> Result<(), WeldsError> {
-    static INSTANCE: OnceLock<SingletonRawReader<SimplePatientRow>> = OnceLock::new();
-
-    let request = parse_patient_list_request(expressions)?;
-    let user_group_ids = resolve_user_group_ids(connector).await?;
-
-    let patients = load_patients(
-        &INSTANCE,
-        &request,
-        &user_group_ids,
-        #[cfg(feature = "support_cache")] function_name!(),
-        connector
-    ).await?;
-
-    if patients.is_empty() {
-        return Err(WeldsError::RowNowFound);
-    }
-
-    let identifier_map = load_identifiers_batch(&patients, connector).await?;
-
-    repository.molgenDbData.extend(
-        patients
-            .into_iter()
-            .map(|patient| {
-                Box::new(map_patient_core(patient, &identifier_map)) as Box<
-                    dyn Entities::Interfaces::IData::IData
-                >
-            })
-    );
-
-    Ok(())
 }
 
 fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListRequest, WeldsError> {
@@ -129,10 +100,6 @@ fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListReque
         sql_template,
         filter_uri,
     })
-}
-
-async fn resolve_user_group_ids(connector: &dyn Client) -> Result<String, WeldsError> {
-    CreateUserGroupIds(connector).await
 }
 
 async fn load_patients(
@@ -238,6 +205,44 @@ fn map_sex(value: &str) -> Sex {
 
 fn quote_sql_string(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
+}
+
+#[named]
+pub(crate) async fn create_patient_list(
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    static INSTANCE: OnceLock<SingletonRawReader<SimplePatientRow>> = OnceLock::new();
+
+    let request = parse_patient_list_request(expressions)?;
+    let user_group_ids = CreateUserGroupIds(connector).await?;
+
+    let patients = load_patients(
+        &INSTANCE,
+        &request,
+        &user_group_ids,
+        #[cfg(feature = "support_cache")] function_name!(),
+        connector
+    ).await?;
+
+    if patients.is_empty() {
+        return Err(WeldsError::RowNowFound);
+    }
+
+    let identifier_map = load_identifiers_batch(&patients, connector).await?;
+
+    repository.molgenDbData.extend(
+        patients
+            .into_iter()
+            .map(|patient| {
+                Box::new(map_patient_core(patient, &identifier_map)) as Box<
+                    dyn Entities::Interfaces::IData::IData
+                >
+            })
+    );
+
+    Ok(())
 }
 
 #[allow(non_snake_case)]

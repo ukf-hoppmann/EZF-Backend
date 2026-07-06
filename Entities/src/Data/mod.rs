@@ -32,7 +32,6 @@ pub mod PersistCore;
 pub mod ProcessCore;
 pub mod Result;
 pub mod UserCore;
-pub mod UserGroupsConfigCore;
 pub mod ViewByProcessCore;
 pub mod FieldExtensions;
 

@@ -1,0 +1,130 @@
+<mxfile host="Electron">
+  <diagram name="Seite-1" id="LkirfULM7KaMUmzoq1G5">
+    <mxGraphModel dx="2064" dy="1210" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-2" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;Complex case&lt;/h1&gt;&lt;p&gt;Patient is included by MV-Patho and process was started.&lt;/p&gt;&lt;p&gt;- List of started MV-Processes should be visible by other members of MV-Project (HumGen &amp;amp;&amp;amp; Patho), but not to non MV members.&lt;br&gt;&lt;/p&gt;&lt;p&gt;- The process forms should not be viewable by &quot;foreign&quot; members within the MV project. (HumGen || Patho)&lt;/p&gt;" vertex="1">
+          <mxGeometry height="160" width="350" x="10" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-11" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-8" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-20" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-11" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="False" vertex="1">
+          <mxGeometry relative="1" x="-0.08" y="-1" as="geometry">
+            <mxPoint y="-9" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-13" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-12" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-23" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-13" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="True" vertex="1">
+          <mxGeometry relative="1" x="-0.25" y="-1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-4" parent="1" style="rhombus;whiteSpace=wrap;html=1;" value="is MV-group" vertex="1">
+          <mxGeometry height="90" width="90" x="125" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-7" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="getProcessList" vertex="1">
+          <mxGeometry height="60" width="120" x="110" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-8" parent="1" style="shape=sumEllipse;perimeter=ellipsePerimeter;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" y="415" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-10" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-5" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-9" parent="1" style="ellipse;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="140" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-15" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-14" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="getForm" vertex="1">
+          <mxGeometry height="60" width="120" x="110" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-17" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-16" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-21" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-17" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="False" vertex="1">
+          <mxGeometry relative="1" x="-0.1714" y="-4" as="geometry">
+            <mxPoint y="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-22" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-18" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-24" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-22" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="True" vertex="1">
+          <mxGeometry relative="1" x="-0.2" y="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-14" parent="1" style="rhombus;whiteSpace=wrap;html=1;" value="isPatho&lt;div&gt;||&lt;br&gt;isHumgen&lt;/div&gt;" vertex="1">
+          <mxGeometry height="90" width="90" x="125" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-16" parent="1" style="shape=sumEllipse;perimeter=ellipsePerimeter;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" y="645" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-26" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-25" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="getForm" vertex="1">
+          <mxGeometry height="60" width="120" x="110" y="760" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-25" parent="1" style="shape=sumEllipse;perimeter=ellipsePerimeter;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="140" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-27" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;Simple case&lt;/h1&gt;&lt;p&gt;Patient is included by MV-Patho and process was started.&lt;/p&gt;&lt;p&gt;- List of process should only contain processes started by MV-Patho members.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="160" width="350" x="-420" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-28" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-35" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-29" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-28" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="False" vertex="1">
+          <mxGeometry relative="1" x="-0.08" y="-1" as="geometry">
+            <mxPoint y="-9" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-30" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-39" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-31" connectable="0" parent="gD-h80ecLAmdZNGfwO4i-30" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="True" vertex="1">
+          <mxGeometry relative="1" x="-0.25" y="-1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-32" parent="1" style="rhombus;whiteSpace=wrap;html=1;" value="is MV-group" vertex="1">
+          <mxGeometry height="90" width="90" x="-335" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-33" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-32" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-34" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="getProcessList" vertex="1">
+          <mxGeometry height="60" width="120" x="-350" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-35" parent="1" style="shape=sumEllipse;perimeter=ellipsePerimeter;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="-460" y="415" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-36" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-37" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-34" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-37" parent="1" style="ellipse;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="-320" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-41" edge="1" parent="1" source="gD-h80ecLAmdZNGfwO4i-39" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="gD-h80ecLAmdZNGfwO4i-40" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-39" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="getForm" vertex="1">
+          <mxGeometry height="60" width="120" x="-350" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="gD-h80ecLAmdZNGfwO4i-40" parent="1" style="shape=sumEllipse;perimeter=ellipsePerimeter;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="-320" y="630" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
