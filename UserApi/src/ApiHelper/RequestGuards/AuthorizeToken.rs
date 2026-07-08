@@ -1,8 +1,12 @@
+use std::collections::HashMap;
+
 use Common::{
+    Database::UriQueryKey,
     Helper::Functions::getHomeDir,
     Net::SecureHttp::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
     User::SID_TOKEN,
 };
+use Entities::Data::ProcessCore::Process;
 use Infrastructure::MainSetup::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
@@ -11,20 +15,24 @@ use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 #[cfg(feature = "login_required")]
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
-use crate::ApiHelper::RequestGuards::{
-    AuthError,
-    AuthHelper::AuthHelper::build_form_pairs,
-    AuthScope,
-    NetworkResponse::NetworkResponse,
-    Response,
-    ResponseBody,
-    post_oi_endpoint,
+use crate::ApiHelper::{
+    ApiCalls::processGetProcessById,
+    RequestGuards::{
+        AuthError,
+        AuthHelper::AuthHelper::build_form_pairs,
+        AuthScope,
+        NetworkResponse::NetworkResponse,
+        Response,
+        ResponseBody,
+        post_oi_endpoint,
+    },
 };
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 
 #[derive(Debug)]
 pub struct AuthorizeToken<'r> {
     pub user: &'r AuthenticateToken,
+    pub permission: bool,
 }
 
 const RESOURCE_WHITE_LIST: &[&'static str] = &[
@@ -32,9 +40,10 @@ const RESOURCE_WHITE_LIST: &[&'static str] = &[
     "/getLogoutUrl",
     "/getlogout",
     "/getTableRowCount",
+    "/getPatientList",
     "/getProcessListById",
     "/getProcessById",
-    "/getFormById",
+    //    "/getFormById",
     "/getRecursiveFormById",
     "/getFieldExtension",
     "/getViewByProcessIdRowCount",
@@ -46,22 +55,57 @@ const RESOURCE_WHITE_LIST: &[&'static str] = &[
     "/persistPatient",
 ];
 
-fn prepare_resource_claims(user: &AuthenticateToken) -> Option<String> {
-    let claim_json =
-        json!({"claim-user-ids": [general_purpose::STANDARD.encode(&user.user_id)]
+fn get_process_id_from_query(user_id: &str, queries: &HashMap<&str, &str>) -> Option<String> {
+    let template = queries
+        .get(UriQueryKey::Template.to_string().to_lowercase().as_str())?
+        .to_string();
+
+    let is_template = if template.to_lowercase().eq("true") { true } else { false };
+    let id = queries.get(UriQueryKey::PId.to_string().to_lowercase().as_str())?.to_string();
+
+    let result = if is_template {
+        Ok(Process { process_id: Some(id), ..Default::default() })
+    } else {
+        processGetProcessById(user_id, &id, false)
+    };
+
+    let returnData = match result {
+        Ok(data) => data.process_id.map(|id| { id.to_uppercase() }),
+        Err(_) => None,
+    };
+
+    returnData
+}
+
+fn prepare_resource_claims(
+    resource: &str,
+    user_id: &str,
+    user_group: &str,
+    queries: &HashMap<&str, &str>
+) -> Option<(String, String)> {
+    let result = if resource.contains(&"/getFormById".to_lowercase()) {
+        let process_id = get_process_id_from_query(user_id, queries)?;
+        let claim_json =
+            json!({format!("claim-process-id-{}", user_group).as_str(): [&process_id]
         });
+        let res = if !claim_json.is_null() {
+            let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
+            Some((format!("/getFormById-{}", user_group).to_lowercase(), claim_token))
+        } else {
+            None
+        };
+        res
+    } else {
+        None
+    };
 
-    if !claim_json.is_null() {
-        let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
-        return Some(claim_token);
-    }
-
-    None
+    result
 }
 
 async fn check_permission_with_keycloak<'r>(
     user: &AuthenticateToken,
     resource: &str,
+    queries: &HashMap<&str, &str>,
     scope: AuthScope
 ) -> Result<bool, AuthError> {
     let main_config = MainConfigFactory::getConfig();
@@ -73,55 +117,70 @@ async fn check_permission_with_keycloak<'r>(
         resource.contains(&whitelisted.to_lowercase())
     });
 
-    let result = if !found {
-        let resource = match scope {
-            AuthScope::Read => format!("{}#read", resource),
-            AuthScope::Write => format!("{}#write", resource),
-            AuthScope::Delete => format!("{}#delete", resource),
-        };
+    let result: Result<bool, AuthError> = if !found {
+        let mut decisions_ok: Result<bool, AuthError> = Ok(false);
+        let ref mut path = std::path::PathBuf::from(getHomeDir());
+        path.push(main_config.deploymentlocation);
 
-        let params = [
-            ("grant_type", "urn:ietf:params:oauth:grant-type:uma-ticket"),
-            ("audience", &main_config.oiclientid),
-            ("response_mode", "decision"),
-            ("permission_resource_format", "uri"),
-            ("permission", &resource),
-            ("permission_resource_matching_uri", "true"),
-        ];
+        for user_group in &user.groups {
+            let resource_claim = prepare_resource_claims(
+                resource,
+                &user.user_id,
+                user_group,
+                queries
+            ).ok_or(AuthError::KeycloakError)?;
 
-        let mut url_encoded_data = build_form_pairs(&params);
+            let keycloak_resource = match scope {
+                AuthScope::Read => format!("{}#read", resource_claim.0),
+                AuthScope::Write => format!("{}#write", resource_claim.0),
+                AuthScope::Delete => format!("{}#delete", resource_claim.0),
+            };
 
-        let claims_option = prepare_resource_claims(user);
-        if let Some(claims) = claims_option.as_ref() {
+            let params = [
+                ("grant_type", "urn:ietf:params:oauth:grant-type:uma-ticket"),
+                ("audience", &main_config.oiclientid),
+                ("response_mode", "decision"),
+                ("permission_resource_format", "uri"),
+                ("permission", &keycloak_resource),
+                ("permission_resource_matching_uri", "true"),
+            ];
+
+            let mut url_encoded_data = build_form_pairs(&params);
+
             let params = [
                 ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
-                ("claim_token", &claims),
+                ("claim_token", &resource_claim.1),
             ];
 
             let mut appended_url_encoded_data = build_form_pairs(&params);
             url_encoded_data.append(&mut appended_url_encoded_data);
+
+            let authosization_basic = general_purpose::STANDARD.encode(
+                &format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
+            );
+
+            let decisioon = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
+                path,
+                &url_encoded_data,
+                FORM_HEADER,
+                &AUTHORIZATION_BASIC_HEADER.format(&[&authosization_basic]),
+                "",
+                &auth_url
+            ).await;
+
+            let descision = match decisioon {
+                Some(dec) => Some(dec.result),
+                None => Some(false),
+            };
+
+            if !descision.as_ref().unwrap() {
+                continue;
+            }
+
+            decisions_ok = Ok(true);
+            break;
         }
-
-        let ref mut path = std::path::PathBuf::from(getHomeDir());
-        path.push(main_config.deploymentlocation);
-
-        let authosization_basic = general_purpose::STANDARD.encode(
-            &format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
-        );
-
-        let decisioon = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
-            path,
-            &url_encoded_data,
-            FORM_HEADER,
-            &AUTHORIZATION_BASIC_HEADER.format(&[&authosization_basic]),
-            "",
-            &auth_url
-        ).await;
-
-        match decisioon {
-            Some(dec) => Ok(dec.result),
-            None => Err(AuthError::KeycloakError),
-        }
+        decisions_ok
     } else {
         Ok(true)
     };
@@ -160,8 +219,6 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
             None => uri_str.to_lowercase(),
         };
 
-        println!("Resource: {:?}", resource);
-
         let has_cookie = request.cookies().get(SID_TOKEN).is_some();
         result = if has_cookie {
             let user = match request.guard::<&AuthenticateToken>().await {
@@ -177,27 +234,33 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
                 }
             };
 
-            match check_permission_with_keycloak(user, &resource, AuthScope::Read).await {
-                Ok(true) => Outcome::Success(AuthorizeToken { user }),
-                Ok(false) => {
-                    let response = Response {
-                        body: ResponseBody::Message(
-                            format!(
-                                "No permission for user {} on endpoint {}",
-                                user.username,
-                                resource
-                            )
-                        ),
-                    };
-                    let outcome = Outcome::Error((
-                        Status::Forbidden,
-                        NetworkResponse::Unauthorized(serde_json::to_string(&response).unwrap()),
-                    ));
-                    outcome
-                }
+            let params = request
+                .query_fields()
+                .map(|f| { f.value.to_string() })
+                .collect::<Vec<String>>();
+
+            let has_values = params.iter().any(|s| !s.is_empty());
+            let queries = if has_values {
+                let q = params
+                    .iter()
+                    .flat_map(|s| {
+                        let s = s.split('&');
+                        s.map(|d| {
+                            let l = d.split_once('=');
+                            l.unwrap()
+                        })
+                    })
+                    .collect::<HashMap<&str, &str>>();
+                q
+            } else {
+                HashMap::default()
+            };
+
+            match check_permission_with_keycloak(user, &resource, &queries, AuthScope::Read).await {
+                Ok(permission) => Outcome::Success(AuthorizeToken { user, permission }),
                 Err(e) =>
                     Outcome::Error((
-                        Status::InternalServerError,
+                        Status::PreconditionFailed,
                         NetworkResponse::Unauthorized(format!("{:?}", e)),
                     )),
             }

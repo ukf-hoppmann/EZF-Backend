@@ -1,0 +1,140 @@
+{
+  "allowRemoteResourceManagement": true,
+  "policyEnforcementMode": "ENFORCING",
+  "resources": [
+    {
+      "name": "getformbyid-onco",
+      "type": "REST",
+      "ownerManagedAccess": false,
+      "displayName": "Get Form By Id for oncology",
+      "attributes": {},
+      "uris": [
+        "/getformbyid-onco"
+      ],
+      "scopes": [
+        {
+          "name": "read"
+        },
+        {
+          "name": "delete"
+        },
+        {
+          "name": "write"
+        }
+      ],
+      "icon_uri": ""
+    },
+    {
+      "name": "getformbyid-humgen",
+      "type": "REST",
+      "ownerManagedAccess": false,
+      "displayName": "Get form by id for human genetics",
+      "attributes": {},
+      "uris": [
+        "/getformbyid-humgen"
+      ],
+      "scopes": [
+        {
+          "name": "read"
+        },
+        {
+          "name": "delete"
+        },
+        {
+          "name": "write"
+        }
+      ],
+      "icon_uri": ""
+    }
+  ],
+  "policies": [
+    {
+      "name": "get-form-by-id-resource-onco",
+      "description": "Get form depends by id and and is member of oncology users",
+      "type": "regex",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77)",
+        "targetContextAttributes": "true",
+        "targetClaim": "claim-process-id-onco"
+      }
+    },
+    {
+      "name": "get-form-by-id-resource-humgen",
+      "description": "Get form depends by id and and is member of human genetics",
+      "type": "regex",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "targetContextAttributes": "true",
+        "pattern": "(7D920F0B-D95A-4FFC-BB22-DE31FCE0AD12)",
+        "targetClaim": "claim-process-id-humgen"
+      }
+    },
+    {
+      "name": "get-form-by-id-scope-permisson-onco",
+      "description": "Scope based permisson for get form by id scope for oncology",
+      "type": "scope",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "resources": "[\"getformbyid-onco\"]",
+        "scopes": "[\"read\"]",
+        "applyPolicies": "[\"get-form-by-id-resource-onco\"]"
+      }
+    },
+    {
+      "name": "permission-get-form-by-id-onco",
+      "description": "Resouce base get form by id permission for oncology",
+      "type": "resource",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "resources": "[\"getformbyid-onco\"]",
+        "applyPolicies": "[\"get-form-by-id-resource-onco\"]"
+      }
+    },
+    {
+      "name": "permission-get-form-by-id-humgen",
+      "description": "Resouce base get form by id permission for human genetics",
+      "type": "resource",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "resources": "[\"getformbyid-humgen\"]",
+        "applyPolicies": "[\"get-form-by-id-resource-humgen\"]"
+      }
+    },
+    {
+      "name": "get-form-by-id-scope-permisson-humgen",
+      "description": "Scope based permisson for get form by id scope for human genetics",
+      "type": "scope",
+      "logic": "POSITIVE",
+      "decisionStrategy": "UNANIMOUS",
+      "config": {
+        "resources": "[\"getformbyid-humgen\"]",
+        "scopes": "[\"read\"]",
+        "applyPolicies": "[\"get-form-by-id-resource-humgen\"]"
+      }
+    }
+  ],
+  "scopes": [
+    {
+      "name": "read",
+      "iconUri": "",
+      "displayName": "read"
+    },
+    {
+      "name": "write",
+      "iconUri": "",
+      "displayName": "write"
+    },
+    {
+      "name": "delete",
+      "iconUri": "",
+      "displayName": "delete"
+    }
+  ],
+  "decisionStrategy": "UNANIMOUS"
+}

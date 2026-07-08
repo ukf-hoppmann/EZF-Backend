@@ -132,6 +132,7 @@ pub mod vectorize {
 pub mod Functions {
     use crate::Logging::{ self, Logger::Log };
     use anyhow::Result;
+    use base64::{ DecodeError, Engine, engine::general_purpose };
     use std::{
         collections::HashMap,
         env,
@@ -326,5 +327,19 @@ pub mod Functions {
 
         let args: Vec<String> = vec![config, output, filename, level];
         Log::RegisterLogger(&args)
+    }
+
+    pub fn DecodeBase64(encoded: &str) -> Result<Vec<u8>, DecodeError> {
+        let decoded = [
+            &general_purpose::URL_SAFE_NO_PAD,
+            &general_purpose::STANDARD_NO_PAD,
+            &general_purpose::URL_SAFE,
+            &general_purpose::STANDARD,
+        ]
+            .into_iter()
+            .find_map(|engine| engine.decode(&encoded).ok())
+            .ok_or_else(|| DecodeError::InvalidPadding);
+
+        decoded
     }
 }

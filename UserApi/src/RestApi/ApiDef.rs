@@ -231,12 +231,12 @@ pub fn all_options() {}
 pub fn getVersion(
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<String, NetworkResponse> {
-    let authenticate = token?;
+    let authorized = token?;
     Common::Logging::Logger::Log::Dump(
         "User identity {} for rest api function: {}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", authenticate.user.user_id), function_name!()]
+        &[&format!("\x1b[31m{}\x1b[0m", authorized.user.user_id), function_name!()]
     );
 
     let mainConfig = MainConfigFactory::getConfig();
@@ -295,8 +295,8 @@ pub fn getLoginUrl() -> Redirector {
 pub fn getLogoutUrl(
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
 }
@@ -308,8 +308,8 @@ pub fn getLogout(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
     if
         crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
             cookies
@@ -322,9 +322,9 @@ pub fn getLogout(
             &[
                 &format!(
                     "\x1b[31m{} ({} {})\x1b[0m",
-                    authenticate.user.username,
-                    authenticate.user.given_name,
-                    authenticate.user.family_name
+                    authorized.user.username,
+                    authorized.user.given_name,
+                    authorized.user.family_name
                 ),
             ]
         );
@@ -486,8 +486,8 @@ pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -499,7 +499,7 @@ pub fn getTableRowCount(
         );
     }
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let result = processGetPatientCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -563,8 +563,8 @@ pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -576,7 +576,7 @@ pub fn getPatientList(
         );
     }
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let result = processGetPatientList(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -641,8 +641,8 @@ pub fn getProcessListById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -672,7 +672,7 @@ pub fn getProcessListById(
             })?;
 
         let result;
-        let ref userIdent = authenticate.user.user_id.clone();
+        let ref userIdent = authorized.user.user_id.clone();
 
         if isTemplate {
             let ref isIncludeinactivesStr = getUrlQueryValueByKey(
@@ -807,8 +807,8 @@ pub fn getProcessById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -837,7 +837,7 @@ pub fn getProcessById(
                 Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
             })?;
 
-        let ref userIdent = authenticate.user.user_id.clone();
+        let ref userIdent = authorized.user.user_id.clone();
         let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
             NetworkResponse::BadRequest("Missing ID parameter".to_string())
         )?;
@@ -971,8 +971,8 @@ pub fn getFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    let mut returnData = Json(None);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -983,78 +983,82 @@ pub fn getFormById(
         );
     }
 
-    let mut returnData = Json(None);
+    if authorized.permission {
+        crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
+        if let Some(filter) = query {
+            let uri = to_static_str(filter.to_lowercase());
 
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
+            let ref isTemplateStr = getUrlQueryValueByKey(
+                uri,
+                &UriQueryKey::Template.to_string()
+            ).ok_or_else(|| {
+                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
             })?;
 
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
-        )?;
-
-        let result;
-        let ref userIdent = authenticate.user.user_id.clone();
-
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
+            let isTemplate = isTemplateStr
                 .parse::<bool>()
                 .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
+                    Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
                 })?;
 
-            let ref recursive_pattern = create_recursive_pattern((
-                NO_RECURSIVE_VALUE,
-                NO_STEP_NEXT_RECURSIVE_VALUE,
-            ));
+            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+                NetworkResponse::BadRequest("Missing ID parameter".to_string())
+            )?;
 
-            result = processGetTemplateForm(
-                userIdent,
-                id,
-                formId,
-                isIncludeInactives,
-                recursive_pattern
-            );
-            // processId is meant
-        } else {
-            let ref recursive_pattern = create_recursive_pattern((
-                NO_RECURSIVE_VALUE,
-                NO_STEP_NEXT_RECURSIVE_VALUE,
-            ));
+            let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
+                NetworkResponse::BadRequest("Missing form ID parameter".to_string())
+            )?;
 
-            result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
-            // processValueId is meant
+            let result;
+            let ref userIdent = authorized.user.user_id.clone();
+
+            if isTemplate {
+                let ref isIncludeinactivesStr = getUrlQueryValueByKey(
+                    uri,
+                    &UriQueryKey::IncludeInactives.to_string()
+                ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
+
+                let isIncludeInactives = isIncludeinactivesStr
+                    .parse::<bool>()
+                    .or_else(|_s| {
+                        Err(
+                            NetworkResponse::BadRequest(
+                                "Wrong include inactives flag value ".to_string()
+                            )
+                        )
+                    })?;
+
+                let ref recursive_pattern = create_recursive_pattern((
+                    NO_RECURSIVE_VALUE,
+                    NO_STEP_NEXT_RECURSIVE_VALUE,
+                ));
+
+                result = processGetTemplateForm(
+                    userIdent,
+                    id,
+                    formId,
+                    isIncludeInactives,
+                    recursive_pattern
+                );
+                // processId is meant
+            } else {
+                let ref recursive_pattern = create_recursive_pattern((
+                    NO_RECURSIVE_VALUE,
+                    NO_STEP_NEXT_RECURSIVE_VALUE,
+                ));
+
+                result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
+                // processValueId is meant
+            }
+
+            returnData = match result {
+                Ok(data) => Json(Some(data)),
+                Err(_) => Json(None),
+            };
         }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
+    } else {
+        crate::RestApi::LogNotAuthorizedUser(function_name!(), &authorized.user);
     }
 
     Ok(returnData)
@@ -1183,8 +1187,8 @@ pub fn getRecursiveFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -1221,7 +1225,7 @@ pub fn getRecursiveFormById(
         ).unwrap_or("*".to_string());
 
         let result;
-        let ref userIdent = authenticate.user.user_id.clone();
+        let ref userIdent = authorized.user.user_id.clone();
 
         let ref recursive_pattern = create_recursive_pattern((
             RECURSIVE_VALUE,
@@ -1348,8 +1352,8 @@ pub fn getFieldExtension(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         Common::Logging::Logger::Log::Dump(
@@ -1390,7 +1394,7 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::ProcessValueId.to_string()
         );
 
-        let userIdent = authenticate.user.user_id.clone();
+        let userIdent = authorized.user.user_id.clone();
         let result = processGetFieldExtension(
             &userIdent,
             form_id,
@@ -1500,8 +1504,8 @@ pub fn getViewByProcessIdRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -1513,7 +1517,7 @@ pub fn getViewByProcessIdRowCount(
         );
     }
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1579,8 +1583,8 @@ pub fn getViewByProcessId(
     query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     if query.is_some() {
         table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
@@ -1592,7 +1596,7 @@ pub fn getViewByProcessId(
         );
     }
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let result = processGetViewByProcessId(&userIdent, query.as_ref());
     let returnData = match result {
         Ok(data) => Json(Some(data)),
@@ -1645,8 +1649,8 @@ pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     let logObjects = &message.0;
 
@@ -1667,9 +1671,9 @@ pub fn persistLogFromUi(
         if logObjects.action.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Action: \x1b[33m{}\x1b[0m",
-                authenticate.user.username,
-                authenticate.user.given_name,
-                authenticate.user.family_name,
+                authorized.user.username,
+                authorized.user.given_name,
+                authorized.user.family_name,
                 logObjects.action.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1683,9 +1687,9 @@ pub fn persistLogFromUi(
         if logObjects.element.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Element: \x1b[33m{}\x1b[0m",
-                authenticate.user.username,
-                authenticate.user.given_name,
-                authenticate.user.family_name,
+                authorized.user.username,
+                authorized.user.given_name,
+                authorized.user.family_name,
                 logObjects.element.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1699,9 +1703,9 @@ pub fn persistLogFromUi(
         if logObjects.message.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Message: \x1b[33m{}\x1b[0m",
-                authenticate.user.username,
-                authenticate.user.given_name,
-                authenticate.user.family_name,
+                authorized.user.username,
+                authorized.user.given_name,
+                authorized.user.family_name,
                 logObjects.message.as_ref().unwrap()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1715,9 +1719,9 @@ pub fn persistLogFromUi(
         if logObjects.logObject.is_some() {
             let logMessage = format!(
                 "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Object: \x1b[33m{}\x1b[0m",
-                authenticate.user.username,
-                authenticate.user.given_name,
-                authenticate.user.family_name,
+                authorized.user.username,
+                authorized.user.given_name,
+                authorized.user.family_name,
                 logObjects.logObject.as_ref().unwrap().to_string()
             );
             Common::Logging::Logger::Log::Dump(
@@ -1816,10 +1820,10 @@ pub fn persistProcessTemplate(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let valueResult = serde_json::from_str(&template.to_string());
     let result = match valueResult {
         Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
@@ -1874,10 +1878,10 @@ pub fn persistProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let data: WrapupProcess = process.into_inner();
     let result = processPersistProcessForm(
         &userIdent,
@@ -1942,10 +1946,10 @@ pub fn persistRecursiveProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let data: WrapupRecursiveProcess = process.into_inner();
     let result = processPersistRecursiveProcessForm(
         &userIdent,
@@ -2010,10 +2014,10 @@ pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authenticate = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authenticate.user);
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let userIdent = authenticate.user.user_id.clone();
+    let userIdent = authorized.user.user_id.clone();
     let data: WrapupPatient = patient.into_inner();
     let result = processPersistPatient(&userIdent, data.isNew, data.patient);
 

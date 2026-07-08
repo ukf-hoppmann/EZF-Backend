@@ -27,7 +27,7 @@
   "oisidkey": "sid",
   "oisecretkeys": "jwks_uri;x5c",
   "oiuserkeys": "sub;unique_name;given_name;family_name",
-  "oiusergroupkeys": "group;ROL-ACL-EZFINDINGS-EZFUser;ROL-ACL-EZFINDINGS-EZF-MV_Onco;ROL-ACL-EZFINDINGS-EZF-MV-HumGen",
+  "oiusergroupkeys": "group;onco;humgen",
   "oildapconfigurationendpoint": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "oikeycloakbase": "https://keycloak.localhost",
   "oirealm": "ldap-test",

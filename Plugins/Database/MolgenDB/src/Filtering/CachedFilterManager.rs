@@ -53,7 +53,6 @@
 //!     &INSTANCE, "user1", "function1", &mut sql_query, true, filter_uri, &connector
 //! ).await?;
 //! ```
-use base64::{ engine::general_purpose, Engine };
 #[cfg(feature = "support_cache")]
 use std::collections::HashMap;
 #[cfg(feature = "support_cache")]
@@ -62,6 +61,7 @@ use Common::Helper::EventHandling::{ DatasetAction, EventEmitter };
 use crate::Transformation::Query::CounterFunctions;
 use Common::{
     Database::{ Filter::FilterQuery::FilterRoot, UriQueryKey },
+    Helper::Functions::DecodeBase64,
     Net::getUrlQueryValueByKey,
 };
 
@@ -81,15 +81,7 @@ pub(crate) struct DatasetChangedEvent {
 fn parse_filter_query(filter_uri: &str) -> Option<FilterRoot> {
     let filter_key = UriQueryKey::Filter.to_string();
     let encoded = getUrlQueryValueByKey(filter_uri, &filter_key)?;
-
-    let decoded = [
-        &general_purpose::URL_SAFE_NO_PAD,
-        &general_purpose::STANDARD_NO_PAD,
-        &general_purpose::URL_SAFE,
-        &general_purpose::STANDARD,
-    ]
-        .into_iter()
-        .find_map(|engine| engine.decode(&encoded).ok())?;
+    let decoded = DecodeBase64(&encoded).ok()?;
 
     serde_json::from_slice::<FilterRoot>(&decoded).ok()
 }

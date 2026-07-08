@@ -37,14 +37,14 @@
 //! the shared logging utility.
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
-use jsonwebtoken::TokenData;
+use jsonwebtoken::{ Algorithm, Header, TokenData };
 use rocket::{ http::{ Cookie, CookieJar, SameSite }, time::OffsetDateTime };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{ Value, json };
 use std::{ collections::HashMap, path::PathBuf };
 use uuid::Uuid;
 use Common::{
-    Helper::Functions::to_static_str,
+    Helper::Functions::{ DecodeBase64, to_static_str },
     Interfaces::IAuthorize::IAuthorize,
     Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
     User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
@@ -104,6 +104,122 @@ fn expires_at_from_now(expires_in_seconds: Option<u64>) -> Option<i64> {
     expires_in_seconds.map(|seconds| Utc::now().timestamp() + (seconds as i64))
 }
 
+fn configured_group_claim(usergroupkeys: &str) -> &str {
+    let claim = usergroupkeys.split(';').next().unwrap_or("groups").trim();
+    if claim.is_empty() {
+        "groups"
+    } else {
+        claim
+    }
+}
+
+fn string_values_from_claim(value: &Value) -> Vec<String> {
+    match value {
+        Value::Array(items) =>
+            items
+                .iter()
+                .filter_map(|item| item.as_str())
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect(),
+        Value::String(item) =>
+            item
+                .split(&[',', ';'][..])
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn keycloak_claims_value_to_hashmap(
+    value: Value,
+    header: Header
+) -> Result<TokenData<HashMap<String, Value>>, String> {
+    match value {
+        // Fall 1: Es ist bereits ein echtes JSON-Objekt
+        Value::Object(map) =>
+            Ok(TokenData {
+                header,
+                claims: map.into_iter().collect(),
+            }),
+
+        // Fall 2: Es ist ein String, der JSON enthält
+        Value::String(json_string) => {
+            let t = serde_json
+                ::from_str::<HashMap<String, Value>>(&json_string)
+                .map_err(|err| {
+                    format!("Keycloak claims are stored as string, but cannot be parsed as JSON object: {}", err)
+                })?;
+            Ok(TokenData {
+                header,
+                claims: t,
+            })
+        }
+
+        // Alles andere ist falsch
+        other =>
+            Err(
+                format!(
+                    "Expected Keycloak claims as JSON object or JSON string object, got: {}",
+                    json_value_type(&other)
+                )
+            ),
+    }
+}
+
+fn json_value_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+pub(crate) fn normalize_group_name(group: &str) -> String {
+    group.trim().trim_start_matches('/').to_lowercase()
+}
+
+pub(crate) fn getKeycloakTokenData(kc_token: &str) -> Option<TokenData<HashMap<String, Value>>> {
+    let encoded_part = kc_token.split('.').nth(1).unwrap().to_string();
+
+    let keycloakJwtResult = DecodeBase64(&encoded_part)
+        .map(|decoded| {
+            let json = String::from_utf8_lossy(&decoded).to_string();
+            let claims_value = json!(json);
+            let header = Header::new(Algorithm::RS256);
+            keycloak_claims_value_to_hashmap(claims_value, header)
+        })
+        .unwrap();
+
+    match keycloakJwtResult {
+        Ok(token_data) => Some(token_data),
+        Err(err) => {
+            Common::Logging::Logger::Log::Dump(
+                "Keycloak claims parsing error: {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&err]
+            );
+            None
+        }
+    }
+}
+
+impl AuthenticateManager {
+    fn ExtractUserGroups(
+        &self,
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupkeys: &str
+    ) -> Vec<String> {
+        let claim = configured_group_claim(usergroupkeys);
+        jwt.claims.get(claim).map(string_values_from_claim).unwrap_or_default()
+    }
+}
+
 impl IAuthorize for AuthenticateManager {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>, sidkey: &str) -> String {
         let sessionId = jwt.claims[sidkey].as_str().unwrap().to_string();
@@ -145,25 +261,20 @@ impl IAuthorize for AuthenticateManager {
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         usergroupkeys: &str
     ) -> bool {
-        let mut result = false;
-        let keys = usergroupkeys.split(';').collect::<Vec<&str>>();
-        let claim = *keys.first().unwrap();
-        if jwt.claims[claim].is_array() {
-            let arr = jwt.claims[claim].as_array().unwrap();
-            for i in 1..keys.len() {
-                let found = arr
-                    .iter()
-                    .enumerate()
-                    .find(|s| { s.1.as_str().unwrap().to_lowercase().eq(&keys[i].to_lowercase()) });
+        let allowed_groups = usergroupkeys
+            .split(';')
+            .map(normalize_group_name)
+            .filter(|group| !group.is_empty())
+            .collect::<Vec<String>>();
 
-                result = found.is_some();
-                if result {
-                    break;
-                }
-            }
+        if allowed_groups.is_empty() {
+            return false;
         }
 
-        result
+        self.ExtractUserGroups(jwt, usergroupkeys)
+            .iter()
+            .map(|group| normalize_group_name(group))
+            .any(|group| allowed_groups.iter().any(|allowed| allowed == &group))
     }
 
     fn saveOiPublicKey(&mut self, path: &PathBuf, header: &str, keys: (&str, &str)) -> bool {
@@ -296,8 +407,13 @@ impl AuthenticateManager {
 
                 cookie_value = Some(cookie);
 
-                // TODO GKO Hier solltest du die User-Informationen in einer Datenbank oder einem Cache speichern, um sie später für die Autorisierung zu verwenden.
-                let mut result = self.HasValidUserGroup(token_data, &mainConfig.oiusergroupkeys);
+                let keycloakJwtResult = getKeycloakTokenData(kc_token);
+                let mut result = match keycloakJwtResult.as_ref() {
+                    Some(keycloak_token_data) =>
+                        self.HasValidUserGroup(keycloak_token_data, &mainConfig.oiusergroupkeys),
+                    None => false,
+                };
+
                 if !result {
                     cookie_value = None;
                 }
@@ -322,7 +438,7 @@ impl AuthenticateManager {
                         resource: ldap_token.resource.clone(),
                         id_token: ld_token.to_string(),
                         keycloak_access_token: kc_token.to_string(),
-                        refresh_token: kc_refresh_token.map(|token| token.clone()),
+                        refresh_token: kc_refresh_token.map(|token| token.to_string()),
                         access_token_expires_at: expires_at_from_now(kc_access_token_expires_in),
                         refresh_token_expires_at: expires_at_from_now(kc_refresh_token_expires_in),
                     };
@@ -401,10 +517,14 @@ impl AuthenticateManager {
         result
     }
 
-    fn getToken(&self, session_token: &str) -> Option<(String, String)> {
+    fn getLdapToken(&self, session_token: &str) -> Option<(String, String)> {
         self.tokens
             .get(session_token)
             .map(|token| { (token.resource.clone(), token.id_token.clone()) })
+    }
+
+    fn getKeycloakAccessToken(&self, session_token: &str) -> Option<String> {
+        self.tokens.get(session_token).map(|token| token.keycloak_access_token.clone())
     }
 
     fn getRefreshContext(&self, session_token: &str) -> Option<RefreshTokenContext> {
@@ -520,7 +640,7 @@ pub(crate) mod AuthenticateTokenFactory {
             &public_key
         );
 
-        let token_data = match jwtResult {
+        let _token_data = match jwtResult {
             Ok(token_data) => token_data,
             Err(err) => {
                 RemoveToken(session_token);
@@ -530,10 +650,28 @@ pub(crate) mod AuthenticateTokenFactory {
             }
         };
 
+        let keycloak_token_data = match
+            UserAuthManager::decoder(
+                &token_response.access_token,
+                &main_config.oiclientid,
+                &public_key
+            )
+        {
+            Ok(token_data) => token_data,
+            Err(err) => {
+                RemoveToken(session_token);
+                return Err(
+                    AuthError::OtherError(
+                        format!("Keycloak access token decode error after refresh: {:?}", err)
+                    )
+                );
+            }
+        };
+
         let has_valid_user_group = {
             let s = getInstance();
             let jwtManager = s.inner.lock().unwrap();
-            jwtManager.HasValidUserGroup(&token_data, &main_config.oiusergroupkeys)
+            jwtManager.HasValidUserGroup(&keycloak_token_data, &main_config.oiusergroupkeys)
         };
 
         if !has_valid_user_group {
@@ -562,7 +700,7 @@ pub(crate) mod AuthenticateTokenFactory {
             let s = getInstance();
             let mut jwtManager = s.inner.lock().unwrap();
             jwtManager.replaceToken(session_token, stored_token);
-            jwtManager.getToken(session_token)
+            jwtManager.getLdapToken(session_token)
         };
 
         result.ok_or(AuthError::TokenExpired)
@@ -598,10 +736,34 @@ pub(crate) mod AuthenticateTokenFactory {
         jwtManager.CreateIdentifier(jwt, userkeys)
     }
 
-    pub(crate) fn GetToken(session_token: &str) -> Option<(String, String)> {
+    pub(crate) fn GetLdapToken(session_token: &str) -> Option<(String, String)> {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
-        jwtManager.getToken(session_token)
+        jwtManager.getLdapToken(session_token)
+    }
+
+    pub(crate) fn GetKeycloakAccessToken(session_token: &str) -> Option<String> {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.getKeycloakAccessToken(session_token)
+    }
+
+    pub(crate) fn ExtractUserGroups(
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupkeys: &str
+    ) -> Vec<String> {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.ExtractUserGroups(jwt, usergroupkeys)
+    }
+
+    pub(crate) fn HasValidUserGroup(
+        jwt: &TokenData<HashMap<String, serde_json::Value>>,
+        usergroupkeys: &str
+    ) -> bool {
+        let s = getInstance();
+        let jwtManager = s.inner.lock().unwrap();
+        jwtManager.HasValidUserGroup(jwt, usergroupkeys)
     }
 
     pub(crate) fn GetOiPublicKey() -> String {

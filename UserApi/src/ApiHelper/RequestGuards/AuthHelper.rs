@@ -30,7 +30,7 @@ pub(crate) mod AuthHelper {
     /// a refresh response can contain a new `refresh_token`; callers must store
     /// that new value and discard the previous one.
     #[allow(unused)]
-    #[derive(Debug, Deserialize)]
+    #[derive(Debug, Clone, Deserialize)]
     pub(crate) struct TokenResponse {
         pub access_token: String,
         pub expires_in: u64,
@@ -78,8 +78,8 @@ pub(crate) mod AuthHelper {
 
     pub(crate) fn build_form_pairs(params: &[(&str, &str)]) -> Vec<String> {
         params
-            .into_iter()
-            .map(|(k, v)| { format!("{}={}", *k, *v) })
+            .iter()
+            .map(|(key, value)| { format!("{}={}", *key, *value) })
             .collect::<Vec<String>>()
     }
 
@@ -92,8 +92,8 @@ pub(crate) mod AuthHelper {
         let params = [
             ("grant_type", "authorization_code"),
             ("code", code),
-            ("redirect_uri", &cfg.redirect_uri),
-            ("client_id", &cfg.client_id),
+            ("redirect_uri", cfg.redirect_uri.as_str()),
+            ("client_id", cfg.client_id.as_str()),
         ];
 
         let auth = format!("{}:{}", cfg.client_id, cfg.client_secret);
@@ -135,8 +135,8 @@ pub(crate) mod AuthHelper {
         let main_config = MainConfigFactory::getConfig();
         let params = [
             ("grant_type", "refresh_token"),
-            ("refresh_token", &refresh_token),
-            ("client_id", &main_config.oiclientid),
+            ("refresh_token", refresh_token),
+            ("client_id", main_config.oiclientid.as_str()),
         ];
 
         let auth = format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret);

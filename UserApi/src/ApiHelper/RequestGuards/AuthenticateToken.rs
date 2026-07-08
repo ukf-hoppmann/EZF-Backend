@@ -1,11 +1,16 @@
-use crate::ApiHelper::RequestGuards::{ AuthError, Response, ResponseBody };
+use crate::ApiHelper::RequestGuards::{
+    AuthError,
+    AuthenticateManager::{ getKeycloakTokenData, normalize_group_name },
+    Response,
+    ResponseBody,
+};
 use Common::{
     Helper::Functions::getHomeDir,
     User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
 };
 use Infrastructure::MainSetup::MainConfigFactory;
-use jsonwebtoken::TokenData;
 use jsonwebtoken::errors::ErrorKind;
+use jsonwebtoken::TokenData;
 use rocket::http::Status;
 use rocket::request::{ FromRequest, Outcome };
 use rocket::Request;
@@ -21,6 +26,12 @@ pub struct AuthenticateToken {
     pub given_name: String,
     pub family_name: String,
     pub ldap_token: String,
+
+    /// User groups are read from the validated Keycloak access token.
+    ///
+    /// Keycloak must expose the group membership through a protocol mapper,
+    /// for example with token claim name `groups` and "Add to access token" enabled.
+    pub groups: Vec<String>,
 }
 
 #[cfg(feature = "login_required")]
@@ -81,13 +92,50 @@ async fn authenticate_user_from_request<'r>(
         return Err(AuthError::MissingToken);
     }
 
-    let build_authenticate_token = |jwt: TokenData<HashMap<String, Value>>, token: String| -> Result<AuthenticateToken, AuthError> {
-        let user_id = AuthenticateTokenFactory::GetUserIdentifier(
-            &jwt,
-            &main_config.oiuserkeys
-        );
+    let validate_keycloak_user_groups = |session_token: &str| -> Result<Vec<String>, AuthError> {
+        let keycloak_access_token = AuthenticateTokenFactory::GetKeycloakAccessToken(
+            session_token
+        ).ok_or(AuthError::MissingToken)?;
 
-        let username = user_id.split_once(',').unwrap().0.to_string();
+        let keycloak_tokendata = match getKeycloakTokenData(&keycloak_access_token) {
+            Some(jwt) => jwt,
+            None => {
+                return Err(AuthError::InvalidToken);
+            }
+        };
+
+        let groups = AuthenticateTokenFactory::ExtractUserGroups(
+            &keycloak_tokendata,
+            &main_config.oiusergroupkeys
+        )
+            .iter()
+            .map(|group| normalize_group_name(group))
+            .collect();
+
+        if
+            !AuthenticateTokenFactory::HasValidUserGroup(
+                &keycloak_tokendata,
+                &main_config.oiusergroupkeys
+            )
+        {
+            return Err(AuthError::Forbidden);
+        }
+
+        Ok(groups)
+    };
+
+    let build_authenticate_token = |
+        jwt: TokenData<HashMap<String, Value>>,
+        token: String,
+        groups: Vec<String>
+    | -> Result<AuthenticateToken, AuthError> {
+        let user_id = AuthenticateTokenFactory::GetUserIdentifier(&jwt, &main_config.oiuserkeys);
+
+        let username = user_id
+            .split_once(',')
+            .map(|(username, _)| username.to_string())
+            .unwrap_or_else(|| user_id.clone());
+
         let (given_name, family_name) = {
             let (given, family) = AuthenticateTokenFactory::CreateUserFirstLastName(
                 &jwt,
@@ -109,18 +157,34 @@ async fn authenticate_user_from_request<'r>(
             given_name,
             family_name,
             ldap_token: token,
+            groups,
         })
     };
 
-    let token_result = AuthenticateTokenFactory::GetToken(session_token);
+    let token_result = AuthenticateTokenFactory::GetLdapToken(session_token);
     if let Some((clientid, token)) = token_result.as_ref() {
         match get_decoded_tokens(token, clientid) {
-            Ok(jwt) => return build_authenticate_token(jwt, token.clone()),
+            Ok(jwt) => {
+                match validate_keycloak_user_groups(session_token) {
+                    Ok(groups) => {
+                        return build_authenticate_token(jwt, token.clone(), groups);
+                    }
+                    Err(AuthError::TokenExpired) => {
+                        // Continue with the server-side refresh flow below.
+                    }
+                    Err(err) => {
+                        AuthenticateTokenFactory::Logout(request.cookies());
+                        return Err(err);
+                    }
+                }
+            }
             Err(err) => {
                 if err.kind() != &jsonwebtoken::errors::ErrorKind::ExpiredSignature {
                     AuthenticateTokenFactory::Logout(request.cookies());
                     return Err(map_jwt_error(err));
                 }
+
+                // Continue with the server-side refresh flow below.
             }
         }
     }
@@ -131,7 +195,15 @@ async fn authenticate_user_from_request<'r>(
     match AuthenticateTokenFactory::Refresh(&path, session_token).await {
         Ok((clientid, token)) => {
             match get_decoded_tokens(&token, &clientid) {
-                Ok(jwt) => build_authenticate_token(jwt, token),
+                Ok(jwt) => {
+                    match validate_keycloak_user_groups(session_token) {
+                        Ok(groups) => build_authenticate_token(jwt, token, groups),
+                        Err(err) => {
+                            AuthenticateTokenFactory::Logout(request.cookies());
+                            Err(err)
+                        }
+                    }
+                }
                 Err(err) => {
                     AuthenticateTokenFactory::Logout(request.cookies());
                     Err(map_jwt_error(err))
@@ -155,10 +227,10 @@ impl<'r> FromRequest<'r> for &'r AuthenticateToken {
         match auth_result {
             Ok(user) => Outcome::Success(request.local_cache(|| user)),
             Err(err) => {
-                let outcome = if err == AuthError::MissingToken {
-                    Outcome::Forward(Status::Unauthorized)
-                } else {
-                    Outcome::Error((Status::Unauthorized, err))
+                let outcome = match err {
+                    AuthError::MissingToken => Outcome::Forward(Status::Unauthorized),
+                    AuthError::Forbidden => Outcome::Error((Status::Forbidden, err)),
+                    _ => Outcome::Error((Status::Unauthorized, err)),
                 };
                 outcome
             }
