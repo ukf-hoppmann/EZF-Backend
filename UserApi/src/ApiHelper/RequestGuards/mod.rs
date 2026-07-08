@@ -75,6 +75,15 @@ pub(crate) mod AuthHelper;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
 
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum UserGroup {
+        MV = 0x1, // Group Modellvorhaben
+        Onco = 0x2,
+        HumGen = 0x3,
+    }
+}
+
 #[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum AuthError {

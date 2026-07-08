@@ -455,21 +455,34 @@
   },
   "groups": [
     {
-      "id": "932dda00-3b6b-424f-b820-b371ccdef489",
-      "name": "HumGen",
-      "description": "",
-      "path": "/HumGen",
-      "subGroups": [],
-      "attributes": {},
-      "realmRoles": [],
-      "clientRoles": {}
-    },
-    {
-      "id": "56bef3ea-b537-4f3d-8dc1-475bc68a524c",
-      "name": "Onco",
-      "description": "Users of Oncology/MV",
-      "path": "/Onco",
-      "subGroups": [],
+      "id": "75d91cc8-1dc1-47d9-91a0-3df90cad0db4",
+      "name": "MV",
+      "description": "Group for Modellvorhaben",
+      "path": "/MV",
+      "subGroups": [
+        {
+          "id": "eaa0c3d8-833e-4c8d-8900-d15090db62e5",
+          "name": "HumGen",
+          "description": "Group for human genetics",
+          "path": "/MV/HumGen",
+          "parentId": "75d91cc8-1dc1-47d9-91a0-3df90cad0db4",
+          "subGroups": [],
+          "attributes": {},
+          "realmRoles": [],
+          "clientRoles": {}
+        },
+        {
+          "id": "98cfeedd-acbe-4a68-af7f-6787c903e065",
+          "name": "Onco",
+          "description": "Group for oncology",
+          "path": "/MV/Onco",
+          "parentId": "75d91cc8-1dc1-47d9-91a0-3df90cad0db4",
+          "subGroups": [],
+          "attributes": {},
+          "realmRoles": [],
+          "clientRoles": {}
+        }
+      ],
       "attributes": {},
       "realmRoles": [],
       "clientRoles": {}

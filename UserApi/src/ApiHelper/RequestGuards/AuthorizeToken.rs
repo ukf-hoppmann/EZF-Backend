@@ -86,7 +86,7 @@ fn prepare_resource_claims(
     let result = if resource.contains(&"/getFormById".to_lowercase()) {
         let process_id = get_process_id_from_query(user_id, queries)?;
         let claim_json =
-            json!({format!("claim-process-id-{}", user_group).as_str(): [&process_id]
+            json!({format!("claim-process-id-{}", user_group).to_lowercase().as_str(): [&process_id]
         });
         let res = if !claim_json.is_null() {
             let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
@@ -100,6 +100,20 @@ fn prepare_resource_claims(
     };
 
     result
+}
+
+fn is_mv_group(group: &str) -> Option<&str> {
+    let user_group = match group.split_once('/') {
+        Some((root, sub_group)) => if
+            root.to_lowercase().eq(&super::UserGroup::MV.to_string().to_lowercase())
+        {
+            Some(sub_group)
+        } else {
+            None
+        }
+        None => None,
+    };
+    user_group
 }
 
 async fn check_permission_with_keycloak<'r>(
@@ -122,7 +136,14 @@ async fn check_permission_with_keycloak<'r>(
         let ref mut path = std::path::PathBuf::from(getHomeDir());
         path.push(main_config.deploymentlocation);
 
-        for user_group in &user.groups {
+        for group in &user.groups {
+            let user_group = match is_mv_group(group) {
+                Some(sub_group) => sub_group,
+                None => {
+                    return Ok(false);
+                }
+            };
+
             let resource_claim = prepare_resource_claims(
                 resource,
                 &user.user_id,
