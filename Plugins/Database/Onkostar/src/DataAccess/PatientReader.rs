@@ -10,7 +10,7 @@
 /// ```
 use super::Handling::PatientIdentifier;
 use log::LevelFilter;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use std::str::FromStr;
 use welds::connections::mysql::MysqlClient;
 use Common::Logging::Logger::Log;
@@ -33,7 +33,7 @@ impl PatientReader {
         connectionResult: &mut MysqlClient,
         limitation: u16,
         timestampfileResult: &anyhow::Result<String, ()>,
-        pizlist: Option<&String>,
+        pizlist: Option<&String>
     ) -> anyhow::Result<Self, ()> {
         let mut pizlistData = Vec::default();
         let mut timestampData = String::default();
@@ -41,20 +41,27 @@ impl PatientReader {
         let mut precalculatedTimestamp = chrono::NaiveDateTime::default();
 
         if let Some(list) = pizlist {
-            pizlistData = list.split(',').map(|s| s.trim().to_string()).collect();
+            pizlistData = list
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .collect();
         } else {
-            let metadataResult =
-                super::Transform::get_meta_data(connectionResult, limitation, timestampfileResult);
+            let metadataResult = super::Transform::get_meta_data(
+                connectionResult,
+                limitation,
+                timestampfileResult
+            );
             if metadataResult.as_ref().is_ok() {
                 timestampData = metadataResult.as_ref().unwrap().clone();
-                precalculatedTimestamp =
-                    chrono::NaiveDateTime::from_str(timestampData.as_str()).unwrap();
+                precalculatedTimestamp = chrono::NaiveDateTime
+                    ::from_str(timestampData.as_str())
+                    .unwrap();
 
                 let pizlistResult = super::Transform::get_piz_list(
                     connectionResult,
                     limitation,
                     timestampfileResult,
-                    precalculatedTimestamp,
+                    precalculatedTimestamp
                 );
                 if pizlistResult.is_ok() {
                     pizlistData = pizlistResult.unwrap();
@@ -64,7 +71,7 @@ impl PatientReader {
                     "Metainformation: {}.",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Warn,
-                    &[metadataResult.err().as_ref().unwrap().as_str()],
+                    &[metadataResult.err().as_ref().unwrap().as_str()]
                 );
             }
         }
@@ -76,7 +83,7 @@ impl PatientReader {
                     "Metainformation: Timestamp file for client set to '{}'.",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Info,
-                    &[timestampFile.as_str()],
+                    &[timestampFile.as_str()]
                 );
             }
 
@@ -112,7 +119,7 @@ impl Patients {
         connectionResult: &mut MysqlClient,
         timestampfileResult: &anyhow::Result<String, ()>,
         precalculatedtimestamp: &mut chrono::NaiveDateTime,
-        pizlist: Option<&String>,
+        pizlist: Option<&String>
     ) -> anyhow::Result<Self, ()> {
         *totals = 0;
 
@@ -120,7 +127,7 @@ impl Patients {
             connectionResult,
             limitation,
             timestampfileResult,
-            pizlist,
+            pizlist
         );
         if let Ok(patients) = patientsresult {
             *totals = patients.identifier.pizlist.len();
@@ -141,14 +148,15 @@ impl Patients {
 pub(crate) fn loadPizList(
     limitation: u16,
     pizlistArg: Option<&String>,
-    connectionResult: &mut MysqlClient,
+    connectionResult: &mut MysqlClient
 ) -> Option<String> {
     let mut totals: usize = 0;
     let ref mut precalculatedTimestamp = chrono::NaiveDateTime::default();
     let timestamppath = UseCases::GetPluginDatabaseConfigPath("Onkostar");
     let absolute_path = timestamppath.join(TIMESTAMP_FILE.to_string());
-    let ref timestampfileResult: anyhow::Result<String, ()> =
-        Ok(absolute_path.as_os_str().to_str().unwrap().to_string());
+    let ref timestampfileResult: anyhow::Result<String, ()> = Ok(
+        absolute_path.as_os_str().to_str().unwrap().to_string()
+    );
 
     let patientsResult = Patients::get_patients(
         &mut totals,
@@ -156,7 +164,7 @@ pub(crate) fn loadPizList(
         connectionResult,
         timestampfileResult,
         precalculatedTimestamp,
-        pizlistArg,
+        pizlistArg
     );
 
     if let Ok(patients) = patientsResult.as_ref() {

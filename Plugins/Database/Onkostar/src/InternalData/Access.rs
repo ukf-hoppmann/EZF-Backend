@@ -61,7 +61,7 @@ use super::SqlScripts::ResultData;
 use chrono::NaiveDate;
 use chrono::NaiveDateTime;
 use diesel::prelude::*;
-use diesel::{QueryDsl, RunQueryDsl};
+use diesel::{ QueryDsl, RunQueryDsl };
 use log::LevelFilter;
 use serde::Serialize;
 use serde_derive::Deserialize;
@@ -84,9 +84,12 @@ pub trait DataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose,...
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<T, String>;
+    fn load_data_models(
+        piz: Option<&String>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
-
 
 /// Trait as a Generic to call function load_sub_data_models for each struct that belongs to the model Diagnose
 pub trait SubDataSet<T> {
@@ -101,25 +104,48 @@ pub trait SubDataSet<T> {
     ///
     /// * `Ok(T)` - T is data from each model, like Patient, Diagnose
     /// * `Err("Failed to load data models")` - if loading data from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<T, String>;
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
 
 pub trait DataSetKrankenkasse<T> {
-    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlClient) -> Result<T, String> ;
+    fn load_krankenkasse(
+        kk_nummer: Option<&String>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
 pub trait DataSetOrganisation<T> {
-    fn load_organisation(piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlClient) -> Result<T, String>;
+    fn load_organisation(
+        piz: Option<&String>,
+        organisation_id: Option<i32>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
 pub trait DataSetStudieIntern<T> {
-    fn load_studie_intern(piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlClient) -> Result<T, String>;
+    fn load_studie_intern(
+        piz: Option<&String>,
+        studienkennung: Option<&String>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
 pub trait DataSetResponseLetzteLeitlinienTherapie<T> {
-    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlClient) -> Result<T, String>;
+    fn load_response_letzteTherapie(
+        piz: Option<&String>,
+        date: Option<NaiveDate>,
+        _connectionResult: &mut MysqlClient
+    ) -> Result<T, String>;
 }
 pub trait DataSetResponse<T> {
-    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, _connectionResult: &mut MysqlClient) -> Result<Vec<T>, String>;
+    fn load_response(
+        piz: Option<&String>,
+        date: Option<NaiveDate>,
+        _connectionResult: &mut MysqlClient
+    ) -> Result<Vec<T>, String>;
 }
-
 
 /// Model PropertyCatalogue that safes the code, that is equal to each selected data and the property_version_id that is equal to each propcat_version of the selected data.
 /// The model safes also the description in a short and long version, so that the selected data of each query can be replaced by the full description and not just the shortcut
@@ -146,26 +172,51 @@ impl PropertyCatalogue {
     /// * `Ok(data_propertycatalogue)` - if there is no property code and no property id, so then PropertyCatalogue with null-values will be returned
     /// * `Ok(s)` - as a clone from data_propertycatalogue, if there is an error, because the data is not avaialable in thr Merkmalskatalog. But then the programm should not stop, a warn will be logged
     /// * `Ok(data_propertycatalogue)` - if the code and version_id will be replaced with the full description from the Merkmalskatalog
-    pub fn load_property_catalogue(property_id: Option<i32>, property_code: Option<String>, connectionResult: &mut MysqlConnection) -> Result<PropertyCatalogue, String> {
+    pub fn load_property_catalogue(
+        property_id: Option<i32>,
+        property_code: Option<String>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<PropertyCatalogue, String> {
         Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_property_catalogue"],
+            &["load_property_catalogue"]
         );
-        
-        if property_id.is_some() && property_code.is_some() 
-        {     
+
+        if property_id.is_some() && property_code.is_some() {
             let data_propertycatalogue: Result<PropertyCatalogue, diesel::result::Error> = patient
-               .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-                    .inner_join(data_form
-                        .inner_join(data_form_entry
-                            .inner_join(data_catalogue_entry
-                                .inner_join(property_catalogue
-                                    .inner_join(property_catalogue_version
-                                        .inner_join(property_catalogue_version_entry)))))))
-                .filter(crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::property_version_id.nullable().eq(property_id))
-                .filter(crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code.nullable().eq(property_code))
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .inner_join(
+                            data_form.inner_join(
+                                data_form_entry.inner_join(
+                                    data_catalogue_entry.inner_join(
+                                        property_catalogue.inner_join(
+                                            property_catalogue_version.inner_join(
+                                                property_catalogue_version_entry
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                )
+                .filter(
+                    crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::property_version_id
+                        .nullable()
+                        .eq(property_id)
+                )
+                .filter(
+                    crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code
+                        .nullable()
+                        .eq(property_code)
+                )
                 .select((
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code.nullable(),
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::property_version_id.nullable(),
@@ -174,22 +225,21 @@ impl PropertyCatalogue {
                     crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::note.nullable(),
                 ))
                 .first::<PropertyCatalogue>(connectionResult);
-    
-            if data_propertycatalogue.is_err() 
-            {             
-               Common::Logging::Logger::Log::Dump(
+
+            if data_propertycatalogue.is_err() {
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_property_catalogue", "PropertyCatalogue"]);
-            } 
-            else 
-            {
-               Common::Logging::Logger::Log::Dump(
+                    &["load_property_catalogue", "PropertyCatalogue"]
+                );
+            } else {
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_property_catalogue", "PropertyCatalogue"]);
+                    &["load_property_catalogue", "PropertyCatalogue"]
+                );
 
                 return Ok(data_propertycatalogue.unwrap());
             }
@@ -199,35 +249,30 @@ impl PropertyCatalogue {
     }
 }
 
-/// Model TimeStamp to safe the last change in Onkostar  
+/// Model TimeStamp to safe the last change in Onkostar
 #[derive(Debug, PartialEq, Clone, Deserialize)]
-pub struct TimeStamp{
+pub struct TimeStamp {
     pub timestamp: Option<NaiveDateTime>,
 }
 
 /// Model PizList that safes all relevant piz in a vector for the upload. If a patient reject the documentation the piz isn't available in the piz-list
 #[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize)]
 #[diesel(table_name = patient)]
-pub struct PizList{
+pub struct PizList {
     pub pizlist: Vec<Option<String>>,
 }
 
-impl PizList 
-{
-    fn Convert(resultData: &Vec<ResultData>) -> anyhow::Result<Self, diesel::result::Error>
-    {
-        let mut data = PizList::default();        
-        
-        if !resultData.is_empty()
-        {
-            for resultdata in resultData.iter()
-            {
+impl PizList {
+    fn Convert(resultData: &Vec<ResultData>) -> anyhow::Result<Self, diesel::result::Error> {
+        let mut data = PizList::default();
+
+        if !resultData.is_empty() {
+            for resultdata in resultData.iter() {
                 data.pizlist.push(resultdata.piz.clone());
             }
         }
 
-        if !data.pizlist.is_empty()
-        {
+        if !data.pizlist.is_empty() {
             return Ok(data);
         }
 
@@ -246,49 +291,60 @@ impl PizList
     /// * `Ok(list)` - as the struct PizList, filled with a empty vector because there are no new patient after the timestamp
     /// * `Err("Could not load piz list")` - if loading the piz from the database failed
     /// * `Err("Timestamp is in the future")` - if the timestamp is in the future
-    pub fn load_piz_list(connectionResult: &mut MysqlClient, timestampfileResult: &anyhow::Result<String, ()>, calculatedTimestamp: NaiveDateTime) -> Result<PizList, String>{
-       Common::Logging::Logger::Log::Dump(
+    pub fn load_piz_list(
+        connectionResult: &mut MysqlClient,
+        timestampfileResult: &anyhow::Result<String, ()>,
+        calculatedTimestamp: NaiveDateTime
+    ) -> Result<PizList, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_piz_list"],
+            &["load_piz_list"]
         );
-        
+
         let mut timestampFile: PathBuf = PathBuf::from(String::default());
 
-        if let Ok(timestampfile) = timestampfileResult
-        {
+        if let Ok(timestampfile) = timestampfileResult {
             timestampFile = PathBuf::from(timestampfile);
         }
 
-        let mySqlCalculatedDatetimeStr = calculatedTimestamp.format("%Y-%m-%d %H:%M:%S").to_string();
+        let mySqlCalculatedDatetimeStr = calculatedTimestamp
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
 
-        if !timestampFile.exists()
-        {
+        if !timestampFile.exists() {
             let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_LE_CREATED_OR_CHANGED);
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
-                    .to_string(); 
-                let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![mySqlCalculatedDatetimeStr.as_str()]);
-                if let Ok(whereClause) = whereClauseResultResult.as_ref()
-                {
+                    .to_string();
+                let whereClauseResultResult = BuildSqlExpression(
+                    Some(expression),
+                    vec![mySqlCalculatedDatetimeStr.as_str()]
+                );
+                if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                     let ref resourceOption = SqlScripts::Assets::get(PIZ_LIST);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                        let ref expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
-                            .to_string(); 
-                            let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
-                        if let Ok(resultdata) = results.as_ref()
-                        {
+                            .to_string();
+                        let results = fetchData::<ResultData>(
+                            Some(expression),
+                            Some(whereClause),
+                            None,
+                            connectionResult
+                        );
+                        if let Ok(resultdata) = results.as_ref() {
                             let list = PizList::Convert(resultdata);
-                            if list.is_ok()
-                            {
-                            Common::Logging::Logger::Log::Dump(
+                            if list.is_ok() {
+                                Common::Logging::Logger::Log::Dump(
                                     "End function {} with return {} without timestamp",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     LevelFilter::Debug,
-                                    &["load_piz_list", "data_piz_list"],
+                                    &["load_piz_list", "data_piz_list"]
                                 );
 
                                 return Ok(list.unwrap());
@@ -297,82 +353,100 @@ impl PizList
                     }
                 }
             }
-        } 
-        else 
-        {
+        } else {
             let path_timestamp = timestampFile;
             let contents = readfiletostring(path_timestamp);
             let t = contents.as_ref().unwrap();
-            let naivedate_time: Result<TimeStamp, serde_json::Error> = serde_json::from_str::<TimeStamp>(t.as_str());
-            let timestamp = naivedate_time.as_ref().unwrap().timestamp.unwrap(); 
+            let naivedate_time: Result<
+                TimeStamp,
+                serde_json::Error
+            > = serde_json::from_str::<TimeStamp>(t.as_str());
+            let timestamp = naivedate_time.as_ref().unwrap().timestamp.unwrap();
             let now = Utc::now().naive_utc();
             let mySqlDatetimeStr = timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
-            
-            if timestamp > now
-            {
-                return Err("Timestamp is in the future".to_string())
+
+            if timestamp > now {
+                return Err("Timestamp is in the future".to_string());
             }
 
-            let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED);
+            let ref resourceOption = SqlScripts::Assets::get(
+                WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED
+            );
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
-                    .to_string(); 
-                let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![mySqlDatetimeStr.as_str(), mySqlCalculatedDatetimeStr.as_str()]);
-                if let Ok(whereClause) = whereClauseResultResult.as_ref()
-                {
+                    .to_string();
+                let whereClauseResultResult = BuildSqlExpression(
+                    Some(expression),
+                    vec![mySqlDatetimeStr.as_str(), mySqlCalculatedDatetimeStr.as_str()]
+                );
+                if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                     let mut loadingOk = false;
-                    let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED);
+                    let ref resourceOption = SqlScripts::Assets::get(
+                        WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                        let ref expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
-                            .to_string(); 
-                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
-                        if let Ok(resultdata) = results.as_ref()
-                        {
+                            .to_string();
+                        let results = fetchData::<ResultData>(
+                            Some(expression),
+                            Some(whereClause),
+                            None,
+                            connectionResult
+                        );
+                        if let Ok(resultdata) = results.as_ref() {
                             let list = PizList::Convert(resultdata);
                             loadingOk = list.is_ok();
-                            if loadingOk
-                            {
-                            Common::Logging::Logger::Log::Dump(
+                            if loadingOk {
+                                Common::Logging::Logger::Log::Dump(
                                     "End function {} with return {} without timestamp",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     LevelFilter::Debug,
-                                    &["load_piz_list", "data_piz_list"],
+                                    &["load_piz_list", "data_piz_list"]
                                 );
 
                                 return Ok(list.unwrap());
                             }
                         }
 
-                        if !loadingOk 
-                        {
-                            let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_GE_CHANGED);
+                        if !loadingOk {
+                            let ref resourceOption =
+                                SqlScripts::Assets::get(WHERECLAUSE_GE_CHANGED);
                             if let Some(resource) = resourceOption.as_ref() {
-                                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                let ref expression = std::str
+                                    ::from_utf8(resource.data.as_ref())
                                     .unwrap()
-                                    .to_string(); 
-                                let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![mySqlCalculatedDatetimeStr.as_str()]);
-                                if let Ok(whereClause) = whereClauseResultResult.as_ref()
-                                {
+                                    .to_string();
+                                let whereClauseResultResult = BuildSqlExpression(
+                                    Some(expression),
+                                    vec![mySqlCalculatedDatetimeStr.as_str()]
+                                );
+                                if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                                     let ref resourceOption = SqlScripts::Assets::get(PIZ_LIST);
                                     if let Some(resource) = resourceOption.as_ref() {
-                                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                        let ref expression = std::str
+                                            ::from_utf8(resource.data.as_ref())
                                             .unwrap()
-                                            .to_string(); 
-                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), None, connectionResult);
-                                        if let Ok(resultdata) = results.as_ref()
-                                        {
+                                            .to_string();
+                                        let results = fetchData::<ResultData>(
+                                            Some(expression),
+                                            Some(whereClause),
+                                            None,
+                                            connectionResult
+                                        );
+                                        if let Ok(resultdata) = results.as_ref() {
                                             let list = PizList::Convert(resultdata);
-                                            if list.is_ok()
-                                            {
-                                            Common::Logging::Logger::Log::Dump(
+                                            if list.is_ok() {
+                                                Common::Logging::Logger::Log::Dump(
                                                     "End function {} with return {} without timestamp",
                                                     Common::Logging::LogConstants::LOGGERDEF,
                                                     LevelFilter::Debug,
-                                                    &["load_piz_list", "data_piz_list"],
+                                                    &["load_piz_list", "data_piz_list"]
                                                 );
-                        
+
                                                 return Ok(list.unwrap());
                                             }
                                         }
@@ -389,12 +463,10 @@ impl PizList
     }
 }
 
-
 /// Model that safes the last change in Onkostar
 #[derive(Default, Clone, Queryable, PartialEq, Eq, Debug, Serialize)]
 #[diesel(table_name = patient_log)]
-pub struct MetaData
-{
+pub struct MetaData {
     #[serde(skip_serializing)]
     pub piz: Option<String>,
     pub angelegt_am: Option<NaiveDateTime>,
@@ -402,87 +474,92 @@ pub struct MetaData
     pub geandert_am: Option<NaiveDateTime>,
 }
 
-impl MetaData
-{
-    fn Convert(resultData: &Vec<ResultData>) -> anyhow::Result<Vec<Self>, diesel::result::Error>
-    {
-        let mut dataVec = Vec::new(); 
-        if !resultData.is_empty()
-        {      
-            for resultdata in resultData.iter()
-            {
-                let data = MetaData { piz: resultdata.piz.clone(), angelegt_am: resultdata.created, geandert_am: resultdata.changed };
+impl MetaData {
+    fn Convert(resultData: &Vec<ResultData>) -> anyhow::Result<Vec<Self>, diesel::result::Error> {
+        let mut dataVec = Vec::new();
+        if !resultData.is_empty() {
+            for resultdata in resultData.iter() {
+                let data = MetaData {
+                    piz: resultdata.piz.clone(),
+                    angelegt_am: resultdata.created,
+                    geandert_am: resultdata.changed,
+                };
                 dataVec.push(data);
             }
         }
 
-        if !dataVec.is_empty()
-        {
+        if !dataVec.is_empty() {
             return Ok(dataVec.clone());
         }
 
         Err(diesel::result::Error::RollbackTransaction)
     }
 
-    /// Function that load the meta data, like the date of the creation of each patient and the date of change 
+    /// Function that load the meta data, like the date of the creation of each patient and the date of change
     ///
     /// # Return
     ///
     /// * `Ok(s.geandert_am)` - if there is a later change of a existing patient instead of a new patient
     /// * `Ok(s.angelegt_am)` - if the last change is a new patient
     /// * `Err("Could not load meta data")` - if loading metadata from the database failed
-    pub fn load_meta_data(connectionResult: &mut MysqlClient, timestampfileResult: &anyhow::Result<String, ()>)-> Result<Option<NaiveDateTime>, String> 
-    {    
-       Common::Logging::Logger::Log::Dump(
+    pub fn load_meta_data(
+        connectionResult: &mut MysqlClient,
+        timestampfileResult: &anyhow::Result<String, ()>
+    ) -> Result<Option<NaiveDateTime>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_meta_data"],
+            &["load_meta_data"]
         );
 
         let connector = connectionResult;
 
         let mut timestampFile: PathBuf = PathBuf::from(String::default());
 
-        if let Ok(timestampfile) = timestampfileResult
-        {
+        if let Ok(timestampfile) = timestampfileResult {
             timestampFile = PathBuf::from(timestampfile);
         }
 
-        if !timestampFile.exists()
-        {
+        if !timestampFile.exists() {
             let ref resourceOption = SqlScripts::Assets::get(LIMIT);
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
-                    .to_string(); 
+                    .to_string();
                 let configResult = ConfigFactory::get();
                 if let Ok(config) = configResult {
-                    let limitationResult = BuildSqlExpression(Some(expression), vec![config.limit_patients.to_string().as_str()]);
-                    if let Ok(limitaion) = limitationResult
-                    {
+                    let limitationResult = BuildSqlExpression(
+                        Some(expression),
+                        vec![config.limit_patients.to_string().as_str()]
+                    );
+                    if let Ok(limitaion) = limitationResult {
                         let ref resourceOption = SqlScripts::Assets::get(PIZ_LIST);
                         if let Some(resource) = resourceOption.as_ref() {
-                            let ref expression = std::str::from_utf8(resource.data.as_ref())
+                            let ref expression = std::str
+                                ::from_utf8(resource.data.as_ref())
                                 .unwrap()
-                                .to_string(); 
-                            let results = fetchData::<ResultData>(Some(expression), None, Some(limitaion).as_ref(), connector);
-                            if let Ok(resultdata) = results.as_ref()
-                            {
+                                .to_string();
+                            let results = fetchData::<ResultData>(
+                                Some(expression),
+                                None,
+                                Some(limitaion).as_ref(),
+                                connector
+                            );
+                            if let Ok(resultdata) = results.as_ref() {
                                 let metadata = MetaData::Convert(resultdata);
-                                if metadata.is_ok()
-                                {
+                                if metadata.is_ok() {
                                     let s = metadata.as_ref().unwrap().last();
-                                    
-                                    if s.is_some() && s.as_ref().unwrap().angelegt_am.is_some() 
-                                    {
+
+                                    if s.is_some() && s.as_ref().unwrap().angelegt_am.is_some() {
                                         Common::Logging::Logger::Log::Dump(
-                                                "End function {} with return {}",
-                                                Common::Logging::LogConstants::LOGGERDEF,
-                                                LevelFilter::Debug,
-                                                &["load_meta_data", "metadata angelegt_am"],
-                                            );
-                    
+                                            "End function {} with return {}",
+                                            Common::Logging::LogConstants::LOGGERDEF,
+                                            LevelFilter::Debug,
+                                            &["load_meta_data", "metadata angelegt_am"]
+                                        );
+
                                         return Ok(s.unwrap().angelegt_am);
                                     }
                                 }
@@ -491,100 +568,138 @@ impl MetaData
                     }
                 }
             }
-        }
-        else 
-        {
+        } else {
             let path_timestamp = timestampFile;
             let contents = readfiletostring(path_timestamp);
             let t = contents.as_ref().unwrap();
-            let naivedate_timeResult: Result<TimeStamp, serde_json::Error> = serde_json::from_str::<TimeStamp>(t.as_str());
+            let naivedate_timeResult: Result<
+                TimeStamp,
+                serde_json::Error
+            > = serde_json::from_str::<TimeStamp>(t.as_str());
             if let Ok(naivedate_time) = naivedate_timeResult.as_ref() {
                 let timestamp = naivedate_time.timestamp.unwrap();
                 let mySqlDatetimeStr = timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
-                
+
                 let ref resourceOption = SqlScripts::Assets::get(LIMIT);
                 if let Some(resource) = resourceOption.as_ref() {
-                    let ref expression = std::str::from_utf8(resource.data.as_ref())
+                    let ref expression = std::str
+                        ::from_utf8(resource.data.as_ref())
                         .unwrap()
-                        .to_string(); 
+                        .to_string();
                     let configResult = Common::Database::MySql::ConfigFactory::get();
                     if let Ok(config) = configResult {
-                        let limitationResult = BuildSqlExpression(Some(expression), vec![config.limit_patients.to_string().as_str()]);
-                        if let Ok(limitaion) = limitationResult.as_ref()
-                        {
-                            let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_GT_CREATED);
+                        let limitationResult = BuildSqlExpression(
+                            Some(expression),
+                            vec![config.limit_patients.to_string().as_str()]
+                        );
+                        if let Ok(limitaion) = limitationResult.as_ref() {
+                            let ref resourceOption =
+                                SqlScripts::Assets::get(WHERECLAUSE_GT_CREATED);
                             if let Some(resource) = resourceOption.as_ref() {
-                                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                let ref expression = std::str
+                                    ::from_utf8(resource.data.as_ref())
                                     .unwrap()
                                     .to_string();
-                                let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![mySqlDatetimeStr.as_str()]);
-                                if let Ok(whereClause) = whereClauseResultResult.as_ref()
-                                {
+                                let whereClauseResultResult = BuildSqlExpression(
+                                    Some(expression),
+                                    vec![mySqlDatetimeStr.as_str()]
+                                );
+                                if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                                     let mut loadingOk = false;
-                                    
+
                                     let ref resourceOption = SqlScripts::Assets::get(PIZ_LIST);
                                     if let Some(resource) = resourceOption.as_ref() {
-                                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                        let ref expression = std::str
+                                            ::from_utf8(resource.data.as_ref())
                                             .unwrap()
                                             .to_string();
-                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
-                                        if let Ok(resultdata) = results.as_ref()
-                                        {
+                                        let results = fetchData::<ResultData>(
+                                            Some(expression),
+                                            Some(whereClause),
+                                            Some(limitaion),
+                                            connector
+                                        );
+                                        if let Ok(resultdata) = results.as_ref() {
                                             let metadata = MetaData::Convert(resultdata);
                                             loadingOk = metadata.is_ok();
-                                            if loadingOk
-                                            {
+                                            if loadingOk {
                                                 let s = metadata.as_ref().unwrap().last();
-                                                loadingOk = s.is_some() && s.as_ref().unwrap().angelegt_am.is_some();
+                                                loadingOk =
+                                                    s.is_some() &&
+                                                    s.as_ref().unwrap().angelegt_am.is_some();
 
-                                                if loadingOk 
-                                                {
+                                                if loadingOk {
                                                     Common::Logging::Logger::Log::Dump(
-                                                            "End function {} with return {}",
-                                                            Common::Logging::LogConstants::LOGGERDEF,
-                                                            LevelFilter::Debug,
-                                                            &["load_meta_data", "metadata angelegt_am"],
-                                                        );
-                                    
+                                                        "End function {} with return {}",
+                                                        Common::Logging::LogConstants::LOGGERDEF,
+                                                        LevelFilter::Debug,
+                                                        &["load_meta_data", "metadata angelegt_am"]
+                                                    );
+
                                                     return Ok(s.unwrap().angelegt_am);
                                                 }
                                             }
                                         }
 
-                                        if !loadingOk
-                                        {
-                                            let ref resourceOption = SqlScripts::Assets::get(WHERECLAUSE_GT_CHANGED);
+                                        if !loadingOk {
+                                            let ref resourceOption =
+                                                SqlScripts::Assets::get(WHERECLAUSE_GT_CHANGED);
                                             if let Some(resource) = resourceOption.as_ref() {
-                                                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                                let ref expression = std::str
+                                                    ::from_utf8(resource.data.as_ref())
                                                     .unwrap()
                                                     .to_string();
-                                                let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![mySqlDatetimeStr.as_str()]);
-                                                if let Ok(whereClause) = whereClauseResultResult.as_ref()
+                                                let whereClauseResultResult = BuildSqlExpression(
+                                                    Some(expression),
+                                                    vec![mySqlDatetimeStr.as_str()]
+                                                );
+                                                if
+                                                    let Ok(whereClause) =
+                                                        whereClauseResultResult.as_ref()
                                                 {
-                                                    let ref resourceOption = SqlScripts::Assets::get(PIZ_LIST);
+                                                    let ref resourceOption =
+                                                        SqlScripts::Assets::get(PIZ_LIST);
                                                     if let Some(resource) = resourceOption.as_ref() {
-                                                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                                        let ref expression = std::str
+                                                            ::from_utf8(resource.data.as_ref())
                                                             .unwrap()
                                                             .to_string();
-            
-                                                        let results = fetchData::<ResultData>(Some(expression), Some(whereClause), Some(limitaion), connector);
-                                                        if let Ok(resultdata) = results.as_ref()
-                                                        {
-                                                            let metadata = MetaData::Convert(resultdata);
-                                                            if metadata.is_ok()
-                                                            {
-                                                                let s = metadata.as_ref().unwrap().last();
-                                
-                                                                if s.is_some() && s.as_ref().unwrap().geandert_am.is_some() 
+
+                                                        let results = fetchData::<ResultData>(
+                                                            Some(expression),
+                                                            Some(whereClause),
+                                                            Some(limitaion),
+                                                            connector
+                                                        );
+                                                        if let Ok(resultdata) = results.as_ref() {
+                                                            let metadata =
+                                                                MetaData::Convert(resultdata);
+                                                            if metadata.is_ok() {
+                                                                let s = metadata
+                                                                    .as_ref()
+                                                                    .unwrap()
+                                                                    .last();
+
+                                                                if
+                                                                    s.is_some() &&
+                                                                    s
+                                                                        .as_ref()
+                                                                        .unwrap()
+                                                                        .geandert_am.is_some()
                                                                 {
-                                                                Common::Logging::Logger::Log::Dump(
+                                                                    Common::Logging::Logger::Log::Dump(
                                                                         "End function {} with return {}",
                                                                         Common::Logging::LogConstants::LOGGERDEF,
                                                                         LevelFilter::Debug,
-                                                                        &["load_meta_data", "metadata bearbeitet_am"],
+                                                                        &[
+                                                                            "load_meta_data",
+                                                                            "metadata bearbeitet_am",
+                                                                        ]
                                                                     );
-                                                
-                                                                    return Ok(s.unwrap().geandert_am);
+
+                                                                    return Ok(
+                                                                        s.unwrap().geandert_am
+                                                                    );
                                                                 }
                                                             }
                                                         }
@@ -598,14 +713,12 @@ impl MetaData
                         }
                     }
                 }
-            }
-            else
-            {
-               Common::Logging::Logger::Log::Dump(
+            } else {
+                Common::Logging::Logger::Log::Dump(
                     "Timestamp file has errors: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Error,
-                    &[naivedate_timeResult.err().unwrap().to_string().as_str()],
+                    &[naivedate_timeResult.err().unwrap().to_string().as_str()]
                 );
             }
         }
@@ -617,52 +730,64 @@ impl MetaData
 impl DataSet<Stammdaten> for Stammdaten {
     /// Implementation of the generic function for type Stammdaten.
     /// After selecting the data, the krankenkassennummer will be replaced by the name of the health insurance by calling the function load_krankenkasse
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_stammdaten)` - if selecting data from the database succeed
     /// * `Err("Failed to load data of Stammdaten".to_string()` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlClient) -> Result<Stammdaten, String> 
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_data_models(
+        piz: Option<&String>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlClient
+    ) -> Result<Stammdaten, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_data_models", "Stammdaten"],
+            &["load_data_models", "Stammdaten"]
         );
 
-        if let Ok(mut data_stammdaten) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id)))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .select((
-                crate::InternalData::Scheme::patient::patient::patienten_id.nullable(),
-                crate::InternalData::Scheme::patient::patient::geschlecht.nullable(),
-                crate::InternalData::Scheme::patient::patient::geburtsdatum.nullable(),
-                crate::InternalData::Scheme::patient::patient::sterbedatum.nullable(),
-                crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
-                crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
-            ))
-            .first::<Stammdaten>(connectionResult) {
-
+        if
+            let Ok(mut data_stammdaten) = patient
+                .inner_join(
+                    prozedur.on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .select((
+                    crate::InternalData::Scheme::patient::patient::patienten_id.nullable(),
+                    crate::InternalData::Scheme::patient::patient::geschlecht.nullable(),
+                    crate::InternalData::Scheme::patient::patient::geburtsdatum.nullable(),
+                    crate::InternalData::Scheme::patient::patient::sterbedatum.nullable(),
+                    crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
+                    crate::InternalData::Scheme::patient::patient::krankenkassennummer.nullable(),
+                ))
+                .first::<Stammdaten>(connectionResult)
+        {
             let mut krankenkassenbezeichnung_option = None;
-            let krankenkassenbezeichnung_result = Krankenkasse::load_krankenkasse(data_stammdaten.krankenkasse.as_ref(), connectionResult);
-            if let Ok(krankenkassenbezeichnung) = krankenkassenbezeichnung_result
-            {
+            let krankenkassenbezeichnung_result = Krankenkasse::load_krankenkasse(
+                data_stammdaten.krankenkasse.as_ref(),
+                connectionResult
+            );
+            if let Ok(krankenkassenbezeichnung) = krankenkassenbezeichnung_result {
                 krankenkassenbezeichnung_option = krankenkassenbezeichnung.bezeichnung;
             }
 
             data_stammdaten.bezeichnung_kk = krankenkassenbezeichnung_option;
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Stammdaten"],
+                &["load_sub_data_models", "Stammdaten"]
             );
 
             return Ok(data_stammdaten);
@@ -672,50 +797,67 @@ impl DataSet<Stammdaten> for Stammdaten {
         let mut data_stammdaten = Stammdaten::default();
         data_stammdaten.patienten_id = Some(format!("~{}", piz.as_ref().unwrap()));
 
-        Ok(data_stammdaten)    }
+        Ok(data_stammdaten)
+    }
 }
-
-
 
 impl DataSet<Einwilligung> for Einwilligung {
     /// Implementation of the generic function for type Einwilligung.
     /// After selecting the data, the status will be replaced by the description of the property catalogue by calling the function load_property_catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// `Ok(data_einwilligung)` - if selecting data from the database succeed
     /// `Err("Failed to load data of the Einwilligung".to_string())` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Einwilligung, String> 
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_data_models(
+        piz: Option<&String>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Einwilligung, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_data_models", "Einwilligung"],
+            &["load_data_models", "Einwilligung"]
         );
 
-        if let Ok(data_einwilligung) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(dk_cccf_zpm_einwilligung_v2))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::id.is_not_null()
-                .and(crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::bwhealthcloud.is_not_null()))
-            .select((
-                crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::bwhealthcloud.nullable(),
-            ))
-            .order_by(crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::id.asc())
-            .first::<Einwilligung>(connectionResult) {
-    
-           Common::Logging::Logger::Log::Dump(
+        if
+            let Ok(data_einwilligung) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .inner_join(dk_cccf_zpm_einwilligung_v2)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::id
+                        .is_not_null()
+                        .and(
+                            crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::bwhealthcloud.is_not_null()
+                        )
+                )
+                .select((
+                    crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::bwhealthcloud.nullable(),
+                ))
+                .order_by(
+                    crate::InternalData::Scheme::cccf_zpm_einwilligung::dk_cccf_zpm_einwilligung_v2::id.asc()
+                )
+                .first::<Einwilligung>(connectionResult)
+        {
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Einwilligung"],
+                &["load_sub_data_models", "Einwilligung"]
             );
 
             return Ok(data_einwilligung);
@@ -724,8 +866,6 @@ impl DataSet<Einwilligung> for Einwilligung {
         Ok(Einwilligung::default())
     }
 }
-
-
 
 impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
     /// Function that load the number an name of the health insurance
@@ -738,40 +878,43 @@ impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
     ///
     /// * `Ok(data_krankenkasse)` - if selecting data from the database succeed
     /// * `Err("Failed to load data of Kraneknkasse".to_string()) - if selecting data from the database failed
-    fn load_krankenkasse(kk_nummer: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<Krankenkasse, String> 
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_krankenkasse(
+        kk_nummer: Option<&String>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Krankenkasse, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_krankenkasse", "Krankenkasse"],
+            &["load_krankenkasse", "Krankenkasse"]
         );
-           
+
         if kk_nummer.is_none() {
             let data_krankenkasse = Krankenkasse {
                 krankenkassennummer: None,
-                bezeichnung: None
+                bezeichnung: None,
             };
-    
+
             return Ok(data_krankenkasse);
-        }
-        else
-        {
+        } else {
             let data_krankenkasse: Result<Krankenkasse, diesel::result::Error> = krankenkasse
-            .filter(crate::InternalData::Scheme::krankenkasse::krankenkasse::krankenkassennr.nullable().eq(kk_nummer))
-            .select((
-                crate::InternalData::Scheme::krankenkasse::krankenkasse::krankenkassennr.nullable(),
-                crate::InternalData::Scheme::krankenkasse::krankenkasse::bezeichnung.nullable(),
-            ))
-            .first::<Krankenkasse>(connectionResult);
-    
-            if data_krankenkasse.is_ok() 
-            {
-               Common::Logging::Logger::Log::Dump(
+                .filter(
+                    crate::InternalData::Scheme::krankenkasse::krankenkasse::krankenkassennr
+                        .nullable()
+                        .eq(kk_nummer)
+                )
+                .select((
+                    crate::InternalData::Scheme::krankenkasse::krankenkasse::krankenkassennr.nullable(),
+                    crate::InternalData::Scheme::krankenkasse::krankenkasse::bezeichnung.nullable(),
+                ))
+                .first::<Krankenkasse>(connectionResult);
+
+            if data_krankenkasse.is_ok() {
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_krankenkasse", "Krankenkasse"],
+                    &["load_krankenkasse", "Krankenkasse"]
                 );
 
                 return Ok(data_krankenkasse.unwrap());
@@ -782,67 +925,79 @@ impl DataSetKrankenkasse<Krankenkasse> for Krankenkasse {
     }
 }
 
-impl DataSet<MTBBehandlungsEpisode> for MTBBehandlungsEpisode 
-{
+impl DataSet<MTBBehandlungsEpisode> for MTBBehandlungsEpisode {
     /// Implementation of the generic function for type MTBBehandlungsEpisode, to get the first date of the mtb.
     /// The selected data is sorted from the first to the last data.
     /// But to avoid null-values the while-loop returns the latest date which is not a null-value
     ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_anmeldedatum_mtb)` - if the sorted vector of mtb dates has a value
     /// * `Ok(data_anmeldedatum_mtb)` - as a null-value, if the sorted vector is full of null-values
     /// * `Err("Failed to load data of the MTB Episode".to_string())` - if selecting data from the database failed
-    fn load_data_models(piz: Option<&String>, __: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MTBBehandlungsEpisode, String> {
-       Common::Logging::Logger::Log::Dump(
+    fn load_data_models(
+        piz: Option<&String>,
+        __: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<MTBBehandlungsEpisode, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_data_models", "MTBBehandlungsEpisode"],
+            &["load_data_models", "MTBBehandlungsEpisode"]
         );
 
-       Common::Logging::Logger::Log::Dump(
+        Common::Logging::Logger::Log::Dump(
             "End function {} with return {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "MTBBehandlungsEpisode"],
+            &["load_sub_data_models", "MTBBehandlungsEpisode"]
         );
 
         Ok(MTBBehandlungsEpisode { anmeldedatum: GetConferenceDate(piz, connectionResult) })
     }
 }
 
-
 impl DataSet<Vec<Diagnosen>> for Diagnosen {
     /// Implementation of the generic function for type Diagnosen.
     /// Selecting data into a vector of type DiagnoseData and for each part some data will be replaecd by the description of the Property Catalogue
     /// Because of the references of other models to the model Diagnosen, model Diagnosen is filled by calling other functions of the sub-models.
-    /// 
+    ///
     ///# Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
-    /// 
-    /// # Return 
-    /// 
+    ///
+    /// # Return
+    ///
     /// * `Ok(data_diagnose)` - if selecting data_diagosedata from the database succeed
     /// * `Err("Failed to load data of the Diagnose".to_string())` - if selecting data_diagnosedata from the database failed
-    fn load_data_models(piz: Option<&String>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Diagnosen>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_data_models(
+        piz: Option<&String>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Diagnosen>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_data_models", "Diagnose"],
+            &["load_data_models", "Diagnose"]
         );
-        
+
         let data_diagnosedata: Result<Vec<DiagnoseData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-            .left_join(dk_diagnose))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                    .left_join(dk_diagnose)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
             .filter(crate::InternalData::Scheme::diagnose::dk_diagnose::id.is_not_null())
@@ -862,29 +1017,36 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
             .order_by(crate::InternalData::Scheme::diagnose::dk_diagnose::id.desc())
             .load::<DiagnoseData>(connectionResult);
 
-        if data_diagnosedata.is_ok() 
-        {    
-            let mut vector : Vec<DiagnoseData> = Vec::new();
-    
-            for mut i in data_diagnosedata.unwrap().into_iter() 
-            {
+        if data_diagnosedata.is_ok() {
+            let mut vector: Vec<DiagnoseData> = Vec::new();
+
+            for mut i in data_diagnosedata.unwrap().into_iter() {
                 let mut catalogue_icd_10_decr_option = None;
-                let catalogue_icd_10_result = PropertyCatalogue::load_property_catalogue(i.icd_10_propcat, i.icd_10, connectionResult);
-                if let Ok(catalogue_icd_10) = catalogue_icd_10_result
-                {
+                let catalogue_icd_10_result = PropertyCatalogue::load_property_catalogue(
+                    i.icd_10_propcat,
+                    i.icd_10,
+                    connectionResult
+                );
+                if let Ok(catalogue_icd_10) = catalogue_icd_10_result {
                     catalogue_icd_10_decr_option = catalogue_icd_10.short_description;
                 }
 
                 let mut catalogue_icd_03_decr_option = None;
-                let catalogue_icd_o3_result = PropertyCatalogue::load_property_catalogue(i.icd_o3_lokalisation_propcat, i.icd_o3_lokalisation, connectionResult);
-                if let Ok(catalogue_icd_o3) = catalogue_icd_o3_result
-                {
+                let catalogue_icd_o3_result = PropertyCatalogue::load_property_catalogue(
+                    i.icd_o3_lokalisation_propcat,
+                    i.icd_o3_lokalisation,
+                    connectionResult
+                );
+                if let Ok(catalogue_icd_o3) = catalogue_icd_o3_result {
                     catalogue_icd_03_decr_option = catalogue_icd_o3.short_description;
                 }
                 let mut catalogue_morphologie_decr_option = None;
-                let catalogue_morphologie_result = PropertyCatalogue::load_property_catalogue(i.icd_o3_morphologie_propcat, i.icd_o3_morphologie, connectionResult);
-                if let Ok(catalogue_morphologie) = catalogue_morphologie_result
-                {
+                let catalogue_morphologie_result = PropertyCatalogue::load_property_catalogue(
+                    i.icd_o3_morphologie_propcat,
+                    i.icd_o3_morphologie,
+                    connectionResult
+                );
+                if let Ok(catalogue_morphologie) = catalogue_morphologie_result {
                     catalogue_morphologie_decr_option = catalogue_morphologie.short_description;
                 }
 
@@ -901,189 +1063,257 @@ impl DataSet<Vec<Diagnosen>> for Diagnosen {
                     icd_o3_morphologie: catalogue_morphologie_decr_option,
                     icd_o3_morphologie_propcat: i.icd_o3_morphologie_propcat,
                 };
-            
-                vector.push(i)
+
+                vector.push(i);
             }
-    
-            let data_diagnose: Vec<Diagnosen> = vector.into_iter().map(|diagnosecodes| 
-            {
-                let mut whogradZNS_option = None;
-                let whogradZNS_result = Stadien::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(whogradZNS) = whogradZNS_result
-                {
-                    whogradZNS_option = Some(whogradZNS);
-                }
 
-                let mut tumorausbreitung_option = None;
-                let tumorausbreitung_result = Tumorausbreitung::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(tumorausbreitung) = tumorausbreitung_result
-                {
-                    tumorausbreitung_option = Some(tumorausbreitung);
-                }
+            let data_diagnose: Vec<Diagnosen> = vector
+                .into_iter()
+                .map(|diagnosecodes| {
+                    let mut whogradZNS_option = None;
+                    let whogradZNS_result = Stadien::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(whogradZNS) = whogradZNS_result {
+                        whogradZNS_option = Some(whogradZNS);
+                    }
 
-                let mut diagnose_verwandte_vector = Vec::new();
-                let diagnose_verwandte_result = Verwandte::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(diagnose_verwandte) = diagnose_verwandte_result
-                {
-                    diagnose_verwandte_vector = diagnose_verwandte;
-                }
+                    let mut tumorausbreitung_option = None;
+                    let tumorausbreitung_result = Tumorausbreitung::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(tumorausbreitung) = tumorausbreitung_result {
+                        tumorausbreitung_option = Some(tumorausbreitung);
+                    }
 
-                //let mut ecog_status_vector = Vec::new();
-                let mut ecog_status_option = None;
-                let ecog_status_result = EcogStatus::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(ecog_status) = ecog_status_result
-                {
-                   // ecog_status_vector = ecog_status;
-                   ecog_status_option = Some(ecog_status)
-                }
+                    let mut diagnose_verwandte_vector = Vec::new();
+                    let diagnose_verwandte_result = Verwandte::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(diagnose_verwandte) = diagnose_verwandte_result {
+                        diagnose_verwandte_vector = diagnose_verwandte;
+                    }
 
-                let mut vorherige_therapielinien_option: Option<LetzteLeitlinienTherapie> = None;
-                let vorherige_therapielinien_result = LetzteLeitlinienTherapie::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(vorherige_therapielinien) = vorherige_therapielinien_result
-                {
-                    vorherige_therapielinien_option = Some(vorherige_therapielinien);
-                }
+                    //let mut ecog_status_vector = Vec::new();
+                    let mut ecog_status_option = None;
+                    let ecog_status_result = EcogStatus::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(ecog_status) = ecog_status_result {
+                        // ecog_status_vector = ecog_status;
+                        ecog_status_option = Some(ecog_status);
+                    }
 
-                let mut histologie_option = None;
-                let histologie_result = Histologie::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(histologie) = histologie_result
-                {
-                    histologie_option = Some(histologie)
-                }
+                    let mut vorherige_therapielinien_option: Option<LetzteLeitlinienTherapie> =
+                        None;
+                    let vorherige_therapielinien_result =
+                        LetzteLeitlinienTherapie::load_sub_data_models(
+                            piz,
+                            diagnosecodes.tumor_identifier,
+                            mtbdate,
+                            connectionResult
+                        );
+                    if let Ok(vorherige_therapielinien) = vorherige_therapielinien_result {
+                        vorherige_therapielinien_option = Some(vorherige_therapielinien);
+                    }
 
-                let mut tumorproben_vector = Vec::new();
-                let tumorproben_result = Tumorprobe::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(tumorproben) = tumorproben_result
-                {
-                    tumorproben_vector = tumorproben;
-                }
+                    let mut histologie_option = None;
+                    let histologie_result = Histologie::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(histologie) = histologie_result {
+                        histologie_option = Some(histologie);
+                    }
 
-                let mut therapieplaene_vector = Vec::new();
-                let therapieplaene_result = Therapieplan::load_sub_data_models(piz, diagnosecodes.tumor_identifier, mtbdate, connectionResult);
-                if let Ok(therapieplaene) = therapieplaene_result
-                {
-                    therapieplaene_vector = therapieplaene;
-                }
+                    let mut tumorproben_vector = Vec::new();
+                    let tumorproben_result = Tumorprobe::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(tumorproben) = tumorproben_result {
+                        tumorproben_vector = tumorproben;
+                    }
 
-                Diagnosen {  
-                    diagnosecodes,
-                    whogradZNS: whogradZNS_option,
-                    tumorausbreitung: tumorausbreitung_option,
-                    diagnose_verwandte: diagnose_verwandte_vector,
-                    ecog_status: ecog_status_option,
-                    vorherige_therapielinien: vorherige_therapielinien_option,
-                    histologie: histologie_option,
-                    tumorproben: tumorproben_vector,
-                    therapieplaene: therapieplaene_vector,
-                }
-            }).collect();
+                    let mut therapieplaene_vector = Vec::new();
+                    let therapieplaene_result = Therapieplan::load_sub_data_models(
+                        piz,
+                        diagnosecodes.tumor_identifier,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(therapieplaene) = therapieplaene_result {
+                        therapieplaene_vector = therapieplaene;
+                    }
 
-           Common::Logging::Logger::Log::Dump(
+                    Diagnosen {
+                        diagnosecodes,
+                        whogradZNS: whogradZNS_option,
+                        tumorausbreitung: tumorausbreitung_option,
+                        diagnose_verwandte: diagnose_verwandte_vector,
+                        ecog_status: ecog_status_option,
+                        vorherige_therapielinien: vorherige_therapielinien_option,
+                        histologie: histologie_option,
+                        tumorproben: tumorproben_vector,
+                        therapieplaene: therapieplaene_vector,
+                    }
+                })
+                .collect();
+
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Diagnose>"],
+                &["load_sub_data_models", "Vec<Diagnose>"]
             );
 
             return Ok(data_diagnose);
         }
 
         Ok(Vec::default())
-    }   
+    }
 }
 
-
-
-impl SubDataSet<Stadien> for Stadien
-{
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Stadien, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+impl SubDataSet<Stadien> for Stadien {
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Stadien, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Tumorausbreitung"],
+            &["load_sub_data_models", "Tumorausbreitung"]
         );
 
-        if let Ok(data_stadiumdata) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-            .left_join(dk_stadium))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::stadium::dk_stadium::id.nullable().is_not_null())
-            .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-            .select((
-                crate::InternalData::Scheme::stadium::dk_stadium::id.nullable(),
-                crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable()
-            ))
-            .order_by(crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable().desc())
-            .first::<Stadium>(connectionResult) {
-
+        if
+            let Ok(data_stadiumdata) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                        .left_join(dk_stadium)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::stadium::dk_stadium::id.nullable().is_not_null()
+                )
+                .filter(
+                    crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .select((
+                    crate::InternalData::Scheme::stadium::dk_stadium::id.nullable(),
+                    crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable(),
+                ))
+                .order_by(crate::InternalData::Scheme::stadium::dk_stadium::datum.nullable().desc())
+                .first::<Stadium>(connectionResult)
+        {
             let mut whogradzns_vector = Vec::new();
-            let whogradzns_result = WhoGradZNS::load_sub_data_models(piz, data_stadiumdata.id, mtbdate, connectionResult);
+            let whogradzns_result = WhoGradZNS::load_sub_data_models(
+                piz,
+                data_stadiumdata.id,
+                mtbdate,
+                connectionResult
+            );
 
             if let Ok(whogradzns) = whogradzns_result {
                 whogradzns_vector = whogradzns;
             }
 
-            let data_stadium = Stadien 
-            { 
+            let data_stadium = Stadien {
                 stadium: data_stadiumdata,
-                whogradZNS: whogradzns_vector ,
+                whogradZNS: whogradzns_vector,
             };
 
-       Common::Logging::Logger::Log::Dump(
-            "End function {} with return {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Debug,
-            &["load_sub_data_models", "Stadium"],
-        );
+            Common::Logging::Logger::Log::Dump(
+                "End function {} with return {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                LevelFilter::Debug,
+                &["load_sub_data_models", "Stadium"]
+            );
             return Ok(data_stadium);
-
-            
         }
         Ok(Stadien::default())
-        
     }
 }
 
-
-impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS
-{
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<WhoGradZNS>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS {
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<WhoGradZNS>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "WhoGradZNS"],
+            &["load_sub_data_models", "WhoGradZNS"]
         );
 
         let data_tumorausbreitung: Result<Vec<WhoGradZNS>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_stadium)
-            .left_join(dk_weitereklassifikation))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_stadium)
+                    .left_join(dk_weitereklassifikation)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::id.nullable().is_not_null())
+            .filter(
+                crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::id
+                    .nullable()
+                    .is_not_null()
+            )
             //.filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-            .filter(crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::id.nullable(),
                 crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::klassifikation.nullable(),
-                crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::wert.nullable()
+                crate::InternalData::Scheme::weitereklassifikation::dk_weitereklassifikation::wert.nullable(),
             ))
             .load::<WhoGradZNS>(connectionResult);
 
-        if data_tumorausbreitung.is_ok() 
-        {
-	       Common::Logging::Logger::Log::Dump(
-            "End function {} with return {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Debug,
-            &["load_sub_data_models", "WhoGradZNS"],
-        );
+        if data_tumorausbreitung.is_ok() {
+            Common::Logging::Logger::Log::Dump(
+                "End function {} with return {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                LevelFilter::Debug,
+                &["load_sub_data_models", "WhoGradZNS"]
+            );
 
             return Ok(data_tumorausbreitung.unwrap());
         }
@@ -1092,155 +1322,243 @@ impl SubDataSet<Vec<WhoGradZNS>> for WhoGradZNS
     }
 }
 
-
 impl SubDataSet<Tumorausbreitung> for Tumorausbreitung {
     /// Implementation of the generic sub-function for type Tumorausbreitung.
     /// Selecting data into a vector of type Tumorausbreitung and for each part some data will be replaced by the description of the Property Catalogue
     ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Ok(t)` - filled with none values, because there is no document before the mtb
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Tumorausbreitung, String> {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Tumorausbreitung, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Tumorausbreitung"],
+            &["load_sub_data_models", "Tumorausbreitung"]
         );
- 
-        if mtbdate.is_some()
-        {
-            if let Ok(mut data_tumorausbreitung) = patient
-                .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-                .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-                .left_join(dk_verlauf))
-                .filter(personenstamm.eq(1))
-                .filter(patienten_id.eq(piz))
-                .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::id.nullable().is_not_null())
-                .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-                .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable().le(mtbdate.unwrap()))
-                .select((
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungprimaertumor.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungprimaertumor_propcat_version.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorprim.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorprim_propcat_version.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungregionaerelk.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungregionaerelk_propcat_version.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorlk.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorlk_propcat_version.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungfm.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungfm_propcat_version.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residuenfm.nullable(),
-                    crate::InternalData::Scheme::verlauf::dk_verlauf::residuenfm_propcat_version.nullable() 
-                ))
-                .order_by(crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable().desc())
-                .first::<Tumorausbreitung>(connectionResult) 
+
+        if mtbdate.is_some() {
+            if
+                let Ok(mut data_tumorausbreitung) = patient
+                    .inner_join(
+                        prozedur
+                            .on(
+                                crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                    crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                                )
+                            )
+                            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                            .left_join(dk_verlauf)
+                    )
+                    .filter(personenstamm.eq(1))
+                    .filter(patienten_id.eq(piz))
+                    .filter(
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::id
+                            .nullable()
+                            .is_not_null()
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                            .nullable()
+                            .eq(tumor_identifier)
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum
+                            .nullable()
+                            .le(mtbdate.unwrap())
+                    )
+                    .select((
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungprimaertumor.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungprimaertumor_propcat_version.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorprim.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorprim_propcat_version.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungregionaerelk.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungregionaerelk_propcat_version.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorlk.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residualtumorlk_propcat_version.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungfm.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::ausbreitungfm_propcat_version.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residuenfm.nullable(),
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::residuenfm_propcat_version.nullable(),
+                    ))
+                    .order_by(
+                        crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum
+                            .nullable()
+                            .desc()
+                    )
+                    .first::<Tumorausbreitung>(connectionResult)
             {
                 let mut catalogue_ausbreitungprimaertumor_option = None;
-                let catalogue_ausbreitungprimaertumor_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.ausbreitung_primaertumor_propcat, data_tumorausbreitung.ausbreitung_primaertumor, connectionResult);
-                if let Ok(catalogue_ausbreitungprimaertumor) = catalogue_ausbreitungprimaertumor_result
+                let catalogue_ausbreitungprimaertumor_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.ausbreitung_primaertumor_propcat,
+                        data_tumorausbreitung.ausbreitung_primaertumor,
+                        connectionResult
+                    );
+                if
+                    let Ok(catalogue_ausbreitungprimaertumor) =
+                        catalogue_ausbreitungprimaertumor_result
                 {
-                    catalogue_ausbreitungprimaertumor_option = catalogue_ausbreitungprimaertumor.description;
+                    catalogue_ausbreitungprimaertumor_option =
+                        catalogue_ausbreitungprimaertumor.description;
                 }
 
                 let mut catalogue_residual_primaertumor_option = None;
-                let catalogue_residual_primaertumor_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.residual_primaertumor_propcat, data_tumorausbreitung.residual_primaertumor, connectionResult);
-                if let Ok(catalogue_residual_primaertumor) = catalogue_residual_primaertumor_result
-                {
-                    catalogue_residual_primaertumor_option = catalogue_residual_primaertumor.description;
+                let catalogue_residual_primaertumor_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.residual_primaertumor_propcat,
+                        data_tumorausbreitung.residual_primaertumor,
+                        connectionResult
+                    );
+                if let Ok(catalogue_residual_primaertumor) = catalogue_residual_primaertumor_result {
+                    catalogue_residual_primaertumor_option =
+                        catalogue_residual_primaertumor.description;
                 }
 
                 let mut catalogue_ausbreitungregionaerelk_option = None;
-                let catalogue_ausbreitungregionaerelk_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.ausbreitung_regionale_lk_propcat, data_tumorausbreitung.ausbreitung_regionale_lk, connectionResult);
-                if let Ok(catalogue_ausbreitungregionaerelk) = catalogue_ausbreitungregionaerelk_result
+                let catalogue_ausbreitungregionaerelk_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.ausbreitung_regionale_lk_propcat,
+                        data_tumorausbreitung.ausbreitung_regionale_lk,
+                        connectionResult
+                    );
+                if
+                    let Ok(catalogue_ausbreitungregionaerelk) =
+                        catalogue_ausbreitungregionaerelk_result
                 {
-                    catalogue_ausbreitungregionaerelk_option = catalogue_ausbreitungregionaerelk.description;
+                    catalogue_ausbreitungregionaerelk_option =
+                        catalogue_ausbreitungregionaerelk.description;
                 }
 
                 let mut catalogue_residual_regionale_lk_option = None;
-                let catalogue_residual_regionale_lk_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.residual_regionale_lk_propcat, data_tumorausbreitung.residual_regionale_lk, connectionResult);
-                if let Ok(catalogue_residual_regionale_lk) = catalogue_residual_regionale_lk_result
-                {
-                    catalogue_residual_regionale_lk_option = catalogue_residual_regionale_lk.description;
+                let catalogue_residual_regionale_lk_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.residual_regionale_lk_propcat,
+                        data_tumorausbreitung.residual_regionale_lk,
+                        connectionResult
+                    );
+                if let Ok(catalogue_residual_regionale_lk) = catalogue_residual_regionale_lk_result {
+                    catalogue_residual_regionale_lk_option =
+                        catalogue_residual_regionale_lk.description;
                 }
 
                 let mut catalogue_ausbreitung_fernmetastase_option = None;
-                let catalogue_ausbreitung_fernmetastase_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.ausbreitung_fernmetastase_propcat, data_tumorausbreitung.ausbreitung_fernmetastase, connectionResult);
-                if let Ok(catalogue_ausbreitung_fernmetastase) = catalogue_ausbreitung_fernmetastase_result
+                let catalogue_ausbreitung_fernmetastase_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.ausbreitung_fernmetastase_propcat,
+                        data_tumorausbreitung.ausbreitung_fernmetastase,
+                        connectionResult
+                    );
+                if
+                    let Ok(catalogue_ausbreitung_fernmetastase) =
+                        catalogue_ausbreitung_fernmetastase_result
                 {
-                    catalogue_ausbreitung_fernmetastase_option = catalogue_ausbreitung_fernmetastase.description;
+                    catalogue_ausbreitung_fernmetastase_option =
+                        catalogue_ausbreitung_fernmetastase.description;
                 }
 
                 let mut catalogue_residual_fernmetastase_option = None;
-                let catalogue_residual_fernmetastase_result = PropertyCatalogue::load_property_catalogue(data_tumorausbreitung.residual_fernmetastase_propcat, data_tumorausbreitung.residual_fernmetastase, connectionResult);
-                if let Ok(catalogue_residual_fernmetastase) = catalogue_residual_fernmetastase_result
+                let catalogue_residual_fernmetastase_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        data_tumorausbreitung.residual_fernmetastase_propcat,
+                        data_tumorausbreitung.residual_fernmetastase,
+                        connectionResult
+                    );
+                if
+                    let Ok(catalogue_residual_fernmetastase) =
+                        catalogue_residual_fernmetastase_result
                 {
-                    catalogue_residual_fernmetastase_option = catalogue_residual_fernmetastase.description;
+                    catalogue_residual_fernmetastase_option =
+                        catalogue_residual_fernmetastase.description;
                 }
 
-                data_tumorausbreitung.ausbreitung_primaertumor = catalogue_ausbreitungprimaertumor_option;
-                data_tumorausbreitung.residual_primaertumor = catalogue_residual_primaertumor_option;
-                data_tumorausbreitung.ausbreitung_regionale_lk = catalogue_ausbreitungregionaerelk_option;
-                data_tumorausbreitung.residual_regionale_lk = catalogue_residual_regionale_lk_option;
-                data_tumorausbreitung.ausbreitung_fernmetastase = catalogue_ausbreitung_fernmetastase_option;
-                data_tumorausbreitung.residual_fernmetastase = catalogue_residual_fernmetastase_option;
+                data_tumorausbreitung.ausbreitung_primaertumor =
+                    catalogue_ausbreitungprimaertumor_option;
+                data_tumorausbreitung.residual_primaertumor =
+                    catalogue_residual_primaertumor_option;
+                data_tumorausbreitung.ausbreitung_regionale_lk =
+                    catalogue_ausbreitungregionaerelk_option;
+                data_tumorausbreitung.residual_regionale_lk =
+                    catalogue_residual_regionale_lk_option;
+                data_tumorausbreitung.ausbreitung_fernmetastase =
+                    catalogue_ausbreitung_fernmetastase_option;
+                data_tumorausbreitung.residual_fernmetastase =
+                    catalogue_residual_fernmetastase_option;
 
-               Common::Logging::Logger::Log::Dump(
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_sub_data_models", "Tumorausbreitung"],
+                    &["load_sub_data_models", "Tumorausbreitung"]
                 );
 
-                return Ok(data_tumorausbreitung)
+                return Ok(data_tumorausbreitung);
             }
         }
-        
+
         return Ok(Tumorausbreitung::default());
-    } 
+    }
 }
-
-
 
 impl SubDataSet<Vec<Verwandte>> for Verwandte {
     /// Implementation of the generic sub-function for type Verwandte.
     /// Selecting data into a vector of type VerwandteData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of model Begleiterkrankung to the model Verwandte, model Verwandte is filled by calling the function of model Begleiterkrankung
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_verwandte)` - if selecting data_verwandtedata from the database succeed
     /// * `Err("Failed to load data of Verwandte".to_string())` - if selecting data_diagnosedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Verwandte>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Verwandte>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Verwandte"],
+            &["load_sub_data_models", "Verwandte"]
         );
-        
+
         let data_verwandtedata: Result<Vec<VerwandteData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-            .left_join(dk_anamnese))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                    .left_join(dk_anamnese)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
             .filter(crate::InternalData::Scheme::anamnese::dk_anamnese::id.is_not_null())
-            .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::anamnese::dk_anamnese::id.nullable(),
                 crate::InternalData::Scheme::anamnese::dk_anamnese::familienanamnese.nullable(),
@@ -1248,14 +1566,16 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
             ))
             .load::<VerwandteData>(connectionResult);
 
-        if data_verwandtedata.is_ok() 
-        {
+        if data_verwandtedata.is_ok() {
             let mut vector: Vec<VerwandteData> = Vec::new();
             for mut i in data_verwandtedata.unwrap().into_iter() {
                 let mut catalogue_familienanamnese_option = None;
-                let catalogue_familienanamnese_result = PropertyCatalogue::load_property_catalogue(i.familienanamnese_propcat, i.familienanamnese, connectionResult);
-                if let Ok(catalogue_familienanamnese) = catalogue_familienanamnese_result
-                {
+                let catalogue_familienanamnese_result = PropertyCatalogue::load_property_catalogue(
+                    i.familienanamnese_propcat,
+                    i.familienanamnese,
+                    connectionResult
+                );
+                if let Ok(catalogue_familienanamnese) = catalogue_familienanamnese_result {
                     catalogue_familienanamnese_option = catalogue_familienanamnese.description;
                 }
 
@@ -1265,29 +1585,35 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
                     familienanamnese_propcat: i.familienanamnese_propcat,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
 
-            let data_verwandte: Vec<Verwandte> = vector.into_iter().map(|familienanamnesen|{
-                let mut diagnose_vector = Vec::new();
-                let diagnose_result = Begleiterkrankung::load_sub_data_models(piz, familienanamnesen.id, mtbdate, connectionResult);
-                if let Ok(diagnoses) = diagnose_result
-                {
-                    diagnose_vector = diagnoses;
-                }
+            let data_verwandte: Vec<Verwandte> = vector
+                .into_iter()
+                .map(|familienanamnesen| {
+                    let mut diagnose_vector = Vec::new();
+                    let diagnose_result = Begleiterkrankung::load_sub_data_models(
+                        piz,
+                        familienanamnesen.id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(diagnoses) = diagnose_result {
+                        diagnose_vector = diagnoses;
+                    }
 
-                Verwandte {
-                    familienanamnesen,
-                    diagnose: diagnose_vector,
-                }
+                    Verwandte {
+                        familienanamnesen,
+                        diagnose: diagnose_vector,
+                    }
+                })
+                .collect();
 
-            }).collect();
-
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Verwandte>"],
+                &["load_sub_data_models", "Vec<Verwandte>"]
             );
 
             return Ok(data_verwandte);
@@ -1297,36 +1623,49 @@ impl SubDataSet<Vec<Verwandte>> for Verwandte {
     }
 }
 
-
-
 impl SubDataSet<Vec<Begleiterkrankung>> for Begleiterkrankung {
     /// Implementation of the generic sub-function for type Begleiterkrankung.
     /// Selecting data into a vector of type Begleiterkrankung and for each part some data will be replaecd by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Begleiterkranklung".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Begleiterkrankung>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Begleiterkrankung>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Begleiterkrankung"],
+            &["load_sub_data_models", "Begleiterkrankung"]
         );
-        
+
         let data_verwandte: Result<Vec<Begleiterkrankung>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_begleiterkrankung))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_begleiterkrankung)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::begleiterkrankung::dk_begleiterkrankung::diagnose.nullable(),
                 crate::InternalData::Scheme::begleiterkrankung::dk_begleiterkrankung::diagnose.nullable(),
@@ -1337,125 +1676,166 @@ impl SubDataSet<Vec<Begleiterkrankung>> for Begleiterkrankung {
         if data_verwandte.is_ok() {
             let mut vector: Vec<Begleiterkrankung> = Vec::new();
 
-            for mut i in data_verwandte.unwrap().into_iter() 
-            {
+            for mut i in data_verwandte.unwrap().into_iter() {
                 let mut catalogue_diagnose_verwandte_option = None;
-                let catalogue_diagnose_verwandte_result = PropertyCatalogue::load_property_catalogue(i.diagnose_verwandte_propcat, i.diagnose_verwandte, connectionResult);
-                if let Ok(catalogue_diagnose_verwandte) = catalogue_diagnose_verwandte_result
-                {
-                    catalogue_diagnose_verwandte_option = catalogue_diagnose_verwandte.short_description;
+                let catalogue_diagnose_verwandte_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        i.diagnose_verwandte_propcat,
+                        i.diagnose_verwandte,
+                        connectionResult
+                    );
+                if let Ok(catalogue_diagnose_verwandte) = catalogue_diagnose_verwandte_result {
+                    catalogue_diagnose_verwandte_option =
+                        catalogue_diagnose_verwandte.short_description;
                 }
 
                 i = Begleiterkrankung {
                     diagnose_verwandte_code: i.diagnose_verwandte_code,
                     diagnose_verwandte: catalogue_diagnose_verwandte_option,
-                    diagnose_verwandte_propcat: i.diagnose_verwandte_propcat
+                    diagnose_verwandte_propcat: i.diagnose_verwandte_propcat,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Begleiterkrankung>"],
+                &["load_sub_data_models", "Vec<Begleiterkrankung>"]
             );
 
-            return  Ok(vector);
+            return Ok(vector);
         }
 
         Ok(Vec::default())
     }
 }
 
-
- 
-impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
+impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie {
     /// Implementation of the generic sub-function for type LetzteLeitlinienTherapie.
     /// Selecting data into a vector of type LetzteLeitlinienTherapieData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of model Wirkstoffe to the model LetzteLeitlinienTherapie, model LetzteLeitlinienTherapie is filled by calling function of model Wirkstoffe
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_letztetherapielinie)` - if selecting data_letztetherapieliniedata from the database succeed
-    /// * `Err("Failed to load data of LetzteLeitlinienTherapie".to_string()` - if selecting data_letztetherapieliniedata from the database failed   
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<LetzteLeitlinienTherapie, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    /// * `Err("Failed to load data of LetzteLeitlinienTherapie".to_string()` - if selecting data_letztetherapieliniedata from the database failed
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<LetzteLeitlinienTherapie, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "LetzteLeitlinienTherapie"],
+            &["load_sub_data_models", "LetzteLeitlinienTherapie"]
         );
 
-        if mtbdate.is_some()
-        {
-            if let Ok(mut data_letztetherapieliniedata) = patient
-                .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-                .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-                .left_join(dk_systemtherapie.left_join(dk_cccf_zpm_empfehlung)))
-                .filter(personenstamm.eq(1))
-                .filter(patienten_id.eq(piz))
-                .filter(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.is_not_null())
-                .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-                .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::therapie.nullable().is_null())
-                .filter(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable().le(mtbdate.unwrap()))
-                .select((
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.nullable(),
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable(),
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beginn.nullable(),
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::ende.nullable(),
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch.nullable(),
-                    crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch_propcat_version.nullable(),
-                ))
-                .order_by(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable().desc())
-                .first::<LetzteLeitlinienTherapieData>(connectionResult) {
-
+        if mtbdate.is_some() {
+            if
+                let Ok(mut data_letztetherapieliniedata) = patient
+                    .inner_join(
+                        prozedur
+                            .on(
+                                crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                    crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                                )
+                            )
+                            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                            .left_join(dk_systemtherapie.left_join(dk_cccf_zpm_empfehlung))
+                    )
+                    .filter(personenstamm.eq(1))
+                    .filter(patienten_id.eq(piz))
+                    .filter(
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.is_not_null()
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                            .nullable()
+                            .eq(tumor_identifier)
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::therapie
+                            .nullable()
+                            .is_null()
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum
+                            .nullable()
+                            .le(mtbdate.unwrap())
+                    )
+                    .select((
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.nullable(),
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable(),
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beginn.nullable(),
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::ende.nullable(),
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch.nullable(),
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch_propcat_version.nullable(),
+                    ))
+                    .order_by(
+                        crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum
+                            .nullable()
+                            .desc()
+                    )
+                    .first::<LetzteLeitlinienTherapieData>(connectionResult)
+            {
                 let mut catalogue_grund_abbruch_option = None;
-                let catalogue_grund_abbruch_result = PropertyCatalogue::load_property_catalogue(data_letztetherapieliniedata.grund_abbruch_propcat, data_letztetherapieliniedata.grund_abbruch, connectionResult);
-                if let Ok(catalogue_grund_abbruch) = catalogue_grund_abbruch_result
-                {
+                let catalogue_grund_abbruch_result = PropertyCatalogue::load_property_catalogue(
+                    data_letztetherapieliniedata.grund_abbruch_propcat,
+                    data_letztetherapieliniedata.grund_abbruch,
+                    connectionResult
+                );
+                if let Ok(catalogue_grund_abbruch) = catalogue_grund_abbruch_result {
                     catalogue_grund_abbruch_option = catalogue_grund_abbruch.description;
                 }
 
                 data_letztetherapieliniedata.grund_abbruch = catalogue_grund_abbruch_option;
-            
+
                 let mut wirkstoff_vector = Vec::new();
-                let wirkstoffe_result = Wirkstoffe::load_sub_data_models(piz, data_letztetherapieliniedata.id, mtbdate, connectionResult);
+                let wirkstoffe_result = Wirkstoffe::load_sub_data_models(
+                    piz,
+                    data_letztetherapieliniedata.id,
+                    mtbdate,
+                    connectionResult
+                );
 
                 if let Ok(wirkstoffe) = wirkstoffe_result {
                     wirkstoff_vector = wirkstoffe;
                 }
 
                 let mut response_befund_option: Option<ResponseBefund> = None;
-                let response_befund_result = ResponseBefund::load_response_letzteTherapie(piz, data_letztetherapieliniedata.datum, connectionResult);
+                let response_befund_result = ResponseBefund::load_response_letzteTherapie(
+                    piz,
+                    data_letztetherapieliniedata.datum,
+                    connectionResult
+                );
 
-                if let Ok(response_befund) = response_befund_result
-                {
+                if let Ok(response_befund) = response_befund_result {
                     response_befund_option = Some(response_befund);
                 }
-            
-                let data_letztetherapielinie = LetzteLeitlinienTherapie
-                {
+
+                let data_letztetherapielinie = LetzteLeitlinienTherapie {
                     vorherige_therapielinie: data_letztetherapieliniedata,
                     wirkstoffe: wirkstoff_vector,
                     response_befund: response_befund_option,
                 };
 
-               Common::Logging::Logger::Log::Dump(
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_sub_data_models", "LetzteLeitlinienTherapie"],
+                    &["load_sub_data_models", "LetzteLeitlinienTherapie"]
                 );
 
-                return Ok(data_letztetherapielinie)
+                return Ok(data_letztetherapielinie);
             }
         }
 
@@ -1463,209 +1843,293 @@ impl SubDataSet<LetzteLeitlinienTherapie> for LetzteLeitlinienTherapie{
     }
 }
 
-impl DataSetResponseLetzteLeitlinienTherapie<ResponseBefund> for ResponseBefund{
-    fn load_response_letzteTherapie(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<ResponseBefund, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+impl DataSetResponseLetzteLeitlinienTherapie<ResponseBefund> for ResponseBefund {
+    fn load_response_letzteTherapie(
+        piz: Option<&String>,
+        date: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<ResponseBefund, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "ResponseBefund"],
+            &["load_sub_data_models", "ResponseBefund"]
         );
-        
-        if let Ok(data_responsebefund) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_verlauf))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::id.nullable().is_not_null())
-            .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable().ge(date))
-            .select((
-                crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
-                crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
-            ))
-            .first::<ResponseBefund>(connectionResult) {
-                
-           Common::Logging::Logger::Log::Dump(
+
+        if
+            let Ok(data_responsebefund) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .left_join(dk_verlauf)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::verlauf::dk_verlauf::id.nullable().is_not_null()
+                )
+                .filter(
+                    crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum
+                        .nullable()
+                        .ge(date)
+                )
+                .select((
+                    crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
+                    crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
+                ))
+                .first::<ResponseBefund>(connectionResult)
+        {
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "ResponseBefund"],
+                &["load_sub_data_models", "ResponseBefund"]
             );
 
-            return Ok(data_responsebefund)
+            return Ok(data_responsebefund);
         }
-        
+
         Ok(ResponseBefund::default())
-    }  
+    }
 }
-
-
 
 impl SubDataSet<EcogStatus> for EcogStatus {
     /// Implementation of the generic sub-function for type EcogStatus.
     /// Selecting data into a struct of type EcogStatus and for each part some data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_ecog)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Ecog Status".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<EcogStatus, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<EcogStatus, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "EcogStatus"],
+            &["load_sub_data_models", "EcogStatus"]
         );
-        
-        if mtbdate.is_some()
-        {
-            if let Ok(mut data_ecog) = patient
-                .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-                .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-                .left_join(dk_diagnostik))
-                .filter(personenstamm.eq(1))
-                .filter(patienten_id.eq(piz))
-                .filter(crate::InternalData::Scheme::diagnostik::dk_diagnostik::id.is_not_null())
-                .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-                .filter(crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum.nullable().le(mtbdate.unwrap()))
-                .select((
-                    crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum.nullable(),
-                    crate::InternalData::Scheme::diagnostik::dk_diagnostik::leistungszustand.nullable(),
-                    crate::InternalData::Scheme::diagnostik::dk_diagnostik::leistungszustand_propcat_version.nullable()
-                ))
-                .order_by(crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum.nullable().desc())
-                .first::<EcogStatus>(connectionResult) 
-            {        
+
+        if mtbdate.is_some() {
+            if
+                let Ok(mut data_ecog) = patient
+                    .inner_join(
+                        prozedur
+                            .on(
+                                crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                    crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                                )
+                            )
+                            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                            .left_join(dk_diagnostik)
+                    )
+                    .filter(personenstamm.eq(1))
+                    .filter(patienten_id.eq(piz))
+                    .filter(
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::id.is_not_null()
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                            .nullable()
+                            .eq(tumor_identifier)
+                    )
+                    .filter(
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum
+                            .nullable()
+                            .le(mtbdate.unwrap())
+                    )
+                    .select((
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum.nullable(),
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::leistungszustand.nullable(),
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::leistungszustand_propcat_version.nullable(),
+                    ))
+                    .order_by(
+                        crate::InternalData::Scheme::diagnostik::dk_diagnostik::untersuchungsdatum
+                            .nullable()
+                            .desc()
+                    )
+                    .first::<EcogStatus>(connectionResult)
+            {
                 let mut catalogue_ecog_option = None;
-                let catalogue_ecog_result = PropertyCatalogue::load_property_catalogue(data_ecog.wert_propcat, data_ecog.wert, connectionResult);
-                if let Ok(catalogue_ecog) = catalogue_ecog_result
-                {
+                let catalogue_ecog_result = PropertyCatalogue::load_property_catalogue(
+                    data_ecog.wert_propcat,
+                    data_ecog.wert,
+                    connectionResult
+                );
+                if let Ok(catalogue_ecog) = catalogue_ecog_result {
                     catalogue_ecog_option = catalogue_ecog.short_description;
                 }
 
                 data_ecog.wert = catalogue_ecog_option;
-        
-               Common::Logging::Logger::Log::Dump(
+
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_sub_data_models", "EcogStatus"],
+                    &["load_sub_data_models", "EcogStatus"]
                 );
 
                 return Ok(data_ecog);
-            } 
-        } 
+            }
+        }
 
         Ok(EcogStatus::default())
     }
 }
 
-
-
 impl SubDataSet<Histologie> for Histologie {
     /// Implementation of the generic sub-function for type Histologie.
     /// Selecting data into a struct of type Histologie and for each part some data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_histologie)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Histologie".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Histologie, String> 
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Histologie, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Histologie"]);
-        
-        if let Ok(mut data_histologie) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-            .left_join(dk_pathologie)
-            .inner_join(dk_diagnose))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::pathologie::dk_pathologie::id.is_not_null())
-            .filter(crate::InternalData::Scheme::diagnose::dk_diagnose::id.is_not_null())
-            .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-            .select((
-                crate::InternalData::Scheme::pathologie::dk_pathologie::histologiedatum.nullable(),
-                crate::InternalData::Scheme::pathologie::dk_pathologie::massgeblich.nullable(),
-                crate::InternalData::Scheme::pathologie::dk_pathologie::massgeblich_propcat_version.nullable(),
-                crate::InternalData::Scheme::pathologie::dk_pathologie::befundtext.nullable(),
-            ))
-            .order_by(crate::InternalData::Scheme::pathologie::dk_pathologie::histologiedatum.nullable().asc())
-            .first::<Histologie>(connectionResult)
-        {            
+            &["load_sub_data_models", "Histologie"]
+        );
+
+        if
+            let Ok(mut data_histologie) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                        .left_join(dk_pathologie)
+                        .inner_join(dk_diagnose)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(crate::InternalData::Scheme::pathologie::dk_pathologie::id.is_not_null())
+                .filter(crate::InternalData::Scheme::diagnose::dk_diagnose::id.is_not_null())
+                .filter(
+                    crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .select((
+                    crate::InternalData::Scheme::pathologie::dk_pathologie::histologiedatum.nullable(),
+                    crate::InternalData::Scheme::pathologie::dk_pathologie::massgeblich.nullable(),
+                    crate::InternalData::Scheme::pathologie::dk_pathologie::massgeblich_propcat_version.nullable(),
+                    crate::InternalData::Scheme::pathologie::dk_pathologie::befundtext.nullable(),
+                ))
+                .order_by(
+                    crate::InternalData::Scheme::pathologie::dk_pathologie::histologiedatum
+                        .nullable()
+                        .asc()
+                )
+                .first::<Histologie>(connectionResult)
+        {
             let mut catalogue_massgeblicher_befund_option = None;
-            let catalogue_massgeblicher_befund_result = PropertyCatalogue::load_property_catalogue(data_histologie.massgeblicher_befund_propcat, data_histologie.massgeblicher_befund, connectionResult);
-            if let Ok(catalogue_massgeblicher_befund) = catalogue_massgeblicher_befund_result
-            {
+            let catalogue_massgeblicher_befund_result = PropertyCatalogue::load_property_catalogue(
+                data_histologie.massgeblicher_befund_propcat,
+                data_histologie.massgeblicher_befund,
+                connectionResult
+            );
+            if let Ok(catalogue_massgeblicher_befund) = catalogue_massgeblicher_befund_result {
                 catalogue_massgeblicher_befund_option = catalogue_massgeblicher_befund.description;
             }
             data_histologie.massgeblicher_befund = catalogue_massgeblicher_befund_option;
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Histologie"]);
+                &["load_sub_data_models", "Histologie"]
+            );
 
             return Ok(data_histologie);
         }
 
-         Ok(Histologie::default())
+        Ok(Histologie::default())
     }
 }
-
-
 
 impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
     /// Implementation of the generic sub-function for type Tumorprobe.
     /// Selecting data into a vector of type TumorprobeData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of other mdoels to the model Tumorprobe, model Tumorprobe is filled by calling function of the sub-models
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_tumorprobe)` - if selecting data_tumorprobedata from the database succeed
     /// * `Err("Failed to load data of Tumorprobe".to_string())` - if selecting data_tumorprobedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Tumorprobe>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Tumorprobe>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Tumorprobe"],
+            &["load_sub_data_models", "Tumorprobe"]
         );
 
-        if mtbdate.is_some()
-        {
-            let data_tumorprobedata: Result<Vec<TumorprobeData>, diesel::result::Error>  = patient
-                .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-                .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-                .left_join(dk_molekulargenetik))
+        if mtbdate.is_some() {
+            let data_tumorprobedata: Result<Vec<TumorprobeData>, diesel::result::Error> = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                        .left_join(dk_molekulargenetik)
+                )
                 .filter(personenstamm.eq(1))
                 .filter(patienten_id.eq(piz))
-                .filter(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id.is_not_null())
-                .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
-                .filter(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable().ge(mtbdate.unwrap()))
+                .filter(
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id.is_not_null()
+                )
+                .filter(
+                    crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .filter(
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum
+                        .nullable()
+                        .ge(mtbdate.unwrap())
+                )
                 .select((
                     crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id.nullable(),
                     crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable(),
@@ -1677,36 +2141,48 @@ impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
                     crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::entnahmemethode.nullable(),
                     crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::entnahmemethode_propcat_version.nullable(),
                 ))
-                .order_by(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable().asc())
+                .order_by(
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum
+                        .nullable()
+                        .asc()
+                )
                 .load::<TumorprobeData>(connectionResult);
-        
+
             if data_tumorprobedata.is_ok() {
-    
-                let mut vector: Vec<TumorprobeData>= Vec::new();
-    
-                for mut i in data_tumorprobedata.unwrap().into_iter() 
-                {
+                let mut vector: Vec<TumorprobeData> = Vec::new();
+
+                for mut i in data_tumorprobedata.unwrap().into_iter() {
                     let mut catalogue_probenart_option = None;
-                    let catalogue_probenart_result = PropertyCatalogue::load_property_catalogue(i.probenart_propcat, i.probenart, connectionResult);
-                    if let Ok(catalogue_probenart) = catalogue_probenart_result
-                    {
+                    let catalogue_probenart_result = PropertyCatalogue::load_property_catalogue(
+                        i.probenart_propcat,
+                        i.probenart,
+                        connectionResult
+                    );
+                    if let Ok(catalogue_probenart) = catalogue_probenart_result {
                         catalogue_probenart_option = catalogue_probenart.description;
                     }
-                    
+
                     let mut catalogue_lokalisation_option = None;
-                    let catalogue_lokalisation_result = PropertyCatalogue::load_property_catalogue(i.lokalisation_propcat, i.lokalisation, connectionResult);
-                    if let Ok(catalogue_lokalisation) = catalogue_lokalisation_result
-                    {
+                    let catalogue_lokalisation_result = PropertyCatalogue::load_property_catalogue(
+                        i.lokalisation_propcat,
+                        i.lokalisation,
+                        connectionResult
+                    );
+                    if let Ok(catalogue_lokalisation) = catalogue_lokalisation_result {
                         catalogue_lokalisation_option = catalogue_lokalisation.description;
                     }
-                    
+
                     let mut catalogue_entnahmemethode_option = None;
-                    let catalogue_entnahmemethode_result = PropertyCatalogue::load_property_catalogue(i.entnahmemethode_propcat, i.entnahmemethode, connectionResult);
-                    if let Ok(catalogue_entnahmemethode) = catalogue_entnahmemethode_result
-                    {
+                    let catalogue_entnahmemethode_result =
+                        PropertyCatalogue::load_property_catalogue(
+                            i.entnahmemethode_propcat,
+                            i.entnahmemethode,
+                            connectionResult
+                        );
+                    if let Ok(catalogue_entnahmemethode) = catalogue_entnahmemethode_result {
                         catalogue_entnahmemethode_option = catalogue_entnahmemethode.description;
                     }
-        
+
                     i = TumorprobeData {
                         id: i.id,
                         befunddatum: i.befunddatum,
@@ -1716,110 +2192,138 @@ impl SubDataSet<Vec<Tumorprobe>> for Tumorprobe {
                         lokalisation_propcat: i.lokalisation_propcat,
                         entnahmedatum: i.entnahmedatum,
                         entnahmemethode: catalogue_entnahmemethode_option,
-                        entnahmemethode_propcat: i.entnahmemethode_propcat
+                        entnahmemethode_propcat: i.entnahmemethode_propcat,
                     };
-        
-                    vector.push(i)
+
+                    vector.push(i);
                 }
-        
-                let data_tumorprobe: Vec<Tumorprobe> = vector.into_iter().map(|tumorprobe| {
-                    let mut molekular_pathologie_befund_option = None;
-                    let molekular_pathologie_befund_result = MolekularPathologieBefund::load_sub_data_models(piz, tumorprobe.id, mtbdate, connectionResult);
-                    if let Ok(molekular_pathologie_befund) = molekular_pathologie_befund_result
-                    {
-                        molekular_pathologie_befund_option = Some(molekular_pathologie_befund);
-                    }
-    
-                    let mut tumorzellgehalt_option = None;
-                    let tumorzellgehalt_result = Tumorzellgehalt::load_sub_data_models(piz, tumorprobe.id, mtbdate, connectionResult);
-                    if let Ok(tumorzellgehalte) = tumorzellgehalt_result
-                    {
-                        tumorzellgehalt_option = Some(tumorzellgehalte);
-                    }
-    
-                    Tumorprobe{
-                        tumorprobe,
-                        molekular_pathologie_befund: molekular_pathologie_befund_option,
-                        tumorzellgehalt: tumorzellgehalt_option,
-                    }
-                }).collect();
-    
-               Common::Logging::Logger::Log::Dump(
+
+                let data_tumorprobe: Vec<Tumorprobe> = vector
+                    .into_iter()
+                    .map(|tumorprobe| {
+                        let mut molekular_pathologie_befund_option = None;
+                        let molekular_pathologie_befund_result =
+                            MolekularPathologieBefund::load_sub_data_models(
+                                piz,
+                                tumorprobe.id,
+                                mtbdate,
+                                connectionResult
+                            );
+                        if let Ok(molekular_pathologie_befund) = molekular_pathologie_befund_result {
+                            molekular_pathologie_befund_option = Some(molekular_pathologie_befund);
+                        }
+
+                        let mut tumorzellgehalt_option = None;
+                        let tumorzellgehalt_result = Tumorzellgehalt::load_sub_data_models(
+                            piz,
+                            tumorprobe.id,
+                            mtbdate,
+                            connectionResult
+                        );
+                        if let Ok(tumorzellgehalte) = tumorzellgehalt_result {
+                            tumorzellgehalt_option = Some(tumorzellgehalte);
+                        }
+
+                        Tumorprobe {
+                            tumorprobe,
+                            molekular_pathologie_befund: molekular_pathologie_befund_option,
+                            tumorzellgehalt: tumorzellgehalt_option,
+                        }
+                    })
+                    .collect();
+
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_sub_data_models", "Vec<Tumorprobe>"],
+                    &["load_sub_data_models", "Vec<Tumorprobe>"]
                 );
-    
+
                 return Ok(data_tumorprobe);
             }
         }
-    
+
         Ok(Vec::default())
     }
 }
 
-
-
 impl SubDataSet<MolekularPathologieBefund> for MolekularPathologieBefund {
     /// Implementation of the generic sub-function for type MolekularPathologieBefund.
     /// After selecting the data, the abteilung will be replaced by the name of the organisation by calling the function load_organisation
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_molekularpathologiebefund)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the MolekularpathologieBefund".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MolekularPathologieBefund, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<MolekularPathologieBefund, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "MolekularPathologieBefund"],
+            &["load_sub_data_models", "MolekularPathologieBefund"]
         );
-        
-        if let Ok(mut data_molekularpathologiebefund) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_molekulargenetik))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id.nullable().eq(tumor_identifier))
-            .select((
-                crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::durchfuehrendeoe_fachabteilung.nullable(),
-                crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::einsendenummer.nullable(),
-                crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable(),
-                crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::bemerkung.nullable()
-            ))
-            .first::<MolekularPathologieBefund>(connectionResult) {
 
+        if
+            let Ok(mut data_molekularpathologiebefund) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .left_join(dk_molekulargenetik)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .select((
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::durchfuehrendeoe_fachabteilung.nullable(),
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::einsendenummer.nullable(),
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::datum.nullable(),
+                    crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::bemerkung.nullable(),
+                ))
+                .first::<MolekularPathologieBefund>(connectionResult)
+        {
             let mut organisation_option = None;
-            let organisation_result = Organisation::load_organisation(piz, data_molekularpathologiebefund.fachabteilung, connectionResult);
-            if let Ok(organisation) = organisation_result
-            {
+            let organisation_result = Organisation::load_organisation(
+                piz,
+                data_molekularpathologiebefund.fachabteilung,
+                connectionResult
+            );
+            if let Ok(organisation) = organisation_result {
                 organisation_option = organisation.beschreibung;
             }
 
             data_molekularpathologiebefund.abteilung = organisation_option;
-            
-           Common::Logging::Logger::Log::Dump(
+
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "MolekularPathologieBefund"],
+                &["load_sub_data_models", "MolekularPathologieBefund"]
             );
 
             return Ok(data_molekularpathologiebefund);
         }
 
-        Ok(MolekularPathologieBefund::default())       
+        Ok(MolekularPathologieBefund::default())
     }
 }
-
 
 impl DataSetOrganisation<Organisation> for Organisation {
     /// Function that load the number an name of the organisation
@@ -1832,41 +2336,44 @@ impl DataSetOrganisation<Organisation> for Organisation {
     ///
     /// * `Ok(data_orgnisation)` - if selecting data from the database succeed
     /// * `Err`("Failed to load data of Organisation".to_string()) - if selecting data failed
-    fn load_organisation(_piz: Option<&String>, organisation_id: Option<i32>, connectionResult: &mut MysqlConnection) -> Result<Organisation, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_organisation(
+        _piz: Option<&String>,
+        organisation_id: Option<i32>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Organisation, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_organisation", "Organisation"],
+            &["load_organisation", "Organisation"]
         );
-        
-        if organisation_id.is_none()
-        {
+
+        if organisation_id.is_none() {
             let data_organisation = Organisation {
                 identifikation: None,
-                beschreibung: None
+                beschreibung: None,
             };
 
             return Ok(data_organisation);
-        } 
-        else 
-        {
+        } else {
             let data_orgnisation: Result<Organisation, diesel::result::Error> = organisationunit
-            .filter(crate::InternalData::Scheme::organisationunit::organisationunit::id.nullable().eq(organisation_id))
-            .select((
-                crate::InternalData::Scheme::organisationunit::organisationunit::id.nullable(),
-                crate::InternalData::Scheme::organisationunit::organisationunit::description.nullable(),
-            ))
-            .first::<Organisation>(connectionResult);
+                .filter(
+                    crate::InternalData::Scheme::organisationunit::organisationunit::id
+                        .nullable()
+                        .eq(organisation_id)
+                )
+                .select((
+                    crate::InternalData::Scheme::organisationunit::organisationunit::id.nullable(),
+                    crate::InternalData::Scheme::organisationunit::organisationunit::description.nullable(),
+                ))
+                .first::<Organisation>(connectionResult);
 
-            if data_orgnisation.is_ok()
-            {
-               Common::Logging::Logger::Log::Dump(
+            if data_orgnisation.is_ok() {
+                Common::Logging::Logger::Log::Dump(
                     "End function {} with return {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Debug,
-                    &["load_organisation", "Organisation"],
+                    &["load_organisation", "Organisation"]
                 );
 
                 return Ok(data_orgnisation.unwrap());
@@ -1877,47 +2384,59 @@ impl DataSetOrganisation<Organisation> for Organisation {
     }
 }
 
-
-
 impl SubDataSet<Tumorzellgehalt> for Tumorzellgehalt {
     /// Implementation of the generic sub-function for type Tumorzellgehalt.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// `Ok(data_tumorzellgehalt)` - if selecting data from the database succeed
     /// `Err("Failed to load data of the Tumorzellgehalt".to_string())` - if selecting data from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, __: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Tumorzellgehalt, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        __: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Tumorzellgehalt, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Tumorzellgehalt"],
+            &["load_sub_data_models", "Tumorzellgehalt"]
         );
-        
+
         let data_tumorzellgehalt: Result<Tumorzellgehalt, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_molekulargenetik))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_molekulargenetik)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::molekulargenetik::dk_molekulargenetik::tumorzellgehalt.nullable(),
             ))
             .first::<Tumorzellgehalt>(connectionResult);
-            
-        if data_tumorzellgehalt.is_ok() 
-        {
-           Common::Logging::Logger::Log::Dump(
+
+        if data_tumorzellgehalt.is_ok() {
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Tumorzellgehalt"],
+                &["load_sub_data_models", "Tumorzellgehalt"]
             );
 
             return Ok(data_tumorzellgehalt.unwrap());
@@ -1927,98 +2446,134 @@ impl SubDataSet<Tumorzellgehalt> for Tumorzellgehalt {
     }
 }
 
-
-
 impl SubDataSet<Vec<Therapieplan>> for Therapieplan {
     /// Implementation of the generic sub-function for type Therapieplan.
     /// Selecting data into a vector of type TherapieplanData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of other models to the model Therapieplan, model Therapieplan is filled by calling functions of sub-models.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_therapieplan)` - if selecting data_therapieplandata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_therapieplandata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Therapieplan>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Therapieplan>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Therapieplan"],
+            &["load_sub_data_models", "Therapieplan"]
         );
-        
+
         let data_therapieplandata: Result<Vec<TherapieplanData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .inner_join(erkrankung_prozedur.inner_join(erkrankung))
-            .left_join(dk_cccf_zpm_tumorkonferenz))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .inner_join(erkrankung_prozedur.inner_join(erkrankung))
+                    .left_join(dk_cccf_zpm_tumorkonferenz)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::id.is_not_null())
-            .filter(crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::id.is_not_null()
+            )
+            .filter(
+                crate::InternalData::Scheme::erkrankung::erkrankung::tumoridentifikator
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::id.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::datum.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::llg_th_durchgefuert.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::llg_th_durchgefuert_propcat_version.nullable(),
             ))
-            .order_by(crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::datum.nullable().asc())
+            .order_by(
+                crate::InternalData::Scheme::cccf_zpm_tumorkonferenz::dk_cccf_zpm_tumorkonferenz::datum
+                    .nullable()
+                    .asc()
+            )
             .load::<TherapieplanData>(connectionResult);
 
         if data_therapieplandata.is_ok() {
+            let mut vector: Vec<TherapieplanData> = Vec::new();
 
-            let mut vector: Vec<TherapieplanData>= Vec::new();
-
-            for mut i in data_therapieplandata.unwrap().into_iter() 
-            {
+            for mut i in data_therapieplandata.unwrap().into_iter() {
                 let mut catalogue_leitlinienbehandlungsstatus_option = None;
-                let catalogue_leitlinienbehandlungsstatus_result = PropertyCatalogue::load_property_catalogue(i.leitlinienbehandlungsstatus_propcat, i.leitlinienbehandlungsstatus, connectionResult);
-                if let Ok(catalogue_leitlinienbehandlungsstatus) = catalogue_leitlinienbehandlungsstatus_result
+                let catalogue_leitlinienbehandlungsstatus_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        i.leitlinienbehandlungsstatus_propcat,
+                        i.leitlinienbehandlungsstatus,
+                        connectionResult
+                    );
+                if
+                    let Ok(catalogue_leitlinienbehandlungsstatus) =
+                        catalogue_leitlinienbehandlungsstatus_result
                 {
-                    catalogue_leitlinienbehandlungsstatus_option = catalogue_leitlinienbehandlungsstatus.description;
+                    catalogue_leitlinienbehandlungsstatus_option =
+                        catalogue_leitlinienbehandlungsstatus.description;
                 }
-                
+
                 i = TherapieplanData {
                     molekular_tumorboard_id: i.molekular_tumorboard_id,
                     erstellungsdatum: i.erstellungsdatum,
                     leitlinienbehandlungsstatus: catalogue_leitlinienbehandlungsstatus_option,
-                    leitlinienbehandlungsstatus_propcat: i.leitlinienbehandlungsstatus_propcat
+                    leitlinienbehandlungsstatus_propcat: i.leitlinienbehandlungsstatus_propcat,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
 
-            let data_therapieplan: Vec<Therapieplan> = vector.into_iter().map(|therapieplan| {    
-                let mut empfehlung_vector = Vec::new();
-                let empfehlung_result = Therapieempfehlung::load_sub_data_models(piz, therapieplan.molekular_tumorboard_id, mtbdate, connectionResult);
-                if let Ok(empfehlungen) = empfehlung_result
-                {
-                    empfehlung_vector = empfehlungen;
-                }
+            let data_therapieplan: Vec<Therapieplan> = vector
+                .into_iter()
+                .map(|therapieplan| {
+                    let mut empfehlung_vector = Vec::new();
+                    let empfehlung_result = Therapieempfehlung::load_sub_data_models(
+                        piz,
+                        therapieplan.molekular_tumorboard_id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(empfehlungen) = empfehlung_result {
+                        empfehlung_vector = empfehlungen;
+                    }
 
-                let mut followup_vector = Vec::new();
-                let followup_result = FollowUp::load_sub_data_models(piz, therapieplan.molekular_tumorboard_id, mtbdate, connectionResult);
-                if let Ok(followups) = followup_result
-                {
-                    followup_vector = followups;
-                }
-                
-                Therapieplan {
-                    therapieplan,
-                    therapieempfehlungen: empfehlung_vector,
-                    follow_up: followup_vector,
-                }
-            }).collect();
+                    let mut followup_vector = Vec::new();
+                    let followup_result = FollowUp::load_sub_data_models(
+                        piz,
+                        therapieplan.molekular_tumorboard_id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(followups) = followup_result {
+                        followup_vector = followups;
+                    }
 
-           Common::Logging::Logger::Log::Dump(
+                    Therapieplan {
+                        therapieplan,
+                        therapieempfehlungen: empfehlung_vector,
+                        follow_up: followup_vector,
+                    }
+                })
+                .collect();
+
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Therapieplan>"],
+                &["load_sub_data_models", "Vec<Therapieplan>"]
             );
 
             return Ok(data_therapieplan);
@@ -2028,37 +2583,56 @@ impl SubDataSet<Vec<Therapieplan>> for Therapieplan {
     }
 }
 
-
 impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
     /// Implementation of the generic sub-function for type Therapieempfehlung.
     /// Selecting data into a vector of type TherapieempfehlungData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of other models to the model Therapieempfehlung, model Therapieempfehlung is filled by calling functions of sub-models.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_therapieempfehlung)` - if selecting data_therapieempfehlungdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_therapieempfehlungdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Therapieempfehlung>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Therapieempfehlung>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Therapieempfehlung"],
+            &["load_sub_data_models", "Therapieempfehlung"]
         );
-        
-        let data_therapieempfehlungdata: Result<Vec<TherapieempfehlungData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_empfehlung))
+
+        let data_therapieempfehlungdata: Result<
+            Vec<TherapieempfehlungData>,
+            diesel::result::Error
+        > = patient
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_cccf_zpm_empfehlung)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null())
-            .filter(crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id.eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null()
+            )
+            .filter(
+                crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id.eq(
+                    tumor_identifier
+                )
+            )
             .select((
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::protokollauszug.nullable(),
@@ -2076,45 +2650,58 @@ impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::priorisierung.nullable(),
             ))
             .load::<TherapieempfehlungData>(connectionResult);
-        
+
         if data_therapieempfehlungdata.is_ok() {
+            let mut vector: Vec<TherapieempfehlungData> = Vec::new();
 
-            let mut vector : Vec<TherapieempfehlungData> = Vec::new();
-
-            for mut i in data_therapieempfehlungdata.unwrap().into_iter()
-            {
+            for mut i in data_therapieempfehlungdata.unwrap().into_iter() {
                 let mut wirkstoff1_option = None;
-                let catalogue_wirkstoff1_result = PropertyCatalogue::load_property_catalogue(i.wirkstoff1_propcat, i.wirkstoff1, connectionResult);
-                if let Ok(wirkstoff) = catalogue_wirkstoff1_result
-                {
+                let catalogue_wirkstoff1_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoff1_propcat,
+                    i.wirkstoff1,
+                    connectionResult
+                );
+                if let Ok(wirkstoff) = catalogue_wirkstoff1_result {
                     wirkstoff1_option = wirkstoff.description;
                 }
 
                 let mut wirkstoff2_option = None;
-                let catalogue_wirkstoff2_result = PropertyCatalogue::load_property_catalogue(i.wirkstoff2_propcat, i.wirkstoff2, connectionResult);
-                if let Ok(wirkstoff) = catalogue_wirkstoff2_result
-                {
+                let catalogue_wirkstoff2_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoff2_propcat,
+                    i.wirkstoff2,
+                    connectionResult
+                );
+                if let Ok(wirkstoff) = catalogue_wirkstoff2_result {
                     wirkstoff2_option = wirkstoff.description;
                 }
 
                 let mut wirkstoff3_option = None;
-                let catalogue_wirkstoff3_result = PropertyCatalogue::load_property_catalogue(i.wirkstoff3_propcat, i.wirkstoff3, connectionResult);
-                if let Ok(wirkstoff) = catalogue_wirkstoff3_result
-                {
+                let catalogue_wirkstoff3_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoff3_propcat,
+                    i.wirkstoff3,
+                    connectionResult
+                );
+                if let Ok(wirkstoff) = catalogue_wirkstoff3_result {
                     wirkstoff3_option = wirkstoff.description;
                 }
 
                 let mut wirkstoff4_option = None;
-                let catalogue_wirkstoff4_result = PropertyCatalogue::load_property_catalogue(i.wirkstoff4_propcat, i.wirkstoff4, connectionResult);
-                if let Ok(wirkstoff) = catalogue_wirkstoff4_result
-                {
+                let catalogue_wirkstoff4_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoff4_propcat,
+                    i.wirkstoff4,
+                    connectionResult
+                );
+                if let Ok(wirkstoff) = catalogue_wirkstoff4_result {
                     wirkstoff4_option = wirkstoff.description;
                 }
 
                 let mut wirkstoff5_option = None;
-                let catalogue_wirkstoff5_result = PropertyCatalogue::load_property_catalogue(i.wirkstoff5_propcat, i.wirkstoff5, connectionResult);
-                if let Ok(wirkstoff) = catalogue_wirkstoff5_result
-                {
+                let catalogue_wirkstoff5_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoff5_propcat,
+                    i.wirkstoff5,
+                    connectionResult
+                );
+                if let Ok(wirkstoff) = catalogue_wirkstoff5_result {
                     wirkstoff5_option = wirkstoff.description;
                 }
 
@@ -2132,178 +2719,237 @@ impl SubDataSet<Vec<Therapieempfehlung>> for Therapieempfehlung {
                     wirkstoff4_propcat: i.wirkstoff4_propcat,
                     wirkstoff5: wirkstoff5_option,
                     wirkstoff5_propcat: i.wirkstoff5_propcat,
-                    prioritaet: i.prioritaet
+                    prioritaet: i.prioritaet,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
-            let data_therapieempfehlung: Vec<Therapieempfehlung> = vector.into_iter().map(|therapieempfehlung| {    
-                let mut evidenzlevel_option = None;
-                let evidenzlevel_result = Evidenzlevel::load_sub_data_models(piz, therapieempfehlung.id, mtbdate, connectionResult);
-                if let Ok(evlevel) = evidenzlevel_result
-                {
-                    evidenzlevel_option = Some(evlevel);
-                }
+            let data_therapieempfehlung: Vec<Therapieempfehlung> = vector
+                .into_iter()
+                .map(|therapieempfehlung| {
+                    let mut evidenzlevel_option = None;
+                    let evidenzlevel_result = Evidenzlevel::load_sub_data_models(
+                        piz,
+                        therapieempfehlung.id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(evlevel) = evidenzlevel_result {
+                        evidenzlevel_option = Some(evlevel);
+                    }
 
-                let mut molekulare_alterationen_option = None;
-                let molekulare_alterationen_result = MolekularAlterationen::load_sub_data_models(piz, therapieempfehlung.id, mtbdate, connectionResult);
-                if let Ok(molekulare_alterationen) = molekulare_alterationen_result
-                {
-                    molekulare_alterationen_option = Some(molekulare_alterationen);
-                }
+                    let mut molekulare_alterationen_option = None;
+                    let molekulare_alterationen_result =
+                        MolekularAlterationen::load_sub_data_models(
+                            piz,
+                            therapieempfehlung.id,
+                            mtbdate,
+                            connectionResult
+                        );
+                    if let Ok(molekulare_alterationen) = molekulare_alterationen_result {
+                        molekulare_alterationen_option = Some(molekulare_alterationen);
+                    }
 
-                let mut empfehlung_vevtor = Vec::new();
-                let empfehlung_result = Empfehlung::load_sub_data_models(piz, therapieempfehlung.id, mtbdate, connectionResult);
-                if let Ok(empfehlungen) = empfehlung_result
-                {
-                    empfehlung_vevtor = empfehlungen;
-                }
+                    let mut empfehlung_vevtor = Vec::new();
+                    let empfehlung_result = Empfehlung::load_sub_data_models(
+                        piz,
+                        therapieempfehlung.id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(empfehlungen) = empfehlung_result {
+                        empfehlung_vevtor = empfehlungen;
+                    }
 
-                Therapieempfehlung {
-                    therapieempfehlung, 
-                    evidenzlevel: evidenzlevel_option,
-                    molekulare_alterationen: molekulare_alterationen_option,
-                    empfehlungen: empfehlung_vevtor,
-                }
-            }).collect();
+                    Therapieempfehlung {
+                        therapieempfehlung,
+                        evidenzlevel: evidenzlevel_option,
+                        molekulare_alterationen: molekulare_alterationen_option,
+                        empfehlungen: empfehlung_vevtor,
+                    }
+                })
+                .collect();
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Therapieempfehlung>"],
+                &["load_sub_data_models", "Vec<Therapieempfehlung>"]
             );
-            
+
             return Ok(data_therapieempfehlung);
         }
 
-        Ok(Vec::default())   
+        Ok(Vec::default())
     }
 }
- 
 
 impl SubDataSet<Evidenzlevel> for Evidenzlevel {
     /// Implementation of the generic sub-function for type Evidenzlevel.
     /// After selecting the data, the some data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_evidenzlevel)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Evidenzlevel".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Evidenzlevel, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Evidenzlevel, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Evidenzlevel"],
+            &["load_sub_data_models", "Evidenzlevel"]
         );
-        
-        if let Ok(mut data_evidenzlevel) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_empfehlung
-            .left_join(dk_cccf_zpm_empfehlung_merkmale)))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null())
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.nullable().eq(tumor_identifier))
-            .select((
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel_propcat_version.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevelzusatzcode_propcat_version.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung_merkmale::dk_cccf_zpm_empfehlung_merkmale::feldwert.nullable(),
-            ))
-            .first::<Evidenzlevel>(connectionResult) {
 
+        if
+            let Ok(mut data_evidenzlevel) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .left_join(
+                            dk_cccf_zpm_empfehlung.left_join(dk_cccf_zpm_empfehlung_merkmale)
+                        )
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null()
+                )
+                .filter(
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .select((
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevel_propcat_version.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::evidenzlevelzusatzcode_propcat_version.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung_merkmale::dk_cccf_zpm_empfehlung_merkmale::feldwert.nullable(),
+                ))
+                .first::<Evidenzlevel>(connectionResult)
+        {
             let mut catalogue_evidenzlevel_option = None;
-            let catalogue_evidenzlevel_result = PropertyCatalogue::load_property_catalogue(data_evidenzlevel.graduierung_propcat, data_evidenzlevel.graduierung, connectionResult);
-            if let Ok(catalogue_evidenzlevel) = catalogue_evidenzlevel_result
-            {
+            let catalogue_evidenzlevel_result = PropertyCatalogue::load_property_catalogue(
+                data_evidenzlevel.graduierung_propcat,
+                data_evidenzlevel.graduierung,
+                connectionResult
+            );
+            if let Ok(catalogue_evidenzlevel) = catalogue_evidenzlevel_result {
                 catalogue_evidenzlevel_option = catalogue_evidenzlevel.description;
             }
 
             let mut catalogue_evidenzlevel_zusatz_option = None;
-            let catalogue_evidenzlevel_zusatz_result = PropertyCatalogue::load_property_catalogue(data_evidenzlevel.graduierungzusatz_propcat, data_evidenzlevel.zusatz, connectionResult);
-            if let Ok(catalogue_evidenzlevel_zusatz) = catalogue_evidenzlevel_zusatz_result
-            {
+            let catalogue_evidenzlevel_zusatz_result = PropertyCatalogue::load_property_catalogue(
+                data_evidenzlevel.graduierungzusatz_propcat,
+                data_evidenzlevel.zusatz,
+                connectionResult
+            );
+            if let Ok(catalogue_evidenzlevel_zusatz) = catalogue_evidenzlevel_zusatz_result {
                 catalogue_evidenzlevel_zusatz_option = catalogue_evidenzlevel_zusatz.description;
             }
 
             data_evidenzlevel.graduierung = catalogue_evidenzlevel_option;
             data_evidenzlevel.zusatz = catalogue_evidenzlevel_zusatz_option;
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Evidenzlevel"],
+                &["load_sub_data_models", "Evidenzlevel"]
             );
 
             return Ok(data_evidenzlevel);
         }
 
-        Ok(Evidenzlevel::default()) 
+        Ok(Evidenzlevel::default())
     }
 }
-
-
 
 impl SubDataSet<MolekularAlterationen> for MolekularAlterationen {
     /// Implementation of the generic sub-function for type MolekularAlterationen.
     /// After selecting the data, the ergebnis will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_molekularealterationen)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the MolekularAlterationen".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<MolekularAlterationen, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<MolekularAlterationen, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "MolekularAlterationen"],
+            &["load_sub_data_models", "MolekularAlterationen"]
         );
-        
-        if let Ok(mut data_molekularealterationen) = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_empfehlung))
-            .filter(personenstamm.eq(1))
-            .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null())
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.nullable().eq(tumor_identifier))
-            .select((
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::ergebnis.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::ergebnis_propcat_version.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::gen.nullable(),
-                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::variante.nullable(),
-            ))
-            .first::<MolekularAlterationen>(connectionResult) {
 
+        if
+            let Ok(mut data_molekularealterationen) = patient
+                .inner_join(
+                    prozedur
+                        .on(
+                            crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                                crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                            )
+                        )
+                        .left_join(dk_cccf_zpm_empfehlung)
+                )
+                .filter(personenstamm.eq(1))
+                .filter(patienten_id.eq(piz))
+                .filter(
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null()
+                )
+                .filter(
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id
+                        .nullable()
+                        .eq(tumor_identifier)
+                )
+                .select((
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::ergebnis.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::ergebnis_propcat_version.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::gen.nullable(),
+                    crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::variante.nullable(),
+                ))
+                .first::<MolekularAlterationen>(connectionResult)
+        {
             let mut catalogue_ergebnis_option = None;
-            let catalogue_ergebnis_result = PropertyCatalogue::load_property_catalogue(data_molekularealterationen.ergebnis_propcat, data_molekularealterationen.ergebnis, connectionResult);
-            if let Ok(catalogue_ergebnis) = catalogue_ergebnis_result
-            {
-                    catalogue_ergebnis_option = catalogue_ergebnis.description;
+            let catalogue_ergebnis_result = PropertyCatalogue::load_property_catalogue(
+                data_molekularealterationen.ergebnis_propcat,
+                data_molekularealterationen.ergebnis,
+                connectionResult
+            );
+            if let Ok(catalogue_ergebnis) = catalogue_ergebnis_result {
+                catalogue_ergebnis_option = catalogue_ergebnis.description;
             }
-                data_molekularealterationen.ergebnis = catalogue_ergebnis_option;
+            data_molekularealterationen.ergebnis = catalogue_ergebnis_option;
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "MolekularAlterationen"],
+                &["load_sub_data_models", "MolekularAlterationen"]
             );
 
             return Ok(data_molekularealterationen);
@@ -2313,38 +2959,53 @@ impl SubDataSet<MolekularAlterationen> for MolekularAlterationen {
     }
 }
 
-
-
 impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
     /// Implementation of the generic sub-function for type Empfehlung.
     /// Selecting data into a vector of type EmpfehlungData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of model SystemischeTherapie to the model Empfehlung, model Empfehlung is filled by calling the function of SystemischeTherapie.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_empfehlung)` - if selecting data_empfehlungdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_empfehlungdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Empfehlung>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Empfehlung>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Empfehlung"],
+            &["load_sub_data_models", "Empfehlung"]
         );
-        
+
         let data_empfehlungdata: Result<Vec<EmpfehlungData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_empfehlung))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_cccf_zpm_empfehlung)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null())
-            .filter(crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id.is_not_null()
+            )
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::therapie.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::empfehlung.nullable(),
@@ -2354,59 +3015,70 @@ impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
                 crate::InternalData::Scheme::cccf_zpm_empfehlung::dk_cccf_zpm_empfehlung::studieextern.nullable(),
             ))
             .load::<EmpfehlungData>(connectionResult);
-    
-        if data_empfehlungdata.is_ok() {
 
+        if data_empfehlungdata.is_ok() {
             let mut vector: Vec<EmpfehlungData> = Vec::new();
 
-            for mut i in data_empfehlungdata.unwrap().into_iter() 
-            {
+            for mut i in data_empfehlungdata.unwrap().into_iter() {
                 let mut catalogue_empfehlung_option = None;
-                let catalogue_empfehlung_result = PropertyCatalogue::load_property_catalogue(i.empfehlung_propcat, i.empfehlung, connectionResult);
-                if let Ok(catalogue_empfehlung) = catalogue_empfehlung_result
-                {
+                let catalogue_empfehlung_result = PropertyCatalogue::load_property_catalogue(
+                    i.empfehlung_propcat,
+                    i.empfehlung,
+                    connectionResult
+                );
+                if let Ok(catalogue_empfehlung) = catalogue_empfehlung_result {
                     catalogue_empfehlung_option = catalogue_empfehlung.description;
                 }
 
                 i = EmpfehlungData {
                     therapie_id: i.therapie_id,
-                    empfehlung : catalogue_empfehlung_option,
+                    empfehlung: catalogue_empfehlung_option,
                     empfehlung_propcat: i.empfehlung_propcat,
-                    nct_nummer : i.nct_nummer,
+                    nct_nummer: i.nct_nummer,
                     studie: i.studie,
                     externe_studie: i.externe_studie,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
 
-            let data_empfehlung: Vec<Empfehlung> = vector.into_iter().map(|empfehlung_zu| {
-                let mut studie_intern_option = None;
-                let studie_intern_result = StudieIntern::load_studie_intern(piz, empfehlung_zu.studie.as_ref(), connectionResult);
-                if let Ok(studie_intern) = studie_intern_result
-                {
-                    studie_intern_option = Some(studie_intern);
-                }
+            let data_empfehlung: Vec<Empfehlung> = vector
+                .into_iter()
+                .map(|empfehlung_zu| {
+                    let mut studie_intern_option = None;
+                    let studie_intern_result = StudieIntern::load_studie_intern(
+                        piz,
+                        empfehlung_zu.studie.as_ref(),
+                        connectionResult
+                    );
+                    if let Ok(studie_intern) = studie_intern_result {
+                        studie_intern_option = Some(studie_intern);
+                    }
 
-                let mut systemische_therapie_vector = Vec::new();
-                let systemische_therapie_result = SystemischeTherapie::load_sub_data_models(piz, empfehlung_zu.therapie_id, mtbdate, connectionResult);
-                if let Ok(systemische_therapie) = systemische_therapie_result
-                {
-                    systemische_therapie_vector = systemische_therapie;
-                }
+                    let mut systemische_therapie_vector = Vec::new();
+                    let systemische_therapie_result = SystemischeTherapie::load_sub_data_models(
+                        piz,
+                        empfehlung_zu.therapie_id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(systemische_therapie) = systemische_therapie_result {
+                        systemische_therapie_vector = systemische_therapie;
+                    }
 
-                Empfehlung {
-                    empfehlung_zu,
-                    studie_intern: studie_intern_option,
-                    systemische_therapie: systemische_therapie_vector,
-                }
-            }).collect();
+                    Empfehlung {
+                        empfehlung_zu,
+                        studie_intern: studie_intern_option,
+                        systemische_therapie: systemische_therapie_vector,
+                    }
+                })
+                .collect();
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Empfehlung>"],
+                &["load_sub_data_models", "Vec<Empfehlung>"]
             );
 
             return Ok(data_empfehlung);
@@ -2416,34 +3088,37 @@ impl SubDataSet<Vec<Empfehlung>> for Empfehlung {
     }
 }
 
-
-impl DataSetStudieIntern<StudieIntern> for StudieIntern
-{
+impl DataSetStudieIntern<StudieIntern> for StudieIntern {
     /// Implementation of the struct StudieIntern.
     /// Selecting data into a value of type StudieIntern and the data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
-    /// * `studienkennung` - as `Option<String>` 
-    /// 
+    ///
+    /// * `studienkennung` - as `Option<String>`
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_studieintern)` - filled with null-values, if data_studieintern is none or an empty string
     /// * `Ok(data_studieintern)` - filled with values of the intern study
     /// * `Err("Failed to load data of interne studie".to_string())` - if selecting data_studieintern from the database failed
-    fn load_studie_intern(_piz: Option<&String>, studienkennung: Option<&String>, connectionResult: &mut MysqlConnection) -> Result<StudieIntern, String> 
-    {        
-        if studienkennung.is_none() || studienkennung.as_ref().unwrap().is_empty()
-        {    
+    fn load_studie_intern(
+        _piz: Option<&String>,
+        studienkennung: Option<&String>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<StudieIntern, String> {
+        if studienkennung.is_none() || studienkennung.as_ref().unwrap().is_empty() {
             return Ok(StudieIntern::default());
-        } 
-        else 
-        {
-            let data_studieintern: Result<StudieIntern, diesel::result::Error>  = crate::InternalData::Scheme::studie_intern::studie::table
-                .inner_join(
-                    property_catalogue_version_entry
+        } else {
+            let data_studieintern: Result<
+                StudieIntern,
+                diesel::result::Error
+            > = crate::InternalData::Scheme::studie_intern::studie::table
+                .inner_join(property_catalogue_version_entry)
+                .filter(
+                    crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code
+                        .nullable()
+                        .eq(studienkennung)
                 )
-                .filter(crate::InternalData::Scheme::property_catalogue_version_entry::property_catalogue_version_entry::code.nullable().eq(studienkennung))
                 .select((
                     crate::InternalData::Scheme::studie_intern::studie::id.nullable(),
                     crate::InternalData::Scheme::studie_intern::studie::studien_nummer.nullable(),
@@ -2452,9 +3127,8 @@ impl DataSetStudieIntern<StudieIntern> for StudieIntern
                 ))
                 .first::<StudieIntern>(connectionResult);
 
-            if data_studieintern.is_ok() 
-            {
-                return Ok(data_studieintern.unwrap())
+            if data_studieintern.is_ok() {
+                return Ok(data_studieintern.unwrap());
             }
         }
 
@@ -2462,38 +3136,56 @@ impl DataSetStudieIntern<StudieIntern> for StudieIntern
     }
 }
 
-
-
 impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
     /// Implementation of the generic sub-function for type SystemischeTherapie.
     /// Selecting data into a vector of type SystemischeTherapieData and for each part some data will be replaced by the description of the Property Catalogue
     /// Because of the reference of the model Wirkstoffe to the model SystemischeTherapie, model SystemischeTherapie is filled by calling the functions of model Wirkstoffe.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_systemischetherapie)` - if selecting data_systemischetherapiedata from the database succeed
     /// * `Err("Failed to load data of the SystmischeTherapie".to_string())` - if selecting data_systemischetherapiedata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<SystemischeTherapie>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<SystemischeTherapie>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "SystemischeTherapie"],
+            &["load_sub_data_models", "SystemischeTherapie"]
         );
-        
-        let data_systemischetherapiedata: Result<Vec<SystemischeTherapieData>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_systemtherapie))
+
+        let data_systemischetherapiedata: Result<
+            Vec<SystemischeTherapieData>,
+            diesel::result::Error
+        > = patient
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_systemtherapie)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.is_not_null())
-            .filter(crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.is_not_null()
+            )
+            .filter(
+                crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::id.nullable(),
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::datum.nullable(),
@@ -2510,48 +3202,63 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beendigungsstatus_propcat_version.nullable(),
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch.nullable(),
                 crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::grundabbruch_propcat_version.nullable(),
-                crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beendigung_sonstige_gruende.nullable()
+                crate::InternalData::Scheme::systemtherapie::dk_systemtherapie::beendigung_sonstige_gruende.nullable(),
             ))
             .load::<SystemischeTherapieData>(connectionResult);
-    
-        if data_systemischetherapiedata.is_ok()
-        {
+
+        if data_systemischetherapiedata.is_ok() {
             let mut vector: Vec<SystemischeTherapieData> = Vec::new();
 
-            for mut i in data_systemischetherapiedata.unwrap().into_iter() 
-            {    
+            for mut i in data_systemischetherapiedata.unwrap().into_iter() {
                 let mut catalogue_ecog_option = None;
-                let catalogue_ecog_result = PropertyCatalogue::load_property_catalogue(i.ecog_vor_therapiebeginn_propcat, i.ecog_vor_therapiebeginn, connectionResult);
-                if let Ok(catalogue_ecog) = catalogue_ecog_result
-                {
+                let catalogue_ecog_result = PropertyCatalogue::load_property_catalogue(
+                    i.ecog_vor_therapiebeginn_propcat,
+                    i.ecog_vor_therapiebeginn,
+                    connectionResult
+                );
+                if let Ok(catalogue_ecog) = catalogue_ecog_result {
                     catalogue_ecog_option = catalogue_ecog.description;
                 }
 
                 let mut catalogue_status_option = None;
-                let catalogue_status_result = PropertyCatalogue::load_property_catalogue(i.status_propcat, i.status, connectionResult);
-                if let Ok(catalogue_status) = catalogue_status_result
-                {
+                let catalogue_status_result = PropertyCatalogue::load_property_catalogue(
+                    i.status_propcat,
+                    i.status,
+                    connectionResult
+                );
+                if let Ok(catalogue_status) = catalogue_status_result {
                     catalogue_status_option = catalogue_status.description;
                 }
 
                 let mut catalogue_grund_nicht_umgesetzt_option = None;
-                let catalogue_grund_nicht_umgesetzt_result = PropertyCatalogue::load_property_catalogue(i.grund_nicht_umgesetzte_therapie_propcat, i.grund_nicht_umgesetzte_therapie, connectionResult);
-                if let Ok(catalogue_grund_nicht_umgesetzt) = catalogue_grund_nicht_umgesetzt_result
-                {
-                    catalogue_grund_nicht_umgesetzt_option = catalogue_grund_nicht_umgesetzt.description;
+                let catalogue_grund_nicht_umgesetzt_result =
+                    PropertyCatalogue::load_property_catalogue(
+                        i.grund_nicht_umgesetzte_therapie_propcat,
+                        i.grund_nicht_umgesetzte_therapie,
+                        connectionResult
+                    );
+                if let Ok(catalogue_grund_nicht_umgesetzt) = catalogue_grund_nicht_umgesetzt_result {
+                    catalogue_grund_nicht_umgesetzt_option =
+                        catalogue_grund_nicht_umgesetzt.description;
                 }
 
                 let mut catalogue_beendigungsstatus_option = None;
-                let catalogue_beendigungsstatus_result = PropertyCatalogue::load_property_catalogue(i.beendigungsstatus_propcat, i.beendigungsstatus, connectionResult);
-                if let Ok(catalogue_beendigungsstatus) = catalogue_beendigungsstatus_result
-                {
+                let catalogue_beendigungsstatus_result = PropertyCatalogue::load_property_catalogue(
+                    i.beendigungsstatus_propcat,
+                    i.beendigungsstatus,
+                    connectionResult
+                );
+                if let Ok(catalogue_beendigungsstatus) = catalogue_beendigungsstatus_result {
                     catalogue_beendigungsstatus_option = catalogue_beendigungsstatus.description;
                 }
 
                 let mut catalogue_grund_abbruch_option = None;
-                let catalogue_grund_abbruch_result = PropertyCatalogue::load_property_catalogue(i.grund_abbruch_propcat, i.grund_abbruch, connectionResult);
-                if let Ok(catalogue_grund_abbruch) = catalogue_grund_abbruch_result
-                {
+                let catalogue_grund_abbruch_result = PropertyCatalogue::load_property_catalogue(
+                    i.grund_abbruch_propcat,
+                    i.grund_abbruch,
+                    connectionResult
+                );
+                if let Ok(catalogue_grund_abbruch) = catalogue_grund_abbruch_result {
                     catalogue_grund_abbruch_option = catalogue_grund_abbruch.description;
                 }
 
@@ -2571,39 +3278,49 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
                     beendigungsstatus_propcat: i.beendigungsstatus_propcat,
                     grund_abbruch: catalogue_grund_abbruch_option,
                     grund_abbruch_propcat: i.grund_abbruch_propcat,
-                    sonstige_gruende_abbruch: i.sonstige_gruende_abbruch
+                    sonstige_gruende_abbruch: i.sonstige_gruende_abbruch,
                 };
 
                 vector.push(i);
             }
 
-            let data_systemischetherapie: Vec<SystemischeTherapie> = vector.into_iter().map(|systemische_therapie| {
-                let mut wirkstoff_vector = Vec::new();
-                let wirkstoffe_result = Wirkstoffe::load_sub_data_models(piz, systemische_therapie.id, mtbdate, connectionResult);
-                if let Ok(wirkstoffe) = wirkstoffe_result
-                {
-                    wirkstoff_vector = wirkstoffe;
-                }
+            let data_systemischetherapie: Vec<SystemischeTherapie> = vector
+                .into_iter()
+                .map(|systemische_therapie| {
+                    let mut wirkstoff_vector = Vec::new();
+                    let wirkstoffe_result = Wirkstoffe::load_sub_data_models(
+                        piz,
+                        systemische_therapie.id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(wirkstoffe) = wirkstoffe_result {
+                        wirkstoff_vector = wirkstoffe;
+                    }
 
-                let mut response_befund_vector = Vec::new();
-                let response_befund_result = ResponseBefund::load_response(piz, systemische_therapie.erfassungsdatum, connectionResult);
-                if let Ok(response_befund) = response_befund_result
-                {
-                    response_befund_vector = response_befund;
-                }
+                    let mut response_befund_vector = Vec::new();
+                    let response_befund_result = ResponseBefund::load_response(
+                        piz,
+                        systemische_therapie.erfassungsdatum,
+                        connectionResult
+                    );
+                    if let Ok(response_befund) = response_befund_result {
+                        response_befund_vector = response_befund;
+                    }
 
-                SystemischeTherapie{
-                    systemische_therapie,
-                    wirkstoffe: wirkstoff_vector,
-                    response_befund: response_befund_vector,
-                }
-            }).collect();
+                    SystemischeTherapie {
+                        systemische_therapie,
+                        wirkstoffe: wirkstoff_vector,
+                        response_befund: response_befund_vector,
+                    }
+                })
+                .collect();
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<SystemischeTherapie>"],
+                &["load_sub_data_models", "Vec<SystemischeTherapie>"]
             );
 
             return Ok(data_systemischetherapie);
@@ -2613,67 +3330,82 @@ impl SubDataSet<Vec<SystemischeTherapie>> for SystemischeTherapie {
     }
 }
 
-
 impl SubDataSet<Vec<Wirkstoffe>> for Wirkstoffe {
     /// Implementation of the generic sub-function for type Wirkstoffe.
     /// After selecting the data, wirkstoffe will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the Wirkstoffe".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<Wirkstoffe>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<Wirkstoffe>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "Wirkstoffe"],
+            &["load_sub_data_models", "Wirkstoffe"]
         );
-        
+
         let data_wirkstoffe: Result<Vec<Wirkstoffe>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_substanz))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_substanz)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::prozedur::prozedur::hauptprozedur_id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::substanz::dk_substanz::substanz.nullable(),
                 crate::InternalData::Scheme::substanz::dk_substanz::substanz_propcat_version.nullable(),
             ))
             .load::<Wirkstoffe>(connectionResult);
-    
-        if data_wirkstoffe.is_ok() 
-        {
+
+        if data_wirkstoffe.is_ok() {
             let mut vector: Vec<Wirkstoffe> = Vec::new();
 
-            for mut i in data_wirkstoffe.unwrap().into_iter() 
-            {
-                let mut catalogue_wirktsoffe_option = None; 
-                let catalogue_wirktsoffe_result = PropertyCatalogue::load_property_catalogue(i.wirkstoffe_propcat, i.wirkstoffe, connectionResult);
-                if let Ok(catalogue_wirktsoffe) = catalogue_wirktsoffe_result
-                {
+            for mut i in data_wirkstoffe.unwrap().into_iter() {
+                let mut catalogue_wirktsoffe_option = None;
+                let catalogue_wirktsoffe_result = PropertyCatalogue::load_property_catalogue(
+                    i.wirkstoffe_propcat,
+                    i.wirkstoffe,
+                    connectionResult
+                );
+                if let Ok(catalogue_wirktsoffe) = catalogue_wirktsoffe_result {
                     catalogue_wirktsoffe_option = catalogue_wirktsoffe.description;
                 }
 
                 i = Wirkstoffe {
                     wirkstoffe: catalogue_wirktsoffe_option,
-                    wirkstoffe_propcat: i.wirkstoffe_propcat
+                    wirkstoffe_propcat: i.wirkstoffe_propcat,
                 };
 
                 vector.push(i);
             }
 
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<Wirkstoffe>"],
+                &["load_sub_data_models", "Vec<Wirkstoffe>"]
             );
 
             return Ok(vector);
@@ -2683,103 +3415,139 @@ impl SubDataSet<Vec<Wirkstoffe>> for Wirkstoffe {
     }
 }
 
-
-
 impl SubDataSet<Vec<FollowUp>> for FollowUp {
     /// Implementation of the generic sub-function for type FollowUp.
     /// Selecting data into a vector of type AntragKostenuebernahme
     /// Because of the reference of the model AntwortKostenuebernahme to the model FollowUp, model FollowUp is filled by calling the function of AntwortKostenuebernahme.
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(data_antrag)` - if selecting data_antragdata from the database succeed
     /// * `Err("Failed to load data of the Therapieplan".to_string())` - if selecting data_antragdata from the database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, mtbdate: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<FollowUp>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        mtbdate: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<FollowUp>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "FollowUp"],
+            &["load_sub_data_models", "FollowUp"]
         );
-        
-        let data_antragdata: Result<Vec<AntragKostenuebernahme>, diesel::result::Error>  = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_kosten))
+
+        let data_antragdata: Result<Vec<AntragKostenuebernahme>, diesel::result::Error> = patient
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_cccf_zpm_kosten)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id.is_not_null())
-            .filter(crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::tumorkonferenz.eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id.is_not_null()
+            )
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::tumorkonferenz.eq(
+                    tumor_identifier
+                )
+            )
             .select((
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::antragsdatum.nullable(),
             ))
             .load::<AntragKostenuebernahme>(connectionResult);
-        
-        if data_antragdata.is_ok() 
-        {
-            let data_antrag: Vec<FollowUp> = data_antragdata.unwrap().into_iter().map(|antrag| {                
-                let mut antwort_vector = Vec::new();
-                let antwort_result = AntwortKostenuebernahme::load_sub_data_models(piz, antrag.id, mtbdate, connectionResult);
-                if let Ok(antwort) = antwort_result
-                {
-                    antwort_vector = antwort;
-                }
 
-                FollowUp {
-                    antrag,
-                    antwort: antwort_vector
-                }
-            }).collect();
+        if data_antragdata.is_ok() {
+            let data_antrag: Vec<FollowUp> = data_antragdata
+                .unwrap()
+                .into_iter()
+                .map(|antrag| {
+                    let mut antwort_vector = Vec::new();
+                    let antwort_result = AntwortKostenuebernahme::load_sub_data_models(
+                        piz,
+                        antrag.id,
+                        mtbdate,
+                        connectionResult
+                    );
+                    if let Ok(antwort) = antwort_result {
+                        antwort_vector = antwort;
+                    }
 
-           Common::Logging::Logger::Log::Dump(
+                    FollowUp {
+                        antrag,
+                        antwort: antwort_vector,
+                    }
+                })
+                .collect();
+
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<FollowUp>"],
+                &["load_sub_data_models", "Vec<FollowUp>"]
             );
 
             return Ok(data_antrag);
         }
 
-        Ok(Vec::default())        
+        Ok(Vec::default())
     }
 }
-
 
 impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
     /// Implementation of the generic sub-function for type AntwortKostenuebernahme.
     /// After selecting the data, the some data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `tumor_identifier` - as `Option<i32>` to define the dependency of the Sub-Model to the Parent-Model
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(vector)` - if selecting data from database succeed
     /// * `Err("Failed to load data of the AntwortKostenuebernahme".to_string())` - if selecting data from database failed
-    fn load_sub_data_models(piz: Option<&String>, tumor_identifier: Option<i32>, _: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<AntwortKostenuebernahme>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_sub_data_models(
+        piz: Option<&String>,
+        tumor_identifier: Option<i32>,
+        _: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<AntwortKostenuebernahme>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "AntwortKostenuebernahme"],
+            &["load_sub_data_models", "AntwortKostenuebernahme"]
         );
-        
+
         let data_antwort: Result<Vec<AntwortKostenuebernahme>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_cccf_zpm_kosten))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_cccf_zpm_kosten)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
-            .filter(crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id.nullable().eq(tumor_identifier))
+            .filter(
+                crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::id
+                    .nullable()
+                    .eq(tumor_identifier)
+            )
             .select((
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::antwortdatum.nullable(),
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::bewilligungsstatus.nullable(),
@@ -2788,24 +3556,28 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
                 crate::InternalData::Scheme::cccf_zpm_kosten::dk_cccf_zpm_kosten::grundderablehnung_propcat_version.nullable(),
             ))
             .load::<AntwortKostenuebernahme>(connectionResult);
-    
-        if data_antwort.is_ok()
-        {
+
+        if data_antwort.is_ok() {
             let mut vector: Vec<AntwortKostenuebernahme> = Vec::new();
 
-            for mut i in data_antwort.unwrap().into_iter() 
-            {
+            for mut i in data_antwort.unwrap().into_iter() {
                 let mut catalogue_status_option = None;
-                let catalogue_status_result = PropertyCatalogue::load_property_catalogue(i.status_propcat, i.status, connectionResult);
-                if let Ok(catalogue_status) = catalogue_status_result
-                {
+                let catalogue_status_result = PropertyCatalogue::load_property_catalogue(
+                    i.status_propcat,
+                    i.status,
+                    connectionResult
+                );
+                if let Ok(catalogue_status) = catalogue_status_result {
                     catalogue_status_option = catalogue_status.description;
                 }
 
                 let mut catalogue_grund_option = None;
-                let catalogue_grund_result = PropertyCatalogue::load_property_catalogue(i.grund_propcat, i.grund, connectionResult);
-                if let Ok(catalogue_grund) = catalogue_grund_result
-                {
+                let catalogue_grund_result = PropertyCatalogue::load_property_catalogue(
+                    i.grund_propcat,
+                    i.grund,
+                    connectionResult
+                );
+                if let Ok(catalogue_grund) = catalogue_grund_result {
                     catalogue_grund_option = catalogue_grund.description;
                 }
 
@@ -2814,16 +3586,16 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
                     status: catalogue_status_option,
                     status_propcat: i.status_propcat,
                     grund: catalogue_grund_option,
-                    grund_propcat: i.grund_propcat
+                    grund_propcat: i.grund_propcat,
                 };
 
-                vector.push(i)
+                vector.push(i);
             }
-           Common::Logging::Logger::Log::Dump(
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<AntwortKostenuebernahme>"],
+                &["load_sub_data_models", "Vec<AntwortKostenuebernahme>"]
             );
 
             return Ok(vector);
@@ -2833,56 +3605,66 @@ impl SubDataSet<Vec<AntwortKostenuebernahme>> for AntwortKostenuebernahme {
     }
 }
 
-
-
-impl DataSetResponse<ResponseBefund> for ResponseBefund
-{
+impl DataSetResponse<ResponseBefund> for ResponseBefund {
     /// Implementation of the struct ResponseBefund
     /// Selecting data into a vector of type ResponseBefund and for each part some data will be replaced by the description of the Property Catalogue
-    /// 
+    ///
     /// # Argument
-    /// 
+    ///
     /// * `piz` - as `Option<String>` because the patient-ID is defined as nullable. Patient-ID is the identifier for a patient
     /// * `date` - as `Option<NaiveDate>`
-    /// 
+    ///
     /// # Return
-    /// 
+    ///
     /// * `Ok(vector)` - if selecting data_responsebefund from the database succeed
     /// * `Err("Failed to load data of the Response Befund".to_string())` - if selecting data_responsebefund from the database failed
-    fn load_response(piz: Option<&String>, date: Option<NaiveDate>, connectionResult: &mut MysqlConnection) -> Result<Vec<ResponseBefund>, String>
-    {
-       Common::Logging::Logger::Log::Dump(
+    fn load_response(
+        piz: Option<&String>,
+        date: Option<NaiveDate>,
+        connectionResult: &mut MysqlConnection
+    ) -> Result<Vec<ResponseBefund>, String> {
+        Common::Logging::Logger::Log::Dump(
             "Begin function {} of model {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_sub_data_models", "ResponseBefund"],
+            &["load_sub_data_models", "ResponseBefund"]
         );
-        
+
         let data_responsebefund: Result<Vec<ResponseBefund>, diesel::result::Error> = patient
-            .inner_join(prozedur.on(crate::InternalData::Scheme::patient::patient::mpi_id.eq(crate::InternalData::Scheme::prozedur::prozedur::mpi_id))
-            .left_join(dk_verlauf))
+            .inner_join(
+                prozedur
+                    .on(
+                        crate::InternalData::Scheme::patient::patient::mpi_id.eq(
+                            crate::InternalData::Scheme::prozedur::prozedur::mpi_id
+                        )
+                    )
+                    .left_join(dk_verlauf)
+            )
             .filter(personenstamm.eq(1))
             .filter(patienten_id.eq(piz))
             .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::id.nullable().is_not_null())
-            .filter(crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable().ge(date))
+            .filter(
+                crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum
+                    .nullable()
+                    .ge(date)
+            )
             .select((
                 crate::InternalData::Scheme::verlauf::dk_verlauf::untersuchungsdatum.nullable(),
                 crate::InternalData::Scheme::verlauf::dk_verlauf::gesamtbeurteilung.nullable(),
             ))
-        .load::<ResponseBefund>(connectionResult);
+            .load::<ResponseBefund>(connectionResult);
 
-        if data_responsebefund.is_ok()
-        {
-           Common::Logging::Logger::Log::Dump(
+        if data_responsebefund.is_ok() {
+            Common::Logging::Logger::Log::Dump(
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["load_sub_data_models", "Vec<ResponseBefund>"],
+                &["load_sub_data_models", "Vec<ResponseBefund>"]
             );
-            
-            return Ok(data_responsebefund.unwrap());  
+
+            return Ok(data_responsebefund.unwrap());
         }
-        
+
         Ok(Vec::default())
     }
 }

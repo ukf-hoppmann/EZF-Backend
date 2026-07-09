@@ -11,7 +11,7 @@ diesel::table! {
       evidenzlevel -> Nullable<Varchar>,
       evidenzlevel_propcat_version -> Nullable<Integer>,
       evidenzlevelzusatzcode_propcat_version -> Nullable<Integer>,
-      gen -> Nullable<Text>,
+      r#gen -> Nullable<Text>,
       kein_target -> Nullable<Bool>,
       nctnummer -> Nullable<Varchar>,
       ortderdurchfuehrung -> Nullable<Varchar>,

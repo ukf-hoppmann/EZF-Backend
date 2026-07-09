@@ -71,7 +71,7 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
 impl<'r> OpenApiFromRequest<'r> for ApiKey<'r> {
     #![allow(unused_variables)]
     fn from_request_input(
-        gen: &mut rocket_okapi::gen::OpenApiGenerator,
+        r#gen: &mut rocket_okapi::r#gen::OpenApiGenerator,
         name: String,
         required: bool
     ) -> rocket_okapi::Result<rocket_okapi::request::RequestHeaderInput> {

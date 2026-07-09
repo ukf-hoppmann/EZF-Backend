@@ -3,11 +3,11 @@ use welds::connections::mysql::MysqlClient;
 use Common::Database::MySql::Config::MySqlConfig::Config;
 use Entities::{
     Data::PatientCore::PatientCore,
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
+    Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use UseCases::{
-    Interfaces::{IRequest::IRequest, IResponse::IResponse},
+    Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
 
@@ -23,10 +23,7 @@ impl IResponse for LoadResponse {
     }
 
     fn getRepository(&self) -> &dyn IDataRepository {
-        let response = self
-            .repository
-            .as_ref()
-            .expect("Repository is not set in LoadResponse");
+        let response = self.repository.as_ref().expect("Repository is not set in LoadResponse");
         response.as_ref()
     }
 }
@@ -36,20 +33,17 @@ impl LoadResponse {
     pub(crate) fn build(
         connector: &mut MysqlClient,
         config: &Config,
-        requestRef: Box<dyn IRequest>,
+        requestRef: Box<dyn IRequest>
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("LoadResponse::".to_string() + function_name!())],
+            &[&("LoadResponse::".to_string() + function_name!())]
         );
 
         let mut this = LoadResponse::default();
-        let requestOption = requestRef
-            .as_ref()
-            .convert()
-            .downcast_ref::<LoadDatabaseRequest>();
+        let requestOption = requestRef.as_ref().convert().downcast_ref::<LoadDatabaseRequest>();
         if let Some(request) = requestOption {
             match request.repository {
                 KindOfRepoType::COREDATAREPO => {
@@ -57,12 +51,13 @@ impl LoadResponse {
                     let result = crate::DataAccess::PatientReader::loadPizList(
                         config.limitation,
                         None,
-                        connector,
+                        connector
                     );
                     if result.is_some() {
-                        let convertResult = serde_json::from_str::<
-                            crate::DataAccess::PatientReader::Patients,
-                        >(result.as_ref().unwrap());
+                        let convertResult =
+                            serde_json::from_str::<crate::DataAccess::PatientReader::Patients>(
+                                result.as_ref().unwrap()
+                            );
                         if let Ok(conversion) = convertResult {
                             for value in conversion.identifier.pizlist.into_iter() {
                                 let mut patientCore = PatientCore::default();

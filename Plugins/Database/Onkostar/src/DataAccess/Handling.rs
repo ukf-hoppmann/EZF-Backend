@@ -13,9 +13,9 @@
 /// ```
 use chrono::NaiveDateTime;
 use log::LevelFilter;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use std::path::Path;
-use Common::{Helper::Functions::writefilefromstring, Logging::Logger::Log};
+use Common::{ Helper::Functions::writefilefromstring, Logging::Logger::Log };
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct TimestampResult {
@@ -58,14 +58,14 @@ fn _WriteTimestampFile(customContent: &String) -> bool {
                         "Timestamp file '{}' has been written successfully.",
                         Common::Logging::LogConstants::LOGGERDEF,
                         LevelFilter::Info,
-                        &[file],
+                        &[file]
                     );
                 } else {
                     Log::Dump(
                         "Failure writing timestamp file: {}",
                         Common::Logging::LogConstants::LOGGERDEF,
                         LevelFilter::Error,
-                        &[writeResult.err().unwrap().to_string().as_str()],
+                        &[writeResult.err().unwrap().to_string().as_str()]
                     );
                 }
             }
@@ -74,7 +74,7 @@ fn _WriteTimestampFile(customContent: &String) -> bool {
                 "JSON serialization error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Error,
-                &[serializedResult.err().unwrap().to_string().as_str()],
+                &[serializedResult.err().unwrap().to_string().as_str()]
             );
         }
     }
