@@ -1,5 +1,44 @@
+/// `AuthorizeToken` is a Rocket request guard that handles authorization for API endpoints.
+///
+/// This guard verifies that an authenticated user has the necessary permissions to access
+/// a requested resource by validating their credentials against a Keycloak authorization server.
+///
+/// # Fields
+///
+/// * `user` - Reference to the authenticated user token information
+/// * `permission` - Boolean flag indicating whether the user has permission to access the resource
+///
+/// # Implementation Details
+///
+/// The guard performs the following checks:
+/// 1. Verifies the presence of an authentication cookie (SID_TOKEN)
+/// 2. Validates the user's identity through `AuthenticateToken`
+/// 3. Extracts the requested resource path and query parameters from the request URI
+/// 4. Checks if the resource is whitelisted (bypasses Keycloak authorization)
+/// 5. For non-whitelisted resources, verifies permissions with Keycloak using UMA (User-Managed Access) protocol
+/// 6. Processes user group information and constructs resource claims for authorization
+///
+/// # Resource Whitelist
+///
+/// Resources in `RESOURCE_WHITE_LIST` are automatically granted access without Keycloak verification.
+/// These include public endpoints like `/version`, `/getLogoutUrl`, and various read operations.
+///
+/// # Authorization Flow
+///
+/// For protected resources, the guard:
+/// - Extracts the process ID from query parameters
+/// - Builds a JWT claim token containing the process ID and user group
+/// - Sends a UMA decision request to Keycloak with Basic authentication
+/// - Returns permission status based on Keycloak's response
+///
+/// # Errors
+///
+/// Returns `NetworkResponse::Unauthorized` if:
+/// - No authentication cookie is detected
+/// - User authentication fails
+/// - Keycloak authorization check fails
+/// - User does not belong to required MV group structure
 use std::collections::HashMap;
-
 use Common::{
     Database::UriQueryKey,
     Helper::Functions::getHomeDir,
@@ -35,6 +74,8 @@ pub struct AuthorizeToken<'r> {
     pub permission: bool,
 }
 
+const RESOURCE_BLACK_LIST: &[&'static str] = &["/getFormById"];
+
 const RESOURCE_WHITE_LIST: &[&'static str] = &[
     "/version",
     "/getLogoutUrl",
@@ -43,7 +84,6 @@ const RESOURCE_WHITE_LIST: &[&'static str] = &[
     "/getPatientList",
     "/getProcessListById",
     "/getProcessById",
-    //    "/getFormById",
     "/getRecursiveFormById",
     "/getFieldExtension",
     "/getViewByProcessIdRowCount",
@@ -83,18 +123,19 @@ fn prepare_resource_claims(
     user_group: &str,
     queries: &HashMap<&str, &str>
 ) -> Option<(String, String)> {
-    let result = if resource.contains(&"/getFormById".to_lowercase()) {
-        let process_id = get_process_id_from_query(user_id, queries)?;
-        let claim_json =
-            json!({format!("claim-process-id-{}", user_group).to_lowercase().as_str(): [&process_id]
-        });
-        let res = if !claim_json.is_null() {
-            let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
-            Some((format!("/getFormById-{}", user_group).to_lowercase(), claim_token))
-        } else {
-            None
-        };
-        res
+    let resource_uri = RESOURCE_BLACK_LIST.into_iter()
+        .filter(|&&whitelisted| { resource.contains(&whitelisted.to_lowercase()) })
+        .collect::<Vec<_>>()
+        .first()?
+        .to_string();
+
+    let claim_part = resource_uri.split_once('/').map(|(_, post_part)| post_part)?;
+    let process_id = get_process_id_from_query(user_id, queries)?;
+    let claim_json =
+        json!({format!("claim-{}-{}", claim_part, user_group).to_lowercase().as_str(): [&process_id]});
+    let result = if !claim_json.is_null() {
+        let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
+        Some((format!("{}-{}", resource_uri, user_group).to_lowercase(), claim_token))
     } else {
         None
     };

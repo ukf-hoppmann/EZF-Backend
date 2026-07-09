@@ -1,12 +1,37 @@
-//! Authentication helper utilities for building OpenID Connect (OIDC) URLs
-//! and exchanging authorization codes / refresh tokens with Keycloak.
-//!
-//! This module centralizes:
-//! - Resolution of configured OIDC-related endpoints (login, logout, auth, token, config)
-//! - Parsing endpoint URLs into `reqwest::Url`
-//! - Token exchange via the authorization-code grant flow
-//! - Token refresh via the refresh-token grant flow
-
+/// Authentication helper module for OpenID Connect (OIDC) token management and URL handling.
+///
+/// This module provides utilities for interacting with Keycloak OIDC endpoints, including:
+/// - Token exchange for authorization code grant flow
+/// - Token refresh using refresh tokens with support for token rotation
+/// - URL resolution for various OIDC endpoints (login, logout, auth, token, config)
+///
+/// # Token Management
+///
+/// The module handles two primary OAuth2 flows:
+/// - **Authorization Code Flow**: Exchange an authorization code for access and refresh tokens
+/// - **Refresh Flow**: Renew expired access tokens using a stored refresh token
+///
+/// Both flows return a `TokenResponse` containing access tokens, expiration times, and optionally
+/// refresh tokens and ID tokens. When refresh token rotation is enabled in Keycloak, clients
+/// must persist any new refresh tokens returned and discard previous ones.
+///
+/// # URL Resolution
+///
+/// OIDC endpoint URLs are resolved dynamically from the application configuration using the
+/// `getUrl` function, which maps `OIUrlType` variants to their corresponding configuration values.
+/// This allows for flexible deployment configurations without code changes.
+///
+/// # Configuration
+///
+/// The module relies on `MainConfigFactory` to access runtime configuration including:
+/// - Keycloak base URL and realm
+/// - Client ID and secret credentials
+/// - Endpoint paths for various OIDC operations
+///
+/// # Network Handling
+///
+/// All async token operations return `Result<TokenResponse, NetworkResponse>` where failures
+/// are wrapped in the `NetworkResponse` error type for standardized API error handling.
 pub(crate) mod AuthHelper {
     use crate::{
         ApiHelper::RequestGuards::{
@@ -23,12 +48,6 @@ pub(crate) mod AuthHelper {
     use std::{ path::PathBuf, str::FromStr };
     use Infrastructure::MainSetup::MainConfigFactory;
 
-    /// Token payload returned by the OIDC token endpoint.
-    ///
-    /// Keycloak returns this shape for both `authorization_code` and
-    /// `refresh_token` grant requests. When refresh token rotation is enabled,
-    /// a refresh response can contain a new `refresh_token`; callers must store
-    /// that new value and discard the previous one.
     #[allow(unused)]
     #[derive(Debug, Clone, Deserialize)]
     pub(crate) struct TokenResponse {
@@ -121,12 +140,6 @@ pub(crate) mod AuthHelper {
         Ok(result)
     }
 
-    /// Refreshes the Keycloak access token by using the backend-held refresh token.
-    ///
-    /// The frontend is not involved in this flow. The request guard can call this
-    /// function when the stored access/id token has expired. If Keycloak returns a
-    /// rotated refresh token, the caller must persist the new refresh token and
-    /// remove the old one from the session store.
     pub(crate) async fn refresh_tokens(
         path: &PathBuf,
         refresh_token: &str,

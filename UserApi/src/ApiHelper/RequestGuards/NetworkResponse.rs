@@ -1,22 +1,32 @@
-/// Standardized HTTP response wrapper for API endpoints.
+/// Represents HTTP network responses with various status codes.
 ///
-/// `NetworkResponse` provides a typed set of common response variants used by
-/// Rocket handlers, each carrying a human-readable payload (`String`) and a
-/// fixed HTTP status code:
+/// This enum encapsulates different HTTP response scenarios and their corresponding status codes.
+/// It implements the `Responder` trait for Rocket, allowing it to be returned directly from route handlers.
+/// It also implements `OpenApiResponderInner` for automatic OpenAPI/Swagger documentation generation.
 ///
-/// - `Ok` → `200 OK`
-/// - `Created` → `201 Created`
-/// - `BadRequest` → `400 Bad Request`
-/// - `Unauthorized` → `401 Unauthorized`
-/// - `NotFound` → `404 Not Found`
-/// - `ProxyRequired` → `407 Proxy Authentication Required`
-/// - `Conflict` → `409 Conflict`
+/// # Variants
 ///
-/// This enum derives `Responder`, allowing it to be returned directly from
-/// route handlers.
+/// * `Ok(String)` - HTTP 200: Successful request with response body
+/// * `Created(String)` - HTTP 201: Resource successfully created with response body
+/// * `BadRequest(String)` - HTTP 400: Client request is invalid or malformed
+/// * `Unauthorized(String)` - HTTP 401: Authentication is required or has failed
+/// * `PaymentRequired(String)` - HTTP 402: Payment is required to access the resource
+/// * `Forbidden(String)` - HTTP 403: Server refuses to fulfill an authorized request
+/// * `NotFound(String)` - HTTP 404: Requested resource could not be found
+/// * `ProxyRequired(String)` - HTTP 407: Proxy authentication is required
+/// * `Conflict(String)` - HTTP 409: Request conflicts with current server state
 ///
-/// OpenAPI integration is provided via `OpenApiResponderInner`; currently,
-/// `responses` returns a default (empty) `Responses` object.
+/// # Example
+///
+/// ```ignore
+/// #[get("/users/<id>")]
+/// pub fn get_user(id: u32) -> NetworkResponse {
+///     match find_user(id) {
+///         Some(user) => NetworkResponse::Ok(user.to_json()),
+///         None => NetworkResponse::NotFound("User not found".to_string()),
+///     }
+/// }
+/// ```
 use rocket::response::Responder;
 use rocket_okapi::{
     okapi::openapi3::Responses,
@@ -30,6 +40,8 @@ pub enum NetworkResponse {
     #[response(status = 201)] Created(String),
     #[response(status = 400)] BadRequest(String),
     #[response(status = 401)] Unauthorized(String),
+    #[response(status = 402)] PaymentRequired(String),
+    #[response(status = 403)] Forbidden(String),
     #[response(status = 404)] NotFound(String),
     #[response(status = 407)] ProxyRequired(String),
     #[response(status = 409)] Conflict(String),

@@ -1,63 +1,54 @@
-/// # RequestGuards Module
+/// Module for request guards and authentication/authorization helpers.
 ///
-/// This module provides HTTP request guard utilities for the API, including authentication,
-/// authorization, and network response handling.
+/// This module provides functionality for handling API authentication, authorization,
+/// and HTTP requests to OpenID Connect (OI) endpoints. It includes support for:
 ///
-/// ## Features
+/// - User group management (MV, Onco, HumGen)
+/// - Authentication error handling
+/// - Authorization scopes (Read, Write, Delete)
+/// - HTTP responses with serialization support
+/// - OpenID Connect URL types and API URL function callers
+/// - Async and sync HTTP POST and GET operations to OI endpoints with secure connections
 ///
-/// - **Conditional Authentication**: Login-required features can be enabled via the `login_required` feature flag
-/// - **OpenID/OAuth Integration**: Support for OpenID Connect endpoints (login, logout, auth, token URLs)
-/// - **Secure HTTP Communication**: Integration with `SecureHttpFactory` for POST and GET requests
-/// - **Generic Deserialization**: Type-safe JSON response parsing
+/// # Features
 ///
-/// ## Modules
+/// Most authentication and authorization components are gated behind the `login_required` feature flag.
 ///
-/// - `ApiKey` - API key authentication (requires `login_required` feature)
-/// - `AuthenticateToken` - Token-based authentication (requires `login_required` feature)
-/// - `AuthenticateManager` - Authentication management (requires `login_required` feature)
-/// - `NetworkResponse` - HTTP response handling
-/// - `Redirector` - Request redirection logic
-/// - `AuthHelper` - Authentication utilities (requires `login_required` feature)
+/// # Examples
 ///
-/// ## Enums
+/// ```ignore
+/// // Async POST request to OI endpoint
+/// let result: Option<MyResponse> = post_oi_endpoint(
+///     &path,
+///     &url_encoded_data,
+///     &header,
+///     &auth_header,
+///     &auth,
+///     &endpoint
+/// ).await;
 ///
-/// ### `OIUrlType`
-/// OpenID endpoint URL types for authentication flows.
+/// // Sync wrapper for POST request
+/// let result: Option<MyResponse> = sync_post_oi_endpoint(
+///     &path,
+///     &url_encoded_data,
+///     &header,
+///     &auth_header,
+///     &auth,
+///     &endpoint
+/// );
 ///
-/// ### `ApiUrlFunctionCaller`
-/// API function caller identifiers for version management.
+/// // Async GET request to OI endpoint
+/// let result: Option<MyResponse> = get_oi_endpoint(
+///     &path,
+///     &header,
+///     &auth_header,
+///     &endpoint
+/// ).await;
+/// ```
 ///
-/// ## Functions
+/// # Security
 ///
-/// ### `post_oi_endpoint<T>`
-/// Sends an asynchronous POST request to an OpenID endpoint with authentication.
-///
-/// **Parameters:**
-/// - `path` - File path to configuration
-/// - `url_encoded_data` - URL-encoded request payload
-/// - `header` - HTTP header value
-/// - `token` - Authentication token
-/// - `auth` - Authorization credentials
-/// - `endpoint` - Target endpoint URL
-///
-/// **Returns:** `Option<T>` - Deserialized response or `None` if request fails
-///
-/// ### `sync_post_oi_endpoint<T>`
-/// Synchronous wrapper for `post_oi_endpoint`.
-///
-/// ### `get_oi_endpoint<T>`
-/// Sends an asynchronous GET request to an OpenID endpoint with authentication.
-///
-/// **Parameters:**
-/// - `path` - File path to configuration
-/// - `header` - HTTP header value
-/// - `token` - Authentication token
-/// - `endpoint` - Target endpoint URL
-///
-/// **Returns:** `Option<T>` - Deserialized response or `None` if request fails
-///
-/// ### `sync_get_oi_endpoint<T>`
-/// Synchronous wrapper for `get_oi_endpoint`.
+/// HTTP operations support self-signed certificates and can be configured with timeouts and silent modes.
 use std::path::PathBuf;
 use Common::Net::SecureHttp::SecureHttpFactory;
 use serde::Deserialize;

@@ -1,3 +1,37 @@
+/// Handles user authentication via LDAP/Keycloak tokens extracted from session cookies.
+///
+/// This module provides the `AuthenticateToken` struct and request guard implementation
+/// for extracting and validating user authentication data from HTTP requests.
+///
+/// # Authentication Flow
+///
+/// The authentication process follows these steps:
+///
+/// 1. Extracts the session token from the `SID_TOKEN` cookie
+/// 2. Decodes the LDAP token using the Keycloak public key
+/// 3. Validates user groups against configured group requirements
+/// 4. If token is expired, attempts server-side token refresh
+/// 5. Returns authenticated user data or appropriate authentication error
+///
+/// # Token Validation
+///
+/// - **JWT Decoding**: Uses `UserAuthManager::decoder()` to validate token signatures
+/// - **Group Validation**: Ensures user belongs to at least one required group
+/// - **Expiration Handling**: Automatically attempts refresh on expired tokens
+/// - **Error Mapping**: Converts JWT errors to appropriate `AuthError` variants
+///
+/// # OpenAPI Integration
+///
+/// When the "login_required" feature is enabled, the struct implements `OpenApiFromRequest`
+/// to exclude the authentication token from generated OpenAPI documentation headers.
+///
+/// # Rocket Integration
+///
+/// Implements `FromRequest` to enable use as a request guard in Rocket handlers.
+/// Returns appropriate HTTP status codes:
+/// - `200 OK`: Successful authentication
+/// - `401 Unauthorized`: Missing or invalid token
+/// - `403 Forbidden`: User lacks required group membership
 use crate::ApiHelper::RequestGuards::{
     AuthError,
     AuthenticateManager::{ getKeycloakTokenData, normalize_group_name },
@@ -26,11 +60,6 @@ pub struct AuthenticateToken {
     pub given_name: String,
     pub family_name: String,
     pub ldap_token: String,
-
-    /// User groups are read from the validated Keycloak access token.
-    ///
-    /// Keycloak must expose the group membership through a protocol mapper,
-    /// for example with token claim name `groups` and "Add to access token" enabled.
     pub groups: Vec<String>,
 }
 

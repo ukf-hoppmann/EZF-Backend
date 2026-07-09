@@ -1,40 +1,56 @@
-//! Authentication and authorization helper for OIDC/LDAP-based manager login flows.
-//!
-//! # Overview
-//! This module implements an `IAuthorize`-based authentication manager that:
-//! - Loads OpenID configuration from a configured endpoint.
-//! - Extracts and stores the OIDC public key used for JWT verification.
-//! - Exchanges an incoming Keycloak token for an LDAP/OIDC token payload.
-//! - Decodes and validates the returned `id_token`.
-//! - Builds user identity data (`UserCore`, identifier, first/last name) from JWT claims.
-//! - Verifies group membership based on configured claim keys.
-//! - Persists authenticated users via API call.
-//! - Issues a login cookie (`KC_TOKEN`) with configured security attributes.
-//! - Tracks access, refresh, and ID-token mappings in an in-memory token store.
-//! - Refreshes Keycloak access tokens server-side when a request guard detects expiry.
-//!
-//! # Main Components
-//! - `LdapToken`: Deserializable representation of token response fields.
-//! - `AuthenticateManager`: Internal stateful manager containing OIDC config, public key,
-//!   and in-memory token mapping.
-//! - `AuthenticateTokenFactory`: Thread-safe singleton access wrapper exposing authentication,
-//!   logout, and token lookup operations.
-//!
-//! # Behavior Notes
-//! - User/group claim extraction relies on configured semicolon-separated claim key lists.
-//! - Token mappings are stored in-memory and scoped to process lifetime.
-//! - Refresh tokens are never exposed to the frontend; only the opaque session cookie is used by the browser.
-//! - Cookie expiration is derived from current UTC time plus configured TTL.
-//! - Several claim/config lookups use `unwrap()` and assume presence/shape correctness.
-//!   Invalid or missing data may cause runtime panics unless upstream validation guarantees them.
-//!
-//! # Thread Safety
-//! `AuthenticateTokenFactory` uses `OnceLock` + `Mutex<AuthenticateManager>` to provide
-//! synchronized singleton access across requests.
-//!
-//! # Logging
-//! Successful login, authorization failures, and JWT decoding issues are logged through
-//! the shared logging utility.
+/// # Authentication Manager Module
+///
+/// Handles JWT token validation, user authentication, and session management for OpenID Connect (OIDC)
+/// and Keycloak integration. This module provides secure token storage, refresh token handling, and user
+/// group validation.
+///
+/// ## Key Components
+///
+/// ### Structs
+///
+/// - `LdapToken`: Deserializes LDAP/Keycloak token responses containing access tokens, refresh tokens,
+///   and expiration information.
+/// - `AuthenticateManager`: Core authentication manager maintaining token storage and OIDC configuration.
+/// - `StoredToken`: Encapsulates stored authentication tokens including resource info, ID tokens,
+///   access tokens, and expiration timestamps.
+/// - `RefreshTokenContext`: Contains refresh token and its expiration information for token renewal.
+///
+/// ### Helper Functions
+///
+/// - `expires_at_from_now()`: Calculates absolute expiration timestamp from relative seconds.
+/// - `configured_group_claim()`: Extracts the configured group claim name from user preferences.
+/// - `string_values_from_claim()`: Converts JWT claims (array or string) to string vector.
+/// - `keycloak_claims_value_to_hashmap()`: Converts Keycloak claims (JSON object or string) to HashMap.
+/// - `json_value_type()`: Returns string representation of JSON value type.
+/// - `normalize_group_name()`: Normalizes user group names by trimming and lowercasing.
+/// - `getKeycloakTokenData()`: Extracts and decodes JWT claims from Keycloak token payload.
+///
+/// ## IAuthorize Implementation
+///
+/// Implements trait methods for extracting user information from JWT tokens:
+/// - `GetSid()`: Extracts session ID from token
+/// - `CreateUserObject()`: Creates UserCore JSON from token claims
+/// - `CreateIdentifier()`: Generates user identifier
+/// - `HasValidUserGroup()`: Validates user membership in allowed groups
+/// - `saveOiPublicKey()`: Retrieves and stores OIDC public key
+///
+/// ## AuthenticateTokenFactory Module
+///
+/// Singleton factory providing thread-safe access to AuthenticateManager for:
+/// - User authentication with token creation
+/// - Token refresh with validation
+/// - Token removal and logout operations
+/// - User information extraction
+/// - Public key retrieval
+///
+/// ## Security Features
+///
+/// - Thread-safe singleton pattern using `OnceLock<Mutex<>>`
+/// - JWT signature validation with RS256 algorithm
+/// - Token expiration checking and enforcement
+/// - User group authorization validation
+/// - Secure cookie configuration (HttpOnly, Secure, SameSite)
+/// - Session token management with refresh capabilities
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::{ Algorithm, Header, TokenData };

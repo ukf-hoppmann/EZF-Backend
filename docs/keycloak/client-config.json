@@ -57,7 +57,7 @@
       "config": {
         "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77|92817F75-5D2A-4664-8F66-AD150476E37B)",
         "targetContextAttributes": "true",
-        "targetClaim": "claim-process-id-onco"
+        "targetClaim": "claim-getformbyid-onco"
       }
     },
     {
@@ -67,9 +67,9 @@
       "logic": "POSITIVE",
       "decisionStrategy": "UNANIMOUS",
       "config": {
-        "targetContextAttributes": "true",
         "pattern": "(7D920F0B-D95A-4FFC-BB22-DE31FCE0AD12)",
-        "targetClaim": "claim-process-id-humgen"
+        "targetContextAttributes": "true",
+        "targetClaim": "claim-getformbyid-humgen"
       }
     },
     {
