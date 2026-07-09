@@ -1,16 +1,40 @@
-/// Represents a log entry sent from the UX (user experience) layer.
+/// A logging utility module for the REST API that provides authentication and user authorization logging.
 ///
-/// # Fields
-/// - `logObject`: An optional JSON value containing additional log details.
-/// - `logLevel`: The severity level of the log (e.g., "info", "error").
-/// - `element`: An optional string identifying the UI element involved.
-/// - `action`: An optional string describing the action performed.
-/// - `message`: An optional message providing further context.
+/// This module contains structures and functions for logging user authentication events and API access.
+///
+/// # Structures
+///
+/// - [`LogFromUx`]: A serializable structure representing log data originating from the user interface,
+///   containing optional log objects, log levels, element identifiers, actions, and messages.
+///
+/// # Functions
+///
+/// - [`LogAuthorizedUser`]: Logs successful user authorization for an API function.
+///   Requires the `login_required` feature. Logs the user identifier and authorized user details
+///   with ANSI red color formatting.
+///
+/// - [`LogNotAuthorizedUser`]: Logs failed user authorization attempts for an API function.
+///   Requires the `login_required` feature. Logs the user identifier and unauthorized user details
+///   with warning level and ANSI red color formatting.
+///
+/// # Features
+///
+/// - `login_required`: Enables authentication-related logging functions and imports.
+///
+/// # Note
+///
+/// All logging functions utilize the Common logging infrastructure with Debug and Info/Warn level filters.
+/// User information in logs is formatted with ANSI escape codes for terminal color output.
+#[allow(non_snake_case)]
 pub mod ApiDef;
+
+pub(crate) mod auth;
+pub(crate) mod handlers;
+pub(crate) mod query;
+pub(crate) mod response;
 
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-
 #[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 
@@ -24,6 +48,7 @@ pub struct LogFromUx {
 }
 
 #[cfg(feature = "login_required")]
+#[allow(non_snake_case)]
 pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
     Common::Logging::Logger::Log::Dump(
         "User identifier {} for api function '{}' determined ...",
@@ -41,6 +66,7 @@ pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken)
 }
 
 #[cfg(feature = "login_required")]
+#[allow(non_snake_case)]
 pub(crate) fn LogNotAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
     Common::Logging::Logger::Log::Dump(
         "User identifier {} for api function '{}' not determined ...",

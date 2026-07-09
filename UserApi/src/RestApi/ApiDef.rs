@@ -1,99 +1,72 @@
-//! REST API route definitions for the User API, implemented with Rocket and `rocket_okapi`.
-//!
-//! # Overview
-//! This module exposes read/query and persist endpoints for:
-//! - patients
-//! - processes (template and non-template)
-//! - forms (including recursive forms)
-//! - field extensions
-//! - views by process
-//! - authentication/login/logout helpers
-//! - UX log persistence
-//!
-//! Most endpoints are implemented in two variants controlled by feature flags:
-//! - `login_required`: requires authentication guards and uses the authenticated user identity.
-//! - `no_login_required`: skips auth and uses `MainConfigFactory::getConfig().systemuser`.
-//!
-//! # Authentication and session flow
-//! In `login_required` mode, the module supports an OIDC-style flow:
-//! - `/login` builds and redirects to authorization URL.
-//! - `/redirect` handles auth callback, exchanges code for tokens, creates session cookie, then redirects.
-//! - `/getLoginUrl`, `/getLogoutUrl`, `/getlogout`, `/logout` provide login/logout utility routes.
-//!
-//! # Test redirect routes
-//! Several `*Test` endpoints exist to redirect to the corresponding non-test route while passing
-//! URL-encoded query content via `query=...`. The helper functions:
-//! - strip the `Test` suffix from function names,
-//! - preserve/encode test query input,
-//! - redirect to configured `baseUrlExtension`.
-//!
-//! # Query handling and validation
-//! Query values are parsed from raw URI query strings via helper functions.
-//! Common validations include:
-//! - mandatory parameter checks (`template`, `pid`, `fid`, etc.),
-//! - boolean parsing (`template`, `includeinactives`),
-//! - table restriction checks (currently only `patients` for table-validated operations).
-//!
-//! Invalid/missing inputs return `NetworkResponse::BadRequest`.
-//!
-//! # Read/query endpoints
-//! Query endpoints typically return `Result<Json<Option<T>>, NetworkResponse>` where:
-//! - `Some(data)` indicates successful retrieval,
-//! - `None` indicates underlying processing returned an error/empty fallback path,
-//! - `Err(NetworkResponse)` indicates request/authorization/validation failure.
-//!
-//! Main read capabilities include:
-//! - row counts (`getTableRowCount`, `getViewByProcessIdRowCount`),
-//! - patient listing,
-//! - process listing/by-id (template and process-value modes),
-//! - form by id,
-//! - recursive form retrieval,
-//! - field extension retrieval,
-//! - views by process id.
-//!
-//! # Persist endpoints
-//! Persist operations accept JSON payloads and return `Json<Option<ErrorData>>`:
-//! - `persistProcessTemplate` imports template JSON,
-//! - `persistProcessForm` stores process form data,
-//! - `persistRecursiveProcessForm` stores recursive child form data,
-//! - `persistPatient` stores patient data,
-//! - `persistLogFromUi` stores/logs UX interaction messages.
-//!
-//! Persist wrappers (`WrapupProcess`, `WrapupRecursiveProcess`, `WrapupPatient`) are unpacked and
-//! delegated to `processPersist*` functions. Processing errors are normalized into `ErrorData`.
-//!
-//! # Logging
-//! The module logs:
-//! - authorized user access per route (in auth mode),
-//! - query parameter payloads for debugging,
-//! - UX interaction details with level mapping and fallback behavior for unknown levels.
-//!
-//! # Notes
-//! - `all_options` provides catch-all `OPTIONS` handling.
-//! - `/version` executes backend service with `-V` and returns stdout as version string.
-//! - OpenAPI exposure is selective (`openapi(skip = true)` on internal/helper-style routes).
+/// API definition module for the EZF Backend REST API.
+///
+/// This module defines all REST API endpoints for the EZF (Electronic Health Record) system,
+/// including authentication, patient management, process handling, and form operations.
+///
+/// # Features
+///
+/// The module supports two authentication modes via feature flags:
+/// - `login_required`: Endpoints require Keycloak OIDC authentication
+/// - `no_login_required`: Endpoints are publicly accessible with a system user
+///
+/// # OIDC Configuration
+///
+/// The [`OidcConfig`] struct holds Keycloak configuration parameters including base URL,
+/// realm, client credentials, and redirect URI for OpenID Connect flow.
+///
+/// # Authentication Flow
+///
+/// 1. User initiates login via `/login` endpoint
+/// 2. Redirected to Keycloak authorization endpoint
+/// 3. User grants consent and is redirected to `/redirect` with authorization code
+/// 4. Backend exchanges code for tokens via Keycloak token endpoint
+/// 5. Session cookie is created and user is redirected to the application
+///
+/// # Endpoint Categories
+///
+/// ## Authentication Endpoints
+/// - `GET /login` - Initiates OIDC login flow
+/// - `GET /redirect` - Handles Keycloak redirect with authorization code
+/// - `GET /logout` - Logs out user and clears session
+/// - `GET /getLoginUrl` - Retrieves login URL
+/// - `GET /getLogoutUrl` - Retrieves logout URL
+/// - `GET /version` - Returns backend version
+///
+/// ## Data Query Endpoints
+/// - `GET /getTableRowCount` - Gets row count for a table
+/// - `GET /getPatientList` - Retrieves list of patients
+/// - `GET /getProcessListById` - Gets processes by ID
+/// - `GET /getProcessById` - Gets specific process details
+/// - `GET /getFormById` - Retrieves form by ID
+/// - `GET /getRecursiveFormById` - Gets nested forms
+/// - `GET /getFieldExtension` - Gets field extension data
+/// - `GET /getViewByProcessId` - Gets process views
+///
+/// ## Data Persistence Endpoints
+/// - `POST /persistLogFromUi` - Logs UI events
+/// - `POST /persistProcessTemplate` - Saves process templates
+/// - `POST /persistProcessForm` - Saves process forms
+/// - `POST /persistRecursiveProcessForm` - Saves nested process forms
+/// - `POST /persistPatient` - Saves patient data
+///
+/// ## Test Endpoints
+/// Test variants (suffixed with "Test") redirect to their corresponding production endpoints
+/// with test parameters passed via query string.
+///
+/// # Authorization
+///
+/// - Protected endpoints validate OIDC tokens via [`AuthorizeToken`] guard
+/// - Permission checks are performed on sensitive endpoints like form operations
+/// - Authorized actions are logged with user information
+///
+/// # Error Handling
+///
+/// All endpoints return [`NetworkResponse`] errors for authentication failures,
+/// validation errors, or data access issues.
 #[cfg(feature = "login_required")]
-use crate::{ ApiHelper::RequestGuards::{ AuthorizeToken::AuthorizeToken } };
+use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::{
     ApiHelper::{
-        ApiCalls::{
-            getProcessListByTemplate,
-            processGetFieldExtension,
-            processGetFormByFormId,
-            processGetPatientCount,
-            processGetPatientList,
-            processGetProcessById,
-            processGetProcessListByPatientId,
-            processGetRecursiveFormByFormId,
-            processGetTemplateForm,
-            processGetTemplateProcess,
-            processGetViewByProcessId,
-            processGetViewByProcessIdRowCount,
-            processImporter,
-            processPersistPatient,
-            processPersistProcessForm,
-            processPersistRecursiveProcessForm,
-        },
         EntityWrapper::{
             WrapupPatient::WrapupPatient,
             WrapupProcess::WrapupProcess,
@@ -101,52 +74,30 @@ use crate::{
         },
         RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
-    RestApi::LogFromUx,
+    RestApi::{ LogFromUx, auth::is_authorized, handlers, query::QuerySearch },
 };
-use rocket::{ get, options, post, serde::json::Json };
-use rocket_okapi::openapi;
-use schemars::JsonSchema;
-use std::process::Command;
-use Common::{
-    Database::{ UriExtensionQueryKey, UriQueryKey },
-    Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
-    Logging::Logger::Log,
-    Net::{ getUrlQueryValueByKey, getUrlQueryValueByKeySeperatly },
-};
+use Common::Helper::Functions::to_static_str;
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
     FormCore::Form,
     PatientCore::PatientCore,
-    PersistCore::PersistData,
     ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
-use Infrastructure::{
-    Datasource::{
-        NO_RECURSIVE_VALUE,
-        NO_STEP_NEXT_RECURSIVE_VALUE,
-        RECURSIVE_VALUE,
-        VerifiedTables,
-    },
-    MainSetup::MainConfigFactory,
-};
-use rocket::form::{ FromForm };
-
-const DEFAULT_INCLUDE_INACTIVES: bool = false;
-
-#[derive(Default, rocket::form::FromForm, JsonSchema)]
-pub struct QuerySearch {
-    pub(crate) testparams: String,
-}
+use Infrastructure::MainSetup::MainConfigFactory;
+use rocket::{ get, options, post, serde::json::Json };
+use rocket::form::FromForm;
+use rocket_okapi::openapi;
+use schemars::JsonSchema;
 
 #[derive(Clone, rocket::form::FromForm, JsonSchema)]
 pub struct OidcConfig {
-    pub keycloak_base: String, // z. B. "https://keycloak.example.com"
-    pub realm: String, // z. B. "myrealm"
-    pub client_id: String, // z. B. "my-rust-backend"
-    pub client_secret: String, // aus Keycloak Client Credentials
-    pub redirect_uri: String, // exakt wie in Keycloak konfiguriert
+    pub keycloak_base: String,
+    pub realm: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: String,
 }
 
 #[derive(Debug, FromForm)]
@@ -159,109 +110,68 @@ pub struct RedirectQuery {
     pub error_description: Option<String>,
 }
 
-fn table_validation(query: &'static str) -> Result<(), NetworkResponse> {
-    let tablename = Common::Net::getUrlQueryValueByKey(
-        query,
-        &Common::Database::UriQueryKey::Table.to_string()
-    );
-
-    let result;
-    if let Some(name) = tablename.as_ref() {
-        let tableResult = name.to_uppercase().parse::<VerifiedTables>();
-        let table = match tableResult {
-            Ok(VerifiedTables::PATIENTS) => Ok(()),
-            _ =>
-                Err(
-                    NetworkResponse::BadRequest(
-                        "'patients' table only is supported for this operation".to_string()
-                    )
-                ),
-        };
-        result = table;
-    } else {
-        result = Err(
-            NetworkResponse::BadRequest("Table name is missing for this operation".to_string())
-        );
-    }
-
-    result
+fn extract_function_name_from_test(function_name: &str) -> &str {
+    const TEST_SUFFIX: &str = "Test";
+    function_name.strip_suffix(TEST_SUFFIX).unwrap_or(function_name)
 }
 
-fn extractFunctionNameFromTest(functionName: &str) -> &str {
-    const TEST: &'static str = "Test";
-    if functionName.ends_with(TEST) {
-        let endIndex = functionName.len() - TEST.len();
-        &functionName[0..endIndex]
-    } else {
-        functionName
-    }
-}
+#[allow(non_snake_case)]
+fn redirectToApiCall(
+    function_name: &str,
+    query: Option<QuerySearch>
+) -> rocket::response::Redirect {
+    let test_query = query.map(|value| value.testparams).unwrap_or_default();
+    let main_config = MainConfigFactory::getConfig();
+    let base_url_extension = main_config.baseUrlExtension.unwrap_or_else(|| "/".to_string());
+    let encoded = urlencoding::encode(to_static_str(test_query));
 
-fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::response::Redirect {
-    let testQuery = match query {
-        Some(x) => Some(x.testparams),
-        None => None,
-    };
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let baseUrlExtension = match mainConfig.baseUrlExtension {
-        Some(baseUrlExtension) => baseUrlExtension,
-        None => "/".to_string(),
-    };
-
-    let encoded = urlencoding::encode(to_static_str(testQuery.unwrap_or_default()));
     rocket::response::Redirect::to(
         format!(
             "{}/{}?query={}",
-            baseUrlExtension,
-            extractFunctionNameFromTest(functionName),
-            encoded.to_string()
+            base_url_extension,
+            extract_function_name_from_test(function_name),
+            encoded
         )
     )
 }
 
-////////////////////////////////////////////////////////////////////////////////////////
+macro_rules! test_redirect_route_login {
+    ($fn_name:ident, $path:literal, $tag:literal) => {
+        #[cfg(feature = "login_required")]
+        #[allow(non_snake_case)]
+        #[function_name::named]
+        #[openapi(tag = $tag)]
+        #[get($path)]
+        pub fn $fn_name(
+            token: Result<AuthorizeToken<'_>, NetworkResponse>,
+            query: Option<QuerySearch>,
+        ) -> Result<rocket::response::Redirect, NetworkResponse> {
+            let _ = token?;
+            Ok(redirectToApiCall(function_name!(), query))
+        }
+    };
+}
+
+macro_rules! test_redirect_route_no_login {
+    ($fn_name:ident, $path:literal, $tag:literal) => {
+        #[cfg(feature = "no_login_required")]
+        #[allow(non_snake_case)]
+        #[function_name::named]
+        #[openapi(tag = $tag)]
+        #[get($path)]
+        pub fn $fn_name(query: Option<QuerySearch>) -> rocket::response::Redirect {
+            redirectToApiCall(function_name!(), query)
+        }
+    };
+}
 
 #[options("/<_..>")]
 pub fn all_options() {}
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/version")]
-pub fn getVersion(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>
-) -> Result<String, NetworkResponse> {
-    let authorized = token?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", authorized.user.user_id), function_name!()]
-    );
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
-    let output = Command::new(backendService)
-        .arg("-V")
-        .output()
-        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
-
-    let version = String::from_utf8(output.stdout).unwrap();
-    Ok(version)
-}
-
-#[cfg(feature = "no_login_required")]
-#[get("/version")]
-pub fn getVersion() -> String {
-    let mainConfig = MainConfigFactory::getConfig();
-    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
-    let output = Command::new(backendService)
-        .arg("-V")
-        .output()
-        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
-
-    let version = String::from_utf8(output.stdout).unwrap();
-    version
+pub fn getVersion() -> Result<String, NetworkResponse> {
+    handlers::read_backend_version()
 }
 
 #[cfg(feature = "login_required")]
@@ -275,18 +185,10 @@ pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) ->
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Redirector {
-    let mainConfig = MainConfigFactory::getConfig();
-    let firstname = "UX";
-    let lastname = "HAS NO LOGIN";
-
-    let url = format!(
-        "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin,
-        &firstname,
-        &lastname
-    );
-
-    Redirector::to(url)
+    let main_config = MainConfigFactory::getConfig();
+    Redirector::to(
+        format!("{}?firstName={}&lastName={}", main_config.redirectafterlogin, "UX", "HAS NO LOGIN")
+    )
 }
 
 #[cfg(feature = "login_required")]
@@ -295,9 +197,7 @@ pub fn getLoginUrl() -> Redirector {
 pub fn getLogoutUrl(
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
+    let _ = crate::RestApi::auth::authenticated_user_id(token.as_ref(), function_name!())?;
     Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
 }
 
@@ -308,26 +208,28 @@ pub fn getLogout(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-    if
-        crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
-            cookies
-        )
-    {
-        Common::Logging::Logger::Log::Dump(
-            "Authorized user {} logged out successfully.",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[
-                &format!(
-                    "\x1b[31m{} ({} {})\x1b[0m",
-                    authorized.user.username,
-                    authorized.user.given_name,
-                    authorized.user.family_name
-                ),
-            ]
-        );
+    let (authorized, _) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        let authorized = token?;
+        if
+            crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
+                cookies
+            )
+        {
+            Common::Logging::Logger::Log::Dump(
+                "Authorized user {} logged out successfully.",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Info,
+                &[
+                    &format!(
+                        "\x1b[31m{} ({} {})\x1b[0m",
+                        authorized.user.username,
+                        authorized.user.given_name,
+                        authorized.user.family_name
+                    ),
+                ]
+            );
+        }
     }
 
     Ok(())
@@ -336,8 +238,7 @@ pub fn getLogout(
 #[cfg(feature = "login_required")]
 #[get("/logout")]
 pub fn logout() -> Redirector {
-    let mainConfig = MainConfigFactory::getConfig();
-    Redirector::to(mainConfig.redirectafterlogin)
+    Redirector::to(MainConfigFactory::getConfig().redirectafterlogin)
 }
 
 #[cfg(feature = "login_required")]
@@ -360,15 +261,17 @@ pub(crate) async fn login(cfg: &rocket::State<OidcConfig>) -> rocket::response::
 #[cfg(feature = "login_required")]
 #[get("/authorizedclient/<firstname>/<lastname>")]
 pub fn authorizedclient(firstname: &str, lastname: &str) -> Result<Redirector, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let url = format!(
-        "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin,
-        firstname,
-        lastname
-    );
-
-    Ok(Redirector::to(url))
+    let main_config = MainConfigFactory::getConfig();
+    Ok(
+        Redirector::to(
+            format!(
+                "{}?firstName={}&lastName={}",
+                main_config.redirectafterlogin,
+                firstname,
+                lastname
+            )
+        )
+    )
 }
 
 #[cfg(feature = "login_required")]
@@ -391,15 +294,13 @@ pub async fn redirect(
             "Missing authorization code. Expected /redirect?code=...".to_string()
         )
     })?;
-
-    let state = query.state.ok_or_else(|| {
+    let state = query.state.ok_or_else(||
         NetworkResponse::BadRequest("Missing state".to_string())
-    })?;
+    )?;
 
-    let mainConfig = MainConfigFactory::getConfig();
-
-    let mut path = std::path::PathBuf::from(getHomeDir());
-    path.push(mainConfig.deploymentlocation);
+    let main_config = MainConfigFactory::getConfig();
+    let mut path = std::path::PathBuf::from(Common::Helper::Functions::getHomeDir());
+    path.push(main_config.deploymentlocation);
 
     let tokens = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::exchange_code_for_tokens(
         &path,
@@ -408,1238 +309,371 @@ pub async fn redirect(
         crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
     ).await?;
 
-    let mut redirectUri = mainConfig.redirectafterlogin;
+    let mut redirect_uri = main_config.redirectafterlogin;
 
-    let redirect = if state == "authentication" {
-        if !tokens.access_token.is_empty() {
-            let mut firstname = "<first name>".to_string();
-            let mut lastname = "<last name>".to_string();
-            let cookie_option =
-                crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
-                    &path,
-                    &tokens.access_token,
-                    tokens.refresh_token.as_ref(),
-                    Some(tokens.expires_in),
-                    tokens.refresh_expires_in,
-                    &mut firstname,
-                    &mut lastname
-                );
+    if state == "authentication" && !tokens.access_token.is_empty() {
+        let mut firstname = "<first name>".to_string();
+        let mut lastname = "<last name>".to_string();
+        let cookie =
+            crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
+                &path,
+                &tokens.access_token,
+                tokens.refresh_token.as_ref(),
+                Some(tokens.expires_in),
+                tokens.refresh_expires_in,
+                &mut firstname,
+                &mut lastname
+            );
 
-            let cookie_value = if let Some(cookie) = cookie_option {
-                Some(cookie)
-            } else {
-                Common::Logging::Logger::Log::Dump(
-                    "Failed to create session cookie for user",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Warn,
-                    &[]
-                );
-                None
-            };
-
-            if cookie_value.is_some() {
-                cookies.add(cookie_value.unwrap());
-
-                let encoded_url = format!(
-                    "{}/{}",
-                    urlencoding::encode(&firstname).to_string(),
-                    urlencoding::encode(&lastname).to_string()
-                );
-
-                redirectUri = format!("{}/{}", mainConfig.loginauthorizedclient, encoded_url);
-            }
+        if let Some(cookie_value) = cookie {
+            cookies.add(cookie_value);
+            let encoded_url = format!(
+                "{}/{}",
+                urlencoding::encode(&firstname),
+                urlencoding::encode(&lastname)
+            );
+            redirect_uri = format!("{}/{}", main_config.loginauthorizedclient, encoded_url);
+        } else {
+            Common::Logging::Logger::Log::Dump(
+                "Failed to create session cookie for user",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Warn,
+                &[]
+            );
         }
+    }
 
-        Redirector::to(redirectUri)
-    } else {
-        Redirector::to(redirectUri)
-    };
-
-    Ok(redirect)
+    Ok(Redirector::to(redirect_uri))
 }
+
+test_redirect_route_login!(
+    getTableRowCountTest,
+    "/getTableRowCountTest?<query..>",
+    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
+);
+test_redirect_route_no_login!(
+    getTableRowCountTest,
+    "/getTableRowCountTest?<query..>",
+    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getTableRowCountTest?<query..>")]
-pub fn getTableRowCountTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getTableRowCountTest?<query..>")]
-pub fn getTableRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Table row count parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_table_row_count(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let userIdent = authorized.user.user_id.clone();
-    let result = processGetPatientCount(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[allow(non_snake_case)]
+#[openapi(skip = true)]
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Table row count parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-
-    let result = processGetPatientCount(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_table_row_count(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getPatientListTest,
+    "/getPatientListTest?<query..>",
+    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
+);
+test_redirect_route_no_login!(
+    getPatientListTest,
+    "/getPatientListTest?<query..>",
+    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getPatientListTest?<query..>")]
-pub fn getPatientListTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getPatientListTest?<query..>")]
-pub fn getPatientListTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
+#[openapi(skip = true)]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Patient list parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_patient_list(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let userIdent = authorized.user.user_id.clone();
-    let result = processGetPatientList(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally]
+#[openapi(skip = true)]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Patient list parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let result = processGetPatientList(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_patient_list(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getProcessListByIdTest,
+    "/getProcessListByIdTest?<query..>",
+    "Query: template=(true/false)[&pid={None/patientId}]"
+);
+test_redirect_route_no_login!(
+    getProcessListByIdTest,
+    "/getProcessListByIdTest?<query..>",
+    "Query: template=(true/false)[&pid={None/patientId}]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
-#[get("/getProcessListByIdTest?<query..>")]
-pub fn getProcessListByIdTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: template=(true/false)[&pid={None/patientId}]")]
-#[get("/getProcessListByIdTest?<query..>")]
-pub fn getProcessListByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Process list parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_process_list_by_id(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
-        let result;
-        let ref userIdent = authorized.user.user_id.clone();
-
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-
-            result = getProcessListByTemplate(userIdent, isIncludeInactives);
-        } else {
-            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
-            })?;
-
-            result = processGetProcessListByPatientId(userIdent, id);
-        }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
     query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Process list parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
-        let result;
-        let mainConfig = MainConfigFactory::getConfig();
-        let ref userIdent = mainConfig.systemuser;
-
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-
-            result = getProcessListByTemplate(userIdent, isIncludeInactives);
-        } else {
-            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing patient ID parameter".to_string())
-            })?;
-
-            result = processGetProcessListByPatientId(userIdent, id);
-        }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_process_list_by_id(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getProcessByIdTest,
+    "/getProcessByIdTest?<query..>",
+    "Query: template=(true/false)&pid={processId/processValueId}"
+);
+test_redirect_route_no_login!(
+    getProcessByIdTest,
+    "/getProcessByIdTest?<query..>",
+    "Query: template=(true/false)&pid={processId/processValueId}"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
-#[get("/getProcessByIdTest?<query..>")]
-pub fn getProcessByIdTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}")]
-#[get("/getProcessByIdTest?<query..>")]
-pub fn getProcessByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Process parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_process_by_id(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
-        let ref userIdent = authorized.user.user_id.clone();
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let result;
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-
-            result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
-            // processId is meant
-        } else {
-            result = processGetProcessById(userIdent, id, false); // processValueId is meant
-        }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, NetworkResponse> {
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Process parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let result;
-        let mainConfig = MainConfigFactory::getConfig();
-        let ref userIdent = mainConfig.systemuser;
-
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-            result = processGetTemplateProcess(userIdent, id, isIncludeInactives);
-            // processId is meant
-        } else {
-            result = processGetProcessById(userIdent, id, false); // processValueId is meant
-        }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_process_by_id(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getFormByIdTest,
+    "/getFormByIdTest?<query..>",
+    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
+);
+test_redirect_route_no_login!(
+    getFormByIdTest,
+    "/getFormByIdTest?<query..>",
+    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
-#[get("/getFormByIdTest?<query..>")]
-pub fn getFormByIdTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")]
-#[get("/getFormByIdTest?<query..>")]
-pub fn getFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getFormById?<query..>")]
 pub fn getFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let authorized = token?;
-    let mut returnData = Json(None);
-
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    if authorized.permission {
-        crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-        if let Some(filter) = query {
-            let uri = to_static_str(filter.to_lowercase());
-
-            let ref isTemplateStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::Template.to_string()
-            ).ok_or_else(|| {
-                NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-            })?;
-
-            let isTemplate = isTemplateStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-                })?;
-
-            let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-                NetworkResponse::BadRequest("Missing ID parameter".to_string())
-            )?;
-
-            let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
-                NetworkResponse::BadRequest("Missing form ID parameter".to_string())
-            )?;
-
-            let result;
-            let ref userIdent = authorized.user.user_id.clone();
-
-            if isTemplate {
-                let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                    uri,
-                    &UriQueryKey::IncludeInactives.to_string()
-                ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-                let isIncludeInactives = isIncludeinactivesStr
-                    .parse::<bool>()
-                    .or_else(|_s| {
-                        Err(
-                            NetworkResponse::BadRequest(
-                                "Wrong include inactives flag value ".to_string()
-                            )
-                        )
-                    })?;
-
-                let ref recursive_pattern = create_recursive_pattern((
-                    NO_RECURSIVE_VALUE,
-                    NO_STEP_NEXT_RECURSIVE_VALUE,
-                ));
-
-                result = processGetTemplateForm(
-                    userIdent,
-                    id,
-                    formId,
-                    isIncludeInactives,
-                    recursive_pattern
-                );
-                // processId is meant
-            } else {
-                let ref recursive_pattern = create_recursive_pattern((
-                    NO_RECURSIVE_VALUE,
-                    NO_STEP_NEXT_RECURSIVE_VALUE,
-                ));
-
-                result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
-                // processValueId is meant
-            }
-
-            returnData = match result {
-                Ok(data) => Json(Some(data)),
-                Err(_) => Json(None),
-            };
-        }
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_form_by_id(&user_id, query)
     } else {
-        crate::RestApi::LogNotAuthorizedUser(function_name!(), &authorized.user);
+        Ok(Json(None))
     }
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getFormById?<query..>")]
 pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkResponse> {
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref isTemplateStr = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::Template.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing template flag parameter".to_string())
-        })?;
-
-        let isTemplate = isTemplateStr
-            .parse::<bool>()
-            .or_else(|_s| {
-                Err(NetworkResponse::BadRequest("Wrong template flag value ".to_string()))
-            })?;
-
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
-        )?;
-
-        let result;
-        let mainConfig = MainConfigFactory::getConfig();
-        let ref userIdent = mainConfig.systemuser;
-
-        if isTemplate {
-            let ref isIncludeinactivesStr = getUrlQueryValueByKey(
-                uri,
-                &UriQueryKey::IncludeInactives.to_string()
-            ).unwrap_or(DEFAULT_INCLUDE_INACTIVES.to_string());
-
-            let isIncludeInactives = isIncludeinactivesStr
-                .parse::<bool>()
-                .or_else(|_s| {
-                    Err(
-                        NetworkResponse::BadRequest(
-                            "Wrong include inactives flag value ".to_string()
-                        )
-                    )
-                })?;
-
-            let ref recursive_pattern = create_recursive_pattern((
-                RECURSIVE_VALUE,
-                NO_STEP_NEXT_RECURSIVE_VALUE,
-            ));
-
-            result = processGetTemplateForm(
-                userIdent,
-                id,
-                formId,
-                isIncludeInactives,
-                recursive_pattern
-            );
-            // processId is meant
-        } else {
-            let ref recursive_pattern = create_recursive_pattern((
-                NO_RECURSIVE_VALUE,
-                NO_STEP_NEXT_RECURSIVE_VALUE,
-            ));
-
-            result = processGetFormByFormId(userIdent, id, formId, false, recursive_pattern);
-            // processValueId is meant
-        }
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_form_by_id(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getRecursiveFormByIdTest,
+    "/getRecursiveFormByIdTest?<query..>",
+    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+);
+test_redirect_route_no_login!(
+    getRecursiveFormByIdTest,
+    "/getRecursiveFormByIdTest?<query..>",
+    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(
-    tag = "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-)]
-#[get("/getRecursiveFormByIdTest?<query..>")]
-pub fn getRecursiveFormByIdTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(
-    tag = "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-)]
-#[get("/getRecursiveFormByIdTest?<query..>")]
-pub fn getRecursiveFormByIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_recursive_form_by_id(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
-        )?;
-
-        let ref parentFormValueId = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::PFvId.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
-        })?;
-
-        let ref childFormValueId = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::CFvId.to_string()
-        ).unwrap_or("*".to_string());
-
-        let result;
-        let ref userIdent = authorized.user.user_id.clone();
-
-        let ref recursive_pattern = create_recursive_pattern((
-            RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-
-        result = processGetRecursiveFormByFormId(
-            userIdent,
-            id,
-            formId,
-            parentFormValueId,
-            childFormValueId,
-            false,
-            recursive_pattern // recursive flag is true for non-template as well since processValueId is supported in both template and non-template forms
-        );
-        // processValueId is meant
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[allow(non_snake_case)]
+#[openapi(skip = true)]
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
     query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref id = getUrlQueryValueByKey(uri, &UriQueryKey::PId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing ID parameter".to_string())
-        )?;
-
-        let ref formId = getUrlQueryValueByKey(uri, &UriQueryKey::FId.to_string()).ok_or_else(||
-            NetworkResponse::BadRequest("Missing form ID parameter".to_string())
-        )?;
-
-        let ref parentFormValueId = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::PFvId.to_string()
-        ).ok_or_else(|| {
-            NetworkResponse::BadRequest("Missing parent value Id parameter".to_string())
-        })?;
-
-        let ref childFormValueId = getUrlQueryValueByKey(
-            uri,
-            &UriQueryKey::CFvId.to_string()
-        ).unwrap_or("*".to_string());
-
-        let result;
-        let mainConfig = MainConfigFactory::getConfig();
-        let ref userIdent = mainConfig.systemuser;
-
-        let ref recursive_pattern = create_recursive_pattern((
-            RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-
-        result = processGetRecursiveFormByFormId(
-            userIdent,
-            id,
-            formId,
-            parentFormValueId,
-            childFormValueId,
-            false,
-            recursive_pattern
-        );
-
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_recursive_form_by_id(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getFieldExtensionTest,
+    "/getFieldExtensionTest?<query..>",
+    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+);
+test_redirect_route_no_login!(
+    getFieldExtensionTest,
+    "/getFieldExtensionTest?<query..>",
+    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(
-    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-)]
-#[get("/getFieldExtensionTest?<query..>")]
-pub fn getFieldExtensionTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(
-    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-)]
-#[get("/getFieldExtensionTest?<query..>")]
-pub fn getFieldExtensionTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getFieldExtension?<query..>")]
 pub fn getFieldExtension(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Field extension parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_field_extension(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref form_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::FormId.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing form id parameter".to_string()))?;
-
-        let ref field_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::FieldId.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
-
-        let ref option_names = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::OptionNames.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing option name parameter".to_string()))?;
-
-        let value = getUrlQueryValueByKeySeperatly(
-            &filter,
-            &UriExtensionQueryKey::Value.to_string()
-        );
-
-        let process_value_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::ProcessValueId.to_string()
-        );
-
-        let userIdent = authorized.user.user_id.clone();
-        let result = processGetFieldExtension(
-            &userIdent,
-            form_id,
-            field_id,
-            option_names,
-            value.as_ref(),
-            process_value_id.as_ref()
-        );
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getFieldExtension?<query..>")]
 pub fn getFieldExtension(
     query: Option<String>
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    if query.is_some() {
-        Common::Logging::Logger::Log::Dump(
-            "Field extension parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mut returnData = Json(None);
-
-    if let Some(filter) = query {
-        let uri = to_static_str(filter.to_lowercase());
-
-        let ref form_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::FormId.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing form id parameter".to_string()))?;
-
-        let ref field_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::FieldId.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
-
-        let ref option_names = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::OptionNames.to_string()
-        ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
-
-        let value = getUrlQueryValueByKeySeperatly(
-            &filter,
-            &UriExtensionQueryKey::Value.to_string()
-        );
-
-        let process_value_id = getUrlQueryValueByKey(
-            uri,
-            &UriExtensionQueryKey::ProcessValueId.to_string()
-        );
-
-        let mainConfig = MainConfigFactory::getConfig();
-        let userIdent = mainConfig.systemuser;
-        let result = processGetFieldExtension(
-            &userIdent,
-            form_id,
-            field_id,
-            option_names,
-            value.as_ref(),
-            process_value_id.as_ref()
-        );
-        returnData = match result {
-            Ok(data) => Json(Some(data)),
-            Err(_) => Json(None),
-        };
-    }
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_field_extension(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getViewByProcessIdRowCountTest,
+    "/getViewByProcessIdRowCountTest?<query..>",
+    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+);
+test_redirect_route_no_login!(
+    getViewByProcessIdRowCountTest,
+    "/getViewByProcessIdRowCountTest?<query..>",
+    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getViewByProcessIdRowCountTest?<query..>")]
-pub fn getViewByProcessIdRowCountTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getViewByProcessIdRowCountTest?<query..>")]
-pub fn getViewByProcessIdRowCountTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Table row count parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_view_by_process_id_row_count(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let userIdent = authorized.user.user_id.clone();
-    let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Table row count parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let result = processGetViewByProcessIdRowCount(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_view_by_process_id_row_count(&user_id, query)
 }
+
+test_redirect_route_login!(
+    getViewByProcessIdTest,
+    "/getViewByProcessIdTest?<query..>",
+    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+);
+test_redirect_route_no_login!(
+    getViewByProcessIdTest,
+    "/getViewByProcessIdTest?<query..>",
+    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+);
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
-#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getViewByProcessIdTest?<query..>")]
-pub fn getViewByProcessIdTest(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<QuerySearch>
-) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let _ = token?;
-    Ok(redirectToApiCall(function_name!(), query))
-}
-
-#[cfg(feature = "no_login_required")]
-#[function_name::named]
-#[openapi(tag = "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]")]
-#[get("/getViewByProcessIdTest?<query..>")]
-pub fn getViewByProcessIdTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
-    redirectToApiCall(function_name!(), query)
-}
-
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::get_view_by_process_id(&user_id, query)
+    } else {
+        Ok(Json(None))
     }
-
-    let userIdent = authorized.user.user_id.clone();
-    let result = processGetViewByProcessId(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        //Ok(data) => Json(Some(data.first().unwrap().clone())), GKO
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
 }
 
 #[cfg(feature = "no_login_required")]
-#[openapi(skip = true)] // This function is not documented in the OpenAPI spec, but is used internally
+#[openapi(skip = true)]
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
     query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    //) -> Result<Json<Option<ViewByProcess>>, NetworkResponse> { GKO
-
-    if query.is_some() {
-        table_validation(to_static_str(query.as_ref().unwrap().clone()))?;
-        Common::Logging::Logger::Log::Dump(
-            "Form parameter setting: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&query.as_ref().unwrap()]
-        );
-    }
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let result = processGetViewByProcessId(&userIdent, query.as_ref());
-    let returnData = match result {
-        Ok(data) => Json(Some(data)),
-        //Ok(data) => Json(Some(data.first().unwrap().clone())), GKO
-        Err(_) => Json(None),
-    };
-
-    Ok(returnData)
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::get_view_by_process_id(&user_id, query)
 }
-
-//////////////////////
-//// persist endpoints
-///
 
 #[cfg(feature = "login_required")]
 #[function_name::named]
@@ -1649,167 +683,26 @@ pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    let logObjects = &message.0;
-
-    let mut levelFilter = match Log::GetLevel(&logObjects.logLevel.to_lowercase()) {
-        Some(levelFilter) => levelFilter,
-        None => log::LevelFilter::Off,
-    };
-
-    if levelFilter == log::LevelFilter::Off {
-        levelFilter = log::LevelFilter::Error;
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-            levelFilter,
-            &[&format!("Wrong log level: {}", &logObjects.logLevel)]
+    let (permitted, _) = is_authorized(token.as_ref(), function_name!())?;
+    if permitted {
+        let authorized = token?;
+        let user_prefix = format!(
+            "\x1b[31m{} ({} {})\x1b[0m",
+            authorized.user.username,
+            authorized.user.given_name,
+            authorized.user.family_name
         );
+        handlers::persist_log_from_ui(message, Some(user_prefix))
     } else {
-        if logObjects.action.is_some() {
-            let logMessage = format!(
-                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Action: \x1b[33m{}\x1b[0m",
-                authorized.user.username,
-                authorized.user.given_name,
-                authorized.user.family_name,
-                logObjects.action.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.element.is_some() {
-            let logMessage = format!(
-                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Element: \x1b[33m{}\x1b[0m",
-                authorized.user.username,
-                authorized.user.given_name,
-                authorized.user.family_name,
-                logObjects.element.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.message.is_some() {
-            let logMessage = format!(
-                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Message: \x1b[33m{}\x1b[0m",
-                authorized.user.username,
-                authorized.user.given_name,
-                authorized.user.family_name,
-                logObjects.message.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.logObject.is_some() {
-            let logMessage = format!(
-                "\x1b[34mUX interaction by user\x1b[0m \x1b[31m{} ({} {})\x1b[0m - Object: \x1b[33m{}\x1b[0m",
-                authorized.user.username,
-                authorized.user.given_name,
-                authorized.user.family_name,
-                logObjects.logObject.as_ref().unwrap().to_string()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
+        Ok(())
     }
-
-    Ok(())
 }
 
 #[cfg(feature = "no_login_required")]
 #[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
-    let logObjects = &message.0;
-
-    let mut levelFilter = match Log::GetLevel(&logObjects.logLevel.to_lowercase()) {
-        Some(levelFilter) => levelFilter,
-        None => log::LevelFilter::Off,
-    };
-
-    if levelFilter == log::LevelFilter::Off {
-        levelFilter = log::LevelFilter::Error;
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-            levelFilter,
-            &[&format!("Wrong log level: {}", &logObjects.logLevel)]
-        );
-    } else {
-        if logObjects.action.is_some() {
-            let logMessage = format!(
-                "Action: \x1b[33m{}\x1b[0m",
-                logObjects.action.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.element.is_some() {
-            let logMessage = format!(
-                "Element: \x1b[33m{}\x1b[0m",
-                logObjects.element.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.message.is_some() {
-            let logMessage = format!(
-                "Message: \x1b[33m{}\x1b[0m",
-                logObjects.message.as_ref().unwrap()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-
-        if logObjects.logObject.is_some() {
-            let logMessage = format!(
-                "Object: \x1b[33m{}\x1b[0m",
-                logObjects.logObject.as_ref().unwrap().to_string()
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-                levelFilter,
-                &[&logMessage]
-            );
-        }
-    }
-
-    Ok(())
+    handlers::persist_log_from_ui(message, None)
 }
 
 #[cfg(feature = "login_required")]
@@ -1820,27 +713,12 @@ pub fn persistProcessTemplate(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    let userIdent = authorized.user.user_id.clone();
-    let valueResult = serde_json::from_str(&template.to_string());
-    let result = match valueResult {
-        Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
-        Err(e) =>
-            Some(
-                ErrorData::new(
-                    &format!(
-                        "{} on {}.",
-                        "Failed to load file into database",
-                        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC").to_string()
-                    ),
-                    Some(&e.to_string())
-                )
-            ),
-    };
-
-    Ok(Json(result))
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::persist_process_template(&user_id, template)
+    } else {
+        Ok(Json(None))
+    }
 }
 
 #[cfg(feature = "no_login_required")]
@@ -1849,25 +727,8 @@ pub fn persistProcessTemplate(
 pub fn persistProcessTemplate(
     template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let valueResult = serde_json::from_str(&template.to_string());
-    let result = match valueResult {
-        Ok(value) => processImporter(&userIdent, &value, true), // loads the template into database
-        Err(e) =>
-            Some(
-                ErrorData::new(
-                    &format!(
-                        "{} on {}.",
-                        "Failed to load file into database",
-                        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC").to_string()
-                    ),
-                    Some(&e.to_string())
-                )
-            ),
-    };
-
-    Ok(Json(result))
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::persist_process_template(&user_id, template)
 }
 
 #[cfg(feature = "login_required")]
@@ -1878,32 +739,12 @@ pub fn persistProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    let userIdent = authorized.user.user_id.clone();
-    let data: WrapupProcess = process.into_inner();
-    let result = processPersistProcessForm(
-        &userIdent,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.processForm
-    );
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::persist_process_form(&user_id, process)
     } else {
-        value = result.ok().unwrap();
+        Ok(Json(None))
     }
-
-    let error = value.error;
-    Ok(Json(error))
 }
 
 #[cfg(feature = "no_login_required")]
@@ -1912,30 +753,8 @@ pub fn persistProcessForm(
 pub fn persistProcessForm(
     process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let data: WrapupProcess = process.into_inner();
-    let result = processPersistProcessForm(
-        &userIdent,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.processForm
-    );
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
-    } else {
-        value = result.ok().unwrap();
-    }
-
-    let error = value.error;
-    Ok(Json(error))
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::persist_process_form(&user_id, process)
 }
 
 #[cfg(feature = "login_required")]
@@ -1946,32 +765,12 @@ pub fn persistRecursiveProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    let userIdent = authorized.user.user_id.clone();
-    let data: WrapupRecursiveProcess = process.into_inner();
-    let result = processPersistRecursiveProcessForm(
-        &userIdent,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.childForm
-    );
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::persist_recursive_process_form(&user_id, process)
     } else {
-        value = result.ok().unwrap();
+        Ok(Json(None))
     }
-
-    let error = value.error;
-    Ok(Json(error))
 }
 
 #[cfg(feature = "no_login_required")]
@@ -1980,30 +779,8 @@ pub fn persistRecursiveProcessForm(
 pub fn persistRecursiveProcessForm(
     process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let data: WrapupRecursiveProcess = process.into_inner();
-    let result = processPersistRecursiveProcessForm(
-        &userIdent,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.childForm
-    );
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
-    } else {
-        value = result.ok().unwrap();
-    }
-
-    let error = value.error;
-    Ok(Json(error))
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::persist_recursive_process_form(&user_id, process)
 }
 
 #[cfg(feature = "login_required")]
@@ -2014,25 +791,12 @@ pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
-
-    let userIdent = authorized.user.user_id.clone();
-    let data: WrapupPatient = patient.into_inner();
-    let result = processPersistPatient(&userIdent, data.isNew, data.patient);
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
+    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
+    if authorized {
+        handlers::persist_patient(&user_id, patient)
     } else {
-        value = result.ok().unwrap();
+        Ok(Json(None))
     }
-
-    let error = value.error;
-    Ok(Json(error))
 }
 
 #[cfg(feature = "no_login_required")]
@@ -2041,21 +805,6 @@ pub fn persistPatient(
 pub fn persistPatient(
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let userIdent = mainConfig.systemuser;
-    let data: WrapupPatient = patient.into_inner();
-    let result = processPersistPatient(&userIdent, data.isNew, data.patient);
-
-    let value;
-    if result.is_err() {
-        value = PersistData {
-            data: None,
-            error: Some(result.err().unwrap()),
-        };
-    } else {
-        value = result.ok().unwrap();
-    }
-
-    let error = value.error;
-    Ok(Json(error))
+    let user_id = crate::RestApi::auth::system_user_id();
+    handlers::persist_patient(&user_id, patient)
 }
