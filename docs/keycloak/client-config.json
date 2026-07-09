@@ -55,7 +55,7 @@
       "logic": "POSITIVE",
       "decisionStrategy": "UNANIMOUS",
       "config": {
-        "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77)",
+        "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77|92817F75-5D2A-4664-8F66-AD150476E37B)",
         "targetContextAttributes": "true",
         "targetClaim": "claim-process-id-onco"
       }
