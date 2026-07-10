@@ -3,13 +3,11 @@ use Entities::{
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
-use base64::{ Engine, engine::general_purpose };
-use serde_json::Value;
 use welds::{ Client, WeldsError };
 use crate::{
     DataAccess::SqlAssets::get_query_expression,
     InternalData::KindOfOptionType,
-    Transformation::Query::row_not_found,
+    Transformation::{ Query::row_not_found, Write::Entities::reduced_owner_unique_values },
 };
 
 struct ParsedExpression {
@@ -17,7 +15,7 @@ struct ParsedExpression {
     form_id: String,
     field_id: String,
     option_names: Vec<String>,
-    value: Option<String>,
+    form_value_id: Option<String>,
 }
 
 fn resolve_to_script(expression: &str) -> Result<String, WeldsError> {
@@ -53,10 +51,9 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
 
     let params: Vec<_> = left_part.split(';').map(str::trim).collect();
 
-    let [form_id, field_id, option_names_part, value_part, _process_value_id_part]: [
-        &str;
-        5
-    ] = params.try_into().map_err(|_| row_not_found())?;
+    let [form_id, field_id, option_names_part, form_value_id_part]: [&str; 4] = params
+        .try_into()
+        .map_err(|_| row_not_found())?;
 
     let option_names: Vec<String> = option_names_part
         .split(',')
@@ -65,27 +62,10 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         .map(|e| { e.to_lowercase() })
         .collect();
 
-    let value = if value_part.eq("*") {
-        None
+    let form_value_id = if form_value_id_part.ne("*") {
+        Some(form_value_id_part.to_string())
     } else {
-        let value = String::from_utf8(
-            general_purpose::URL_SAFE_NO_PAD
-                .decode(value_part)
-                .map_err(|err| {
-                    WeldsError::InsertFailed(
-                        format!(
-                            "Failed to decode base64 value {} form rest API: {}",
-                            value_part,
-                            err
-                        )
-                    )
-                })?
-        ).map_err(|err| {
-            WeldsError::InsertFailed(
-                format!("Decoded form rest API value is not valid UTF-8: {}", err)
-            )
-        })?;
-        Some(value)
+        None
     };
 
     Ok(ParsedExpression {
@@ -93,7 +73,7 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         form_id: form_id.to_string(),
         field_id: field_id.to_string(),
         option_names,
-        value,
+        form_value_id,
     })
 }
 
@@ -115,7 +95,7 @@ pub(crate) async fn create_field_extensions(
             .map_err(|_| row_not_found())?;
         match option {
             KindOfOptionType::UNIQUE_FIELDVALUE => {
-                let mut unique_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
+                let unique_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
                     &sql_expression,
                     &parsed.form_id,
                     &parsed.field_id,
@@ -123,53 +103,23 @@ pub(crate) async fn create_field_extensions(
                     connector
                 ).await?;
 
-                has_extensions = unique_values.is_some();
+                let form_value_id = parsed.form_value_id
+                    .as_ref()
+                    .map(|s| s.as_str())
+                    .unwrap_or_default();
+
+                let reduced_unique_value = reduced_owner_unique_values(
+                    form_value_id,
+                    unique_values
+                );
+
+                has_extensions = !reduced_unique_value.is_empty();
                 if has_extensions {
-                    if let Some(value) = parsed.value.as_ref() {
-                        if let Some(values) = unique_values.as_mut() {
-                            let found = values
-                                .iter()
-                                .enumerate()
-                                .find(|e| {
-                                    let value_str = match &e.1.1 {
-                                        Value::String(s) => s.clone(),
-                                        Value::Number(n) => {
-                                            if n.is_i64() {
-                                                n.as_i64()
-                                                    .map(|num| num.to_string())
-                                                    .unwrap_or_default()
-                                            } else if n.is_u64() {
-                                                n.as_u64()
-                                                    .map(|num| num.to_string())
-                                                    .unwrap_or_default()
-                                            } else if n.is_f64() {
-                                                n.as_f64()
-                                                    .map(|num| num.to_string())
-                                                    .unwrap_or_default()
-                                            } else {
-                                                String::default()
-                                            }
-                                        }
-                                        _ => { String::default() }
-                                    };
-                                    value.eq(&value_str)
-                                });
-                            if let Some((index, _)) = found {
-                                values.remove(index);
-                            }
-                        }
-                    }
-                    field_extensions.unique_field_values = Some(
-                        unique_values
-                            .iter()
-                            .map(|s|
-                                s
-                                    .iter()
-                                    .map(|k| k.1.clone())
-                                    .collect::<Value>()
-                            )
-                            .collect::<_>()
-                    );
+                    let v = reduced_unique_value
+                        .iter()
+                        .map(|s| s.1.clone())
+                        .collect::<Vec<_>>();
+                    field_extensions.unique_field_values = Some(v);
                 }
             }
             _ => {

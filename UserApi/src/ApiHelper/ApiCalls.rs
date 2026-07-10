@@ -614,21 +614,15 @@ pub(crate) fn processGetFieldExtension(
     form_id: &str,
     field_id: &str,
     option_names: &str,
-    value: Option<&String>,
-    process_value_id: Option<&String>
+    form_value_id: Option<&String>
 ) -> Result<FieldExtensions, ErrorData> {
     let mut returnValue = Err(Entities::Data::Error::ErrorData {
         userMessage: "Not found".to_string(),
         detailedMessage: None,
     });
 
-    let process_value_id_part = match process_value_id {
+    let form_value_id_part = match form_value_id {
         Some(id) => id,
-        None => &"*".to_string(),
-    };
-
-    let value_part = match value {
-        Some(v) => &general_purpose::URL_SAFE_NO_PAD.encode(v),
         None => &"*".to_string(),
     };
 
@@ -638,13 +632,12 @@ pub(crate) fn processGetFieldExtension(
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
     if let Some(pluginname) = pluginnameOption {
         let params = format!(
-            "{};{};{};{};{};{}:{}",
+            "{};{};{};{};{}:{}",
             userIdent,
             form_id,
             field_id,
             option_names,
-            value_part,
-            process_value_id_part,
+            form_value_id_part,
             QueryType::QueryUniqueValuesOptionResultData.to_string()
         );
 

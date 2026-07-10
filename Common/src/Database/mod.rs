@@ -117,7 +117,7 @@ custom_derive! {
         FieldId = 0x2,
         OptionNames = 0x3,
         Value = 0x4,
-        ProcessValueId = 0x5,
+        FormValueId = 0x5,
     }
 }
 

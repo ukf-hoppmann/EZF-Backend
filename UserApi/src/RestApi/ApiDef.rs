@@ -95,7 +95,7 @@ use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
     Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
     Logging::Logger::Log,
-    Net::{ getUrlQueryValueByKey, getUrlQueryValueByKeySeperatly },
+    Net::getUrlQueryValueByKey,
 };
 use Entities::Data::{
     Error::ErrorData,
@@ -189,32 +189,6 @@ fn redirectToApiCall(functionName: &str, query: Option<QuerySearch>) -> rocket::
 #[options("/<_..>")]
 pub fn all_options() {}
 
-#[cfg(feature = "login_required")]
-#[function_name::named]
-#[get("/version")]
-pub fn getVersion(
-    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>
-) -> Result<String, NetworkResponse> {
-    let token = key?;
-    Common::Logging::Logger::Log::Dump(
-        "User identity {} for rest api function: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", token.0.0.0), function_name!()]
-    );
-
-    let mainConfig = MainConfigFactory::getConfig();
-    let backendService = format!("{}{}BackendSrv", getHomeDir(), mainConfig.servicelocation);
-    let output = Command::new(backendService)
-        .arg("-V")
-        .output()
-        .unwrap_or_else(|e| panic!("failed to execute backend service: {}", e));
-
-    let version = String::from_utf8(output.stdout).unwrap();
-    Ok(version)
-}
-
-#[cfg(feature = "no_login_required")]
 #[get("/version")]
 pub fn getVersion() -> String {
     let mainConfig = MainConfigFactory::getConfig();
@@ -240,17 +214,8 @@ pub fn getAuthorize(
 
     let _ = cookie;
     let mainConfig = MainConfigFactory::getConfig();
-    let firstname = urlencoding::encode(token.0.1.1.0).to_string();
-    let lastname = urlencoding::encode(token.0.1.1.1).to_string();
 
-    let url = format!(
-        "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin,
-        &firstname,
-        &lastname
-    );
-
-    Ok(Redirector::to(url))
+    Ok(Redirector::to(mainConfig.redirectafterlogin))
 }
 
 #[cfg(feature = "login_required")]
@@ -339,17 +304,7 @@ pub fn getLoginUrl() -> Json<String> {
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Redirector {
     let mainConfig = MainConfigFactory::getConfig();
-    let firstname = "UX";
-    let lastname = "HAS NO LOGIN";
-
-    let url = format!(
-        "{}?firstName={}&lastName={}",
-        mainConfig.redirectafterlogin,
-        &firstname,
-        &lastname
-    );
-
-    Redirector::to(url)
+    Redirector::to(mainConfig.redirectafterlogin)
 }
 
 #[cfg(feature = "login_required")]
@@ -1252,7 +1207,7 @@ pub fn getRecursiveFormById(
 #[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(
-    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&formValueId={formValueId}]"
 )]
 #[get("/getFieldExtensionTest?<query..>")]
 pub fn getFieldExtensionTest(
@@ -1266,7 +1221,7 @@ pub fn getFieldExtensionTest(
 #[cfg(feature = "no_login_required")]
 #[function_name::named]
 #[openapi(
-    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+    tag = "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&formValueId={formValueId}]"
 )]
 #[get("/getFieldExtensionTest?<query..>")]
 pub fn getFieldExtensionTest(query: Option<QuerySearch>) -> rocket::response::Redirect {
@@ -1313,14 +1268,9 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::OptionNames.to_string()
         ).ok_or_else(|| NetworkResponse::BadRequest("Missing option name parameter".to_string()))?;
 
-        let value = getUrlQueryValueByKeySeperatly(
-            &filter,
-            &UriExtensionQueryKey::Value.to_string()
-        );
-
-        let process_value_id = getUrlQueryValueByKey(
+        let form_value_id = getUrlQueryValueByKey(
             uri,
-            &UriExtensionQueryKey::ProcessValueId.to_string()
+            &UriExtensionQueryKey::FormValueId.to_string()
         );
 
         let userIdent = token.0.0.0.to_string();
@@ -1329,8 +1279,7 @@ pub fn getFieldExtension(
             form_id,
             field_id,
             option_names,
-            value.as_ref(),
-            process_value_id.as_ref()
+            form_value_id.as_ref()
         );
         returnData = match result {
             Ok(data) => Json(Some(data)),
@@ -1376,14 +1325,9 @@ pub fn getFieldExtension(
             &UriExtensionQueryKey::OptionNames.to_string()
         ).ok_or_else(|| NetworkResponse::BadRequest("Missing field id parameter".to_string()))?;
 
-        let value = getUrlQueryValueByKeySeperatly(
-            &filter,
-            &UriExtensionQueryKey::Value.to_string()
-        );
-
-        let process_value_id = getUrlQueryValueByKey(
+        let form_value_id = getUrlQueryValueByKey(
             uri,
-            &UriExtensionQueryKey::ProcessValueId.to_string()
+            &UriExtensionQueryKey::FormValueId.to_string()
         );
 
         let mainConfig = MainConfigFactory::getConfig();
@@ -1393,8 +1337,7 @@ pub fn getFieldExtension(
             form_id,
             field_id,
             option_names,
-            value.as_ref(),
-            process_value_id.as_ref()
+            form_value_id.as_ref()
         );
         returnData = match result {
             Ok(data) => Json(Some(data)),

@@ -34,7 +34,7 @@ pub(crate) mod TextValue;
 
 use serde_json::Value;
 
-pub(crate) fn reduced_unique_values(
+pub(crate) fn reduced_owner_unique_values(
     form_value_id: &str,
     unique_values: Option<Vec<(String, Value)>>
 ) -> Vec<(String, Value)> {

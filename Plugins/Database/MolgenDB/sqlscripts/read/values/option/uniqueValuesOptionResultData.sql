@@ -32,7 +32,7 @@ BEGIN
     IF (@fieldType = 'float') OR (@fieldType = 'int')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT
+            SELECT DISTINCT
                 fv.id AS formValueId
                 , CONVERT(NVARCHAR(128), nv.value) AS uniqueValue
             FROM number_values nv
@@ -40,6 +40,7 @@ BEGIN
 				fv.id = nv.form_value_id
 		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = fv.id
+                AND ffv.active = 1
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -50,13 +51,13 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND nv.active = 1
-            )
-            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+        )
+        SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'date') OR (@fieldType = 'datetime')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT
+            SELECT DISTINCT
                 fv.id AS formValueId
                 , CONVERT(NVARCHAR(10), dtv.[start], 121) AS uniqueValue
             FROM date_values dtv
@@ -64,6 +65,7 @@ BEGIN
 				fv.id = dtv.form_value_id
 		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = fv.id
+                AND ffv.active = 1
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -74,13 +76,13 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND dtv.active = 1
-            )
-            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+        )
+        SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'str')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT
+            SELECT DISTINCT
                 fv.id AS formValueId
                 , tv.value AS uniqueValue
             FROM text_values tv
@@ -88,6 +90,7 @@ BEGIN
 				fv.id = tv.form_value_id
 		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = fv.id
+                AND ffv.active = 1
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -100,13 +103,13 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND tv.active = 1
-            )
-            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+        )
+        SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'bool')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT
+            SELECT DISTINCT
                 fv.id AS formValueId
                 , CONVERT(NVARCHAR(8), bv.value) AS uniqueValue
             FROM booolean_values bv
@@ -114,6 +117,7 @@ BEGIN
 				fv.id = bv.form_value_id
 		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = fv.id
+                AND ffv.active = 1
 			INNER JOIN form_fields ff ON
 				ff.form_id = fv.form_id
 			INNER JOIN patients pat ON
@@ -124,13 +128,13 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND bv.active = 1
-            )
-            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+        )
+        SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
     ELSE IF (@fieldType = 'enum')
     BEGIN
         WITH uniqueFieldValuesOption AS (
-            SELECT
+            SELECT DISTINCT
                 fv.id AS formValueId
                 , ev.enum_id AS uniqueValue
             FROM enum_values ev
@@ -138,6 +142,7 @@ BEGIN
             	eo.id = ev.enum_id
  		 	LEFT JOIN form_form_values ffv ON
 				ffv.child_form_value_id = ev.form_value_id
+                AND ffv.active = 1
 			INNER JOIN form_values fv ON
 				(fv.id = ffv.child_form_value_id
 				OR fv.id = ev.form_value_id)
@@ -152,7 +157,7 @@ BEGIN
                 AND ev.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
-            )
-            SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
+        )
+        SELECT DISTINCT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
 END
