@@ -26,7 +26,7 @@ pub(crate) async fn SetDateValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
@@ -67,7 +67,7 @@ pub(crate) async fn SetDatetimeValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;

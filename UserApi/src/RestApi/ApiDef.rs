@@ -177,7 +177,7 @@ pub fn getVersion() -> Result<String, NetworkResponse> {
 #[cfg(feature = "login_required")]
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) -> Json<String> {
+pub fn getLoginUrl() -> Json<String> {
     Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::loginurl().to_string())
 }
 

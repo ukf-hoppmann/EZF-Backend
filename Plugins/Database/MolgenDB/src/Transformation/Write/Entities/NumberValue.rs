@@ -26,7 +26,7 @@ pub(crate) async fn SetIntValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
@@ -66,7 +66,7 @@ pub(crate) async fn SetFloatValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;

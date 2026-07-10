@@ -19,7 +19,6 @@
   "servicelocation": "/target/release/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
-  "apikey": "1234",
   "domain": "localhost",
   "secureCookie": true,
   "httpOnlyCookie": true,

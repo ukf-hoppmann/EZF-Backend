@@ -35,7 +35,7 @@ pub(crate) async fn SetBoolValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;

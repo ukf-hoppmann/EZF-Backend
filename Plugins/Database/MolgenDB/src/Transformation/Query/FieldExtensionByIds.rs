@@ -17,7 +17,6 @@ struct ParsedExpression {
     form_id: String,
     field_id: String,
     option_names: Vec<String>,
-    process_value_id: String,
     value: Option<String>,
 }
 
@@ -54,7 +53,7 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
 
     let params: Vec<_> = left_part.split(';').map(str::trim).collect();
 
-    let [form_id, field_id, option_names_part, value_part, process_value_id_part]: [
+    let [form_id, field_id, option_names_part, value_part, _process_value_id_part]: [
         &str;
         5
     ] = params.try_into().map_err(|_| row_not_found())?;
@@ -65,12 +64,6 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         .into_iter()
         .map(|e| { e.to_lowercase() })
         .collect();
-
-    let process_value_id = if process_value_id_part.eq("*") {
-        "00000000-0000-0000-0000-000000000000".to_string()
-    } else {
-        process_value_id_part.to_string()
-    };
 
     let value = if value_part.eq("*") {
         None
@@ -100,12 +93,11 @@ fn parse_expression(expressions: &[String]) -> Result<ParsedExpression, WeldsErr
         form_id: form_id.to_string(),
         field_id: field_id.to_string(),
         option_names,
-        process_value_id,
         value,
     })
 }
 
-pub(crate) async fn create_field_externsions(
+pub(crate) async fn create_field_extensions(
     expressions: &[String],
     repository: &mut Box<CoreDataRepository>,
     connector: &dyn Client
@@ -128,7 +120,6 @@ pub(crate) async fn create_field_externsions(
                     &parsed.form_id,
                     &parsed.field_id,
                     option_name,
-                    &parsed.process_value_id,
                     connector
                 ).await?;
 

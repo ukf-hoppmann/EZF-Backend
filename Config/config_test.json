@@ -18,7 +18,6 @@
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
   "loglevel": "debug",
-  "apikey": "1234",
   "domain": "bwhc-frontend.uniklinik-freiburg.de",
   "secureCookie": true,
   "httpOnlyCookie": true,

@@ -177,7 +177,6 @@ impl OdbcSupportedType for InitialCreatedAtResultData {
 #[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "uniqueFieldValuesOption")]
 pub(crate) struct UniqueFieldValuesOption {
-    #[welds(primary_key)]
     pub formValueId: String,
     pub uniqueValue: String,
     pub fieldType: String,
