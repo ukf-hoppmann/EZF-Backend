@@ -18,7 +18,6 @@
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
   "loglevel": "info",
-  "apikey": "1234",
   "domain": "bwhc-etl.uniklinik-freiburg.de",
   "secureCookie": true,
   "httpOnlyCookie": true,

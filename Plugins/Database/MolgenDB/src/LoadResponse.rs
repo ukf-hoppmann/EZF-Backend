@@ -156,7 +156,7 @@ async fn load_field_extensions(
 ) -> Result<(), WeldsError> {
     let (_, queries) = parse_user_query(&request.queries)?;
 
-    crate::Transformation::Query::FieldExtensionByIds::create_field_externsions(
+    crate::Transformation::Query::FieldExtensionByIds::create_field_extensions(
         &queries,
         repository,
         transaction

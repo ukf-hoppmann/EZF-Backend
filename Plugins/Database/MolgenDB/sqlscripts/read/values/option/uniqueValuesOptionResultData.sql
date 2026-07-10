@@ -1,6 +1,5 @@
 DECLARE @formId UNIQUEIDENTIFIER = @p1;
 DECLARE @fieldId UNIQUEIDENTIFIER = @p2;
-DECLARE @saveProcessValueId UNIQUEIDENTIFIER = NULL;
 DECLARE @uniqueOptionName VARCHAR(256) = LOWER(@p3);
 
 DECLARE @savedOptioNname VARCHAR(256) =
@@ -51,7 +50,6 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND nv.active = 1
-                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -76,7 +74,6 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND dtv.active = 1
-                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -103,7 +100,6 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND tv.active = 1
-                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -128,7 +124,6 @@ BEGIN
 				AND fv.active = 1
 				AND ff.active = 1
                 AND bv.active = 1
-                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END
@@ -157,7 +152,6 @@ BEGIN
                 AND ev.active = 1
 				AND fv.active = 1
 				AND ff.active = 1
-                AND (@saveProcessValueId IS NULL OR fv.process_value_id = @saveProcessValueId)
             )
             SELECT uniqueFieldValuesOption.*, @fieldType AS fieldType FROM uniqueFieldValuesOption
     END

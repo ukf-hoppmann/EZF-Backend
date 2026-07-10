@@ -35,7 +35,7 @@ pub(crate) async fn SetTextValue(
     fieldId: &str,
     userId: &str,
     value: &Value,
-    unique_values: Option<&Vec<(String, Value)>>,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
@@ -44,7 +44,7 @@ pub(crate) async fn SetTextValue(
 
         let can_persist = reduced_unique_value
             .iter()
-            .find(|s| { s.1.eq(textValue) })
+            .find(|s| { s.1.as_str().unwrap_or_default().eq(textValue) })
             .is_none();
 
         if can_persist {

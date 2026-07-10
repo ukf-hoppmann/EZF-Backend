@@ -34,17 +34,11 @@ pub(crate) async fn GetUniqueFieldValues(
     form_id: &str,
     field_id: &str,
     unique_field_option_name: &str,
-    process_value_id: &str,
     connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<(String, Value)>>, WeldsError> {
     let valueVec = fetchDataAsync::<UniqueFieldValuesOption>(
         sql_expression,
-        &[
-            &form_id.to_string(),
-            &field_id.to_string(),
-            &unique_field_option_name.to_string(),
-            &process_value_id.to_string(),
-        ],
+        &[&form_id.to_string(), &field_id.to_string(), &unique_field_option_name.to_string()],
         connector
     ).await?;
 

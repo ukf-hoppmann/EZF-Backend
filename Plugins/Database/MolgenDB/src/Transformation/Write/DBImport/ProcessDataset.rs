@@ -662,7 +662,7 @@ pub(crate) async fn insert_values(
     let user_id_string = ctx.user_id.to_string();
     let process_value_id_string = ctx.process_value_id.to_string();
 
-    if let Some(child_id) = ctx.child_form_value_id {
+    if let Some(child_form_value_id) = ctx.child_form_value_id {
         let field_id = pivot_field_id.ok_or_else(||
             WeldsError::InsertFailed("Missing pivot field ID".to_string())
         )?;
@@ -675,7 +675,7 @@ pub(crate) async fn insert_values(
             parent_form_id,
             &field_id_string,
             ctx.form_value_id,
-            child_id,
+            child_form_value_id,
             &user_id_string,
             ctx.transaction
         ).await?;
@@ -717,7 +717,6 @@ pub(crate) async fn insert_values(
             form_id,
             field_id,
             field.field_options.as_ref(),
-            &process_value_id_string,
             ctx.transaction
         ).await?;
 
@@ -742,7 +741,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -778,7 +777,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -814,7 +813,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -850,7 +849,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -886,7 +885,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -922,7 +921,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },
@@ -958,7 +957,7 @@ pub(crate) async fn insert_values(
                             field_id,
                             &user_id_string,
                             value,
-                            unique_values_option.as_ref(),
+                            unique_values_option,
                             ctx.transaction
                         ).await
                     },

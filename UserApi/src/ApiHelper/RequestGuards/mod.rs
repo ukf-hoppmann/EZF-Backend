@@ -1,23 +1,23 @@
-//! This module contains various request guards and helpers for API request handling.
-//!
-//! The following submodules are included, some of which are conditionally compiled with the `login_required` feature:
-//! - `ApiKey`: Handles API key authentication (requires `login_required`).
-//! - `JWToken`: Handles JWT token authentication (requires `login_required`).
-//! - `JwTokenManager`: Manages JWT tokens (requires `login_required`).
-//! - `NetworkResponse`: Provides utilities for network responses.
-//! - `Redirector`: Handles HTTP redirects.
-//! - `UserAuthorization`: Manages user authorization logic (requires `login_required`).
-//! - `UserGroupAuthentication`: Handles user group authentication (requires `login_required`).
-//!
-//! The `Urls` submodule defines enums for various URL types and API function callers used within the application.
-//!
-//! # Enums
-//! - `OIUrlType`: Represents different operational interface URL types, such as login and logout URLs.
-//! - `ApiUrlFunctionCaller`: Represents different API function callers, such as version information.
-//!
-//! Both enums derive common traits for ease of use and are annotated for custom derive macros.
-#[cfg(feature = "login_required")]
-pub(crate) mod ApiKey;
+/// Module containing request guards and helper utilities for API request handling.
+///
+/// This module provides authentication and authorization mechanisms for the API, including:
+/// - JWT token validation and management (when `login_required` feature is enabled)
+/// - User authorization checks (when `login_required` feature is enabled)
+/// - User group authentication (when `login_required` feature is enabled)
+/// - Network response handling
+/// - Request redirection utilities
+///
+/// # Features
+/// - `login_required`: Enables JWT-based authentication, authorization, and group authentication guards
+///
+/// # Submodules
+/// - `JWToken`: JWT token parsing and validation
+/// - `JwTokenManager`: JWT token lifecycle management
+/// - `NetworkResponse`: Standardized network response formatting
+/// - `Redirector`: Request redirection utilities
+/// - `UserAuthorization`: User-level authorization checks
+/// - `UserGroupAuthentication`: Group-based authentication validation
+/// - `Urls`: Enumeration definitions for OAuth/OpenID URLs and API function callers
 #[cfg(feature = "login_required")]
 pub(crate) mod JWToken;
 #[cfg(feature = "login_required")]
@@ -44,6 +44,6 @@ pub(crate) mod Urls {
         pub enum ApiUrlFunctionCaller {
             #[default]
             VERSION = 0x1,
-         }
+        }
     }
 }

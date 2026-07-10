@@ -1,62 +1,63 @@
-/// This module defines the REST API endpoints for the EZF-Backend User API.
-/// It provides endpoints for retrieving and persisting data related to patients, processes, forms, and views.
-/// The endpoints are conditionally compiled based on the `login_required` and `no_login_required` features,
-/// allowing for authentication-protected and open-access variants.
+/// # API Definition Module
 ///
-/// # Endpoints
+/// This module defines the REST API endpoints for the EZF Backend User API.
+/// It provides comprehensive endpoints for managing patients, processes, forms, and related data.
 ///
-/// - `getVersion`: Returns the backend service version.
-/// - `getAuthorize`: Handles user authorization and redirects after login.
-/// - `getRedirect`: Handles login redirection and session management.
-/// - `getLoginUrl`: Returns the login URL or redirects for open access.
-/// - `getLogoutUrl`: Returns the logout URL.
-/// - `getLogout`: Handles user logout and session cleanup.
-/// - `getTableRowCountTest` / `getTableRowCount`: Retrieves row count for a specified table.
-/// - `getPatientListTest` / `getPatientList`: Retrieves a list of patients based on query parameters.
-/// - `getProcessListByIdTest` / `getProcessListById`: Retrieves a list of processes by patient or template.
-/// - `getProcessByIdTest` / `getProcessById`: Retrieves a specific process by ID or template.
-/// - `getFormByIdTest` / `getFormById`: Retrieves a specific form by process and form ID.
-/// - `getRecursiveFormListByIdTest` / `getRecursiveFormListById`: Retrieves recursive forms for a process.
-/// - `getViewByProcessIdRowCountTest` / `getViewByProcessIdRowCount`: Retrieves row count for a process view.
-/// - `getViewByProcessIdTest` / `getViewByProcessId`: Retrieves a view by process ID.
-/// - `persistLogFromUi`: Persists log messages from the UI.
-/// - `persistProcessTemplate`: Persists a process template to the database.
-/// - `persistProcessForm`: Persists a process form to the database.
-/// - `persistRecursiveProcessForm`: Persists a recursive process form to the database.
-/// - `persistPatient`: Persists patient data to the database.
+/// ## Features
 ///
-/// # Internal Helpers
+/// The API supports two configurations via feature flags:
+/// - `login_required`: Endpoints require JWT token authentication
+/// - `no_login_required`: Endpoints accessible without authentication
 ///
-/// - `table_validation`: Ensures only supported tables are used in certain operations.
-/// - `extractFunctionNameFromTest`: Extracts the function name for test endpoints.
-/// - `redirectToApiCall`: Redirects to the appropriate API call based on function name and query.
+/// ## Endpoint Categories
 ///
-/// # Query Parameters
+/// ### Authentication Endpoints
+/// - `getVersion()` - Retrieve backend service version
+/// - `getAuthorize()` - Authorize user with cookie
+/// - `getRedirect()` - Handle redirect after login with ID token
+/// - `getLoginUrl()` - Get login URL
+/// - `getLogoutUrl()` - Get logout URL
+/// - `getLogout()` - Logout user
 ///
-/// Most endpoints accept query parameters for filtering and identification, such as:
-/// - `table`: Table name (e.g., "patients").
-/// - `template`: Boolean flag for template operations.
-/// - `pid`: Patient or process ID.
-/// - `fid`: Form ID.
-/// - `pfvid`: Parent form value ID.
-/// - `filter`: Base64-encoded filter JSON.
+/// ### Query Endpoints
+/// - `getTableRowCount()` - Get row count for a table
+/// - `getPatientList()` - Retrieve list of patients
+/// - `getProcessListById()` - Get processes by patient or template
+/// - `getProcessById()` - Get specific process
+/// - `getFormById()` - Get form by ID
+/// - `getRecursiveFormById()` - Get recursive form data
+/// - `getFieldExtension()` - Get field extension data
+/// - `getViewByProcessId()` - Get view data by process ID
+/// - `getViewByProcessIdRowCount()` - Get row count for view data
 ///
-/// # Authentication
+/// ### Persistence Endpoints
+/// - `persistLogFromUi()` - Store UI interaction logs
+/// - `persistProcessTemplate()` - Save process template to database
+/// - `persistProcessForm()` - Save process form data
+/// - `persistRecursiveProcessForm()` - Save recursive form data
+/// - `persistPatient()` - Save patient data
 ///
-/// Endpoints are split between those requiring authentication (`login_required`) and those that do not (`no_login_required`).
-/// Authentication is handled via JWT tokens and session cookies.
+/// ## Constants
 ///
-/// # Logging
+/// - `DEFAULT_INCLUDE_INACTIVES` - Default filter for inactive records (false)
 ///
-/// Logging is performed for user actions, element interactions, messages, and objects, with log levels determined dynamically.
+/// ## Query Parameters
 ///
-/// # Error Handling
+/// The API uses URL query parameters for filtering and configuration:
+/// - `table` - Table name specification
+/// - `filter` - Base64 encoded filter JSON
+/// - `template` - Boolean flag for template vs instance data
+/// - `pid` - Process ID or Process Value ID
+/// - `fid` - Form ID
+/// - `pfvid` - Parent Form Value ID
+/// - `cfvid` - Child Form Value ID
+/// - `query` - Generic query parameter
 ///
-/// Errors are returned as `NetworkResponse` variants, with detailed messages for missing or invalid parameters.
+/// ## Helper Functions
 ///
-/// # OpenAPI Integration
-///
-/// Endpoints are annotated for OpenAPI documentation where appropriate, with some internal endpoints skipped from documentation.
+/// - `table_validation()` - Validates table names (currently supports PATIENTS only)
+/// - `extractFunctionNameFromTest()` - Extracts function name by removing "Test" suffix
+/// - `redirectToApiCall()` - Redirects test endpoints to their actual implementations
 use crate::{
     ApiHelper::{
         ApiCalls::{
@@ -325,7 +326,7 @@ pub fn getRedirect(id_token: &str, cookies: &rocket::http::CookieJar<'_>) -> Red
 #[cfg(feature = "login_required")]
 #[openapi]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl(_key: crate::ApiHelper::RequestGuards::ApiKey::ApiKey<'_>) -> Json<String> {
+pub fn getLoginUrl() -> Json<String> {
     Json(
         crate::ApiHelper::RequestGuards::UserAuthorization::UserAuthorization
             ::loginurl()
