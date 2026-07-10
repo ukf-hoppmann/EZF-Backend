@@ -62,7 +62,7 @@ use crate::Transformation::Query::CounterFunctions;
 use Common::{
     Database::{ Filter::FilterQuery::FilterRoot, UriQueryKey },
     Helper::Functions::DecodeBase64,
-    Net::getUrlQueryValueByKey,
+    Net::get_url_query_value_by_key,
 };
 
 #[cfg(feature = "support_cache")]
@@ -80,18 +80,18 @@ pub(crate) struct DatasetChangedEvent {
 
 fn parse_filter_query(filter_uri: &str) -> Option<FilterRoot> {
     let filter_key = UriQueryKey::Filter.to_string();
-    let encoded = getUrlQueryValueByKey(filter_uri, &filter_key)?;
+    let encoded = get_url_query_value_by_key(filter_uri, &filter_key)?;
     let decoded = DecodeBase64(&encoded).ok()?;
 
     serde_json::from_slice::<FilterRoot>(&decoded).ok()
 }
 
 fn get_table_name(filter_uri: &str) -> Option<String> {
-    getUrlQueryValueByKey(filter_uri, &UriQueryKey::Table.to_string())
+    get_url_query_value_by_key(filter_uri, &UriQueryKey::Table.to_string())
 }
 
 fn get_pid(filter_uri: &str) -> Option<String> {
-    getUrlQueryValueByKey(filter_uri, &UriQueryKey::PId.to_string())
+    get_url_query_value_by_key(filter_uri, &UriQueryKey::PId.to_string())
 }
 
 #[cfg(feature = "support_cache")]

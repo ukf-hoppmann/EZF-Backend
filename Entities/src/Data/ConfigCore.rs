@@ -64,7 +64,6 @@ pub struct MainConfig {
     pub oildaptokenendpoint: String,
     pub loginurl: String,
     pub redirectafterlogin: String,
-    pub loginauthorizedclient: String,
     pub systemuser: String,
 }
 

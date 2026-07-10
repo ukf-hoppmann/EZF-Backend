@@ -19,23 +19,9 @@
 /// ```
 pub mod SecureHttp;
 
-pub fn getUrlQueryValueByKey(queryUri: &str, key: &str) -> Option<String> {
-    queryUri
-        .trim()
-        .split('&')
-        .find(|s| s.starts_with(&format!("{}=", key.to_lowercase())))
-        .and_then(|s| s.split('=').nth(1))
-        .map(|s| s.to_string())
-}
-
-pub fn getUrlQueryValueByKeySeperatly(queryUri: &str, key: &str) -> Option<String> {
-    queryUri
-        .trim()
-        .split('&')
-        .find(|s| {
-            let part = s.split('=').nth(0);
-            part.is_some() && part.unwrap().to_lowercase().eq(&key.to_lowercase())
-        })
-        .and_then(|s| s.split('=').nth(1))
-        .map(|s| s.to_string())
+pub fn get_url_query_value_by_key(query: &str, key: &str) -> Option<String> {
+    form_urlencoded
+        ::parse(query.as_bytes())
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v.into_owned())
 }

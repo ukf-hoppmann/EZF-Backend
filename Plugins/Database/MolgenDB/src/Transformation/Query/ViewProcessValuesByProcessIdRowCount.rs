@@ -42,6 +42,7 @@ use crate::{
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Common::Net::get_url_query_value_by_key;
 use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
 use function_name::named;
@@ -49,7 +50,7 @@ use std::sync::OnceLock;
 use anyhow::anyhow;
 use uuid::Uuid;
 use welds::{ Client, WeldsError };
-use Common::{ Database::UriQueryKey, Helper::Functions::to_static_str, Net::getUrlQueryValueByKey };
+use Common::{ Database::UriQueryKey, Helper::Functions::to_static_str };
 use Entities::{
     Data::Result::ResultData,
     Repositories::ResultDataRepository::ResultDataRepository,
@@ -105,7 +106,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
             patientResult = patientCountResult.first().unwrap().totalCount;
         }
     } else {
-        let ref processId = getUrlQueryValueByKey(
+        let ref processId = get_url_query_value_by_key(
             filterUri,
             &UriQueryKey::PId.to_string()
         ).ok_or_else(|| {

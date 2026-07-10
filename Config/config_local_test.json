@@ -39,6 +39,5 @@
   "oildaptokenendpoint": "{}/realms/{}/broker/ukl-oidc/token",
   "loginurl": "http://localhost:8081/login",
   "redirectafterlogin": "http://localhost/loginCallback",
-  "loginauthorizedclient": "http://localhost:8081/authorizedclient",
   "systemuser": "test_generator"
 }

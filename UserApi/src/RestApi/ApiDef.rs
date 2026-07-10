@@ -259,22 +259,6 @@ pub(crate) async fn login(cfg: &rocket::State<OidcConfig>) -> rocket::response::
 }
 
 #[cfg(feature = "login_required")]
-#[get("/authorizedclient/<firstname>/<lastname>")]
-pub fn authorizedclient(firstname: &str, lastname: &str) -> Result<Redirector, NetworkResponse> {
-    let main_config = MainConfigFactory::getConfig();
-    Ok(
-        Redirector::to(
-            format!(
-                "{}?firstName={}&lastName={}",
-                main_config.redirectafterlogin,
-                firstname,
-                lastname
-            )
-        )
-    )
-}
-
-#[cfg(feature = "login_required")]
 #[get("/redirect?<query..>")]
 pub async fn redirect(
     query: RedirectQuery,
@@ -309,8 +293,6 @@ pub async fn redirect(
         crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
     ).await?;
 
-    let mut redirect_uri = main_config.redirectafterlogin;
-
     if state == "authentication" && !tokens.access_token.is_empty() {
         let mut firstname = "<first name>".to_string();
         let mut lastname = "<last name>".to_string();
@@ -327,12 +309,6 @@ pub async fn redirect(
 
         if let Some(cookie_value) = cookie {
             cookies.add(cookie_value);
-            let encoded_url = format!(
-                "{}/{}",
-                urlencoding::encode(&firstname),
-                urlencoding::encode(&lastname)
-            );
-            redirect_uri = format!("{}/{}", main_config.loginauthorizedclient, encoded_url);
         } else {
             Common::Logging::Logger::Log::Dump(
                 "Failed to create session cookie for user",
@@ -343,7 +319,7 @@ pub async fn redirect(
         }
     }
 
-    Ok(Redirector::to(redirect_uri))
+    Ok(Redirector::to(main_config.redirectafterlogin))
 }
 
 test_redirect_route_login!(

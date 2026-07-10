@@ -39,6 +39,5 @@
   "oildaptokenendpoint": "{}/realms/{}/broker/ukl-oidc/token",
   "loginurl": "https://et-ibsm-test.uniklinik-freiburg.de/login",
   "redirectafterlogin": "https://et-ibsm-test.uniklinik-freiburg.de/loginCallback",
-  "loginauthorizedclient": "https://et-ibsm-test.uniklinik-freiburg.de/authorizedclient",
   "systemuser": "test_generator"
 }

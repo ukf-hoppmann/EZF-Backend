@@ -1,3 +1,4 @@
+use base64::Engine;
 /// # Authentication Manager Module
 ///
 /// Handles JWT token validation, user authentication, and session management for OpenID Connect (OIDC)
@@ -67,6 +68,7 @@ use Common::{
 };
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
+use rand::TryRngCore;
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,6 +116,14 @@ struct StoredToken {
 struct RefreshTokenContext {
     refresh_token: String,
     refresh_token_expires_at: Option<i64>,
+}
+
+fn create_session_id() -> Result<String, rand::rand_core::OsError> {
+    let mut bytes = [0u8; 32];
+    let mut rnd = rand::rngs::OsRng::default();
+    let _ = rnd.try_fill_bytes(&mut bytes)?;
+
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
 fn expires_at_from_now(expires_in_seconds: Option<u64>) -> Option<i64> {
@@ -409,7 +419,11 @@ impl AuthenticateManager {
                 *firstname = firstlastName.0.to_string();
                 *lastname = firstlastName.1.to_string();
 
-                let session_token = format!("{}-{}-{}", sid, firstname, lastname);
+                let session_token = match create_session_id().ok() {
+                    Some(created_session_id) => created_session_id,
+                    None => sid,
+                };
+
                 let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
                 let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
                 let cookie = rocket::http::Cookie

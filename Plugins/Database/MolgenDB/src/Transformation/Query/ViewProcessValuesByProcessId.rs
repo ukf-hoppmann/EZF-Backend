@@ -60,6 +60,7 @@ use crate::{
     },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Common::Net::get_url_query_value_by_key;
 use Infrastructure::Datasource::QueryType;
 use anyhow::anyhow;
 use dyn_fmt::AsStrFormatExt;
@@ -71,7 +72,6 @@ use welds::{ Client, WeldsError };
 use Common::{
     Database::{ FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey },
     Helper::Functions::{ stripslashes, to_static_str },
-    Net::getUrlQueryValueByKey,
 };
 use Entities::{
     Data::{
@@ -199,7 +199,7 @@ async fn build_request_context(
 }
 
 fn extract_process_id(filter_uri: &str) -> anyhow::Result<String, WeldsError> {
-    getUrlQueryValueByKey(filter_uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+    get_url_query_value_by_key(filter_uri, &UriQueryKey::PId.to_string()).ok_or_else(||
         WeldsError::Other(anyhow!("No correct process id found in the query."))
     )
 }

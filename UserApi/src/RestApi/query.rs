@@ -28,7 +28,7 @@
 /// when required parameters are missing or fail to parse.
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use Common::Database::{ UriExtensionQueryKey, UriQueryKey };
-use Common::Net::getUrlQueryValueByKey;
+use Common::Net::get_url_query_value_by_key;
 use Infrastructure::Datasource::VerifiedTables;
 use schemars::JsonSchema;
 
@@ -44,9 +44,9 @@ pub(crate) fn lower_query(query: &str) -> String {
 }
 
 pub(crate) fn table_validation(query: &str) -> Result<(), NetworkResponse> {
-    let table_name = getUrlQueryValueByKey(query, &UriQueryKey::Table.to_string()).ok_or_else(|| {
-        NetworkResponse::BadRequest("Table name is missing for this operation".to_string())
-    })?;
+    let table_name = get_url_query_value_by_key(query, &UriQueryKey::Table.to_string()).ok_or_else(
+        || { NetworkResponse::BadRequest("Table name is missing for this operation".to_string()) }
+    )?;
 
     match table_name.to_uppercase().parse::<VerifiedTables>() {
         Ok(VerifiedTables::PATIENTS) => Ok(()),
@@ -64,13 +64,13 @@ pub(crate) fn required_query_value(
     key: impl ToString,
     missing_message: &str
 ) -> Result<String, NetworkResponse> {
-    getUrlQueryValueByKey(uri, &key.to_string()).ok_or_else(||
+    get_url_query_value_by_key(uri, &key.to_string()).ok_or_else(||
         NetworkResponse::BadRequest(missing_message.to_string())
     )
 }
 
 pub(crate) fn optional_query_value(uri: &str, key: impl ToString) -> Option<String> {
-    getUrlQueryValueByKey(uri, &key.to_string())
+    get_url_query_value_by_key(uri, &key.to_string())
 }
 
 pub(crate) fn required_bool_query_value(
