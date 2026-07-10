@@ -18,7 +18,7 @@ use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
 use crate::{
     DataAccess::SqlAssets::get_write_expression,
-    Transformation::Write::Entities::reduced_unique_values,
+    Transformation::Write::Entities::reduced_owner_unique_values,
 };
 
 pub(crate) async fn SetIntValue(
@@ -31,7 +31,7 @@ pub(crate) async fn SetIntValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(intValue) = value.as_i64() {
-        let reduced_unique_value = reduced_unique_values(formValueId, unique_values);
+        let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
         let can_persist = reduced_unique_value
             .iter()
@@ -71,7 +71,7 @@ pub(crate) async fn SetFloatValue(
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
     if let Some(floatValue) = value.as_f64() {
-        let reduced_unique_value = reduced_unique_values(formValueId, unique_values);
+        let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
         let can_persist = reduced_unique_value
             .iter()

@@ -292,11 +292,13 @@ pub(crate) fn get_field_extension(
         UriExtensionQueryKey::OptionNames,
         "Missing option name parameter"
     )?;
-    let value = query::optional_extension_value_preserve_case(&filter, UriExtensionQueryKey::Value);
-    let process_value_id = query::optional_extension_value(
-        &uri,
-        UriExtensionQueryKey::ProcessValueId
-    );
+
+    let form_value_id = match
+        query::required_extension_value(&uri, UriExtensionQueryKey::FormValueId, "")
+    {
+        Ok(value) => Some(value),
+        Err(_) => None,
+    };
 
     Ok(
         response::json_optional(
@@ -305,8 +307,7 @@ pub(crate) fn get_field_extension(
                 &form_id,
                 &field_id,
                 &option_names,
-                value.as_ref(),
-                process_value_id.as_ref()
+                form_value_id.as_ref()
             )
         )
     )

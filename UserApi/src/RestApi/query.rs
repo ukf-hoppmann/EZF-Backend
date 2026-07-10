@@ -21,8 +21,6 @@
 /// * `required_bool_query_value()` - Parses a required boolean query parameter
 /// * `optional_bool_query_value()` - Parses an optional boolean query parameter with a default value
 /// * `required_extension_value()` - Extracts a required URI extension query parameter
-/// * `optional_extension_value()` - Extracts an optional URI extension query parameter
-/// * `optional_extension_value_preserve_case()` - Extracts an optional URI extension parameter while preserving case sensitivity
 ///
 /// # Errors
 ///
@@ -30,7 +28,7 @@
 /// when required parameters are missing or fail to parse.
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use Common::Database::{ UriExtensionQueryKey, UriQueryKey };
-use Common::Net::{ getUrlQueryValueByKey, getUrlQueryValueByKeySeperatly };
+use Common::Net::getUrlQueryValueByKey;
 use Infrastructure::Datasource::VerifiedTables;
 use schemars::JsonSchema;
 
@@ -101,15 +99,4 @@ pub(crate) fn required_extension_value(
     missing_message: &str
 ) -> Result<String, NetworkResponse> {
     required_query_value(uri, key, missing_message)
-}
-
-pub(crate) fn optional_extension_value(uri: &str, key: UriExtensionQueryKey) -> Option<String> {
-    optional_query_value(uri, key)
-}
-
-pub(crate) fn optional_extension_value_preserve_case(
-    query: &str,
-    key: UriExtensionQueryKey
-) -> Option<String> {
-    getUrlQueryValueByKeySeperatly(query, &key.to_string())
 }
