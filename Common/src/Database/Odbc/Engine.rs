@@ -44,13 +44,17 @@ pub(crate) mod OdbcQueryFacotry {
 
     use crate::Database::Odbc::{Extract, OdbcSupportedType};
 
-    fn bindParameter<'c, T>(
+    fn escape_sql_literal(value: &str) -> String {
+        value.replace("'", "''")
+    }
+
+    fn bindParameter<T>(
         sql: &str,
         parameter_index: u16,
-        value: &'c T,
+        value: &T,
     ) -> anyhow::Result<String, Box<dyn Error>>
     where
-        T: OdbcType<'c>,
+        T: OdbcType<'static>,
         T: ?Sized,
     {
         let mut newSql = sql.to_string();
@@ -81,19 +85,19 @@ pub(crate) mod OdbcQueryFacotry {
                 let ref data = unsafe {
                     #[cfg(feature = "without_docker")]
                     {
-                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
+                        std::ffi::CStr::from_ptr(value.value_ptr() as *const i8)
                             .to_string_lossy()
-                            .to_string()
+                            .into_owned()
                     }
                     #[cfg(feature = "docker")]
                     {
                         // Fallback for other platforms, assuming UTF-8 string
-                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
+                        std::ffi::CStr::from_ptr(value.value_ptr() as *const i8)
                             .to_string_lossy()
-                            .to_string()
+                            .into_owned()
                     }
                 };
-                newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
+                newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", escape_sql_literal(data)));
             }
             ffi::SqlDataType::SQL_DATE
             | ffi::SqlDataType::SQL_TIME
@@ -101,21 +105,23 @@ pub(crate) mod OdbcQueryFacotry {
                 let ref data = unsafe {
                     #[cfg(feature = "without_docker")]
                     {
-                        std::ffi::CString::from_raw(value.value_ptr() as *mut i8)
+                        std::ffi::CStr::from_ptr(value.value_ptr() as *const i8)
                             .to_string_lossy()
-                            .to_string()
+                            .into_owned()
                     }
                     #[cfg(feature = "docker")]
                     {
                         // Fallback for other platforms, assuming UTF-8 string
-                        std::ffi::CString::from_raw(value.value_ptr() as *mut u8)
+                        std::ffi::CStr::from_ptr(value.value_ptr() as *const i8)
                             .to_string_lossy()
-                            .to_string()
+                            .into_owned()
                     }
                 };
-                newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", data));
+                newSql = newSql.replace(&format!("@p{}", parameter_index), &format!("'{}'", escape_sql_literal(data)));
             }
-            _ => unimplemented!(),
+            _ => {
+                return Err(format!("Unsupported ODBC parameter type: {:?}", sqlType).into());
+            }
         }
 
         Ok(newSql)
@@ -130,18 +136,17 @@ pub(crate) mod OdbcQueryFacotry {
         T: OdbcSupportedType,
         AC: AutocommitMode,
     {
-        let mut newSql = String::default();
-        for (i, param) in params.into_iter().enumerate() {
-            let p = param.to_owned();
-            newSql = bindParameter(sql, (i + 1) as u16, Box::leak(Box::new(p.to_owned())))?;
+        let mut newSql = sql.to_string();
+        for (i, param) in params.iter().enumerate() {
+            newSql = bindParameter(&newSql, (i + 1) as u16, *param)?;
         }
 
         let stmt = Statement::with_parent(connector)?.prepare(&newSql)?;
         let binding = stmt.execute()?;
 
         let mut results = Vec::new();
-        match Box::leak(Box::new(binding)) {
-            Data(boxed) => {
+        match binding {
+            Data(mut boxed) => {
                 let cols = boxed.num_result_cols()?;
                 loop {
                     match boxed.fetch()? {
@@ -172,12 +177,11 @@ pub(crate) mod OdbcQueryFacotry {
     where
         AC: AutocommitMode,
     {
-        let mut newSql = String::default();
+        let mut newSql = sql.to_string();
         let mut result = ExecuteResult::new(0);
 
-        for (i, param) in params.into_iter().enumerate() {
-            let p = param.to_owned();
-            newSql = bindParameter(sql, (i + 1) as u16, Box::leak(Box::new(p.to_owned())))?;
+        for (i, param) in params.iter().enumerate() {
+            newSql = bindParameter(&newSql, (i + 1) as u16, *param)?;
         }
 
         let stmt = Statement::with_parent(connector)?.prepare(&newSql)?;

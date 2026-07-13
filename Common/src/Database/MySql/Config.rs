@@ -124,23 +124,23 @@ pub mod MySqlConfig {
         /// * `Ok(self)` - as ConfigBuilder
         /// * `Err("Could not read configuration-file")` - if reading the file failed
         pub fn read_config(mut self, contents: &str) -> Result<ConfigBuilder, String> {
-            let result = serde_json::from_str::<Config>(contents);
-            if let Ok(cfgdata) = result {
-                self.database = cfgdata.database;
-                self.ssl = cfgdata.ssl;
-                self.user = cfgdata.user;
-                self.password = cfgdata.password;
-                self.dbserver = cfgdata.dbserver;
-                self.port = cfgdata.port;
-                self.database_name = cfgdata.database_name;
-                self.connection_string = cfgdata.connection_string;
-                self.placeholderinifile = cfgdata.placeholderinifile;
-                self.limitation = cfgdata.limitation;
-                self.max_connection_trials = cfgdata.max_connection_trials;
-                self.max_poolsize = cfgdata.max_poolsize;
-                Ok(self)
-            } else {
-                Err(result.err().unwrap().to_string())
+            match serde_json::from_str::<Config>(contents) {
+                Ok(cfgdata) => {
+                    self.database = cfgdata.database;
+                    self.ssl = cfgdata.ssl;
+                    self.user = cfgdata.user;
+                    self.password = cfgdata.password;
+                    self.dbserver = cfgdata.dbserver;
+                    self.port = cfgdata.port;
+                    self.database_name = cfgdata.database_name;
+                    self.connection_string = cfgdata.connection_string;
+                    self.placeholderinifile = cfgdata.placeholderinifile;
+                    self.limitation = cfgdata.limitation;
+                    self.max_connection_trials = cfgdata.max_connection_trials;
+                    self.max_poolsize = cfgdata.max_poolsize;
+                    Ok(self)
+                }
+                Err(error) => Err(error.to_string()),
             }
         }
 

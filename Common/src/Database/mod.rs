@@ -249,7 +249,6 @@ pub mod MsSqlWorker {
     use crate::Database::MsSql::Config::MsSqlConfig::Config;
     use crate::Database::MsSql::SequentiallyData;
     use crate::Database::{ FilterFunctionKey, LogicalConjunctionKey, SortRule };
-    use crate::Helper::Functions::to_static_str;
     use welds::state::DbState;
     use welds::{ Client, Row, WeldsError };
     use welds_connections::mssql::MssqlClient;
@@ -265,31 +264,23 @@ pub mod MsSqlWorker {
 
     impl ColumnSort {
         pub fn build(type_field: &str, rules: &str) -> Option<Self> {
-            let columnName = rules
-                .split('+')
-                .nth(0)
-                .map(|s| s.to_string())
-                .unwrap_or_default();
-            if !columnName.is_empty() {
-                let mut this = ColumnSort::default();
-                this.type_field = type_field.to_lowercase();
-                this.columnName = columnName;
-                let rule = rules
-                    .split('+')
-                    .nth(1)
-                    .map(|s| s.to_string())
-                    .unwrap_or_default();
-
-                if rule.contains(&SortRule::DESC.to_string().to_lowercase()) {
-                    this.rule = SortRule::DESC;
-                } else if rule.contains(&SortRule::ASC.to_string().to_lowercase()) {
-                    this.rule = SortRule::ASC;
-                }
-
-                return Some(this);
+            let (column_name, rule) = rules.split_once('+')?;
+            let column_name = column_name.trim();
+            if column_name.is_empty() {
+                return None;
             }
 
-            None
+            let sort_rule = match rule.trim().to_ascii_uppercase().as_str() {
+                "DESC" => SortRule::DESC,
+                "ASC" => SortRule::ASC,
+                _ => SortRule::Unknown,
+            };
+
+            Some(Self {
+                type_field: type_field.to_lowercase(),
+                columnName: column_name.to_string(),
+                rule: sort_rule,
+            })
         }
     }
 
@@ -306,63 +297,46 @@ pub mod MsSqlWorker {
             index: usize,
             table: &str,
             type_field: &str,
-            rules: &'static str
+            rules: &str
         ) -> Option<Self> {
-            let mut this = ColumnFilter::default();
-            let mut rule = Vec::new();
+            let mut parsed_rules = Vec::new();
+            let parts: Vec<&str> = rules.split('+').collect();
+            let mut cursor = 0usize;
+            let mut next_conjunction = None;
 
-            this.index = index;
-            this.table = table.to_lowercase();
-            this.type_field = type_field.to_uppercase();
-            let mut logicalKey = LogicalConjunctionKey::Unknown;
-            if rules.contains(&LogicalConjunctionKey::AND.to_string().to_uppercase()) {
-                logicalKey = LogicalConjunctionKey::AND;
-            } else if rules.contains(&LogicalConjunctionKey::OR.to_string().to_uppercase()) {
-                logicalKey = LogicalConjunctionKey::OR;
-            }
-
-            let locicalKeyStr = logicalKey.to_string().to_uppercase();
-
-            let cnt = rules.split(&format!("+{}+", locicalKeyStr)).count();
-
-            for i in 0..cnt {
-                let leftRuleSearchString = rules
-                    .split(&format!("+{}+", locicalKeyStr))
-                    .nth(i)
-                    .map(|s| s.to_string())
-                    .as_ref()
-                    .and_then(|s| s.split('+').nth(1))
-                    .map(|s| s.to_string())
-                    .unwrap_or_default();
-
-                let leftRuleSearchFunction = rules
-                    .split(&format!("+{}+", locicalKeyStr))
-                    .nth(i)
-                    .map(|s| s.to_string())
-                    .as_ref()
-                    .and_then(|s| s.split('+').nth(0))
-                    .map(|s| s.to_string().to_uppercase())
-                    .unwrap_or_default();
-
-                let mut functionKey = None;
-                let functionKeyResult = leftRuleSearchFunction.parse::<FilterFunctionKey>();
-                if let Ok(function) = functionKeyResult {
-                    functionKey = Some(function);
+            while cursor < parts.len() {
+                if cursor > 0 {
+                    let conjunction = parse_logical_conjunction(parts.get(cursor)?)?;
+                    next_conjunction = Some(conjunction);
+                    cursor += 1;
                 }
 
-                if 0 == i {
-                    rule.push(((leftRuleSearchString, functionKey), None));
-                } else {
-                    rule.push(((leftRuleSearchString, functionKey), Some(logicalKey)));
-                }
+                let function = parts.get(cursor)?.trim().to_ascii_uppercase();
+                let search_value = parts.get(cursor + 1)?.to_string();
+                cursor += 2;
+
+                let function_key = function.parse::<FilterFunctionKey>().ok();
+                parsed_rules.push(((search_value, function_key), next_conjunction.take()));
             }
 
-            if !rule.is_empty() {
-                this.rule = rule;
-                return Some(this);
+            if parsed_rules.is_empty() {
+                return None;
             }
 
-            None
+            Some(Self {
+                index,
+                table: table.to_lowercase(),
+                type_field: type_field.to_uppercase(),
+                rule: parsed_rules,
+            })
+        }
+    }
+
+    fn parse_logical_conjunction(value: &str) -> Option<LogicalConjunctionKey> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "AND" => Some(LogicalConjunctionKey::AND),
+            "OR" => Some(LogicalConjunctionKey::OR),
+            _ => None,
         }
     }
 
@@ -470,25 +444,18 @@ pub mod MsSqlWorker {
                             column.0,
                             &column.1.table,
                             &column.1.type_field,
-                            to_static_str(column.1.expression.clone())
+                            &column.1.expression
                         )
                     {
                         rules.push((column.1.pivot.clone(), columnFilter));
                     }
                 }
 
-                *filterConjunctions = filterRoot.tablefilterquery.properties.filtering
+                *filterConjunctions = filtering
+                    .conjunctions
                     .as_ref()
-                    .and_then(|f| {
-                        if
-                            f.conjunctions.is_some() &&
-                            !f.conjunctions.as_ref().unwrap().is_empty()
-                        {
-                            Some(f.conjunctions.as_ref().unwrap().clone())
-                        } else {
-                            None
-                        }
-                    });
+                    .filter(|conjunctions| !conjunctions.is_empty())
+                    .cloned();
 
                 return Some(rules);
             }
@@ -672,39 +639,39 @@ pub fn testConnection(path: &str, json: &str) -> bool {
 
     #[cfg(feature = "db_odbc")]
     {
-        let ref config = MsSql::Config::MsSqlConfig::Config
-            ::builder()
-            .read_config(json)
-            .unwrap()
-            .build(Some(&path));
-        let env = odbc::create_environment_v3().map_err(|e| e.unwrap());
-        if let Ok(e) = env {
-            // Establish a connection to the database using the ODBC configuration.
+        let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
+            Ok(builder) => builder.build(Some(path)),
+            Err(_) => return false,
+        };
 
-            let res = ODBClWorker::establishConnectorAutocommitOn(&e, config);
-            result = result && res.is_ok();
+        match odbc::create_environment_v3() {
+            Ok(env) => {
+                let res = ODBClWorker::establishConnectorAutocommitOn(&env, &config);
+                result = result && res.is_ok();
+            }
+            Err(_) => return false,
         }
     }
+
     #[cfg(feature = "db_mssql")]
     {
-        let ref config = MsSql::Config::MsSqlConfig::Config
-            ::builder()
-            .read_config(json)
-            .unwrap()
-            .build(Some(&path));
+        let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
+            Ok(builder) => builder.build(Some(path)),
+            Err(_) => return false,
+        };
 
-        let res = MsSqlWorker::establishConnector(config);
+        let res = MsSqlWorker::establishConnector(&config);
         result = result && res.is_ok();
     }
+
     #[cfg(feature = "db_mysql")]
     {
-        let ref config = MySql::Config::MySqlConfig::Config
-            ::builder()
-            .read_config(json)
-            .unwrap()
-            .build(Some(&path));
+        let config = match MySql::Config::MySqlConfig::Config::builder().read_config(json) {
+            Ok(builder) => builder.build(Some(path)),
+            Err(_) => return false,
+        };
 
-        let res = MySqlWorker::establishConnector(config);
+        let res = MySqlWorker::establishConnector(&config);
         result = result && res.is_ok();
     }
 

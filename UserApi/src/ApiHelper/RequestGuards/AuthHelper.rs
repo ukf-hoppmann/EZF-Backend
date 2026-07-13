@@ -41,7 +41,7 @@ pub(crate) mod AuthHelper {
         },
         RestApi::ApiDef::OidcConfig,
     };
-    use Common::Net::SecureHttp::FORM_HEADER;
+    use Common::Net::BlockingSecureHttp::FORM_HEADER;
     use dyn_fmt::AsStrFormatExt;
     use reqwest::Url;
     use serde::Deserialize;

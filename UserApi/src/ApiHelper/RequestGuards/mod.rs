@@ -27,7 +27,7 @@
 /// - `get_oi_endpoint`: Async GET request to external OAuth/OIDC endpoints
 /// - `sync_get_oi_endpoint`: Synchronous wrapper for GET requests
 use std::path::PathBuf;
-use Common::Net::SecureHttp::SecureHttpFactory;
+use Common::Net::BlockingSecureHttp::SecureHttpFactory;
 use serde::Deserialize;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateToken;
@@ -118,7 +118,6 @@ pub(crate) async fn post_oi_endpoint<T>(
     let issecured = false;
     let timeout = "10";
     let phrase = "";
-    let silent = true;
     let selfsignedcert = true;
     let proxy = None;
 
@@ -132,7 +131,6 @@ pub(crate) async fn post_oi_endpoint<T>(
         timeout,
         auth,
         phrase,
-        silent,
         selfsignedcert,
         proxy
     ).await?;
@@ -176,7 +174,6 @@ pub(crate) async fn get_oi_endpoint<T>(
     let issecured = false;
     let auth = "";
     let phrase = "";
-    let silent = true;
     let selfsignedcert = true;
     let proxy = None;
 
@@ -188,7 +185,6 @@ pub(crate) async fn get_oi_endpoint<T>(
         header,
         auth,
         phrase,
-        silent,
         selfsignedcert,
         proxy
     ).await?;

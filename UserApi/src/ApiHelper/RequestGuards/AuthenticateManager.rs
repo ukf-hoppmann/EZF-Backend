@@ -63,7 +63,7 @@ use uuid::Uuid;
 use Common::{
     Helper::Functions::{ DecodeBase64, to_static_str },
     Interfaces::IAuthorize::IAuthorize,
-    Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
+    Net::BlockingSecureHttp::AUTHORIZATION_BEARER_HEADER,
     User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
 };
 use Entities::Data::UserCore::UserCore;
@@ -376,12 +376,12 @@ impl AuthenticateManager {
         if
             self.saveOiConfig(
                 path,
-                Common::Net::SecureHttp::JSON_HEADER,
+                Common::Net::BlockingSecureHttp::JSON_HEADER,
                 super::AuthHelper::AuthHelper::configurl().as_str()
             )
         {
             let keys = mainConfig.oisecretkeys.split_once(';').unwrap();
-            if self.saveOiPublicKey(path, Common::Net::SecureHttp::JSON_HEADER, keys) {
+            if self.saveOiPublicKey(path, Common::Net::BlockingSecureHttp::JSON_HEADER, keys) {
                 Common::Logging::Logger::Log::Dump(
                     "Public key: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
@@ -576,7 +576,7 @@ pub(crate) mod AuthenticateTokenFactory {
     use std::{ collections::HashMap, path::PathBuf, sync::{ Mutex, OnceLock } };
     use Common::{
         Interfaces::IAuthorize::IAuthorize,
-        Net::SecureHttp::AUTHORIZATION_BEARER_HEADER,
+        Net::BlockingSecureHttp::AUTHORIZATION_BEARER_HEADER,
         User::UserAuthManager::UserAuthManager,
     };
     use Infrastructure::MainSetup::MainConfigFactory;

@@ -111,7 +111,14 @@ pub(crate) mod ms_sql_query_factory {
 
         let rows = connector.fetch_rows(&builder.sql, &params).await?;
         rows.into_iter()
-            .map(|r| T::try_from(r.as_mssql_row().as_ref().unwrap()).map_err(|e| e.into()))
+            .map(|r| {
+                let mssql_row = r.as_mssql_row();
+                let row = mssql_row.as_ref().ok_or_else(|| {
+                    WeldsError::InsertFailed("Expected MSSQL row wrapper".to_string())
+                })?;
+
+                T::try_from(row).map_err(|e| e.into())
+            })
             .collect()
     }
 

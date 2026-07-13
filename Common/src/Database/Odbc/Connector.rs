@@ -51,9 +51,6 @@ pub(crate) mod OdbcConnection {
     /*
      * This implementation is used to implement the Send and Sync traits
      */
-    unsafe impl Send for DbConnection {}
-    unsafe impl Sync for DbConnection {}
-
     impl DbConnection {
         pub(crate) fn establish_connection<'env>(
             &self,

@@ -12,10 +12,6 @@
 //! - `DbConnection`: Represents the state of the database connection and provides an asynchronous method
 //!   to establish a connection using the provided configuration.
 //!
-//! # Safety
-//! The `DbConnection` struct is marked as `Send` and `Sync` using unsafe implementations to allow for
-//! safe sharing across threads.
-//!
 //! # Usage
 //! Use the `establish_connection` async method on a `DbConnection` instance to create a new pooled
 //! SQL Server client based on the provided configuration.
@@ -42,9 +38,6 @@ pub(crate) mod MsSqlConnection {
     pub(crate) struct DbConnection {
         pub(crate) connected: bool,
     }
-
-    unsafe impl Send for DbConnection {}
-    unsafe impl Sync for DbConnection {}
 
     impl DbConnection {
         pub(crate) async fn establish_connection(
@@ -122,7 +115,7 @@ pub(crate) mod MsSqlConnection {
             let mut config = tiberius::Config::new();
 
             config.host(db_server);
-            config.port(db_port.parse::<u16>().unwrap());
+            config.port(db_port.parse::<u16>().unwrap_or(1433));
             config.database(db_database_name);
 
             // // Using SQL Server authentication.
