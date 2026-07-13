@@ -18,7 +18,7 @@
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
   "loglevel": "info",
-  "domain": "bwhc-etl.uniklinik-freiburg.de",
+  "domain": "et-ibsm.uniklinik-freiburg.de",
   "secureCookie": true,
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
