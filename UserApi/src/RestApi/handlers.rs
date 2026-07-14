@@ -39,7 +39,7 @@ use crate::ApiHelper::{
 };
 use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
-    Helper::Functions::{ create_recursive_pattern, getHomeDir, to_static_str },
+    Helper::Functions::{ create_recursive_pattern, getHomeDir },
     Logging::Logger::Log,
 };
 use Entities::Data::{
@@ -59,12 +59,7 @@ use super::{ query, response };
 use crate::RestApi::LogFromUx;
 
 fn log_query(message: &str, query: &str) {
-    Log::Dump(
-        to_static_str(message.to_string()),
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[query]
-    );
+    Log::Dump(message, Common::Logging::LogConstants::LOGGERDEF, log::LevelFilter::Debug, &[query]);
 }
 
 pub(crate) fn read_backend_version() -> Result<String, NetworkResponse> {

@@ -1,24 +1,20 @@
-/// Represents persistent data that can be serialized and deserialized.
+/// Represents persisted application data together with an optional error state.
 ///
-/// # Fields
-/// - `data`: An optional boxed trait object implementing `IData`, representing the core data.
-/// - `error`: An optional `ErrorData` object, representing any associated error information.
+/// `PersistData` is a serializable container used to transport or store a dynamically
+/// typed `IData` value alongside an `ErrorData` instance when persistence operations
+/// succeed partially or fail.
 ///
-/// # Safety
-/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and transferred across threads.
+/// The `data` field contains the persisted payload when available, while `error`
+/// provides contextual error information for the operation.
 ///
-/// # Trait Implementations
-/// - Implements `IDynamic` for dynamic type casting.
-/// - Implements `IData` for data type identification, cloning, and JSON serialization.
-///
-/// # Usage
-/// Used as a container for data and error information in a persistent context, supporting dynamic dispatch and serialization.
+/// This type supports dynamic downcasting through `IDynamic` and runtime-polymorphic
+/// serialization through `typetag::serde`.
 use crate::Data::Error::ErrorData;
 use crate::Interfaces::{ IData::IData, KindOfDataType };
+use Common::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;
-use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -27,26 +23,11 @@ pub struct PersistData {
     pub error: Option<ErrorData>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for PersistData {}
-unsafe impl Sync for PersistData {}
-
-/*
- * This implementation is used to implement the IDynamic trait
- */
 impl IDynamic for PersistData {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -59,14 +40,13 @@ impl IData for PersistData {
     }
 
     fn to_box(&self) -> Box<dyn IData> {
-        Box::new(PersistData {
-            data: self.data.as_ref().map(|f| f.to_box()),
+        Box::new(Self {
+            data: self.data.as_ref().map(|data| data.to_box()),
             error: self.error.clone(),
         })
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }

@@ -50,7 +50,7 @@ pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
 pub mod ModuleLoader {
     pub fn Load(name: &'static str) -> bool {
         let plugin_path = Common::Helper::Functions::getPluginRootDir();
-        let mut result = crate::Plugin::Factory::load_plugins(plugin_path).is_ok();
+        let mut result = crate::Plugin::Factory::load_plugins(&plugin_path).is_ok();
         if result {
             let pluginsRef = crate::Plugin::Factory::with_plugin_by_name(name, |plugin| {
                 plugin.isLoaded()

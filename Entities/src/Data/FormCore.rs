@@ -1,24 +1,37 @@
-/// Represents a form entity containing metadata and associated fields.
+/// Represents a form entity with fields and metadata.
+///
+/// The `Form` struct encapsulates form configuration including identification,
+/// naming, labeling, hierarchical relationships, and associated form fields.
 ///
 /// # Fields
-/// - `form_id`: Optional unique identifier for the form.
-/// - `form_name`: Name of the form.
-/// - `form_label`: Optional label for the form, used for display purposes.
-/// - `form_position`: Position or order of the form.
-/// - `active`: Optional flag indicating if the form is active.
-/// - `form_fields`: Optional list of fields associated with the form.
 ///
-/// # Traits
-/// Implements `Send`, `Sync`, `IDynamic`, and `IData` for dynamic dispatch, serialization, and thread safety.
+/// * `form_id` - Optional unique identifier for the form
+/// * `form_name` - Required name of the form
+/// * `form_label` - Optional human-readable label for the form
+/// * `parent_form_value_id` - Optional identifier linking to a parent form value
+/// * `child_form_value_id` - Optional identifier for child form values
+/// * `form_position` - Positional ordering of the form (required)
+/// * `active` - Optional boolean flag indicating if the form is active
+/// * `initial_created_at` - Optional timestamp of form creation
+/// * `form_fields` - Optional collection of fields contained within the form
 ///
 /// # Serialization
-/// Supports serialization and deserialization via Serde and JSON schema generation via Schemars.
+///
+/// The struct supports JSON serialization and deserialization with custom field
+/// name mappings via serde attributes. Optional fields are excluded from
+/// serialization when `None`.
+///
+/// # Traits
+///
+/// Implements `IDynamic` for runtime type reflection and `IData` for consistent
+/// data handling across the application, including type identification, boxing,
+/// and JSON conversion.
 use crate::{ Data::FieldCore::Field, Interfaces::{ IData::IData, KindOfDataType } };
+use Common::Interfaces::IDynamic::IDynamic;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 use serde_json::{ error, Value };
 use std::any::Any;
-use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -27,8 +40,8 @@ pub struct Form {
     pub form_id: Option<String>,
     #[serde(rename = "form_name")]
     pub form_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "form_label")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub form_label: Option<String>,
     #[serde(rename = "parent_form_value_id")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,26 +61,11 @@ pub struct Form {
     pub form_fields: Option<Vec<Field>>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for Form {}
-unsafe impl Sync for Form {}
-
-/*
- * This implementation is used to implement the IDynamic trait
- */
 impl IDynamic for Form {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -84,7 +82,6 @@ impl IData for Form {
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }

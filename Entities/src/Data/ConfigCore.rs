@@ -1,38 +1,70 @@
-/// Represents the main configuration settings for the application.
+/// Core configuration module for the EZF-Backend system.
 ///
-/// # Fields
-/// - `function_modules`: A mapping of function module keys to their string representations.
-/// - `loglevel`: The logging level for the application.
-/// - `domain`: Optional domain name for the application.
-/// - `secureCookie`: Indicates if cookies should be marked as secure.
-/// - `httpOnlyCookie`: Indicates if cookies should be marked as HTTP only.
-/// - `cookieExpireSeconds`: The expiration time for cookies in seconds.
-/// - `baseUrlExtension`: Optional base URL extension.
-/// - `oisecretkeys`: Secret keys for OpenID integration.
-/// - `oisidkey`: Session ID key for OpenID.
-/// - `oiuserkeys`: User keys for OpenID.
-/// - `oiusergroupkeys`: User group keys for OpenID.
-/// - `oiaudienceid`: Audience ID for OpenID.
-/// - `oiredirectendpoint`: Redirect endpoint for OpenID.
-/// - `authorize`: Authorization endpoint.
-/// - `redirectafterlogin`: URL to redirect to after login.
-/// - `oilogoutaddr`: Logout address for OpenID.
-/// - `oiloginaddr`: Login address for OpenID.
-/// - `oiconfiguration`: Configuration string for OpenID.
-/// - `systemuser`: System user identifier.
+/// This module provides the primary configuration structures used to manage
+/// application settings, authentication, and deployment parameters.
 ///
-/// # Methods
-/// - `to_json`: Serializes the configuration to a JSON string.
-/// - `findMappedValue`: Finds a mapped value in the provided search map based on the input value.
+/// # Structures
+///
+/// ## [`MainConfig`]
+/// The main configuration struct holding all runtime settings for the application.
+///
+/// ### Fields
+/// - `function_modules` - A serialized HashMap mapping [`MappingKey`] to module strings,
+///   defining available functional modules.
+/// - `allowedOrigins` - List of allowed CORS origins.
+/// - `servicelocation` - The location identifier of the service.
+/// - `deploymentlocation` - The deployment environment location.
+/// - `loglevel` - The logging verbosity level.
+/// - `domain` - Optional domain name for cookie and routing configuration.
+/// - `secureCookie` - Whether cookies should be marked as secure.
+/// - `httpOnlyCookie` - Whether cookies should be marked as HTTP-only.
+/// - `cookieExpireSeconds` - Cookie expiration duration in seconds.
+/// - `baseUrlExtension` - Optional base URL path extension.
+/// - `oisidkey` - OpenID session ID key.
+/// - `oisecretkeys` - OpenID secret keys.
+/// - `oiuserkeys` - OpenID user keys.
+/// - `oiusergroupkeys` - OpenID user group keys.
+/// - `oildapconfigurationendpoint` - LDAP configuration endpoint URL.
+/// - `oikeycloakbase` - Keycloak base URL.
+/// - `oirealm` - Keycloak realm identifier.
+/// - `oiclientid` - OpenID client ID.
+/// - `oiclientsecret` - OpenID client secret.
+/// - `oiredirectendpoint` - OAuth2 redirect endpoint URL.
+/// - `oilogoutendpoint` - Logout endpoint URL.
+/// - `oiauthendpoint` - Authorization endpoint URL.
+/// - `oikeycloaktokenendpoint` - Keycloak token endpoint URL.
+/// - `oildaptokenendpoint` - LDAP token endpoint URL.
+/// - `loginurl` - URL for the login page.
+/// - `redirectafterlogin` - URL to redirect to after successful login.
+/// - `systemuser` - The system user identifier.
+///
+/// ## [`ConfigCore`]
+/// A wrapper struct implementing [`IData`] and [`IDynamic`] for the [`MainConfig`],
+/// providing integration with the application's data and dynamic dispatch systems.
+///
+/// ### Fields
+/// - `id` - A [`Uuid`] uniquely identifying this configuration instance (skipped during serialization).
+/// - `mainConfig` - The wrapped [`MainConfig`] instance.
+///
+/// # Implementations
+///
+/// ## `MainConfig`
+/// - `to_json` - Serializes the configuration to a JSON string.
+/// - `find_mapped_value` - Looks up a mapped value in a provided search map without memory allocation.
+/// - `findMappedValue` - Backwards-compatible wrapper returning a `'static` string slice.
+///   Prefer [`MainConfig::find_mapped_value`] in new code.
+///
+/// ## `ConfigCore`
+/// Implements [`IDynamic`] for dynamic dispatch via `as_any` and `as_any_mut`,
+/// and [`IData`] providing type identification, boxing, and JSON serialization.
 use crate::Data::ConfigMapper::{ find_keys_for_value, MappingKey };
 use crate::Interfaces::{ IData::IData, KindOfDataType };
+use Common::Helper::vectorize;
+use Common::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
 use serde_json::{ error, Error };
 use std::{ any::Any, collections::HashMap };
 use uuid::Uuid;
-use Common::Helper::vectorize;
-use Common::Helper::Functions::to_static_str;
-use Common::Interfaces::IDynamic::IDynamic;
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -69,31 +101,25 @@ pub struct MainConfig {
 
 impl MainConfig {
     pub fn to_json(&self) -> Result<String, Error> {
-        let result = serde_json::to_string(self);
-        result
+        serde_json::to_string(self)
+    }
+
+    pub fn find_mapped_value<'a>(
+        &self,
+        inputvalue: &str,
+        searchmap: &'a HashMap<MappingKey, String>
+    ) -> Option<&'a str> {
+        find_keys_for_value(&self.function_modules, inputvalue)
+            .into_iter()
+            .find_map(|key| searchmap.get(key).map(String::as_str))
     }
 
     pub fn findMappedValue(
         &self,
         inputvalue: &str,
         searchmap: &HashMap<MappingKey, String>
-    ) -> Option<&'static str> {
-        let foundkeys = find_keys_for_value(
-            &self.function_modules,
-            inputvalue.to_lowercase().as_str()
-        );
-
-        let indexOption = foundkeys
-            .iter()
-            .enumerate()
-            .find(|&key| searchmap.contains_key(key.1));
-
-        if let Some(index) = indexOption {
-            let value: String = searchmap[index.1].to_owned().into();
-            return Some(to_static_str(value));
-        }
-
-        None
+    ) -> Option<String> {
+        self.find_mapped_value(inputvalue, searchmap).map(|value| value.to_owned())
     }
 }
 
@@ -104,9 +130,6 @@ pub struct ConfigCore {
     pub id: Uuid,
     pub mainConfig: MainConfig,
 }
-
-unsafe impl Send for ConfigCore {}
-unsafe impl Sync for ConfigCore {}
 
 impl IDynamic for ConfigCore {
     fn as_any(&self) -> &dyn Any {
@@ -129,7 +152,6 @@ impl IData for ConfigCore {
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }

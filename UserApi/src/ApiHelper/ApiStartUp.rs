@@ -87,7 +87,7 @@ pub fn prepareRocketConfig() -> Config {
 pub fn startApi() -> Option<thread::JoinHandle<()>> {
     let rocketConfig = prepareRocketConfig();
     let routesMap = prepareRocketRoutes();
-    let threadName = Common::Helper::Functions::to_static_str("UserApi".to_string());
+    let threadName = "UserApi".to_string();
 
     let apiThread = Some(
         thread::spawn(move || {
@@ -103,10 +103,10 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
             let runtime = rocket::tokio::runtime::Builder
                 ::new_current_thread()
                 .worker_threads(rocketConfig.workers)
-                .thread_name(threadName)
+                .thread_name(&threadName)
                 .enable_all()
                 .build()
-                .expect(&format!("Creation of thread {} failed", threadName));
+                .expect(&format!("Creation of thread {} failed", &threadName));
 
             runtime.block_on(async move {
                 let _ = preapreRocketRestApi(rocketConfig, routesMap)

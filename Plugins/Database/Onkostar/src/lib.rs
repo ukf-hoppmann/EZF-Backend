@@ -41,7 +41,6 @@ use Common::{
         MySql::Config::MySqlConfig::Config,
         MySqlWorker::{ establishConnector, removeConnector },
     },
-    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
@@ -172,8 +171,8 @@ impl IPlugin for Onkostar {
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str {
-        to_static_str(KindOfDatabase::OnkoStar.to_string())
+    fn name(&self) -> String {
+        KindOfDatabase::OnkoStar.to_string()
     }
 
     /*
@@ -182,7 +181,7 @@ impl IPlugin for Onkostar {
     fn on_load(&mut self) -> bool {
         let mut result = true;
         if !self.loaded {
-            let path = UseCases::GetPluginDatabaseConfigPath(self.name());
+            let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
             let absolute_path = path.join(
                 Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string()
             );

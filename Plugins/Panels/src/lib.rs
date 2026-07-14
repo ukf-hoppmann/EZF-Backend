@@ -97,8 +97,8 @@ impl IPlugin for Panels {
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str {
-        "Panels"
+    fn name(&self) -> String {
+        "Panels".to_string()
     }
 
     /*

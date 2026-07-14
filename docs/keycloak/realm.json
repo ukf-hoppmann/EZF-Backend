@@ -918,9 +918,9 @@
             "logic": "POSITIVE",
             "decisionStrategy": "UNANIMOUS",
             "config": {
-              "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77)",
               "targetContextAttributes": "true",
-              "targetClaim": "claim-process-id-onco"
+              "pattern": "(CB18EC4A-F364-4F79-9B78-256BD3D71D77|92817F75-5D2A-4664-8F66-AD150476E37B)",
+              "targetClaim": "claim-getformbyid-onco"
             }
           },
           {
@@ -932,7 +932,7 @@
             "config": {
               "targetContextAttributes": "true",
               "pattern": "(7D920F0B-D95A-4FFC-BB22-DE31FCE0AD12)",
-              "targetClaim": "claim-process-id-humgen"
+              "targetClaim": "claim-getformbyid-humgen"
             }
           },
           {
@@ -1401,8 +1401,8 @@
           "config": {
             "full.path": "true",
             "introspection.token.claim": "true",
-            "userinfo.token.claim": "false",
             "multivalued": "true",
+            "userinfo.token.claim": "false",
             "id.token.claim": "false",
             "lightweight.claim": "false",
             "access.token.claim": "true",

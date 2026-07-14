@@ -71,7 +71,7 @@ use std::sync::OnceLock;
 use welds::{ Client, WeldsError };
 use Common::{
     Database::{ FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey },
-    Helper::Functions::{ stripslashes, to_static_str },
+    Helper::Functions::stripslashes,
 };
 use Entities::{
     Data::{
@@ -170,7 +170,7 @@ fn parse_request_params(expressions: &[String]) -> anyhow::Result<RequestParams,
 
     let filter_uri = options
         .get(3)
-        .map(|v| to_static_str((*v).to_string()).to_string())
+        .map(|v| v.to_string())
         .unwrap_or_default();
 
     Ok(RequestParams {

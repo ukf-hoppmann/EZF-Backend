@@ -59,7 +59,6 @@ use Common::{
         MsSql::Config::MsSqlConfig::Config,
         MsSqlWorker::{ establishConnector, removeConnector },
     },
-    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Entities::{
@@ -197,8 +196,8 @@ impl IPlugin for MolgenDb {
         Box::new(self.clone())
     }
 
-    fn name(&self) -> &'static str {
-        to_static_str(KindOfDatabase::MolgenDB.to_string())
+    fn name(&self) -> String {
+        KindOfDatabase::MolgenDB.to_string()
     }
 
     fn on_load(&mut self) -> bool {
@@ -206,7 +205,7 @@ impl IPlugin for MolgenDb {
             return true;
         }
 
-        let path = UseCases::GetPluginDatabaseConfigPath(self.name());
+        let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
         let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
 
         let Some(configfile) = absolute_path.to_str() else {

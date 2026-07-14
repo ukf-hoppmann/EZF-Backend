@@ -6,7 +6,7 @@ use crate::Helper::Functions;
 use crate::Logging::LogConstants;
 use byte_unit::Byte;
 use dyn_fmt::AsStrFormatExt;
-use log::{debug, error, info, trace, warn, LevelFilter};
+use log::{ debug, error, info, trace, warn, LevelFilter };
 use log4rs::append::console::ConsoleAppender;
 use log4rs::append::rolling_file::policy::compound::{
     roll::fixed_window::FixedWindowRoller,
@@ -14,7 +14,7 @@ use log4rs::append::rolling_file::policy::compound::{
     CompoundPolicy,
 };
 use log4rs::append::rolling_file::RollingFileAppender;
-use log4rs::config::{Appender, Logger, Root};
+use log4rs::config::{ Appender, Logger, Root };
 use log4rs::encode::pattern::PatternEncoder;
 use log4rs::Config;
 use std::fs;
@@ -35,8 +35,12 @@ impl Log {
 
         let loglevel = commandline.ArgAsString(String::from(LogConstants::PARAM_LOGLEVEL));
         let logconfig = commandline.ArgAsString(String::from(LogConstants::PARAM_SERVER_LOGCONFIG));
-        let logoutput = commandline.ArgAsString(String::from(LogConstants::PARAM_SERVER_LOGOUTPUTPATH));
-        let logfilename = commandline.ArgAsString(String::from(LogConstants::PARAM_SERVER_LOGFILENAME));
+        let logoutput = commandline.ArgAsString(
+            String::from(LogConstants::PARAM_SERVER_LOGOUTPUTPATH)
+        );
+        let logfilename = commandline.ArgAsString(
+            String::from(LogConstants::PARAM_SERVER_LOGFILENAME)
+        );
 
         if create_config_from_template(&logconfig, &logoutput, &logfilename, &loglevel) {
             return true;
@@ -45,7 +49,7 @@ impl Log {
         Log::CreateDefaultConfig(&loglevel, &logoutput, &logfilename)
     }
 
-    pub fn Dump(fmt: &'static str, target: &'static str, level: LevelFilter, args: &[&str]) {
+    pub fn Dump(fmt: &str, target: &'static str, level: LevelFilter, args: &[&str]) {
         if level == LevelFilter::Off {
             return;
         }
@@ -89,40 +93,45 @@ impl Log {
         let trigger = Box::new(SizeTrigger::new(trigger_size));
 
         let roller_pattern = format!("{}/{}_{{}}.gz", logoutput, logfilename);
-        let roller = match FixedWindowRoller::builder()
-            .base(ROLLER_BASE)
-            .build(&roller_pattern, ROLLER_COUNT)
+        let roller = match
+            FixedWindowRoller::builder().base(ROLLER_BASE).build(&roller_pattern, ROLLER_COUNT)
         {
             Ok(roller) => Box::new(roller),
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         let compound_policy = Box::new(CompoundPolicy::new(trigger, roller));
 
-        let logappender = match RollingFileAppender::builder()
-            .encoder(Box::new(PatternEncoder::new(LOGPATTERN)))
-            .build(format!("{}/{}.log", logoutput, logfilename), compound_policy)
+        let logappender = match
+            RollingFileAppender::builder()
+                .encoder(Box::new(PatternEncoder::new(LOGPATTERN)))
+                .build(format!("{}/{}.log", logoutput, logfilename), compound_policy)
         {
             Ok(appender) => appender,
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         let stdout = ConsoleAppender::builder()
             .encoder(Box::new(PatternEncoder::new(LOGPATTERN)))
             .build();
 
-        let config = match Config::builder()
-            .appender(Appender::builder().build("stdout", Box::new(stdout)))
-            .appender(Appender::builder().build("Appender_log", Box::new(logappender)))
-            .logger(
-                Logger::builder()
-                    .appender("Appender_log")
-                    .build(LogConstants::LOGGERDEF, level),
-            )
-            .build(Root::builder().appender("stdout").build(level))
+        let config = match
+            Config::builder()
+                .appender(Appender::builder().build("stdout", Box::new(stdout)))
+                .appender(Appender::builder().build("Appender_log", Box::new(logappender)))
+                .logger(
+                    Logger::builder().appender("Appender_log").build(LogConstants::LOGGERDEF, level)
+                )
+                .build(Root::builder().appender("stdout").build(level))
         {
             Ok(config) => config,
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         log4rs::init_config(config).is_ok()
@@ -139,7 +148,7 @@ fn default_logger_args() -> String {
         LogConstants::PARAM_SERVER_LOGFILENAME,
         LogConstants::VALUE_DEF_LOGFILENAME,
         LogConstants::PARAM_LOGLEVEL,
-        LogConstants::VALUE_DEF_LOGLEVEL,
+        LogConstants::VALUE_DEF_LOGLEVEL
     )
 }
 
@@ -147,7 +156,7 @@ fn create_config_from_template(
     logconfig: &str,
     logoutput: &str,
     logfilename: &str,
-    loglevel: &str,
+    loglevel: &str
 ) -> bool {
     let Some(resourcefile) = crate::Templates::LogConfigAsset::get(LOGTEMPLATE) else {
         return false;

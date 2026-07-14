@@ -84,7 +84,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
@@ -112,7 +112,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             username,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -148,12 +148,12 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetExporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!("{};{}:{}", username, template, path.to_string_lossy().to_string());
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             username,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -189,7 +189,7 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
@@ -207,7 +207,7 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             username,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -441,11 +441,11 @@ pub(crate) fn getProcessListByTemplate(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!("*;{}", includeInactives);
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -484,7 +484,7 @@ pub(crate) fn processGetTemplateProcess(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "*;{}:{}:{}",
             processId,
@@ -493,7 +493,7 @@ pub(crate) fn processGetTemplateProcess(
         );
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -537,7 +537,7 @@ pub(crate) fn processGetTemplateForm(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};*;{};{}:{}:{}:{}",
             userIdent,
@@ -551,7 +551,7 @@ pub(crate) fn processGetTemplateForm(
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -600,7 +600,7 @@ pub(crate) fn processGetFieldExtension(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFieldExtension.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};{};{};{}:{}",
             userIdent,
@@ -613,7 +613,7 @@ pub(crate) fn processGetFieldExtension(
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -660,7 +660,7 @@ pub(crate) fn processGetRecursiveFormByFormId(
         UseCases::Protocol::ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};{};*;{}:{}:{}:{}:{}:{}",
             userIdent,
@@ -676,7 +676,7 @@ pub(crate) fn processGetRecursiveFormByFormId(
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -719,7 +719,7 @@ pub(crate) fn processGetFormByFormId(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};{};*;{}:{}:{}:{}",
             userIdent,
@@ -733,7 +733,7 @@ pub(crate) fn processGetFormByFormId(
 
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -774,7 +774,7 @@ pub(crate) fn processGetProcessById(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};*:{}:{}",
             processValueId,
@@ -783,7 +783,7 @@ pub(crate) fn processGetProcessById(
         );
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -824,11 +824,11 @@ pub(crate) fn processGetProcessListByPatientId(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = patientId;
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             params
@@ -873,7 +873,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
         UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessIdRowCount.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{}{}",
             userIdent,
@@ -882,7 +882,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
         );
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -934,7 +934,7 @@ pub(crate) fn processGetViewByProcessId(
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};{}{}",
             userIdent,
@@ -944,7 +944,7 @@ pub(crate) fn processGetViewByProcessId(
         );
         let response = UseCases::Plugin::Factory::apply_plugin(
             userIdent,
-            pluginname,
+            plugin_name,
             None,
             &function,
             &params
@@ -996,7 +996,7 @@ pub(crate) fn processPersistProcessForm(
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-        if let Some(pluginname) = pluginnameOption {
+        if let Some(plugin_name) = pluginnameOption.as_ref() {
             let params = format!(
                 "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
                 username,
@@ -1014,7 +1014,7 @@ pub(crate) fn processPersistProcessForm(
             );
             let response = UseCases::Plugin::Factory::apply_plugin(
                 username,
-                pluginname,
+                plugin_name,
                 None,
                 &function,
                 &params
@@ -1068,7 +1068,7 @@ pub(crate) fn processPersistRecursiveProcessForm(
             UseCases::Protocol::ProcessTrackerFuncton::PersistRecursiveProcessForm.to_string();
 
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-        if let Some(pluginname) = pluginnameOption {
+        if let Some(plugin_name) = pluginnameOption.as_ref() {
             let params = format!(
                 "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
                 username,
@@ -1086,7 +1086,7 @@ pub(crate) fn processPersistRecursiveProcessForm(
             );
             let response = UseCases::Plugin::Factory::apply_plugin(
                 username,
-                pluginname,
+                plugin_name,
                 None,
                 &function,
                 &params

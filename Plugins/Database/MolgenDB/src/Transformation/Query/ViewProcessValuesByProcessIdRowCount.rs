@@ -50,7 +50,7 @@ use std::sync::OnceLock;
 use anyhow::anyhow;
 use uuid::Uuid;
 use welds::{ Client, WeldsError };
-use Common::{ Database::UriQueryKey, Helper::Functions::to_static_str };
+use Common::Database::UriQueryKey;
 use Entities::{
     Data::Result::ResultData,
     Repositories::ResultDataRepository::ResultDataRepository,
@@ -85,7 +85,7 @@ pub(crate) async fn GetViewProcessValuesByProcessIdRowCount(
     let ref elements = CreateUserGroupIds(connector).await?;
 
     let filterUri = match filter {
-        Some(uri) => to_static_str(uri.to_string()),
+        Some(uri) => uri,
         None => "",
     };
 

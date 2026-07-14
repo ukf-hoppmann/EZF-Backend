@@ -41,7 +41,7 @@ pub(crate) mod Engine;
 
 pub(crate) mod MySqlConfigFactory {
     use crate::Database::MySql::Config::MySqlConfig::Config;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
 
     pub(crate) struct SingletonReader {
         inner: Mutex<Config>,
@@ -64,9 +64,7 @@ pub(crate) mod MySqlConfigFactory {
     }
 
     pub(crate) fn create(path: &str, json: &str) -> Result<Config, String> {
-        let config = Config::builder()
-            .read_config(json)?
-            .build(Some(path));
+        let config = Config::builder().read_config(json)?.build(Some(path));
 
         let s = getInstance(config);
         s.inner
@@ -82,7 +80,7 @@ pub(crate) mod MySqlConnectionFactory {
     use crate::Database::MySql::Connector::MySqlConnection::DbConnection;
     use crate::Database::MySql::Engine::MySqlQueryFactory;
     use sqlx::prelude::FromRow;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
     use std::time::Duration;
     use welds_connections::mysql::MysqlClient;
 
@@ -107,16 +105,22 @@ pub(crate) mod MySqlConnectionFactory {
     }
 
     pub(crate) fn establishConnector(
-        config: &Config,
+        config: &Config
     ) -> anyhow::Result<MysqlClient, welds_connections::Error> {
         let max_loop = config.max_connection_trials.max(1);
         let mut last_error = "Could not establish MySQL connection".to_string();
 
         for attempt in 0..max_loop {
             match async_std::task::block_on(fetchMysqlConnection(config)) {
-                Ok(client) if isConnected() => return Ok(client),
-                Ok(client) => return Ok(client),
-                Err(error) => last_error = error,
+                Ok(client) if isConnected() => {
+                    return Ok(client);
+                }
+                Ok(client) => {
+                    return Ok(client);
+                }
+                Err(error) => {
+                    last_error = error;
+                }
             }
 
             if attempt + 1 < max_loop {
@@ -124,10 +128,7 @@ pub(crate) mod MySqlConnectionFactory {
             }
         }
 
-        Err(welds_connections::Error::JsonParseError(
-            "Error".to_string(),
-            last_error,
-        ))
+        Err(welds_connections::Error::JsonParseError("Error".to_string(), last_error))
     }
 
     pub(crate) fn removeConnector() -> anyhow::Result<(), String> {
@@ -146,27 +147,24 @@ pub(crate) mod MySqlConnectionFactory {
         resourceOption: Option<&String>,
         sqlWhereclauseOption: Option<&String>,
         sqlLimitOption: Option<&String>,
-        connector: &mut MysqlClient,
+        connector: &mut MysqlClient
     ) -> anyhow::Result<Vec<T>, welds_connections::Error>
-    where
-        T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync,
+        where T: for<'r> FromRow<'r, sqlx::mysql::MySqlRow> + Unpin + Send + Sync
     {
         let s = getInstance();
-        let _data = s.inner.lock().map_err(|error| {
-            welds_connections::Error::JsonParseError(
-                "Mutex".to_string(),
-                error.to_string(),
-            )
-        })?;
+        let _data = s.inner
+            .lock()
+            .map_err(|error| {
+                welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
+            })?;
         drop(_data);
         let result = async_std::task::block_on(async {
             let result = MySqlQueryFactory::LoadData::<T>(
                 resourceOption,
                 sqlWhereclauseOption,
                 sqlLimitOption,
-                connector,
-            )
-            .await;
+                connector
+            ).await;
             result
         });
 

@@ -25,10 +25,7 @@
 use crate::{ Filtering::CachedFilterManager::SELECT_TABLE_PART, InternalData::users::DBUser };
 use dyn_fmt::AsStrFormatExt;
 use welds::{ Client, WeldsError };
-use Common::{
-    Database::MsSqlWorker::ReadAllTableDataForUserGroup,
-    Helper::Functions::to_static_str,
-};
+use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
 
 const USER_TABLENAME: &'static str = "users";
 const USERNAME_COLUMN: &'static str = "username";
@@ -37,10 +34,11 @@ const IN_SELECT_PART: &'static str = "SELECT {} FROM {}";
 pub(crate) async fn CreateUserGroupIds(
     connector: &dyn Client
 ) -> anyhow::Result<String, WeldsError> {
-    let elements;
-    elements = to_static_str(IN_SELECT_PART.format(&[USERNAME_COLUMN, USER_TABLENAME]));
+    let elements = IN_SELECT_PART.format(&[USERNAME_COLUMN, USER_TABLENAME]);
 
-    let sqlSelectionHeader = SELECT_TABLE_PART.format(&[USER_TABLENAME, USERNAME_COLUMN, elements]);
+    let sqlSelectionHeader = SELECT_TABLE_PART.format(
+        &[USER_TABLENAME, USERNAME_COLUMN, &elements]
+    );
     let userIdList = ReadAllTableDataForUserGroup::<DBUser>(&sqlSelectionHeader, connector).await?;
 
     let userIdList = userIdList

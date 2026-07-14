@@ -41,7 +41,6 @@ use crate::{
     InternalData::Scheme::AggregatedPatientCountResultData,
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
-use Common::Helper::Functions::to_static_str;
 use Infrastructure::Datasource::QueryType;
 use dyn_fmt::AsStrFormatExt;
 use Entities::{
@@ -89,9 +88,7 @@ pub(crate) async fn get_patient_row_count(
 
     let user_group_ids = CreateUserGroupIds(connector).await?;
 
-    let run_filters =
-        !filter_uri.is_empty() &&
-        create_filter_manager(&INSTANCE, to_static_str(filter_uri.to_string()));
+    let run_filters = !filter_uri.is_empty() && create_filter_manager(&INSTANCE, filter_uri);
 
     let mut sql_query = sql_template.format(&[user_group_ids]);
 
@@ -101,7 +98,7 @@ pub(crate) async fn get_patient_row_count(
         #[cfg(feature = "support_cache")] function_name!(),
         &mut sql_query,
         run_filters,
-        to_static_str(filter_uri.to_string()),
+        filter_uri,
         connector
     ).await?;
 

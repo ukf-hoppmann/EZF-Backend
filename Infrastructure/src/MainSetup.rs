@@ -1,41 +1,29 @@
-/// # MainSetup Module
+/// Prepares the application for startup by loading and validating the configuration.
 ///
-/// This module provides core setup and configuration logic for the EZF-Backend infrastructure.
-/// It handles reading, writing, and managing configuration and user group data, as well as initializing
-/// application state at startup.
+/// This function performs the following operations:
+/// 1. Retrieves the main configuration from the deployment configuration file
+/// 2. Validates that function modules are configured
+/// 3. Extracts the log level from the configuration
+/// 4. Initializes the main configuration factory as a singleton
+/// 5. Registers the logger with the configured log level
 ///
-/// ## Functions
+/// # Returns
 ///
-/// - `writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error>`
-///   Writes the user groups configuration to the deployment file. Returns `Ok(())` on success, or an error if the operation fails.
+/// Returns `Ok(())` if the startup preparation is successful, including:
+/// - Successfully loading the configuration repository
+/// - Finding a valid `ConfigCore` with non-empty function modules
+/// - Successfully registering the logger
 ///
-/// - `reorganizeUserGroups(write: bool) -> Result<(), std::io::Error>`
-///   Reads the user groups configuration, rebuilds the user groups, and optionally writes the changes. Returns `Ok(())` on success.
+/// Returns `Err(std::io::Error)` if:
+/// - The configuration repository cannot be loaded
+/// - No function modules are configured
+/// - Logger registration fails
 ///
-/// - `prepareStartup() -> Result<(), std::io::Error>`
-///   Prepares the application for startup by loading main configuration, initializing singletons, reorganizing user groups, and registering the logger. Returns `Ok(())` if successful.
+/// # Errors
 ///
-/// ## Submodules
-///
-/// ### MainConfigFactory
-/// Singleton factory for the main configuration (`MainConfig`).
-/// - `createInstance(config: &MainConfig)`
-///   Initializes the singleton instance with the provided configuration.
-/// - `getConfig() -> MainConfig`
-///   Retrieves a clone of the current main configuration.
-///
-/// ## Dependencies
-/// - Uses various entities, repositories, and helper functions from the EZF-Backend infrastructure.
-/// - Relies on singleton patterns for configuration management.
-/// - Utilizes base64 encoding and JSON serialization for user group data persistence.
-///
-/// ## Error Handling
-/// Functions return `Result` types and propagate I/O errors where appropriate.
-/// Imports the `getHomeDir` and `to_static_str` functions from the `Common::Helper::Functions` module.
-///
-/// - `getHomeDir`: Retrieves the path to the user's home directory.
-/// - `to_static_str`: Converts a value to a static string slice.
-use Common::Helper::Functions::{ getHomeDir, to_static_str };
+/// This function will propagate errors from `UseCases::ApplyPatientManager` and
+/// may return an `std::io::Error` with `ErrorKind::Other` if validation fails.
+use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::ConfigCore::ConfigCore,
     Interfaces::KindOfDataType,
@@ -78,7 +66,7 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
         }
     }
 
-    result = result && Entities::registerLogger(to_static_str(loglevel));
+    result = result && Entities::registerLogger(&loglevel);
 
     if result {
         Ok(())
@@ -95,15 +83,6 @@ pub mod MainConfigFactory {
         inner: Mutex<MainConfig>,
     }
 
-    ///Function to create the singelton for the configuration
-    ///
-    /// # Arguemnts
-    ///
-    /// * `contents` - as `String` that is the content of the configuration-file
-    ///
-    /// # Return
-    ///
-    /// * `SingletonReader`
     fn getInstance(config: Option<&MainConfig>) -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {

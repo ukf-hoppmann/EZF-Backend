@@ -1,40 +1,44 @@
-/// Represents field extensions with optional unique field values.
+/// Represents extensions for a field, providing additional metadata and constraints.
 ///
-/// `FieldExtensions` is a data structure used to store metadata about field extensions,
-/// particularly unique values associated with a field. It implements serialization,
-/// deserialization, and various trait interfaces for dynamic behavior and data handling.
+/// `FieldExtensions` is a serializable, cloneable structure that holds optional
+/// extended information about a field, such as unique field values.
 ///
 /// # Fields
 ///
-/// * `unique_field_values` - An optional vector of JSON values representing the unique
-///   values that can be associated with this field extension.
+/// * `unique_field_values` - An optional vector of JSON [`Value`]s representing
+///   the unique values that a field can contain. This field is skipped during
+///   serialization if it is `None`.
 ///
-/// # Thread Safety
+/// # Implementations
 ///
-/// This struct implements `Send` and `Sync` traits, making it safe to share across
-/// thread boundaries.
+/// * [`IDynamic`] - Enables dynamic casting to and from `Any`, allowing runtime
+///   type reflection for `FieldExtensions`.
 ///
-/// # Traits
+/// * [`IData`] - Provides data-related functionality, including:
+///   - [`IData::get_type`] - Returns [`KindOfDataType::Fieldextension`] to identify
+///     the type of data.
+///   - [`IData::to_box`] - Boxes the current instance into a `Box<dyn IData>`.
+///   - [`IData::to_json`] - Serializes the instance to a JSON string.
 ///
-/// - Implements `IDynamic` for dynamic type casting via `Any`
-/// - Implements `IData` for JSON serialization and type identification
-/// - Implements standard derives: `Debug`, `Default`, `Clone`, `Hash`, `Eq`, `PartialEq`
-/// - Supports JSON serialization/deserialization via `serde` and `schemars`
+/// # Examples
 ///
-/// # Example
-///
-/// ```ignore
+/// ```rust
 /// let extensions = FieldExtensions {
-///     unique_field_values: Some(vec![Value::String("value1".to_string())]),
+///     unique_field_values: Some(vec![
+///         serde_json::json!("value1"),
+///         serde_json::json!("value2"),
+///     ]),
 /// };
-/// let json = extensions.to_json().unwrap();
+///
+/// let json = extensions.to_json().expect("Serialization failed");
+/// println!("{}", json);
 /// ```
-use std::any::Any;
+use crate::Interfaces::{ IData::IData, KindOfDataType };
 use Common::Interfaces::IDynamic::IDynamic;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::{ Value, error };
-use crate::Interfaces::{ IData::IData, KindOfDataType };
+use serde_json::{ error, Value };
+use std::any::Any;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -44,26 +48,11 @@ pub struct FieldExtensions {
     pub unique_field_values: Option<Vec<Value>>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for FieldExtensions {}
-unsafe impl Sync for FieldExtensions {}
-
-/*
- * This implementation is used to implement the IDynamic trait
- */
 impl IDynamic for FieldExtensions {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -80,7 +69,6 @@ impl IData for FieldExtensions {
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }

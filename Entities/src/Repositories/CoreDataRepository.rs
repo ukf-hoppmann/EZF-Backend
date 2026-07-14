@@ -1,9 +1,29 @@
-/// Imports necessary traits and types from the `Interfaces` module:
-/// - `IData` from `IData`
-/// - `IDataRepository` from `IDataRepository`
-/// - `KindOfRepoType`
+
+/// Repository implementation for storing and serializing core data entries.
 ///
-/// These imports are used to define and implement repository functionality for Core Data operations.
+/// This type holds a collection of boxed [`IData`] trait objects and provides
+/// an [`IDataRepository`] implementation for identifying the repository kind
+/// and converting its contents to JSON.
+ 
+/// Collection of stored core data items.
+ 
+/// Returns the repository type identifier for this repository.
+///
+/// # Returns
+/// [`KindOfRepoType::COREDATAREPO`].
+ 
+/// Serializes the repository or its inner data collection to JSON.
+///
+/// When `inner` is `true`, only the contained `molgenDbData` collection is
+/// serialized. Otherwise, the entire repository structure is serialized.
+///
+/// # Parameters
+/// * `inner` - Determines whether to serialize only the inner collection or
+///   the full repository.
+///
+/// # Returns
+/// A `serde_json` result containing the serialized JSON string or an error if
+/// serialization fails.
 use crate::Interfaces::{IData::IData, IDataRepository::IDataRepository, KindOfRepoType};
 use serde::{Deserialize, Serialize};
 use serde_json::error;
@@ -14,12 +34,6 @@ pub struct CoreDataRepository {
     pub molgenDbData: Vec<Box<dyn IData>>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for CoreDataRepository {}
-unsafe impl Sync for CoreDataRepository {}
-
 #[typetag::serde]
 impl IDataRepository for CoreDataRepository {
     fn getType(&self) -> KindOfRepoType {
@@ -27,14 +41,10 @@ impl IDataRepository for CoreDataRepository {
     }
 
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        let result: String;
-
         if inner {
-            result = serde_json::to_string(&self.molgenDbData)?;
+            serde_json::to_string(&self.molgenDbData)
         } else {
-            result = serde_json::to_string(&self)?;
+            serde_json::to_string(self)
         }
-
-        Ok(result)
     }
 }

@@ -41,7 +41,7 @@ pub trait IPlugin: Send + Sync + 'static {
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str;
+    fn name(&self) -> String;
 
     /*
      * This function is called when the plugin is loaded

@@ -1,19 +1,15 @@
 use crate::args::Args;
 use glob::glob;
 use std::sync::Mutex;
-use Common::{ Database::testConnection, Helper::Functions::{ readfiletostring, to_static_str } };
+use Common::{ Database::testConnection, Helper::Functions::readfiletostring };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
 use UserApi::ApiHelper::ApiCalls::{ processExporter, processImporter, processSystemtUser };
 
 pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
     let mainConfig = MainConfigFactory::getConfig();
-    let sysUser = Common::User::SYSSUSER
-        .split_once('_')
-        .unwrap_or((to_static_str("test".to_string()), to_static_str("generator".to_string())));
-    let userparams = mainConfig.systemuser
-        .split_once('_')
-        .unwrap_or((to_static_str(sysUser.0.to_string()), to_static_str(sysUser.1.to_string())));
+    let sysUser = Common::User::SYSSUSER.split_once('_').unwrap_or(("test", "generator"));
+    let userparams = mainConfig.systemuser.split_once('_').unwrap_or((sysUser.0, sysUser.1));
 
     *username = format!("{}_{}", userparams.0.to_string(), userparams.1.to_string());
     let user = UserCore {
@@ -61,9 +57,7 @@ pub(crate) fn importFiles(args: &Args, username: &str) -> bool {
         let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
         for file in files {
             if file.is_ok() {
-                importFiles.push(
-                    to_static_str(file.as_ref().unwrap().to_string_lossy().to_string())
-                );
+                importFiles.push(file.as_ref().unwrap().to_string_lossy().to_string());
             }
         }
     } else {
@@ -72,13 +66,13 @@ pub(crate) fn importFiles(args: &Args, username: &str) -> bool {
             .to_str()
             .unwrap()
             .split(',')
-            .map(|s| to_static_str(s.to_string()))
+            .map(|s| s.to_string())
             .collect::<Vec<_>>();
     }
-
     struct InnerImportFiles {
-        files: Vec<&'static str>,
+        files: Vec<String>,
     }
+
     let innerImportFiles = InnerImportFiles {
         files: importFiles.clone(),
     };

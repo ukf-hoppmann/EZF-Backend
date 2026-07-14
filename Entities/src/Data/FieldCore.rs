@@ -1,73 +1,60 @@
-/// Represents a single form field, including metadata, value, and optional nested content.
+/// Represents a form field and its associated metadata, value, and optional child structures.
 ///
-/// This type is designed for JSON serialization/deserialization and schema generation.
-/// Most metadata fields are optional and skipped during serialization when `None`.
+/// This model is intended for serialization/deserialization across API boundaries and supports:
+/// - basic field identity (`field_id`, `field_name`)
+/// - display/customization metadata (`field_abbreviation`, `field_label`, `field_order`)
+/// - runtime semantics (`field_type`, `field_value`, `active`)
+/// - hierarchical composition (`field_child_form_id`, `field_child_forms`)
+/// - selectable configuration (`enum_options`, `field_options`)
 ///
-/// # Serde field mapping
-/// - `field_id`
-/// - `field_name`
-/// - `field_abbreviation`
-/// - `field_label`
-/// - `field_type`
-/// - `field_value`
-/// - `field_order`
-/// - `active`
-/// - `enum_options`
-/// - `field_options`
-/// - `child_forms`
+/// ## Notes
+/// - Most optional members are omitted from serialized output when `None`.
+/// - `field_value` is `serde_json::Value` to allow polymorphic values.
+/// - `field_type` should describe how `field_value` is interpreted by consumers.
 ///
-/// # Notes
-/// - `field_value` uses `serde_json::Value` to support dynamic content.
-/// - `enum_options` and `field_options` allow additional selectable/configurable behavior.
-/// - `child_forms` enables hierarchical form composition.
+/// # Fields
+/// - `field_id`: Optional unique identifier for the field.
+/// - `field_name`: Internal or canonical field name.
+/// - `field_abbreviation`: Optional short name/code for compact display.
+/// - `field_label`: Optional human-readable label.
+/// - `field_type`: Field data type discriminator (e.g., text, number, enum).
+/// - `field_value`: Raw value payload for the field.
+/// - `field_order`: Optional ordering index for display or processing.
+/// - `active`: Optional activation flag.
+/// - `field_child_form_id`: Optional identifier of a linked child form.
+/// - `field_child_forms`: Optional embedded child form definitions.
+/// - `enum_options`: Optional list of enum-like selectable values.
+/// - `field_options`: Optional list of conditional or advanced field options.
+
+/// Represents a selectable enum-style option for a field.
 ///
-/// Identifier of the field (if persisted).
+/// # Fields
+/// - `id`: Optional unique identifier for the option.
+/// - `option`: Display or stored option text/value.
+/// - `position`: Optional ordering index among sibling options.
+/// - `active`: Optional activation flag for this option.
+
+/// Represents conditional value groups used by a `FieldOption`.
 ///
-/// Internal/programmatic field name.
+/// The two groups typically model states (e.g., enabled/disabled paths),
+/// where each list contains values relevant to that state.
 ///
-/// Optional short alias or abbreviation.
+/// # Fields
+/// - `on`: Optional list of values considered active/applicable.
+/// - `off`: Optional list of values considered inactive/non-applicable.
+
+/// Represents an advanced or conditional option attached to a field.
 ///
-/// Optional human-readable label.
-///
-/// Field type descriptor (for example, text, number, enum, etc.).
-///
-/// Whether this field is required.
-///
-/// Dynamic value payload for the field.
-///
-/// Optional position/order index among sibling fields.
-///
-/// Optional activation flag.
-///
-/// Optional list of selectable enum values.
-///
-/// Optional list of custom field options.
-///
-/// Optional nested child forms linked to this field.
-///
-/// Represents one selectable value in an enum-like field.
-///
-/// Optional identifier of the enum option.
-///
-/// Display/value text of the option.
-///
-/// Optional sort position.
-///
-/// Optional activation flag.
-///
-/// Represents a configurable option attached to a field.
-///
-/// Optional identifier of the field option.
-///
-/// Optional foreign key/reference to the owning field.
-///
-/// Option value/content.
-///
-/// Optional activation flag.
+/// # Fields
+/// - `id`: Optional unique identifier for the field option.
+/// - `option`: Name/key of the option.
+/// - `value`: Optional structured values for active/inactive conditions.
+/// - `active`: Optional activation flag for this field option.
+use crate::Data::FormCore::Form;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
-use crate::Data::FormCore::Form;
+
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Field {

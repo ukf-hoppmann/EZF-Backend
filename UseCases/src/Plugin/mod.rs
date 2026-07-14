@@ -177,7 +177,7 @@ pub mod Factory {
         function: &str,
         params: &str
     ) -> anyhow::Result<Box<dyn IResponse>> {
-        if !load_plugin_if_missing(plugin_name, getPluginRootDir()).map_err(anyhow::Error::from)? {
+        if !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(anyhow::Error::from)? {
             return Err(Error::from(ErrorKind::NotFound).into());
         }
 

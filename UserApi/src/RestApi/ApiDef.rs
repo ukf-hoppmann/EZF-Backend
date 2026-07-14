@@ -76,7 +76,6 @@ use crate::{
     },
     RestApi::{ LogFromUx, auth::is_authorized, handlers, query::QuerySearch },
 };
-use Common::Helper::Functions::to_static_str;
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
@@ -123,7 +122,7 @@ fn redirectToApiCall(
     let test_query = query.map(|value| value.testparams).unwrap_or_default();
     let main_config = MainConfigFactory::getConfig();
     let base_url_extension = main_config.baseUrlExtension.unwrap_or_else(|| "/".to_string());
-    let encoded = urlencoding::encode(to_static_str(test_query));
+    let encoded = urlencoding::encode(&test_query);
 
     rocket::response::Redirect::to(
         format!(

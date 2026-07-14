@@ -48,7 +48,7 @@ use crate::{
     InternalData::Scheme::{ PatientIdentifierListResultData, PatientViewModel::SimplePatientRow },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
-use Common::{ Database::MsSqlWorker::fetchDataAsync, Helper::Functions::to_static_str };
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use dyn_fmt::AsStrFormatExt;
 use Entities::{
     Data::PatientCore::{ Identifier, PatientCore, Sex },
@@ -111,9 +111,7 @@ async fn load_patients(
 ) -> Result<Vec<SimplePatientRow>, WeldsError> {
     let filter_uri = request.filter_uri.as_str();
 
-    let run_filters =
-        !filter_uri.is_empty() &&
-        create_filter_manager(instance, to_static_str(filter_uri.to_string()));
+    let run_filters = !filter_uri.is_empty() && create_filter_manager(instance, filter_uri);
 
     let mut sql_query = request.sql_template.format(&[user_group_ids]);
 
@@ -123,7 +121,7 @@ async fn load_patients(
         #[cfg(feature = "support_cache")] function_name,
         &mut sql_query,
         run_filters,
-        to_static_str(filter_uri.to_string()),
+        filter_uri,
         connector
     ).await
 }

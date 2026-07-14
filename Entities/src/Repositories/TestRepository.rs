@@ -1,19 +1,23 @@
-/// Imports the `Deserialize` and `Serialize` traits from the `serde` crate,
-/// enabling serialization and deserialization of data structures.
-use serde::{Deserialize, Serialize};
+/// A minimal test implementation of [`IDataRepository`].
+///
+/// `TestRepository` is a serializable/deserializable repository type used for
+/// connectivity or wiring checks rather than actual data access.
+///
+/// # Behavior
+/// - [`IDataRepository::getType`] always returns [`KindOfRepoType::TESTREPO`].
+/// - [`IDataRepository::to_json`] returns a fixed success message:
+///   `"Database connected but no data read!"`.
+///
+/// # Notes
+/// This type contains no fields and is intended as a lightweight placeholder
+/// repository for testing or fallback scenarios.
+use crate::Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType };
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
-
-use crate::Interfaces::{IDataRepository::IDataRepository, KindOfRepoType};
 
 #[repr(C)]
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct TestRepository {}
-
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for TestRepository {}
-unsafe impl Sync for TestRepository {}
 
 #[typetag::serde]
 impl IDataRepository for TestRepository {
@@ -22,6 +26,6 @@ impl IDataRepository for TestRepository {
     }
 
     fn to_json(&self, _inner: bool) -> error::Result<String> {
-        Ok("Database connected but no data read!".to_string())
+        Ok("Database connected but no data read!".to_owned())
     }
 }

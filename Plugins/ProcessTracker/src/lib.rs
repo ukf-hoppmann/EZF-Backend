@@ -122,8 +122,8 @@ impl IPlugin for ProcessTracker {
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str {
-        "ProcessTracker"
+    fn name(&self) -> String {
+        "ProcessTracker".to_string()
     }
 
     /*s

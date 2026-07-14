@@ -61,7 +61,7 @@ use serde_json::{ Value, json };
 use std::{ collections::HashMap, path::PathBuf };
 use uuid::Uuid;
 use Common::{
-    Helper::Functions::{ DecodeBase64, to_static_str },
+    Helper::Functions::DecodeBase64,
     Interfaces::IAuthorize::IAuthorize,
     Net::BlockingSecureHttp::AUTHORIZATION_BEARER_HEADER,
     User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
@@ -344,11 +344,11 @@ impl AuthenticateManager {
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         userkeys: &str
-    ) -> (&'static str, &'static str) {
+    ) -> (String, String) {
         let params: Vec<&str> = userkeys.split(';').collect();
         (
-            to_static_str(jwt.claims[params[2]].as_str().unwrap().to_string()),
-            to_static_str(jwt.claims[params[3]].as_str().unwrap().to_string()),
+            jwt.claims[params[2]].as_str().unwrap().to_string(),
+            jwt.claims[params[3]].as_str().unwrap().to_string(),
         )
     }
 
@@ -751,7 +751,7 @@ pub(crate) mod AuthenticateTokenFactory {
     pub(crate) fn CreateUserFirstLastName(
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
         userkeys: &str
-    ) -> (&'static str, &'static str) {
+    ) -> (String, String) {
         let s = getInstance();
         let jwtManager = s.inner.lock().unwrap();
         jwtManager.CreateUserFirstLastName(jwt, userkeys)
