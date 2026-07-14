@@ -12,16 +12,8 @@ description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
-[features]
-default = ["docker", "db_mssql"]
-docker = ["Common/docker"]
-without_docker = ["Common/without_docker"]
-db_mssql = ["Common/db_mssql"]
-db_mysql = ["Common/db_mysql"]
-db_odbc = ["Common/db_odbc"]
-
 [dependencies]
-Common = { path = "../Common", default-features = false }
+Common = {path = "../Common", features = ["docker", "db_mssql"]}
 chrono = { version = "0.4", features = ["serde"] }
 downcast-rs = "2.0.1"
 log = "0.4"

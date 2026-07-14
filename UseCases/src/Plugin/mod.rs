@@ -1,3 +1,96 @@
+//! Provides a singleton-backed plugin management facade for loading, querying,
+//! invoking, and unloading dynamically loaded plugins.
+//!
+//! This module wraps [`PluginManager`] behind a global [`OnceLock`] + [`Mutex`],
+//! exposing convenience functions for common plugin lifecycle operations.
+//!
+//! # Threading
+//! All operations serialize access through an internal mutex.
+//!
+//! # Errors
+//! Most fallible operations return [`PluginManagerError`] to preserve context
+//! (invalid paths, glob parsing, dynamic library loading, symbol lookup, etc.).
+
+/// Represents all plugin-manager related failures surfaced by this facade.
+///
+/// Variants include path validation errors, glob pattern parsing errors,
+/// dynamic library loading failures, constructor symbol lookup failures,
+/// and lifecycle failures such as duplicate load or failed unload.
+
+/// Loads all plugins discoverable from `plugin_path`.
+///
+/// Returns the number of newly loaded plugins.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if discovery or loading fails.
+
+/// Unloads all currently loaded plugins.
+///
+/// Returns the number of successfully unloaded plugins.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if the unload operation fails.
+
+/// Finds a loaded plugin ID by exact plugin name.
+///
+/// Returns `Some(id)` if found, otherwise `None`.
+
+/// Checks whether a plugin is loaded; if not, attempts to load plugins from `plugin_path`
+/// and checks again.
+///
+/// Returns `true` if the named plugin is available after the check/load attempt.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if loading fails.
+
+/// Ensures a plugin is available by name, loading from `plugin_path` if necessary.
+///
+/// Returns `true` if the plugin is loaded after the operation.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if loading fails.
+
+/// Executes `func` with mutable access to the plugin identified by `plugin_name`.
+///
+/// Returns `Some(result)` if the plugin exists, otherwise `None`.
+/// Returns `None` immediately when `plugin_name` is empty.
+
+/// Executes `func` for every loaded plugin and collects all results.
+///
+/// Returns `Some(Vec<R>)` when at least one plugin is loaded, otherwise `None`.
+
+/// Applies a named plugin domain operation for `user`.
+///
+/// This function:
+/// 1. Ensures the plugin is loaded,
+/// 2. Builds a protocol from `function` and `params`,
+/// 3. Performs domain setup using `path`,
+/// 4. Invokes the plugin domain `apply` method.
+///
+/// Returns the plugin response on success.
+///
+/// # Errors
+/// Returns an error if the plugin cannot be found/loaded or if domain application fails.
+
+/// Returns the names of all currently loaded plugins.
+
+/// Returns the IDs of all currently loaded plugins.
+
+/// Returns the number of currently loaded plugins.
+
+/// Returns `true` if at least one plugin is currently loaded.
+
+/// Loads a single plugin dynamic library file at `path`.
+///
+/// Returns the assigned plugin ID.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if the file cannot be loaded.
+
+/// Unloads the plugin identified by `id`.
+///
+/// # Errors
+/// Returns [`PluginManagerError`] if no such plugin exists or unload fails.
 pub mod PluginManager;
 
 pub mod Factory {

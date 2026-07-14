@@ -1,5 +1,92 @@
+/// Manages the lifecycle of dynamically loaded plugins.
+///
+/// The `PluginManager` is responsible for discovering, loading, and unloading plugins
+/// from shared libraries (`.so`, `.dylib`, `.dll`) at runtime. Plugins are identified
+/// by unique `i64` IDs and tracked by their canonical file paths.
+///
+/// # Constants
+/// - `PLUGIN_AREA_ID`: The base ID (`0x00ff_ffff`) from which plugin IDs are assigned.
+///
+/// # Structures
+///
+/// ## `PluginItem`
+/// Represents a loaded plugin instance, holding its file path and the boxed plugin object.
+///
+/// ## `PluginManager`
+/// The central manager struct. Maintains two maps:
+/// - `paths`: Maps canonical [`PathBuf`] to plugin ID.
+/// - `plugins`: Maps plugin ID to [`PluginItem`].
+///
+/// Implements [`Drop`] to automatically unload all plugins when the manager is dropped.
+///
+/// ## `LoadPluginsReport`
+/// A report returned by [`PluginManager::load_plugins`], summarizing:
+/// - `loaded_ids`: IDs of successfully loaded plugins.
+/// - `skipped_already_loaded`: Plugins that were skipped because they were already loaded.
+/// - `scan_errors`: Errors encountered while scanning the plugin directory.
+/// - `load_errors`: Errors encountered while loading individual plugins.
+///
+/// ## `UnloadPluginsReport`
+/// A report returned by [`PluginManager::unload_plugins`], summarizing:
+/// - `unloaded_ids`: IDs of successfully unloaded plugins.
+/// - `unload_errors`: Errors encountered during unloading, paired with their plugin IDs.
+///
+/// # Methods
+///
+/// ## `PluginManager::new`
+/// Creates a new, empty `PluginManager`.
+///
+/// ## `PluginManager::plugin_count`
+/// Returns the number of currently loaded plugins.
+///
+/// ## `PluginManager::get_plugin`
+/// Returns an immutable reference to the plugin with the given ID, if it exists.
+///
+/// ## `PluginManager::get_plugin_mut`
+/// Returns a mutable reference to the plugin with the given ID, if it exists.
+///
+/// ## `PluginManager::plugin_ids`
+/// Returns a sorted list of all currently loaded plugin IDs.
+///
+/// ## `PluginManager::load_plugins`
+/// Scans the given directory path for platform-appropriate shared libraries and attempts
+/// to load each as a plugin. Already-loaded plugins are skipped. Returns a [`LoadPluginsReport`].
+///
+/// # Errors
+/// Returns [`PluginManagerError::InvalidPluginPath`] if the path cannot be converted to a string,
+/// or [`PluginManagerError::InvalidGlobPattern`] if the glob pattern is invalid.
+///
+/// ## `PluginManager::unload_plugins`
+/// Unloads all currently loaded plugins. Returns an [`UnloadPluginsReport`].
+///
+/// ## `PluginManager::unload_plugin`
+/// Unloads a single plugin by ID, calling its `on_unload` lifecycle hook.
+///
+/// # Errors
+/// Returns [`PluginManagerError::PluginNotFound`] if no plugin with the given ID exists,
+/// or [`PluginManagerError::PluginUnloadFailed`] if the plugin's `on_unload` hook returns `false`.
+///
+/// ## `PluginManager::load_plugin_file`
+/// Loads a plugin from a specific file path. Returns the assigned plugin ID.
+///
+/// # Errors
+/// Returns [`PluginManagerError::PluginAlreadyLoaded`] if the plugin at the given path
+/// is already loaded.
+///
+/// # Platform Support
+/// Plugin discovery uses platform-specific glob patterns:
+/// - Linux: `*.so`
+/// - macOS: `*.dylib`
+/// - Windows: `*.dll`
+///
+/// # Plugin Contract
+/// Each plugin shared library must export a `C`-compatible function:
+/// ```c
+/// Box<dyn IPlugin> Instantiate();
+/// ```
+/// The plugin's `on_load` hook is called after instantiation, and `on_unload` is called
+/// before the plugin is removed from the manager.
 extern crate glob;
-
 use crate::{ Interfaces::IPlugin::IPlugin, Plugin::Factory::PluginManagerError };
 use function_name::named;
 use glob::{ glob, GlobError };
@@ -9,24 +96,12 @@ use std::{ collections::HashMap, path::{ Path, PathBuf } };
 
 const PLUGIN_AREA_ID: i64 = 0x00ff_ffff;
 
-#[allow(unused)]
 pub(crate) struct PluginItem {
-    id: i64,
     path: PathBuf,
-    lib: Library,
     plugin: Box<dyn IPlugin>,
 }
 
-#[allow(unused)]
 impl PluginItem {
-    pub(crate) fn id(&self) -> i64 {
-        self.id
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-
     pub(crate) fn plugin(&self) -> &dyn IPlugin {
         self.plugin.as_ref()
     }
@@ -49,18 +124,9 @@ pub(crate) struct LoadPluginsReport {
     pub(crate) load_errors: Vec<String>,
 }
 
-#[allow(unused)]
 impl LoadPluginsReport {
     pub(crate) fn loaded_count(&self) -> usize {
         self.loaded_ids.len()
-    }
-
-    pub(crate) fn has_failures(&self) -> bool {
-        !self.scan_errors.is_empty() || !self.load_errors.is_empty()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.loaded_ids.is_empty()
     }
 }
 
@@ -70,14 +136,10 @@ pub(crate) struct UnloadPluginsReport {
     pub(crate) unload_errors: Vec<(i64, String)>,
 }
 
-#[allow(unused)]
+//#[allow(unused)]
 impl UnloadPluginsReport {
     pub(crate) fn unloaded_count(&self) -> usize {
         self.unloaded_ids.len()
-    }
-
-    pub(crate) fn has_failures(&self) -> bool {
-        !self.unload_errors.is_empty()
     }
 }
 
@@ -87,7 +149,6 @@ impl Drop for PluginManager {
     }
 }
 
-#[allow(unused)]
 impl PluginManager {
     pub(crate) fn new() -> Self {
         Self {
@@ -98,14 +159,6 @@ impl PluginManager {
 
     pub(crate) fn plugin_count(&self) -> usize {
         self.plugins.len()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.plugins.is_empty()
-    }
-
-    pub(crate) fn contains_plugin(&self, id: i64) -> bool {
-        self.plugins.contains_key(&id)
     }
 
     pub(crate) fn get_plugin(&self, id: i64) -> Option<&dyn IPlugin> {
@@ -163,9 +216,7 @@ impl PluginManager {
                         Ok(plugin) => {
                             let id = self.next_plugin_id();
                             let item = PluginItem {
-                                id,
                                 path: canonical_path.clone(),
-                                lib: plugin.lib,
                                 plugin: plugin.plugin,
                             };
 
@@ -250,9 +301,7 @@ impl PluginManager {
         let id = self.next_plugin_id();
 
         let item = PluginItem {
-            id,
             path: canonical_path.clone(),
-            lib: loaded.lib,
             plugin: loaded.plugin,
         };
 
@@ -289,7 +338,7 @@ impl PluginManager {
             });
         }
 
-        Ok(LoadedPlugin { lib, plugin })
+        Ok(LoadedPlugin { plugin })
     }
 
     fn next_plugin_id(&self) -> i64 {
@@ -355,7 +404,6 @@ impl PluginManager {
 }
 
 struct LoadedPlugin {
-    lib: Library,
     plugin: Box<dyn IPlugin>,
 }
 

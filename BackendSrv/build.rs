@@ -20,7 +20,6 @@
 /// - If `Cargo.toml` cannot be written.
 use std::collections::HashMap;
 use std::env;
-use std::fs;
 
 macro_rules! p {
     ($($tokens:tt)*) => {
@@ -49,13 +48,6 @@ fn main() {
     };
 
     let mut vars: HashMap<String, String> = HashMap::new();
-    let cargo_vec = fs
-        ::read("Cargo_template.toml")
-        .expect("Konnte Cargo_template.toml nicht lesen")
-        .to_vec();
-    let mut cargo_str = String::from_utf8(cargo_vec).expect(
-        "Konnte Cargo_template.toml nicht in String umwandeln"
-    );
 
     if feature_enabled_swagger {
         vars.insert("SWAGGER_PLACEHOLDER".to_string(), "\"swagger\"".to_string());
@@ -79,9 +71,4 @@ fn main() {
         vars.get("FEATURE_DOCKER_HINT").unwrap(),
         vars.get("FEATURE_SWAGGER_HINT").unwrap()
     );
-
-    cargo_str = cargo_str.replace("\"swagger\"", vars.get("SWAGGER_PLACEHOLDER").unwrap());
-    cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
-
-    fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

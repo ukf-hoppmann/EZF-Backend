@@ -15,12 +15,11 @@
 //! This script is automatically invoked by Cargo during the build process. It should not be run manually.
 use std::collections::HashMap;
 use std::env;
-use std::fs;
 
 macro_rules! p {
-    ($($tokens: tt)*) => {
+    ($($tokens:tt)*) => {
         println!("cargo::warning={}", format!($($tokens)*))
-    }
+    };
 }
 
 fn main() {
@@ -37,40 +36,21 @@ fn main() {
     };
 
     #[cfg(feature = "login_required")]
-    p!("** [1] User API library with secure login for test or productive use was built",);
+    p!("** [1] User API library with secure login for test or productive use was built");
     #[cfg(feature = "no_login_required")]
-    p!("** [1] User API library without secure login for development purposes was built",);
+    p!("** [1] User API library without secure login for development purposes was built");
 
     let mut vars: HashMap<String, String> = HashMap::new();
-    let cargo_vec = fs::read("Cargo_template.toml")
-        .expect("Konnte Cargo_template.toml nicht lesen")
-        .to_vec();
-    let mut cargo_str =
-        String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
 
     if feature_enabled_login_required {
-        vars.insert(
-            "LOGIN_PLACEHOLDER".to_string(),
-            "\"login_required\"".to_string(),
-        );
+        vars.insert("LOGIN_PLACEHOLDER".to_string(), "\"login_required\"".to_string());
     } else {
-        vars.insert(
-            "LOGIN_PLACEHOLDER".to_string(),
-            "\"no_login_required\"".to_string(),
-        );
+        vars.insert("LOGIN_PLACEHOLDER".to_string(), "\"no_login_required\"".to_string());
     }
 
     if feature_enabled_docker {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());
     } else {
-        vars.insert(
-            "DOCKER_PLACEHOLDER".to_string(),
-            "\"without_docker\"".to_string(),
-        );
+        vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"without_docker\"".to_string());
     }
-
-    cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
-    cargo_str = cargo_str.replace("\"login_required\"", vars.get("LOGIN_PLACEHOLDER").unwrap());
-
-    fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

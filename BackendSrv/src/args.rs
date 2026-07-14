@@ -1,16 +1,9 @@
-/// Command line arguments for the application.
-///
-/// # Arguments
-///
-/// * `sysuser` - If set, indicates to create a system user.
-/// * `dir` - If set, indicates a directory containing JSON file(s) to load into the database.
-/// * `template` - If set, indicates that the JSON file(s) contain template(s) to load into the database.
-/// * `path` - An optional path to a directory or a list of JSON file(s) to load into the database. The value can be a directory or a comma-separated list of files.
-extern crate clap;
-use clap::{ ArgAction, Parser };
+//! Command-line argument definitions for the backend service.
+
+use clap::{ArgAction, Parser};
 use std::path::PathBuf;
 
-///Struct for the Command Line Arguments
+/// Command-line arguments for operational tasks and API startup.
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 pub(crate) struct Args {
@@ -18,42 +11,58 @@ pub(crate) struct Args {
         short = 'u',
         long = "sysuser",
         action = ArgAction::SetTrue,
-        help = "Indicates to create a system user."
+        help = "Create or update the configured system user."
     )]
-    pub sysuser: bool,
+    pub(crate) sysuser: bool,
 
     #[arg(
         short = 'd',
         long = "dir",
         action = ArgAction::SetTrue,
-        help = "Indicates a directory containing JSON file(s) to import into DB."
+        help = "Treat --import as a directory and import all JSON files from it."
     )]
-    pub dir: bool,
+    pub(crate) dir: bool,
 
     #[arg(
         short = 't',
         long = "template",
         action = ArgAction::SetTrue,
-        help = "Indicates that JSON file(s) has template(s) to import/export into/from DB."
+        help = "Import/export process templates instead of process data."
     )]
-    pub template: bool,
+    pub(crate) template: bool,
 
     #[arg(
         short = 'i',
         long = "import",
         value_name = "(<directory>) | (<file>[,<file>...])",
-        help = "Directory or list of JSON file(s) to import into DB."
+        help = "Directory or comma-separated JSON file list to import into the database."
     )]
-    pub importPath: Option<PathBuf>,
+    pub(crate) import_path: Option<PathBuf>,
 
     #[arg(
         short = 'e',
         long = "export",
         value_name = "<directory>",
-        help = "Directory for JSON file(s) to export from DB."
+        help = "Directory for JSON files exported from the database."
     )]
-    pub exportPath: Option<PathBuf>,
+    pub(crate) export_path: Option<PathBuf>,
 
-    #[arg(short = 'c', long = "connect", help = "Test the connectivity of the database.")]
-    pub dbtest: bool,
+    #[arg(
+        short = 'c',
+        long = "connect",
+        action = ArgAction::SetTrue,
+        help = "Test database connectivity."
+    )]
+    pub(crate) dbtest: bool,
+}
+
+impl Args {
+    pub(crate) fn should_start_api(&self) -> bool {
+        !self.dbtest
+            && !self.sysuser
+            && !self.dir
+            && !self.template
+            && self.import_path.is_none()
+            && self.export_path.is_none()
+    }
 }
