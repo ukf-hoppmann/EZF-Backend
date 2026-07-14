@@ -1,43 +1,68 @@
-//! # Infrastructure Tests Module
-//!
-//! This module contains integration and unit tests for the infrastructure layer of the EZF-Backend project.
-//! The tests cover various scenarios related to configuration loading, plugin management, patient/process/form data handling,
-//! and database/file operations. Each test is annotated with `#[named]` for function name logging and uses a consistent logging
-//! and assertion strategy.
-//!
-//! ## Test Overview
-//!
-//! - **run_test1_congigload**: Verifies loading of configuration from the deployment directory and checks the integrity of the imported data.
-//! - **run_test2_pluginload**: Tests plugin loading from the plugin root directory and applies plugins to fetch patient lists from both database and files.
-//! - **run_test3_seqmanager_fileload**: Loads patient core data from JSON files and validates the import process.
-//! - **run_test4_seqmanager_processlisttemplates**: Loads process list templates from the database and serializes the result to a file.
-//! - **run_test5_seqmanager_processlistbypatientid**: Loads process lists by patient ID from the database and serializes the result to a file.
-//! - **run_test6_seqmanager_formlistbyprocessid**: Loads form lists by process ID from the database and serializes the result to a file.
-//! - **run_test7_seqmanager_formfieldsbyformid**: Loads form fields by form ID from the database and serializes the result to a file.
-//! - **run_test8_seqmanager_saveformbypatient**: Saves form data by patient, encoding the payload as base64, and validates the result.
-//!
-//! ## Common Patterns
-//!
-//! - All tests register a logger at the start for consistent logging.
-//! - Protocols are built using `ProtocolBuilder` to define the operation context.
-//! - Results are asserted for success and, where applicable, serialized to JSON and written to `/tmp` for inspection.
-//! - Errors and results are logged using the common logging infrastructure for traceability.
-//!
-//! ## Dependencies
-//!
-//! - Uses various modules from the `Entities`, `UseCases`, `Common`, and `Datasource` namespaces.
-//! - Relies on external crates such as `base64`, `function_name`, `string_builder`, and `serde_json`.
-//!
-//! ## Note
-//!
-//! These tests are intended to be run in an environment with access to the necessary configuration files, plugins, and test data.
-//! Some tests may require a running database or specific file structures to succeed.
+/// # Infrastructure Tests Module
+///
+/// This module contains integration tests for the EZF-Backend Infrastructure layer.
+/// The tests cover various aspects of the system including configuration loading,
+/// plugin management, and sequential manager operations.
+///
+/// ## Test Constants
+///
+/// The following UUIDs are used across tests:
+/// - `TEST_PAT_ID`: Patient identifier
+/// - `TEST_PROC_ID`: Process identifier
+/// - `TEST_FORM_ID`: Form identifier
+/// - `TEST_PVAL_ID`: Process value identifier
+/// - `USER_IDENT`: Test user identifier (`"test_generator"`)
+///
+/// ## Tests
+///
+/// ### `run_test1_congigload`
+/// Verifies that the configuration can be successfully loaded from the deployment
+/// configuration file. Validates that a [`ConfigRepository`] is returned containing
+/// a valid [`ConfigCore`] that can be serialized to JSON.
+///
+/// ### `run_test2_pluginload`
+/// Tests the plugin loading mechanism for the `ProcessTracker` plugin.
+/// Verifies that:
+/// - Plugins can be loaded from the plugin root directory
+/// - The `ProcessTracker` plugin queries patient identifier list from the database
+/// - Results can be serialized to JSON
+///
+/// ### `run_test3_seqmanager_fileload`
+/// Tests the sequential manager's ability to load patient data from JSON files
+/// matching the pattern `TestData/PatientCoreJSON/PatientCore*.json`.
+/// Validates that the repository is populated and serializable.
+///
+/// ### `run_test4_seqmanager_processlisttemplates`
+/// Tests retrieval of process list templates from the database ([`KindOfDatabase::MolgenDB`]).
+/// Validates that results can be deserialized into a [`Vec<Process>`] and writes
+/// the pretty-printed output to `/tmp/processtemplate.json`.
+///
+/// ### `run_test5_seqmanager_processlistbypatientid`
+/// Tests retrieval of process list filtered by patient ID ([`TEST_PAT_ID`]).
+/// Validates deserialization into [`Vec<Process>`] and writes output to
+/// `/tmp/processlistbypatientid.json`.
+///
+/// ### `run_test6_seqmanager_formlistbyprocessid`
+/// Tests retrieval of form list filtered by process ID using [`TEST_PVAL_ID`].
+/// Uses [`QueryType::QueryFormListByProcessIdResultData`] for the query.
+/// Results are written to `/tmp/formlistbyprocessId.json`.
+///
+/// ### `run_test7_seqmanager_formfieldsbyformid`
+/// Tests retrieval of form fields for a specific form ([`TEST_FORM_ID`]).
+/// Combines [`QueryType::QueryFormListByProcessIdResultData`] and
+/// [`QueryType::QueryFieldListResultData`] queries.
+/// Results are written to `/tmp/formfieldsbyformId.json`.
+///
+/// ### `run_test8_seqmanager_saveformbypatient`
+/// Tests persisting form data for a patient. Reads input JSON from a file in `/tmp`,
+/// Base64-encodes the payload, and submits it using multiple [`WriteToDBType`] operations
+/// covering both insert and update scenarios for process values, form values, and
+/// form-form values. Results are written to `/tmp/saveformbypatient.json`.
 #[cfg(test)]
 mod infrastructuretests {
     use crate::{ BuildOperationHandler, Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
     use base64::{ engine::general_purpose, Engine };
     use function_name::named;
-    use string_builder::Builder;
     use Common::Helper::Functions::{
         getHomeDir,
         getPluginRootDir,
@@ -152,7 +177,7 @@ mod infrastructuretests {
                                 &params
                             );
                         }
-                        let mut builder = Builder::default();
+                        let mut builder = String::new();
                         result = result && plugin.isLoaded();
 
                         if responseRef.is_ok() {
@@ -164,14 +189,14 @@ mod infrastructuretests {
                                             plugin.name(),
                                             &json
                                         );
-                                        builder.append(s);
+                                        builder.push_str(&s);
                                     }
                                 }
                             }
                         }
 
-                        if builder.len() > 0 {
-                            let output = builder.string().unwrap();
+                        if !builder.is_empty() {
+                            let output = builder;
                             Common::Logging::Logger::Log::Dump(
                                 "Testfunction '{}':\n{}",
                                 Common::Logging::LogConstants::LOGGERDEF,

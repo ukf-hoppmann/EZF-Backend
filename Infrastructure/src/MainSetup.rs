@@ -1,39 +1,75 @@
-/// Prepares the application for startup by loading and validating the configuration.
-///
-/// This function performs the following operations:
-/// 1. Retrieves the main configuration from the deployment configuration file
-/// 2. Validates that function modules are configured
-/// 3. Extracts the log level from the configuration
-/// 4. Initializes the main configuration factory as a singleton
-/// 5. Registers the logger with the configured log level
+#[allow(non_snake_case)]
+/// Prepares the application startup sequence by loading the main configuration,
+/// validating required settings, initializing the global main configuration instance,
+/// and registering the logger.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the startup preparation is successful, including:
-/// - Successfully loading the configuration repository
-/// - Finding a valid `ConfigCore` with non-empty function modules
-/// - Successfully registering the logger
-///
-/// Returns `Err(std::io::Error)` if:
-/// - The configuration repository cannot be loaded
-/// - No function modules are configured
-/// - Logger registration fails
+/// Returns `Ok(())` when configuration loading and logger registration succeed.
 ///
 /// # Errors
 ///
-/// This function will propagate errors from `UseCases::ApplyPatientManager` and
-/// may return an `std::io::Error` with `ErrorKind::Other` if validation fails.
+/// Returns an [`std::io::Error`] if:
+/// - the main configuration cannot be found,
+/// - no function modules are configured,
+/// - or logger registration fails.
+
+/// Backward-compatible alias for [`prepare_startup`].
+///
+/// # Returns
+///
+/// Returns the same result as [`prepare_startup`].
+
+/// Searches the repository for a [`ConfigCore`] entry.
+///
+/// # Parameters
+///
+/// - `repository`: The configuration repository to inspect.
+///
+/// # Returns
+///
+/// Returns `Some(&ConfigCore)` if a matching configuration entry is present,
+/// otherwise returns `None`.
+
+/// Utilities for storing and retrieving the process-wide main configuration instance.
+///
+/// This module keeps a single global [`MainConfig`] using [`std::sync::OnceLock`],
+/// allowing configuration to be initialized once and accessed later.
+
+/// Initializes the global main configuration instance.
+///
+/// If an instance has already been created, subsequent calls are ignored.
+///
+/// # Parameters
+///
+/// - `config`: The main configuration to store globally.
+
+/// Attempts to retrieve the global main configuration instance.
+///
+/// # Returns
+///
+/// Returns `Some(MainConfig)` if the configuration has been initialized,
+/// otherwise returns `None`.
+
+/// Retrieves the global main configuration instance.
+///
+/// # Returns
+///
+/// Returns the stored configuration if it has been initialized.
+/// If not, returns a default [`MainConfig`] value.
+
+/// Backward-compatible alias for [`create_instance`].
+
+/// Backward-compatible alias for [`get_config`].
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::ConfigCore::ConfigCore,
     Interfaces::KindOfDataType,
     Repositories::ConfigRepository::ConfigRepository,
 };
+use std::io::{ self, ErrorKind };
 
-pub fn prepareStartup() -> Result<(), std::io::Error> {
-    let mut result = false;
-
-    let mut loglevel = Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL.to_string();
+pub fn prepare_startup() -> Result<(), io::Error> {
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetMainConfig.to_string(),
         &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE)
@@ -46,58 +82,64 @@ pub fn prepareStartup() -> Result<(), std::io::Error> {
         &protocol,
         crate::BuildOperationHandler
     )?;
-    if response.hasRepository() {
-        let repositoryRef = response.getRepository();
-        if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-            for setting in repository.settingsMap.iter() {
-                match setting.0 {
-                    KindOfDataType::ConfigCore => {
-                        if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                            result = !configCore.mainConfig.function_modules.is_empty();
-                            if result {
-                                loglevel = configCore.mainConfig.loglevel.clone();
-                                MainConfigFactory::createInstance(&configCore.mainConfig);
-                            }
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-            }
-        }
+
+    let config_core = response
+        .hasRepository()
+        .then(|| response.getRepository())
+        .and_then(|repository| repository.downcast_ref::<ConfigRepository>())
+        .and_then(find_config_core)
+        .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "main configuration is missing"))?;
+
+    if config_core.mainConfig.function_modules.is_empty() {
+        return Err(io::Error::new(ErrorKind::InvalidData, "no function modules configured"));
     }
 
-    result = result && Entities::registerLogger(&loglevel);
+    let loglevel = config_core.mainConfig.loglevel.clone();
+    MainConfigFactory::create_instance(&config_core.mainConfig);
 
-    if result {
+    if Entities::registerLogger(&loglevel) {
         Ok(())
     } else {
-        Err(std::io::Error::from(std::io::ErrorKind::Other).into())
+        Err(io::Error::new(ErrorKind::Other, "logger registration failed"))
     }
 }
 
+pub fn prepareStartup() -> Result<(), io::Error> {
+    prepare_startup()
+}
+
+fn find_config_core(repository: &ConfigRepository) -> Option<&ConfigCore> {
+    repository.settingsMap.iter().find_map(|(kind, value)| {
+        match kind {
+            KindOfDataType::ConfigCore => value.downcast_ref::<ConfigCore>(),
+            _ => None,
+        }
+    })
+}
+
 pub mod MainConfigFactory {
-    use std::sync::{ Mutex, OnceLock };
+    use std::sync::OnceLock;
     use Entities::Data::ConfigCore::MainConfig;
 
-    struct SingletonReader {
-        inner: Mutex<MainConfig>,
+    static INSTANCE: OnceLock<MainConfig> = OnceLock::new();
+
+    pub fn create_instance(config: &MainConfig) {
+        let _ = INSTANCE.set(config.clone());
     }
 
-    fn getInstance(config: Option<&MainConfig>) -> &'static SingletonReader {
-        static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
-        INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(config.unwrap().clone()),
-        })
+    pub fn try_get_config() -> Option<MainConfig> {
+        INSTANCE.get().cloned()
+    }
+
+    pub fn get_config() -> MainConfig {
+        try_get_config().unwrap_or_default()
     }
 
     pub fn createInstance(config: &MainConfig) {
-        getInstance(Some(config));
+        create_instance(config);
     }
 
     pub fn getConfig() -> MainConfig {
-        let s = getInstance(None);
-        let data = s.inner.lock().unwrap();
-
-        data.clone()
+        get_config()
     }
 }

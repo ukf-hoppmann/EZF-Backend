@@ -23,9 +23,9 @@ use std::env;
 use std::fs;
 
 macro_rules! p {
-    ($($tokens: tt)*) => {
+    ($($tokens:tt)*) => {
         println!("cargo::warning={}", format!($($tokens)*))
-    }
+    };
 }
 
 fn main() {
@@ -49,20 +49,19 @@ fn main() {
     };
 
     let mut vars: HashMap<String, String> = HashMap::new();
-    let cargo_vec = fs::read("Cargo_template.toml")
+    let cargo_vec = fs
+        ::read("Cargo_template.toml")
         .expect("Konnte Cargo_template.toml nicht lesen")
         .to_vec();
-    let mut cargo_str =
-        String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
+    let mut cargo_str = String::from_utf8(cargo_vec).expect(
+        "Konnte Cargo_template.toml nicht in String umwandeln"
+    );
 
     if feature_enabled_swagger {
         vars.insert("SWAGGER_PLACEHOLDER".to_string(), "\"swagger\"".to_string());
         vars.insert("FEATURE_SWAGGER_HINT".to_string(), "on".to_string());
     } else {
-        vars.insert(
-            "SWAGGER_PLACEHOLDER".to_string(),
-            "\"noswagger\"".to_string(),
-        );
+        vars.insert("SWAGGER_PLACEHOLDER".to_string(), "\"noswagger\"".to_string());
         vars.insert("FEATURE_SWAGGER_HINT".to_string(), "off".to_string());
     }
 
@@ -70,10 +69,7 @@ fn main() {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());
         vars.insert("FEATURE_DOCKER_HINT".to_string(), "on".to_string());
     } else {
-        vars.insert(
-            "DOCKER_PLACEHOLDER".to_string(),
-            "\"without_docker\"".to_string(),
-        );
+        vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"without_docker\"".to_string());
         vars.insert("FEATURE_DOCKER_HINT".to_string(), "off".to_string());
     }
 

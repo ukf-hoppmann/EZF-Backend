@@ -1,103 +1,76 @@
-/// Represents the response returned after attempting to load a file.
+/// A file-based data source implementation that handles file operations.
 ///
-/// This struct is typically used to encapsulate the result of file loading operations,
-/// including any relevant metadata, status, or error information.
+/// The `File` struct implements the `IDataSource` trait and provides
+/// functionality for loading and saving files based on the given request.
+///
+/// # Fields
+///
+/// * `request` - A boxed dynamic `IRequest` trait object that contains
+///   the file operation request details.
 ///
 /// # Examples
 ///
+/// ```rust
+/// let file = File::new(request);
+/// let response = file.apply("some_context");
 /// ```
-/// // Example usage:
-/// let response = LoadFileResponse { /* fields */ };
-/// ```
-use crate::Responses::{LoadFileResponse::LoadFileResponse, SaveFileResponse::SaveFileResponse};
-use ::function_name::named;
+///
+/// # Supported Operations
+///
+/// * `KindOfOperation::Load` - Loads a file and returns a `LoadFileResponse`
+/// * `KindOfOperation::Save` - Saves a file and returns a `SaveFileResponse`
+///
+/// # Errors
+///
+/// Returns an error if an unsupported file operation is requested.
+use crate::Responses::{ LoadFileResponse::LoadFileResponse, SaveFileResponse::SaveFileResponse };
+use function_name::named;
 use UseCases::{
-    Interfaces::{IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse},
+    Interfaces::{ IDataSource::IDataSource, IRequest::IRequest, IResponse::IResponse },
     Operation::KindOfOperation,
 };
 
-/*
- * This file represents the database module
- * This module is used to define the database domain
- */
-#[derive(Default)]
 pub struct File {
-    pub(crate) request: Option<Box<dyn IRequest>>,
+    pub(crate) request: Box<dyn IRequest>,
 }
-
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for File {}
-unsafe impl Sync for File {}
 
 impl Clone for File {
     fn clone(&self) -> Self {
-        let mut clonedRequest = None;
-        if self.request.is_some() {
-            clonedRequest = Some(self.request.as_ref().unwrap().to_box());
-        }
         Self {
-            request: clonedRequest,
+            request: self.request.to_box(),
         }
     }
 }
 
 impl IDataSource for File {
-    /*
-     * This function is used to apply the domain
-     */
     #[named]
     fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("File::".to_string() + function_name!())],
+            &[&format!("File::{}", function_name!())]
         );
 
         let request = self.getRequest();
-        let op = request.getOperation();
-        match op {
-            KindOfOperation::Load => {
-                let response = LoadFileResponse::build(request.to_box());
-                return Ok(Box::new(response));
-            }
-            KindOfOperation::Save => {
-                let response = SaveFileResponse::build(request.to_box());
-                return Ok(Box::new(response));
-            }
-            _ => unimplemented!(),
+        match request.getOperation() {
+            KindOfOperation::Load => Ok(Box::new(LoadFileResponse::build(request.to_box()))),
+            KindOfOperation::Save => Ok(Box::new(SaveFileResponse::build(request.to_box()))),
+            unsupported => anyhow::bail!("Unsupported file operation: {:?}", unsupported),
         }
     }
 
-    /*
-     * This function is used to get the request
-     */
     fn getRequest(&self) -> &dyn IRequest {
-        let request = self.request.as_ref().unwrap();
-        request.as_ref()
+        self.request.as_ref()
     }
 
-    /*
-        Packed that in a boxed trait
-    */
     fn to_src_box(&self) -> Box<dyn IDataSource> {
-        let this = self.clone();
-        Box::new(this)
+        Box::new(self.clone())
     }
 }
 
-/*
- * This implementation is used to implement the Load struct
- */
 impl File {
-    /*
-     * This function is used to setup the domain
-     */
     pub fn new(request: Box<dyn IRequest>) -> Self {
-        let mut this = Self::default();
-        this.request = Some(request);
-        this
+        Self { request }
     }
 }
