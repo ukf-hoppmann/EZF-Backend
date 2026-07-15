@@ -42,10 +42,9 @@ pub(crate) async fn SetEnumValue(
     if let Some(enumId) = value.as_str() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_str().unwrap().eq(enumId) })
-            .is_none();
+            .any(|(_, value)| value.as_str() == Some(enumId));
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateEnumValue)?;

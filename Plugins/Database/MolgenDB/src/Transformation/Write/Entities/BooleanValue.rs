@@ -42,10 +42,9 @@ pub(crate) async fn SetBoolValue(
     if let Some(boolValue) = value.as_bool() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_bool().unwrap() == boolValue })
-            .is_none();
+            .any(|(_, value)| value.as_bool() == Some(boolValue));
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateBooleanValue)?;

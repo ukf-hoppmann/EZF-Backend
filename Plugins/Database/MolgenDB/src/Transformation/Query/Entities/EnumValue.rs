@@ -56,9 +56,10 @@ pub(crate) async fn GetEnumValueAsId(
         connector
     ).await?;
     if !enumOptions.is_empty() {
+        let current_form_value_id = formValueId.as_deref();
         let foundFormValueId = enumOptions
             .into_iter()
-            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
         if let Some(option) = foundFormValueId.as_ref() {
             *formValueId = Some(option.formValueId.clone());
             return Ok(serde_json::Value::from(option.id.clone()));

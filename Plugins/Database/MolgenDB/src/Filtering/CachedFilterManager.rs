@@ -217,10 +217,7 @@ impl<T> FilterState<T> where T: Default + Clone + Sync + Send + 'static {
         let cached = self.cached_data.get(user).and_then(|inner_map|
             inner_map
                 .get(&(function.to_string(), row))
-                .filter(
-                    |(uri, values)|
-                        uri.to_lowercase().eq(&filter_uri.to_lowercase()) && !values.is_empty()
-                )
+                .filter(|(uri, values)| uri.eq_ignore_ascii_case(filter_uri) && !values.is_empty())
                 .map(|(_, values)| values.clone())
         );
 
@@ -286,7 +283,7 @@ pub(crate) mod cache_factory {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.notify_dataset_changed(user, reset);
     }
 
@@ -300,7 +297,7 @@ pub(crate) mod cache_factory {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.register_dataset_changed(user);
     }
 
@@ -317,7 +314,7 @@ pub(crate) mod cache_factory {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.get_cached_data(user, function, filter_uri)
     }
 
@@ -347,7 +344,7 @@ pub(crate) mod cache_factory {
             WeldsError: From<<T as TryFrom<Row>>::Error>
     {
         let singleton = get_instance(instance, Some(filter_uri));
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.rebuild(filter_uri)
     }
 
@@ -368,7 +365,9 @@ pub(crate) mod cache_factory {
         let singleton = get_instance(instance, None);
 
         let filter_query = {
-            let mut manager = singleton.inner.lock().unwrap();
+            let mut manager = singleton.inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
 
             manager.ensure_current_filter(filter_uri);
 
@@ -400,7 +399,9 @@ pub(crate) mod cache_factory {
 
         #[cfg(feature = "support_cache")]
         if let Some(row) = super::extract_start_row(filter_query.as_ref(), function) {
-            let mut manager = singleton.inner.lock().unwrap();
+            let mut manager = singleton.inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             manager.add_data_to_cache(user, function, row, &data);
         }
 
@@ -458,7 +459,7 @@ pub(crate) mod raw_cache_factory {
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.notify_dataset_changed(user, reset);
     }
 
@@ -472,7 +473,7 @@ pub(crate) mod raw_cache_factory {
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.register_dataset_changed(user);
     }
 
@@ -489,7 +490,7 @@ pub(crate) mod raw_cache_factory {
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
         let singleton = get_instance(instance, None);
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.get_cached_data(user, function, filter_uri)
     }
 
@@ -518,7 +519,7 @@ pub(crate) mod raw_cache_factory {
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
         let singleton = get_instance(instance, Some(filter_uri));
-        let mut manager = singleton.inner.lock().unwrap();
+        let mut manager = singleton.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         manager.rebuild(filter_uri)
     }
 
@@ -539,7 +540,9 @@ pub(crate) mod raw_cache_factory {
         let singleton = get_instance(instance, None);
 
         let filter_query = {
-            let mut manager = singleton.inner.lock().unwrap();
+            let mut manager = singleton.inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
 
             manager.ensure_current_filter(filter_uri);
 
@@ -568,7 +571,9 @@ pub(crate) mod raw_cache_factory {
 
         #[cfg(feature = "support_cache")]
         if let Some(row) = super::extract_start_row(filter_query.as_ref(), function) {
-            let mut manager = singleton.inner.lock().unwrap();
+            let mut manager = singleton.inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             manager.add_data_to_cache(user, function, row, &data);
         }
 

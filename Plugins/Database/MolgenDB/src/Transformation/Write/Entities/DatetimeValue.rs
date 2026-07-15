@@ -33,10 +33,9 @@ pub(crate) async fn SetDateValue(
     if let Some(dateStr) = value.as_str() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_str().unwrap().eq(dateStr) })
-            .is_none();
+            .any(|(_, value)| value.as_str() == Some(dateStr));
 
         if can_persist {
             let valueResult = chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d");
@@ -74,10 +73,9 @@ pub(crate) async fn SetDatetimeValue(
     if let Some(datetimeStr) = value.as_str() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_str().unwrap().eq(datetimeStr) })
-            .is_none();
+            .any(|(_, value)| value.as_str() == Some(datetimeStr));
 
         if can_persist {
             let valueResult = chrono::NaiveDateTime::parse_from_str(datetimeStr, "%Y-%m-%dT%H:%M");

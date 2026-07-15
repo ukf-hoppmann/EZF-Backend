@@ -1,39 +1,38 @@
-/// Inserts or updates a user in the database based on the provided username and expressions.
+/// Inserts or updates a user in the database based on the provided parameters.
 ///
-/// This function performs the following steps:
-/// 1. Generates a new API key for the user.
-/// 2. Parses the `username` string, which is expected to be a pipe-separated value containing:
-///    - A boolean indicating if the user is a system user,
-///    - The system user's name,
-///    - The authenticated user's name.
-/// 3. Fetches the system user from the database. If the user is not a system user, fetches the authenticated user.
-/// 4. Parses the first expression to determine which SQL scripts to use for insertion or update.
-/// 5. Decodes the base64-encoded user data and deserializes it into a `UserCore` struct.
-/// 6. Executes the appropriate SQL script to insert or update the user in the database, using the provided transaction.
-/// 7. Returns the number of affected rows.
+/// This function handles both system users and regular users, creating or updating their records
+/// with the appropriate SQL expressions. It decodes base64-encoded user data and constructs
+/// the necessary database parameters.
 ///
 /// # Arguments
 ///
-/// * `username` - A pipe-separated string containing user information.
-/// * `expressions` - A vector of strings representing encoded user data and SQL script types.
-/// * `transaction` - A reference to a database transaction client.
+/// * `username` - A string slice containing pipe-separated user parameters in the format:
+///   `<is_system_user>|<system_user>[|<auth_user>]`
+///   - `is_system_user`: Boolean indicating if this is a system user
+///   - `system_user`: The name of the system user (defaults to `Common::User::SYSSUSER`)
+///   - `auth_user`: The authenticated user name (defaults to `system_user`)
+///
+/// * `expressions` - A vector of SQL expression strings in the format:
+///   `<base64-json>:<WriteToDBType>:<WriteToDBType>:...`
+///   where the base64-json contains the UserCore data and the subsequent values
+///   indicate which write operations to perform
+///
+/// * `transaction` - A database client reference used to execute queries
 ///
 /// # Returns
 ///
-/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+/// Returns `anyhow::Result<u64, WeldsError>` containing the number of affected rows,
+/// or an error if:
+/// - The expression format is invalid
+/// - Base64 decoding fails
+/// - JSON deserialization fails
+/// - Database operations fail
+/// - Required user import expressions are missing
 ///
 /// # Errors
 ///
-/// Returns an error if any of the following occur:
-/// - SQL script retrieval fails,
-/// - Base64 decoding or JSON deserialization fails,
-/// - Database operations fail.
-///
-/// # Example
-///
-/// ```rust
-/// let affected = InsertOrUpdateUser("true|sysuser|authuser", &expressions, transaction).await?;
-/// ```
+/// * `WeldsError::InsertFailed` - If expressions are malformed or database operations fail
+/// * UTF-8 decoding error - If decoded JSON is not valid UTF-8
 use crate::{
     DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
@@ -69,8 +68,8 @@ pub(crate) async fn InsertOrUpdateUser(
         &[&systemUser],
         transaction
     ).await?;
-    if !_foundUser.is_empty() {
-        systemUserId = _foundUser.first().unwrap().id.clone();
+    if let Some(found_user) = _foundUser.first() {
+        systemUserId = found_user.id.clone();
     }
 
     if !isSystemUser {
@@ -78,8 +77,16 @@ pub(crate) async fn InsertOrUpdateUser(
     }
 
     let mut affectedRows = 0;
-    let firstOption = expressions[0].split_once(':');
-    let first = firstOption.as_ref().unwrap();
+    let first_expression = expressions
+        .first()
+        .ok_or_else(|| WeldsError::InsertFailed("Missing user import expression".to_string()))?;
+    let first = first_expression
+        .split_once(':')
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(
+                "Invalid user import expression. Expected '<base64-json>:<script-list>'".to_string()
+            )
+        })?;
     let sqlScripts: Vec<_> = first.1.split(':').collect();
 
     let mut insertuserExpression = String::default();
@@ -95,7 +102,13 @@ pub(crate) async fn InsertOrUpdateUser(
                 WriteToDBType::UpdateUser => {
                     _updateuserExpression = get_write_expression(expr)?;
                 }
-                _ => unimplemented!(),
+                _ => {
+                    return Err(
+                        WeldsError::InsertFailed(
+                            format!("Unsupported user write expression: {}", expression)
+                        )
+                    );
+                }
             }
         }
     }
@@ -103,7 +116,9 @@ pub(crate) async fn InsertOrUpdateUser(
     let encodedData = first.0.trim().to_string();
     let decodedJsonResult = general_purpose::STANDARD.decode(&encodedData.to_string());
     if let Ok(decodedJson) = decodedJsonResult {
-        let json = String::from_utf8(decodedJson).unwrap();
+        let json = String::from_utf8(decodedJson).map_err(|err| {
+            WeldsError::InsertFailed(format!("Failed to decode user JSON as UTF-8: {}", err))
+        })?;
         let userCoreResult = serde_json::from_str::<UserCore>(&json);
         if let Ok(userCore) = userCoreResult {
             let transactionResult;

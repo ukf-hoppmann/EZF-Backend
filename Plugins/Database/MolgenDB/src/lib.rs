@@ -1,47 +1,36 @@
-//! # MolgenDB Plugin Library
-//!
-//! This crate implements the MolgenDB plugin, providing integration with a Microsoft SQL Server database
-//! for the EZF-Backend platform. It supports dynamic plugin loading, configuration management, and
-//! database operations such as loading and saving data, with optional caching support.
-//!
-//! ## Features
-//! - Dynamic plugin interface implementation (`IPlugin`, `IDomain`, `IOperation`, `IDataSource`).
-//! - Configuration loading from JSON files.
-//! - Connection management for MS SQL Server using `welds` and `tiberius`.
-//! - Optional caching support for improved performance (enabled via `support_cache` feature).
-//! - Structured error logging and reporting.
-//! - Request/response abstraction for database operations.
-//!
-//! ## Modules
-//! - `DataAccess`: Handles data access logic.
-//! - `Filtering`: Provides filtering and caching mechanisms.
-//! - `InternalData`: Internal data structures and helpers.
-//! - `LoadResponse` / `SaveResponse`: Response builders for load/save operations.
-//! - `Transformation`: Data transformation utilities.
-//!
-//! ## Main Structs
-//! - [`MolgenDb`]: The main plugin struct implementing all required interfaces for plugin operation.
-//!
-//! ## Usage
-//! The plugin is intended to be loaded dynamically by the EZF-Backend plugin system. Use the
-//! `CreatePlugin` function as the entry point for plugin instantiation.
-//!
-//! ## Features Flags
-//! - `support_cache`: Enables caching mechanisms for query results.
-//!
-//! ## Safety
-//! This crate uses `OnceLock` and runtime management for safe concurrent initialization.
-//!
-//! ## Example
-//! ```rust
-//! let plugin = CreatePlugin();
-//! plugin.on_load();
-//! // Use plugin as IPlugin, IDataSource, etc.
-//! ```
-//!
-//! ## Authors
-//! - EZF-Backend Team
 #![allow(non_snake_case)]
+/// # MolgenDB Plugin
+///
+/// A database plugin implementation for MolgenDB that provides data access and manipulation
+/// operations through a pluggable architecture. This module handles loading/unloading,
+/// configuration management, and request processing with optional caching support.
+///
+/// ## Features
+///
+/// - **Cache Support**: Conditional compilation with `support_cache` feature enables
+///   caching of patient count results and complex patient row data
+/// - **No Cache Support**: Alternative `no_cache_support` feature for cache-free operations
+/// - **Async Runtime**: Uses Tokio runtime for asynchronous database operations
+/// - **Dynamic Configuration**: Loads MsSQL configuration from external config files
+///
+/// ## Modules
+///
+/// - `EnumHelpers`: Helper functions for enum operations
+/// - `DataAccess`: Data access layer implementation
+/// - `Filtering`: Filtering and caching mechanisms (requires `support_cache` feature)
+/// - `InternalData`: Internal data structures and schemes
+/// - `LoadResponse`: Handles load operation responses
+/// - `SaveResponse`: Handles save operation responses
+/// - `Transformation`: Data transformation utilities
+///
+/// ## String Representation
+///
+/// The plugin is identified by `KindOfDatabase::MolgenDB` string representation.
+///
+/// ## Compile-Time Validation
+///
+/// The module enforces mutually exclusive cache modes and requires exactly one to be enabled.
+/// If neither or both `support_cache` and `no_cache_support` features are enabled, compilation will fail.
 #[cfg(feature = "support_cache")]
 use crate::Filtering::CachedFilterManager::{
     cache_factory::SingletonReader,
@@ -50,9 +39,9 @@ use crate::Filtering::CachedFilterManager::{
 use function_name::named;
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
-use std::{ any::Any, path::PathBuf, sync::Arc };
+use std::{ any::Any, path::PathBuf };
 
-use welds::connections::{ mssql::MssqlClient, Error };
+use welds::connections::mssql::MssqlClient;
 
 use Common::{
     Database::{
@@ -86,11 +75,13 @@ use UseCases::{
     Protocol::Builder::Protocol,
 };
 
-#[macro_use]
-extern crate custom_derive;
-#[macro_use]
-extern crate enum_derive;
+#[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
+compile_error!("Features `support_cache` and `no_cache_support` are mutually exclusive.");
 
+#[cfg(not(any(feature = "support_cache", feature = "no_cache_support")))]
+compile_error!("Enable exactly one cache mode: `support_cache` or `no_cache_support`.");
+
+mod EnumHelpers;
 mod DataAccess;
 pub(crate) mod Filtering;
 mod InternalData;
@@ -107,12 +98,12 @@ static CACHE_INSTANCE_1: OnceLock<SingletonReader<InternalData::Scheme::Aggregat
 static CACHE_INSTANCE_2: OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>> =
     OnceLock::new();
 
-static TOKIO_RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+static TOKIO_RUNTIME: std::sync::OnceLock<anyhow::Result<tokio::runtime::Runtime>> = std::sync::OnceLock::new();
 
-fn runtime() -> &'static tokio::runtime::Runtime {
-    TOKIO_RUNTIME.get_or_init(|| {
-        tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime for MolgenDb plugin")
-    })
+fn runtime() -> anyhow::Result<&'static tokio::runtime::Runtime> {
+    TOKIO_RUNTIME.get_or_init(|| tokio::runtime::Runtime::new().map_err(anyhow::Error::from))
+        .as_ref()
+        .map_err(|err| anyhow::anyhow!("Failed to create Tokio runtime for MolgenDb plugin: {err}"))
 }
 
 pub(crate) fn logErrorMessage(
@@ -143,7 +134,6 @@ pub struct MolgenDb {
     loaded: bool,
     config: Config,
     request: Option<Box<dyn IRequest>>,
-    connector: Option<Arc<anyhow::Result<MssqlClient, Error>>>,
 }
 
 impl IDynamic for MolgenDb {
@@ -162,7 +152,6 @@ impl Clone for MolgenDb {
             loaded: self.loaded,
             config: self.config.clone(),
             request: self.request.as_ref().map(|r| r.to_box()),
-            connector: self.connector.clone(),
         }
     }
 }
@@ -269,15 +258,6 @@ impl IPlugin for MolgenDb {
             return false;
         }
 
-        // Falls wirklich nötig. Sonst eher entfernen.
-        if let Some(connector) = self.connector.as_ref() {
-            if let Ok(client) = connector.as_ref() {
-                async_std::task::block_on(async {
-                    let _ = client.as_tiberius_pool().get().await;
-                });
-            }
-        }
-
         self.loaded = false;
         true
     }
@@ -305,7 +285,13 @@ impl IDataSource for MolgenDb {
             &[&("MolgenDB::".to_string() + function_name!())]
         );
 
-        let request = self.getRequest();
+        let Some(request) = self.request.as_deref() else {
+            let error = welds::connections::Error::ColumnNotFound(
+                "MolgenDb request missing; domainSetup() was not called".to_string()
+            );
+            return Ok(Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None)));
+        };
+
         let operation = request.getOperation();
 
         #[cfg(feature = "support_cache")]
@@ -320,7 +306,16 @@ impl IDataSource for MolgenDb {
             _user
         );
 
-        let _entered = runtime().enter();
+        let runtime = match runtime() {
+            Ok(runtime) => runtime,
+            Err(err) => {
+                let error = welds::connections::Error::ColumnNotFound(err.to_string());
+                return Ok(
+                    Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
+                );
+            }
+        };
+        let _entered = runtime.enter();
 
         let mut connector_result = establishConnector(&self.config);
 

@@ -324,16 +324,16 @@ async fn build_dataset(
     let assigned_creator = if patient.created_by == *user_id {
         None
     } else {
-        Some(map_creator(creator.first().unwrap(), user_id))
+        creator.first().map(|creator| map_creator(creator, user_id))
     };
 
     Ok(Dataset {
         id: patient.id.to_string(),
-        first_name: patient.first_name.clone().unwrap(),
-        last_name: patient.last_name.clone().unwrap(),
-        primary_hospital_id: patient.primary_hospital_id.clone().unwrap(),
-        sex: patient.sex.clone().unwrap(),
-        date_of_birth: patient.date_of_birth.clone().unwrap().to_string(),
+        first_name: patient.first_name.clone().unwrap_or_default(),
+        last_name: patient.last_name.clone().unwrap_or_default(),
+        primary_hospital_id: patient.primary_hospital_id.clone().unwrap_or_default(),
+        sex: patient.sex.clone().unwrap_or_default(),
+        date_of_birth: patient.date_of_birth.map(|date| date.to_string()).unwrap_or_default(),
         createdBy: assigned_creator,
         process: None,
     })
@@ -524,9 +524,9 @@ fn map_field(field: &Field) -> FormField {
 fn map_creator(creator: &DbState<DBUser>, user_id: &str) -> Creator {
     Creator {
         id: creator.id.to_string(),
-        username: creator.username.clone().unwrap(),
-        first_name: creator.first_name.clone().unwrap(),
-        last_name: creator.last_name.clone().unwrap(),
+        username: creator.username.clone().unwrap_or_default(),
+        first_name: creator.first_name.clone().unwrap_or_default(),
+        last_name: creator.last_name.clone().unwrap_or_default(),
         api_key: creator.api_key.clone(),
         created_by: user_id.to_string(),
         created_at: creator.created_at,
@@ -542,7 +542,9 @@ async fn build_process(
     let db_process = processes
         .iter()
         .find(|p| p.id == pv.processId)
-        .unwrap();
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(format!("Missing process definition for id '{}'", pv.processId))
+        })?;
 
     let process = Process {
         process_id: Some(db_process.id.to_string()),
@@ -566,7 +568,13 @@ async fn build_process(
 }
 
 fn write_dataset_file(filename: &str, dataset: &Dataset, count: u64) {
-    let json = serde_json::to_string_pretty(dataset).unwrap();
+    let json = match serde_json::to_string_pretty(dataset) {
+        Ok(json) => json,
+        Err(error) => {
+            log::error!("{:>6}. Failed to serialize '{}': {}", count, filename, error);
+            return;
+        }
+    };
 
     match std::fs::write(filename, json) {
         Ok(_) => log::info!("{:>6}. Exported '{}'", count, filename),
@@ -624,7 +632,7 @@ pub(crate) async fn dataset_export(
             let filename = format!(
                 "{}/PATIENT<{}>_{}.json",
                 file_path,
-                patient.primary_hospital_id.as_ref().unwrap(),
+                patient.primary_hospital_id.as_deref().unwrap_or("unknown"),
                 pv.id
             );
 

@@ -51,9 +51,10 @@ pub(crate) async fn GetIntValue(
         connector
     ).await?;
     if !valueVec.is_empty() {
+        let current_form_value_id = formValueId.as_deref();
         let foundFormValueId = valueVec
             .into_iter()
-            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
         if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
             if let Some(value) = value.value {
@@ -85,9 +86,10 @@ pub(crate) async fn GetFloatValue(
         connector
     ).await?;
     if !valueVec.is_empty() {
+        let current_form_value_id = formValueId.as_deref();
         let foundFormValueId = valueVec
             .into_iter()
-            .find(|f| f.formValueId.eq(formValueId.as_ref().unwrap()));
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
         if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
             if let Some(value) = value.value {

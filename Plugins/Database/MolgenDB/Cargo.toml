@@ -19,28 +19,22 @@ Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
-welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"]  }
+welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"] }
 anyhow = "1.0.80"
-dyn-fmt = "0.4.0"
-log = "0.4.20"
-valico = "4.0.0"
 base64 = "0.22.0"
-strfmt = "0.2.4"
-ordermap = "1.0.0"
-serde = "*"
-serde_json = "*"
-serde_derive = "*"
-rust-embed = "8.2.0"
-enum_derive = "0.1.7"
-custom_derive = "0.1.7"
+chrono = { version = "0.4.38", features = ["serde"] }
+dyn-fmt = "0.4.0"
 function_name = "0.3.0"
+log = "0.4.20"
+ordermap = "1.0.0"
+rust-embed = "8.2.0"
+serde = { version = "1.0.197", features = ["derive"] }
+serde_json = "1.0.114"
+sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono"] }
 string-builder = "0.2.0"
-tiberius = { version = "0.12.3", features = ["chrono"] }
-tokio = { version = "1", features = ["full"] }
-chrono = { version = "*", features = ["serde"] }
-uuid = { version = "*", features = ["v4", "serde"] }
 async-std = { version = "1", features = ["attributes"] }
-sqlx = { version = "0.8", features = [ "runtime-async-std", "tls-rustls", "macros", "chrono"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+uuid = { version = "1.8.0", features = ["v4", "serde"] }
 
 [lib]
 crate-type = ["cdylib"]

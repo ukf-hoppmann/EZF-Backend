@@ -1,59 +1,46 @@
-/// The `SaveResponse` struct and its associated implementation provide a unified response type for
-/// save operations in the MolgenDB plugin. It encapsulates the result of a database save operation,
-/// which may be a repository containing persisted data, result data, or error information.
+/// Handles saving data to the database and returns an appropriate repository based on the request type.
 ///
-/// # Features
-/// - Supports both cache-enabled and cache-disabled builds via conditional compilation.
-/// - Handles different user functions and repository types, delegating to the appropriate
-///   transaction logic and transformation modules.
-/// - Provides error handling and logging for failed operations, including transaction management.
+/// This struct implements the `IResponse` interface and is responsible for:
+/// - Parsing user queries from the request
+/// - Routing requests to either `PersistDataRepository` or `ResultDataRepository`
+/// - Handling errors and creating error repositories when operations fail
+/// - Supporting optional caching through feature flags
 ///
-/// # Key Components
-/// - `SaveResponse`: Holds an optional boxed `IDataRepository` trait object, representing the result
-///   of a save operation.
-/// - `build`: Main entry point for constructing a `SaveResponse` based on the incoming request,
-///   repository type, and user function.
-/// - Transaction Macros: `run_persist_transaction!` and `run_result_transaction!` encapsulate
-///   transaction logic for persist and result operations, handling commit/rollback and error
-///   reporting.
-/// - Helper Functions: For error repository construction and user query parsing.
+/// # Fields
 ///
-/// # Usage
-/// The `SaveResponse::build` function is called with the necessary context (cache instance,
-/// database connector, configuration, and request) to execute the appropriate save logic and
-/// return a response containing the result or error.
+/// * `repository` - An optional boxed trait object implementing `IDataRepository` that contains
+///   the result of the save operation or an error
 ///
-/// # Conditional Compilation
-/// - When the `support_cache` feature is enabled, cache invalidation and notification logic is
-///   included.
-/// - When the `no_cache_support` feature is enabled, cache-related code is omitted.
+/// # Examples
 ///
-/// # Error Handling
-/// - Errors during transaction start, commit, or the save operation itself are captured and
-///   returned as error repositories, with detailed logging.
-///
-/// # Extensibility
-/// - New user functions and repository types can be added by extending the match arms in
-///   `build_persist_repo` and `build_result_repo`.
-///
-/// # Safety
-/// - The code expects that the request types and user functions are validated upstream; otherwise,
-///   error repositories are returned.
-///
-/// # Example
 /// ```ignore
 /// let response = SaveResponse::build(
-///     #[cfg(feature = "support_cache")]
-///     INSTANCE,
-///     &mut connector,
-///     &config,
+///     connector,
+///     config,
 ///     request
 /// );
 /// if response.hasRepository() {
 ///     let repo = response.getRepository();
-///     // Handle repository result...
+///     // Use repository...
 /// }
 /// ```
+///
+/// # Features
+///
+/// - `support_cache` - Enables caching support with singleton cache instances
+/// - `no_cache_support` - Builds repositories without cache support
+///
+/// # Supported Operations
+///
+/// For `PersistDataRepository`:
+/// - `FORMBYPATIENTID` - Insert or update form data
+/// - `RECURSIVEFORMBYPATIENTID` - Insert or update recursive form data
+/// - `SINGLEPATIENT` - Insert or update patient data
+///
+/// For `ResultDataRepository`:
+/// - `DATASETIMPORTER` - Import patient and process datasets
+/// - `PROCSSTEMPLATEIMPORTER` - Load and persist process templates
+/// - `SINGLEUSER` - Insert or update user data
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
@@ -132,21 +119,21 @@ fn build_persist_error_repo(
     err: impl std::fmt::Display,
     repository: &mut PersistDataRepository
 ) {
-    let persist = Box::new(PersistData {
-        data: None,
-        error: Some(Entities::Data::Error::ErrorData {
-            userMessage: user_message.to_string(),
-            detailedMessage: Some(err.to_string()),
-        }),
-    });
+    let persist_error = Entities::Data::Error::ErrorData {
+        userMessage: user_message.to_string(),
+        detailedMessage: Some(err.to_string()),
+    };
 
     let mut error_repo = Box::new(ErrorRepository::default());
-    error_repo.error = Some(
-        Box::new(persist.error.as_ref().expect("PersistData error should exist").clone())
-    );
+    error_repo.error = Some(Box::new(persist_error.clone()));
 
     logErrorMessage(fn_name, user_function, &error_repo);
-    repository.persistence = Some(persist);
+    repository.persistence = Some(
+        Box::new(PersistData {
+            data: None,
+            error: Some(persist_error),
+        })
+    );
 }
 
 impl SaveResponse {

@@ -33,10 +33,9 @@ pub(crate) async fn SetIntValue(
     if let Some(intValue) = value.as_i64() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_i64().unwrap() == intValue })
-            .is_none();
+            .any(|(_, value)| value.as_i64() == Some(intValue));
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;
@@ -54,7 +53,7 @@ pub(crate) async fn SetIntValue(
         }
     } else {
         return Err(
-            WeldsError::Other(anyhow::anyhow!("Invalid integer mumber value format: {:?}", value))
+            WeldsError::Other(anyhow::anyhow!("Invalid integer number value format: {:?}", value))
         );
     }
 
@@ -73,10 +72,9 @@ pub(crate) async fn SetFloatValue(
     if let Some(floatValue) = value.as_f64() {
         let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        let can_persist = reduced_unique_value
+        let can_persist = !reduced_unique_value
             .iter()
-            .find(|s| { s.1.as_f64().unwrap() == floatValue })
-            .is_none();
+            .any(|(_, value)| value.as_f64() == Some(floatValue));
 
         if can_persist {
             let expression = get_write_expression(WriteToDBType::InsertOrUpdateNumberValue)?;

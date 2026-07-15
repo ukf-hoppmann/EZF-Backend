@@ -72,23 +72,31 @@ use crate::{
     Transformation::Query::RecursiveFormFieldsByFormId::create_recursive_form_fields_by_form_id,
 };
 
-custom_derive! {
-    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum CounterFunctions {
-        GetViewProcessValuesByProcessIdRowCount = 0x1,
-        GetPatientRowCount = 0x2,
-    }
+#[derive(Debug, Copy, Clone, Hash, Eq, PartialEq)]
+pub enum CounterFunctions {
+    GetViewProcessValuesByProcessIdRowCount = 0x1,
+    GetPatientRowCount = 0x2,
 }
 
-custom_derive! {
-    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum UriFilterTableKey {
-        SORTCOLS = 0x1,
-        FILTERCOLS = 0x2,
-        STARTROW = 0x3,
-        ENDROW = 0x4,
-    }
-}
+crate::impl_enum_display_from_str!(CounterFunctions {
+    GetViewProcessValuesByProcessIdRowCount,
+    GetPatientRowCount,
+});
+
+// #[derive(Debug, Copy, Clone, Hash, Eq, PartialEq)]
+// pub enum UriFilterTableKey {
+//     SORTCOLS = 0x1,
+//     FILTERCOLS = 0x2,
+//     STARTROW = 0x3,
+//     ENDROW = 0x4,
+// }
+
+// crate::impl_enum_display_from_str!(UriFilterTableKey {
+//     SORTCOLS,
+//     FILTERCOLS,
+//     STARTROW,
+//     ENDROW,
+// });
 
 pub(crate) struct FormFieldRequest {
     recursion_pattern: String,

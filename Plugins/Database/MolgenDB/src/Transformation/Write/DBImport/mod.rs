@@ -1,38 +1,33 @@
-//! This module provides functions and types for importing and managing form, process, and patient data in the database.
-//!
-//! # Modules
-//! - `DatasetImporter`: Handles dataset import logic.
-//! - `Patient`: Manages patient-related database operations.
-//! - `ProcessDataset`: Handles process dataset operations.
-//! - `ProcessTemplate`: Manages process template logic.
-//!
-//! # Structs
-//! - `ValueContext`: Context for value operations, containing references to user, patient, process, and transaction data.
-//! - `Creator`: Represents a creator entity with metadata such as username, names, API key, and timestamps.
-//!
-//! # Functions
-//! - `get_query_expression`: Retrieves a query expression string for a given `QueryType`.
-//! - `get_write_expression`: Retrieves a write expression string for a given `WriteToDBType`.
-//! - `create_form_value_tuple`: Constructs a tuple from `FormValueIdResultData`.
-//! - `fetch_form_value_id`: Extracts the form value ID from a tuple.
-//! - `current_utc_naive`: Returns the current UTC time as a `NaiveDateTime`.
-//! - `fetch_form_value_data`: Fetches or inserts form and process value data, updating affected rows and returning form value metadata.
-//! - `insert_form_form_fields`: Inserts a form-field relationship and updates affected rows.
-//! - `insert_form_form_values`: Inserts form values and their relationships, handling parent-child associations.
-//! - `import_enum_options`: Imports enum options for a field, inserting new options as needed.
-//! - `import_field_options`: Imports field options for a field, inserting new options as needed.
-//!
-//! # Dependencies
-//! - Uses `chrono` for date and time handling.
-//! - Uses `serde` for serialization and deserialization.
-//! - Uses `welds` for database client and error handling.
-//! - Relies on custom modules for database access, entities, and infrastructure.
-//!
-//! # Errors
-//! Functions return `WeldsError` on failure, typically for missing expressions, failed inserts, or missing data.
-//!
-//! # Async Operations
-//! Most database operations are asynchronous and require an async runtime.
+/// Database import module for handling dataset and form field transformations.
+///
+/// This module provides functionality for importing and transforming data from external sources
+/// into the database, including processing datasets, patients, forms, and their associated fields.
+///
+/// # Module Structure
+/// - `DatasetImporter`: Handles bulk dataset import operations
+/// - `Patient`: Patient-related data processing
+/// - `ProcessDataset`: Dataset processing logic
+/// - `ProcessTemplate`: Template processing for forms
+///
+/// # Key Structures
+/// - `ValueContext`: Context information for processing field values during import
+/// - `Creator`: Represents the user creating/modifying records with audit timestamps
+///
+/// # Main Functions
+/// - `apply_value_change`: Generic async handler for conditional value updates (get/set/invalidate)
+/// - `fetch_form_value_data`: Retrieves or creates form value data with process context
+/// - `apply_form_field_options`: Applies field options to forms during import
+/// - `insert_form_form_values`: Inserts form values with parent-child relationships
+/// - `insert_form_form_fields`: Links fields to forms
+/// - `import_enum_options`: Imports enumeration options for fields
+/// - `import_field_options_and_values`: Processes field constraints and metadata
+///
+/// # Features
+/// - Asynchronous database operations using `welds` ORM
+/// - Support for parent-child form relationships
+/// - Enum and field option validation and import
+/// - Transaction-based data consistency
+/// - Timestamp parsing and UTC conversion
 pub(crate) mod DatasetImporter;
 pub(crate) mod Patient;
 pub(crate) mod ProcessDataset;
@@ -225,7 +220,7 @@ pub(crate) async fn fetch_form_value_data(
 
     let found_process_value = process_value_results
         .iter()
-        .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()));
+        .find(|row| row.id.eq_ignore_ascii_case(&process_value_id));
 
     if let Some(found) = found_process_value {
         process_value_id = found.id.clone();
@@ -268,7 +263,7 @@ pub(crate) async fn fetch_form_value_data(
         if
             let Some(found) = refreshed
                 .iter()
-                .find(|row| row.id.to_lowercase().eq(&process_value_id.to_lowercase()))
+                .find(|row| row.id.eq_ignore_ascii_case(&process_value_id))
         {
             process_value_id = found.id.clone();
         }
@@ -427,7 +422,7 @@ pub(crate) async fn insert_form_form_values(
 
         let confirmed_parent_form_id = &form_id_result_data
             .iter()
-            .find(|f| f.formId.to_lowercase().eq(&parent_form_id.to_lowercase()))
+            .find(|f| f.formId.eq_ignore_ascii_case(parent_form_id))
             .map(|f| f.formId.clone())
             .ok_or_else(|| {
                 WeldsError::InsertFailed(
