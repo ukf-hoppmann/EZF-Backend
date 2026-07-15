@@ -43,5 +43,6 @@ custom_derive! {
         UNIQUE_FIELDVALUE = 0x2,
         REQUIRED_FIELD = 0x3,
         SINGLE_CHILD_FORMVALUE = 0x4,
+        THREE_STATE_BOOLEAN = 0x5,
     }
 }
