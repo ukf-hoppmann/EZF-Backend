@@ -56,9 +56,6 @@ pub(crate) async fn GetFieldOptions(
                                 .parse::<KindOfOptionType>()
                                 .unwrap_or(KindOfOptionType::Unknown);
                             let value = match option_type {
-                                | KindOfOptionType::UNIQUE_FIELDVALUE
-                                | KindOfOptionType::REQUIRED_FIELD
-                                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => None,
                                 KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                                     let value = match s.value.as_ref() {
                                         Some(s) => {
@@ -88,10 +85,8 @@ pub(crate) async fn GetFieldOptions(
                                 .parse::<KindOfOptionType>()
                                 .unwrap_or(KindOfOptionType::Unknown);
                             let value = match option_type {
-                                | KindOfOptionType::UNIQUE_FIELDVALUE
-                                | KindOfOptionType::REQUIRED_FIELD
-                                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => Some(s.active),
-                                _ => None,
+                                KindOfOptionType::CHILD_FORMVALUE_LABEL => None,
+                                _ => Some(s.active),
                             };
                             value
                         },

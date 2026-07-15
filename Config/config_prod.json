@@ -17,6 +17,7 @@
   ],
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
+  "deploymentlocation": "deployment",
   "loglevel": "info",
   "domain": "et-ibsm.uniklinik-freiburg.de",
   "secureCookie": true,

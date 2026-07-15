@@ -17,6 +17,7 @@
   ],
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
+  "deploymentlocation": "deployment",
   "loglevel": "debug",
   "domain": "localhost",
   "secureCookie": true,

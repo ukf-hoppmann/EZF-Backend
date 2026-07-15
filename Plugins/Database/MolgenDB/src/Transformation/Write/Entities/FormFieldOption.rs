@@ -44,27 +44,6 @@ pub(crate) async fn SetFormFieldOptions(
                 .map_err(|_| WeldsError::ActionCanceled)?;
 
             match option_type {
-                | KindOfOptionType::UNIQUE_FIELDVALUE
-                | KindOfOptionType::REQUIRED_FIELD
-                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => {
-                    let option_value = match field_option.active.unwrap_or(false) {
-                        true => "true".to_string(),
-                        false => "false".to_string(),
-                    };
-
-                    let transactionResult = executeAsync(
-                        &expression,
-                        &[
-                            &formId.to_string(), // form
-                            &fieldId.to_string(), // field
-                            &field_option.option, // option name
-                            &option_value, // value
-                            &userId.to_string(),
-                        ],
-                        transaction
-                    ).await?;
-                    affectedRows += transactionResult.rows_affected();
-                }
                 KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                     match field_option.value.as_ref() {
                         Some(opt_values) => {
@@ -154,7 +133,25 @@ pub(crate) async fn SetFormFieldOptions(
                         _ => {}
                     }
                 }
-                _ => {}
+                _ => {
+                    let option_value = match field_option.active.unwrap_or(false) {
+                        true => "true".to_string(),
+                        false => "false".to_string(),
+                    };
+
+                    let transactionResult = executeAsync(
+                        &expression,
+                        &[
+                            &formId.to_string(), // form
+                            &fieldId.to_string(), // field
+                            &field_option.option, // option name
+                            &option_value, // value
+                            &userId.to_string(),
+                        ],
+                        transaction
+                    ).await?;
+                    affectedRows += transactionResult.rows_affected();
+                }
             }
         }
     }
@@ -179,20 +176,6 @@ pub(crate) async fn InvalidateFormFieldOptions(
                 .map_err(|_| WeldsError::ActionCanceled)?;
 
             match option_type {
-                | KindOfOptionType::UNIQUE_FIELDVALUE
-                | KindOfOptionType::REQUIRED_FIELD
-                | KindOfOptionType::SINGLE_CHILD_FORMVALUE => {
-                    let transactionResult = executeAsync(
-                        &expression,
-                        &[
-                            &formId.to_string(), // form
-                            &fieldId.to_string(), // field
-                            &field_option.option, // option name
-                        ],
-                        transaction
-                    ).await?;
-                    affectedRows += transactionResult.rows_affected();
-                }
                 KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                     match field_option.value.as_ref() {
                         Some(opt_values) => {
@@ -278,7 +261,18 @@ pub(crate) async fn InvalidateFormFieldOptions(
                         _ => {}
                     }
                 }
-                _ => {}
+                _ => {
+                    let transactionResult = executeAsync(
+                        &expression,
+                        &[
+                            &formId.to_string(), // form
+                            &fieldId.to_string(), // field
+                            &field_option.option, // option name
+                        ],
+                        transaction
+                    ).await?;
+                    affectedRows += transactionResult.rows_affected();
+                }
             }
         }
     }

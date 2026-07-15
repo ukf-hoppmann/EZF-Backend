@@ -1,7 +1,4 @@
-DECLARE @requiredfield VARCHAR(256) = LOWER('REQUIRED_FIELD');
-DECLARE @uniquefieldvalue VARCHAR(256) = LOWER('UNIQUE_FIELDVALUE');
 DECLARE @childformvaluelabel VARCHAR(256) = LOWER('CHILD_FORMVALUE_LABEL');
-DECLARE @singlechildformvalue VARCHAR(256) = LOWER('SINGLE_CHILD_FORMVALUE');
 
 WITH fieldOptionsResultData AS (
     SELECT
@@ -25,23 +22,14 @@ SELECT
     fo.id,
     fo.option_name,
     CASE
-        WHEN LOWER(fo.option_name) IN (
-            @uniquefieldvalue,
-            @requiredfield,
-            @singlechildformvalue
-        )
+        WHEN LOWER(fo.option_name) = @childformvaluelabel
         THEN
+            childFormValue.existing_values
+        ELSE
             CASE
                 WHEN fo.field_option_active = 1 THEN 'true'
                 ELSE 'false'
             END
-
-        WHEN LOWER(fo.option_name) = @childformvaluelabel
-        THEN
-            childFormValue.existing_values
-
-        ELSE
-            NULL
     END AS [value],
     fo.option_active AS active
 FROM fieldOptionsResultData AS fo

@@ -88,7 +88,9 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         .then(|| response.getRepository())
         .and_then(|repository| repository.downcast_ref::<ConfigRepository>())
         .and_then(find_config_core)
-        .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "main configuration is missing"))?;
+        .ok_or_else(||
+            io::Error::new(ErrorKind::InvalidData, "correct main configuration is missing")
+        )?;
 
     if config_core.mainConfig.function_modules.is_empty() {
         return Err(io::Error::new(ErrorKind::InvalidData, "no function modules configured"));
