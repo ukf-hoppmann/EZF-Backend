@@ -540,10 +540,11 @@ pub(crate) async fn import_field_options_and_values(
 
     for field_option in field_options.iter_mut() {
         let field_option_id = field_option.id.as_ref().unwrap();
+
         let option_type = field_option.option
             .to_uppercase()
             .parse::<KindOfOptionType>()
-            .map_err(|_| WeldsError::ActionCanceled)?;
+            .unwrap_or(KindOfOptionType::Unknown);
 
         match option_type {
             KindOfOptionType::CHILD_FORMVALUE_LABEL => {
