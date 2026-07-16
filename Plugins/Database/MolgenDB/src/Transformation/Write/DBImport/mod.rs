@@ -538,7 +538,7 @@ pub(crate) async fn import_field_options_and_values(
         let option_type = field_option.option
             .to_uppercase()
             .parse::<KindOfOptionType>()
-            .map_err(|_| WeldsError::ActionCanceled)?;
+            .unwrap_or(KindOfOptionType::Unknown);
 
         match option_type {
             KindOfOptionType::CHILD_FORMVALUE_LABEL => {

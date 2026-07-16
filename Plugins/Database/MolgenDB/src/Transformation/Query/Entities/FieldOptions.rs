@@ -55,6 +55,7 @@ pub(crate) async fn GetFieldOptions(
                                 .to_uppercase()
                                 .parse::<KindOfOptionType>()
                                 .unwrap_or(KindOfOptionType::Unknown);
+
                             let value = match option_type {
                                 KindOfOptionType::CHILD_FORMVALUE_LABEL => {
                                     let value = match s.value.as_ref() {
@@ -84,6 +85,7 @@ pub(crate) async fn GetFieldOptions(
                                 .to_uppercase()
                                 .parse::<KindOfOptionType>()
                                 .unwrap_or(KindOfOptionType::Unknown);
+
                             let value = match option_type {
                                 KindOfOptionType::CHILD_FORMVALUE_LABEL => None,
                                 _ => Some(s.active),

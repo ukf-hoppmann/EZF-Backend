@@ -89,11 +89,12 @@ pub(crate) async fn create_field_extensions(
     let mut field_extensions = Box::new(FieldExtensions::default());
 
     for option_name in parsed.option_names.iter() {
-        let option = option_name
+        let option_type = option_name
             .to_uppercase()
             .parse::<KindOfOptionType>()
-            .map_err(|_| row_not_found())?;
-        match option {
+            .unwrap_or(KindOfOptionType::Unknown);
+
+        match option_type {
             KindOfOptionType::UNIQUE_FIELDVALUE => {
                 let unique_values = super::Entities::UniqueFieldValues::GetUniqueFieldValues(
                     &sql_expression,
