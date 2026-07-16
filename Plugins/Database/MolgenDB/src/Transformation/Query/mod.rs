@@ -1,46 +1,44 @@
-//! This module provides various query-related utilities and functions for interacting with forms and processes
-//! in the MolgenDB database. It includes submodules for specific query types, helper enums, and functions for
-//! recursively retrieving child forms, error checking, and parsing query parameters.
-//!
-//! # Modules
-//! - `DBExport`: Handles database export queries.
-//! - `Entities`: Contains core data entities and repositories.
-//! - `FormFieldsByFormId`: Queries form fields by form ID.
-//! - `FormListByProcessId`: Retrieves form lists by process ID.
-//! - `Patientlist`: Queries patient lists.
-//! - `PatientRowCount`: Retrieves patient row counts.
-//! - `ProcessListByPatientId`: Gets process lists by patient ID.
-//! - `ProcessListTemplate`: Handles process list templates.
-//! - `RecursiveFormFieldsByFormId`: Recursively queries form fields by form ID.
-//! - `UserGroups`: Handles user group queries.
-//! - `ViewProcessValuesByProcessId`: Views process values by process ID.
-//! - `ViewProcessValuesByProcessIdRowCount`: Gets row counts for process values by process ID.
-//!
-//! # Enums
-//! - `CounterFunctions`: Enumerates counter functions for row counting.
-//! - `UriFilterTableKey`: Enumerates URI filter table keys for sorting, filtering, and pagination.
-//! - `ChildFormPivotId`: Represents a pivot identifier for child forms, either by form or field ID.
-//!
-//! # Constants
-//! - `STATIC_COLUMN_LABEL`: Label for static columns.
-//!
-//! # Functions
-//! - `parse_bool_flag`: Parses a string as a boolean flag.
-//! - `row_not_found`: Returns a `WeldsError` indicating a row was not found.
-//! - `query_expression`: Retrieves a query expression string for a given `QueryType`.
-//! - `value_ids_are_equal`: Compares two optional string value IDs for equality.
-//! - `form_has_self_reference`: Checks if a form references itself.
-//! - `has_errors`: Determines if there are errors in the parent/child form relationship.
-//! - `build_recursive_child_form`: Builds a recursive child form asynchronously.
-//! - `get_process_child_forms`: Retrieves child forms for a process asynchronously.
-//! - `get_template_child_forms`: Retrieves template child forms asynchronously.
-//! - `get_child_forms_recursively`: Recursively retrieves child forms based on provided parameters.
-//! - `HasErrors`: Compatibility wrapper for `has_errors` with PascalCase naming.
-//! - `GetChildFormsRecursivly`: Compatibility wrapper for `get_child_forms_recursively` with PascalCase naming.
-//!
-//! # Usage
-//! This module is intended for internal use within the MolgenDB transformation/query layer and provides
-//! both low-level and high-level utilities for querying and processing form and process data.
+/// Module for handling database query transformations and data access operations.
+///
+/// This module provides functionality for querying and transforming data related to forms,
+/// processes, and patient information. It includes utilities for recursive form field retrieval,
+/// child form resolution, and various database operations.
+///
+/// # Submodules
+///
+/// - `DBExport`: Database export operations
+/// - `Entities`: Entity-related queries
+/// - `FormFieldsByFormId`: Form fields lookup by form ID
+/// - `FormListByProcessId`: Form list retrieval by process ID
+/// - `Patientlist`: Patient list operations
+/// - `PatientRowCount`: Row count for patient queries
+/// - `ProcessListByPatientId`: Process list by patient
+/// - `ProcessListTemplate`: Process template operations
+/// - `RecursiveFormFieldsByFormId`: Recursive form field resolution
+/// - `UserGroups`: User group operations
+/// - `ViewProcessValuesByProcessId`: Process values by process ID
+/// - `ViewProcessValuesByProcessIdRowCount`: Row count for process values
+/// - `FieldExtensionByIds`: Field extension lookup
+///
+/// # Key Types
+///
+/// - [`FormFieldRequest`]: Encapsulates parameters for form field queries
+/// - [`ProcessContext`]: Contains process and patient context information
+/// - [`ChildFormPivotId`]: Enum for identifying child forms by field or form ID
+/// - [`CounterFunctions`]: Enumeration of available counter/row count operations
+///
+/// # Core Functions
+///
+/// - [`get_child_forms_recursively`]: Retrieves child forms with recursive resolution
+/// - [`get_process_child_forms`]: Fetches child forms for a specific process
+/// - [`get_template_child_forms`]: Retrieves template-based child forms
+/// - [`load_unique_field_values`]: Loads unique field values with option filtering
+/// - [`get_initial_created_timestamp`]: Retrieves initial creation timestamp for a value
+///
+/// # Utilities
+///
+/// - [`parse_bool_flag`]: Parses string boolean values (case-insensitive)
+/// - [`has_errors`]: Validates form hierarchy for structural errors
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;

@@ -129,7 +129,7 @@ pub(crate) async fn GetUniqueFieldValues(
                 }
             };
 
-            if v.1 != Value::Null {
+            if !v.1.is_null() {
                 unique_values.push(v);
             }
         }
