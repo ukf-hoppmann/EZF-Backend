@@ -6,6 +6,47 @@
 pub mod BlockingSecureHttp;
 pub mod NonBlockingSecureHttp;
 
+use serde::Deserialize;
+use http::StatusCode;
+
+pub const JSON_HEADER: &str = "Content-Type: application/json";
+pub const FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded";
+
+pub const AUTHORIZATION_BASIC_HEADER: &str = "Authorization: Basic {}";
+pub const AUTHORIZATION_BEARER_HEADER: &str = "Authorization: Bearer {}";
+
+#[derive(Default, Debug, Clone, Deserialize)]
+pub struct Proxy {
+    pub url: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SecureHttpResponse {
+    pub result: String,
+    pub header: String,
+    pub httpresultline: String,
+    pub httpstatuscode: StatusCode,
+    pub issuccessstatuscode: bool,
+}
+
+impl Default for SecureHttpResponse {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SecureHttpResponse {
+    pub fn new() -> Self {
+        Self {
+            result: String::new(),
+            header: String::new(),
+            httpresultline: String::new(),
+            httpstatuscode: StatusCode::NOT_FOUND,
+            issuccessstatuscode: false,
+        }
+    }
+}
+
 /// Retrieves and URL-decodes the value associated with a key from a URL query string.
 ///
 /// The lookup is case-insensitive and keeps values containing `=` intact.

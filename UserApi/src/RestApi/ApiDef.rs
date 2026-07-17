@@ -295,16 +295,18 @@ pub async fn redirect(
     if state == "authentication" && !tokens.access_token.is_empty() {
         let mut firstname = "<first name>".to_string();
         let mut lastname = "<last name>".to_string();
+
         let cookie =
             crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
                 &path,
                 &tokens.access_token,
+                tokens.id_token.as_ref(),
                 tokens.refresh_token.as_ref(),
                 Some(tokens.expires_in),
                 tokens.refresh_expires_in,
                 &mut firstname,
                 &mut lastname
-            );
+            ).await;
 
         if let Some(cookie_value) = cookie {
             cookies.add(cookie_value);

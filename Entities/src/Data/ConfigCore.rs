@@ -80,6 +80,7 @@ pub struct MainConfig {
     pub httpOnlyCookie: bool,
     pub cookieExpireSeconds: i64,
     pub baseUrlExtension: Option<String>,
+    pub oiidentitysource: String,
     pub oisidkey: String,
     pub oisecretkeys: String,
     pub oiuserkeys: String,

@@ -27,7 +27,8 @@
 /// - `get_oi_endpoint`: Async GET request to external OAuth/OIDC endpoints
 /// - `sync_get_oi_endpoint`: Synchronous wrapper for GET requests
 use std::path::PathBuf;
-use Common::Net::BlockingSecureHttp::SecureHttpFactory;
+use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
+use Entities::Data::ConfigCore::MainConfig;
 use serde::Deserialize;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateToken;
@@ -39,6 +40,34 @@ pub(crate) mod Redirector;
 pub(crate) mod AuthHelper;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IdentitySource {
+    /// Existing behaviour: Keycloak authenticates the user and the backend calls the
+    /// LDAP boundary endpoint to receive the application-specific identity token.
+    LdapBoundary,
+
+    /// New behaviour: Keycloak is used as the identity provider. The backend uses
+    /// the Keycloak ID token / access token directly and does not call the LDAP
+    /// boundary endpoint.
+    Keycloak,
+
+    /// Migration mode: first try the existing LDAP boundary. If it is not able to
+    /// create an application token, fall back to direct Keycloak identity.
+    Auto,
+}
+
+impl IdentitySource {
+    pub(crate) fn from_configuration(main_config: &MainConfig) -> Self {
+        let value = main_config.oiidentitysource.trim();
+
+        match value.trim().to_ascii_lowercase().as_str() {
+            "keycloak" | "kc" => Self::Keycloak,
+            "auto" | "hybrid" | "mixed" => Self::Auto,
+            _ => Self::LdapBoundary,
+        }
+    }
+}
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]

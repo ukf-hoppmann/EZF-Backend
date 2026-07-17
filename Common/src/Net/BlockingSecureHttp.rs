@@ -1,114 +1,42 @@
-/// A module for handling secure HTTP requests with support for client certificates,
-/// proxy configuration, and various authentication methods.
+/// Factory module for issuing secure/blocking HTTP requests and mapping responses into
+/// [`SecureHttpResponse`].
 ///
-/// This module provides a blocking HTTP client that wraps `reqwest` to maintain compatibility
-/// with synchronous code paths. It supports:
-/// - GET and POST requests
-/// - Basic and Bearer token authentication
-/// - SSL/TLS with client certificates (X.509 with PKCS#12)
-/// - Self-signed certificate handling
-/// - HTTP proxies
-/// - Custom timeouts for connections and requests
-/// - URL-encoded POST data with file support
-/// - Custom headers and raw header parsing
+/// # Overview
+/// - Exposes convenience async wrappers:
+///   - [`Get`] for `GET` requests
+///   - [`Post`] for `POST` requests with URL-encoded payload input
+/// - Internally executes requests using `reqwest::blocking::Client`.
+/// - Supports:
+///   - Basic authentication (`user:password` or `user`)
+///   - Optional raw headers (`"Name: Value"` syntax)
+///   - Optional proxy configuration
+///   - Optional self-signed certificate acceptance
+///   - Optional mutual TLS client identity loaded from `key.pem` and `cert.pem`
 ///
-/// # Architecture
+/// # Timeouts
+/// - Connect timeout defaults to `10s` (or per-request timeout string).
+/// - Request timeout defaults to `60s`, overridable via
+///   `SECURE_HTTP_REQUEST_TIMEOUT_SECS`.
+/// - A timeout value of `0` disables that timeout.
 ///
-/// The public API (`Get`, `Post`) is async for compatibility with the rest of the application.
-/// Internally, they use `reqwest`'s blocking client to avoid issues with `async-std` and
-/// `tokio` runtime conflicts.
+/// # POST data encoding
+/// POST payload entries are URL-encoded and joined with `&`.
+/// Supported item forms:
+/// - `name=value`
+/// - `@file` (entire file content as encoded value)
+/// - `name@file` (file content assigned to `name`)
 ///
-/// # Timeout Behavior
+/// # Error handling
+/// Returns `Option<SecureHttpResponse>`:
+/// - `Some(...)` on success
+/// - `None` on validation/build/send/parse failures (errors are logged)
 ///
-/// - **Connect Timeout**: Defaults to 10 seconds, customizable via parameter
-/// - **Request Timeout**: Defaults to 60 seconds, customizable via `SECURE_HTTP_REQUEST_TIMEOUT_SECS`
-///   environment variable. The actual request timeout is the maximum of the two.
-///
-/// # Client Certificates
-///
-/// When `issecured` is true, the client loads a certificate and private key from:
-/// - `{path}/cert.pem`: X.509 certificate chain
-/// - `{path}/key.pem`: Private key (encrypted with passphrase if needed)
-///
-/// Certificates are converted to PKCS#12 format for use with `reqwest`.
-///
-/// # Examples
-///
-/// Basic GET request:
-/// ```ignore
-/// let response = SecureHttpFactory::Get(
-///     "/path/to/certs",
-///     "https://api.example.com/data",
-///     true,
-///     "",
-///     "",
-///     "",
-///     "passphrase",
-///     false,
-///     None
-/// ).await?;
-/// ```
-///
-/// POST with authentication:
-/// ```ignore
-/// let response = SecureHttpFactory::Post(
-///     "/path/to/certs",
-///     "https://api.example.com/submit",
-///     &["key=value".to_string()],
-///     true,
-///     "Authorization: Bearer token123",
-///     "Content-Type: application/json",
-///     "30.0",
-///     "",
-///     "passphrase",
-///     false,
-///     None
-/// ).await?;
-/// ```
-use http::StatusCode;
-use serde::Deserialize;
-
-pub const JSON_HEADER: &str = "Content-Type: application/json";
-pub const FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded";
-
-pub const AUTHORIZATION_BASIC_HEADER: &str = "Authorization: Basic {}";
-pub const AUTHORIZATION_BEARER_HEADER: &str = "Authorization: Bearer {}";
-
-#[derive(Default, Debug, Clone, Deserialize)]
-pub struct Proxy {
-    pub url: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct SecureHttpResponse {
-    pub result: String,
-    pub header: String,
-    pub httpresultline: String,
-    pub httpstatuscode: StatusCode,
-    pub issuccessstatuscode: bool,
-}
-
-impl Default for SecureHttpResponse {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl SecureHttpResponse {
-    pub fn new() -> Self {
-        Self {
-            result: String::new(),
-            header: String::new(),
-            httpresultline: String::new(),
-            httpstatuscode: StatusCode::NOT_FOUND,
-            issuccessstatuscode: false,
-        }
-    }
-}
-
+/// # Security notes
+/// - Enabling `selfsignedcert` disables strict certificate/hostname validation and
+///   should only be used in trusted environments.
+/// - Authorization header values are marked sensitive when applied.
 #[allow(non_snake_case)]
 pub mod SecureHttpFactory {
-    use super::{ Proxy, SecureHttpResponse };
     use http::{ StatusCode, Version };
     use openssl::pkcs12::Pkcs12;
     use openssl::pkey::{ PKey, Private };
@@ -120,6 +48,8 @@ pub mod SecureHttpFactory {
     use std::fs;
     use std::path::Path;
     use std::time::Duration;
+
+    use crate::Net::{ Proxy, SecureHttpResponse };
 
     const DEFAULT_CONNECT_TIMEOUT_SECS: f64 = 10.0;
     const DEFAULT_REQUEST_TIMEOUT_SECS: f64 = 60.0;

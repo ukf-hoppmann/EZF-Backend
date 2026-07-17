@@ -799,7 +799,7 @@
     {
       "id": "0f79b878-11b9-4048-94cc-34d3d1dceace",
       "clientId": "ezf-backend",
-      "name": "",
+      "name": "ET Backend",
       "description": "",
       "rootUrl": "https://localhost",
       "adminUrl": "",
@@ -1401,12 +1401,26 @@
           "config": {
             "full.path": "true",
             "introspection.token.claim": "true",
-            "multivalued": "true",
             "userinfo.token.claim": "false",
+            "multivalued": "true",
             "id.token.claim": "false",
             "lightweight.claim": "false",
             "access.token.claim": "true",
             "claim.name": "groups"
+          }
+        },
+        {
+          "id": "d443a7b4-34d0-4ec8-950c-54862082f688",
+          "name": "ezf-backend-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "ezf-backend",
+            "id.token.claim": "false",
+            "lightweight.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
           }
         }
       ]

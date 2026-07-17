@@ -1,72 +1,72 @@
-/// Non-blocking asynchronous HTTP client factory for secure HTTPS requests.
+/// Factory-style HTTP helper module for issuing secure/non-secure GET and POST requests
+/// with optional mTLS identity loading, proxy support, configurable timeouts, and
+/// synchronous wrappers for non-async callers.
 ///
-/// This module provides a factory for making asynchronous HTTP requests with support for:
-/// - TLS/SSL client certificates and authentication
-/// - Custom headers and authorization
-/// - Proxy support
-/// - URL-encoded POST data
-/// - Configurable timeouts
-/// - Both async/await and synchronous (Tokio runtime) interfaces
+/// # Overview
+/// This module centralizes outbound HTTP behavior and converts responses into
+/// `SecureHttpResponse`.
 ///
-/// # Features
+/// It supports:
+/// - `GET` and `POST` requests
+/// - Optional Basic authentication (`user:password` or `user`)
+/// - Optional custom headers in `"Name: Value"` format
+/// - URL-encoded POST body construction from inline values and file references
+/// - Optional proxy routing
+/// - Optional acceptance of invalid/self-signed TLS certificates
+/// - Optional client certificate authentication (PEM key/cert converted to PKCS#12)
+/// - Runtime-safe async and sync entry points
 ///
-/// - **Async operations**: `Get()` and `Post()` methods require an active Tokio runtime
-/// - **Sync wrappers**: `GetWithTokioRuntime()` and `PostWithTokioRuntime()` for non-async contexts
-/// - **Client certificates**: Loads and configures client identity from PEM files
-/// - **Headers**: Supports custom headers and basic authentication
-/// - **Timeouts**: Configurable connection and request timeouts via environment variables
-/// - **Proxy support**: Routes requests through HTTP/HTTPS proxies
-/// - **Self-signed certificates**: Optional acceptance of self-signed or invalid certificates
+/// # TLS / Client Identity
+/// When `issecured` is `true` and `phrase` is not empty, the client identity is loaded from:
+/// - `{path}/key.pem`
+/// - `{path}/cert.pem`
 ///
-/// # Examples
+/// The private key is parsed as passphrase-protected PEM first, then plain PEM as fallback.
 ///
-/// ## Async GET request
-/// ```ignore
-/// let response = SecureHttpFactory::Get(
-///     "/path/to/certs",
-///     "https://api.example.com/endpoint",
-///     true,  // issecured
-///     "",    // auth_header
-///     "",    // header
-///     "",    // auth
-///     "passphrase",
-///     false, // selfsignedcert
-///     None   // proxy
-/// ).await;
-/// ```
+/// # Timeout behavior
+/// - Connect timeout:
+///   - For `Post`, parsed from the `timeout` argument (seconds, `0` disables).
+///   - For `Get`, defaults to `DEFAULT_CONNECT_TIMEOUT_SECS`.
+/// - Request timeout:
+///   - Read from `SECURE_HTTP_REQUEST_TIMEOUT_SECS`.
+///   - Empty/unset -> `DEFAULT_REQUEST_TIMEOUT_SECS`.
+///   - `"0"` disables request timeout.
+///   - Ensured to be at least connect timeout when both are enabled.
 ///
-/// ## Synchronous POST request
-/// ```ignore
-/// let response = SecureHttpFactory::PostWithTokioRuntime(
-///     "/path/to/certs",
-///     "https://api.example.com/endpoint",
-///     &["field=value".to_string()],
-///     true,      // issecured
-///     "",        // auth_header
-///     "",        // header
-///     "30.0",    // timeout
-///     "",        // auth
-///     "passphrase",
-///     false,     // selfsignedcert
-///     None       // proxy
-/// );
-/// ```
+/// # Header behavior
+/// - `header` and `auth_header` must be in `"Name: Value"` format.
+/// - `Authorization` values are marked sensitive.
+/// - For POST, `Content-Type: application/x-www-form-urlencoded` is injected unless
+///   explicitly present in either raw header argument.
 ///
-/// # Environment Variables
+/// # URL-encoded POST input format
+/// Each item in `url_encoded_data` may be:
+/// - `"name=value"`: value is URL-encoded
+/// - `"@file"`: entire file content URL-encoded as a standalone segment
+/// - `"name@file"`: file content URL-encoded and emitted as `name=<encoded>`
+/// - any other text: URL-encoded as-is
 ///
-/// - `SECURE_HTTP_REQUEST_TIMEOUT_SECS`: Default request timeout in seconds (default: 60.0)
-pub use super::BlockingSecureHttp::{
-    AUTHORIZATION_BASIC_HEADER,
-    AUTHORIZATION_BEARER_HEADER,
-    FORM_HEADER,
-    JSON_HEADER,
-    Proxy,
-    SecureHttpResponse,
-};
-
+/// # Runtime rules
+/// - `Get`/`Post` require an active Tokio runtime and return `None` if missing.
+/// - `GetWithTokioRuntime`/`PostWithTokioRuntime` create a current-thread Tokio runtime,
+///   and return `None` if called from within an already-running Tokio runtime.
+///
+/// # Return value
+/// All public request methods return `Option<SecureHttpResponse>`:
+/// - `Some(...)` on success
+/// - `None` on validation/runtime/network/parsing errors (with error logging)
+///
+/// # Public API
+/// - `Get(...)`
+///   - Async GET request entry point.
+/// - `Post(...)`
+///   - Async POST request entry point with URL-encoded body support.
+/// - `GetWithTokioRuntime(...)`
+///   - Synchronous wrapper for `Get(...)`.
+/// - `PostWithTokioRuntime(...)`
+///   - Synchronous wrapper for `Post(...)`.
 #[allow(non_snake_case)]
 pub mod SecureHttpFactory {
-    use super::{ Proxy, SecureHttpResponse };
     use http::{ StatusCode, Version };
     use openssl::pkcs12::Pkcs12;
     use openssl::pkey::{ PKey, Private };
@@ -77,6 +77,8 @@ pub mod SecureHttpFactory {
     use std::future::Future;
     use std::path::Path;
     use std::time::Duration;
+
+    use crate::Net::{ Proxy, SecureHttpResponse };
 
     const DEFAULT_CONNECT_TIMEOUT_SECS: f64 = 10.0;
     const DEFAULT_REQUEST_TIMEOUT_SECS: f64 = 60.0;

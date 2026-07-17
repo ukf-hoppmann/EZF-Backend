@@ -35,6 +35,7 @@
 use crate::ApiHelper::RequestGuards::{
     AuthError,
     AuthenticateManager::{ getKeycloakTokenData, normalize_group_name },
+    IdentitySource,
     Response,
     ResponseBody,
 };
@@ -42,6 +43,7 @@ use Common::{
     Helper::Functions::getHomeDir,
     User::{ SID_TOKEN, UserAuthManager::UserAuthManager },
 };
+use Entities::Data::ConfigCore::MainConfig;
 use Infrastructure::MainSetup::MainConfigFactory;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::TokenData;
@@ -79,16 +81,29 @@ async fn authenticate_user_from_request<'r>(
 ) -> Result<AuthenticateToken, AuthError> {
     fn get_decoded_tokens(
         ld_token: &str,
-        clientid: &str
+        clientid: &str,
+        main_config: &MainConfig
     ) -> Result<TokenData<HashMap<String, Value>>, jsonwebtoken::errors::Error> {
-        let jwtResult = UserAuthManager::decoder(
-            ld_token,
-            clientid,
-            &AuthenticateTokenFactory::GetOiPublicKey()
-        );
-        let tokens = match jwtResult.as_ref() {
-            Ok(jwt) => Ok(jwt.clone()),
-            Err(_) => Err(ErrorKind::from(jwtResult.err().unwrap()).into()),
+        let tokens = match IdentitySource::from_configuration(main_config) {
+            IdentitySource::LdapBoundary => {
+                let jwtResult = UserAuthManager::decoder(
+                    ld_token,
+                    clientid,
+                    &AuthenticateTokenFactory::GetOiPublicKey()
+                );
+                let tokens = match jwtResult.as_ref() {
+                    Ok(jwt) => Ok(jwt.clone()),
+                    Err(_) => Err(ErrorKind::from(jwtResult.err().unwrap()).into()),
+                };
+
+                tokens
+            }
+            IdentitySource::Keycloak => {
+                getKeycloakTokenData(ld_token).ok_or(
+                    jsonwebtoken::errors::ErrorKind::InvalidToken.into()
+                )
+            }
+            _ => Err(jsonwebtoken::errors::ErrorKind::InvalidToken.into()),
         };
 
         tokens
@@ -190,9 +205,20 @@ async fn authenticate_user_from_request<'r>(
         })
     };
 
-    let token_result = AuthenticateTokenFactory::GetLdapToken(session_token);
+    let token_result = match IdentitySource::from_configuration(&main_config) {
+        IdentitySource::LdapBoundary => {
+            AuthenticateTokenFactory::GetLdapAccessToken(session_token)
+        }
+        IdentitySource::Keycloak =>
+            AuthenticateTokenFactory::GetKeycloakAccessToken(session_token).map(|token| (
+                main_config.oiclientid.clone(),
+                token,
+            )),
+        _ => None,
+    };
+
     if let Some((clientid, token)) = token_result.as_ref() {
-        match get_decoded_tokens(token, clientid) {
+        match get_decoded_tokens(token, clientid, &main_config) {
             Ok(jwt) => {
                 match validate_keycloak_user_groups(session_token) {
                     Ok(groups) => {
@@ -223,7 +249,7 @@ async fn authenticate_user_from_request<'r>(
 
     match AuthenticateTokenFactory::Refresh(&path, session_token).await {
         Ok((clientid, token)) => {
-            match get_decoded_tokens(&token, &clientid) {
+            match get_decoded_tokens(&token, &clientid, &main_config) {
                 Ok(jwt) => {
                     match validate_keycloak_user_groups(session_token) {
                         Ok(groups) => build_authenticate_token(jwt, token, groups),
