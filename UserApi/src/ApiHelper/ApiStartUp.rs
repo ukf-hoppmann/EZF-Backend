@@ -194,6 +194,7 @@ pub fn preapreRocketRestApi(
     {
         api = api.mount("/", routes![ApiDef::getRedirect]);
         api = api.mount("/", routes![ApiDef::getAuthorize]);
+        api = api.mount("/", routes![ApiDef::isAuthenticated]);
     }
     api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
 

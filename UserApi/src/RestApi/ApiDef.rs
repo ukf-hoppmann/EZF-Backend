@@ -347,6 +347,22 @@ pub fn getLogout(
 }
 
 #[cfg(feature = "login_required")]
+#[get("/isAuthenticated")]
+pub async fn isAuthenticated(
+    key: Result<crate::ApiHelper::RequestGuards::JWToken::JwToken<'_>, NetworkResponse>
+) -> Result<Json<bool>, NetworkResponse> {
+    let authenticated = key?;
+    let userIdent = authenticated.0.0.0.to_string();
+    let result = if !userIdent.is_empty() {
+        Ok(Json(true))
+    } else {
+        Err(NetworkResponse::Unauthorized("User is not authenticated".to_string()))
+    };
+
+    result
+}
+
+#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Query: table={tablename}[&filter=<base64 encoded filter JSON>]")]
 #[get("/getTableRowCountTest?<query..>")]
