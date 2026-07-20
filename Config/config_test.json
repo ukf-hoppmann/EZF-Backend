@@ -24,7 +24,7 @@
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
   "baseUrlExtension": "/ezfBackend",
-  "oiidentitysource": "keycloak",
+  "oiidentitysource": "auto",
   "oisidkey": "sid",
   "oisecretkeys": "jwks_uri;x5c",
   "oiuserkeys": "sub;unique_name;given_name;family_name",
