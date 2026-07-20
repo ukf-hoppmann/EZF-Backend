@@ -46,18 +46,18 @@ This document describes the latest uploaded project state, using workspace versi
 
 ### Current checkout
 
-| Property | Value in the uploaded project |
-|---|---|
-| Workspace version | `3.0.2` |
-| Rust edition | `2024` |
-| Server binary | `BackendSrv` |
-| HTTP framework | Rocket `0.5.1` |
-| Default address | `0.0.0.0:8081` |
-| API prefix in the supplied main configuration | `/ezfBackend` |
-| Login mode in the manifests | `login_required` |
-| API documentation in the manifests | `swagger` |
-| `Common` runtime profile | `docker` and `db_mssql` |
-| Primary database plugin in the current ProcessTracker flow | `MolgenDB` |
+| Property                                                   | Value in the uploaded project |
+| ---------------------------------------------------------- | ----------------------------- |
+| Workspace version                                          | `3.0.2`                       |
+| Rust edition                                               | `2024`                        |
+| Server binary                                              | `BackendSrv`                  |
+| HTTP framework                                             | Rocket `0.5.1`                |
+| Default address                                            | `0.0.0.0:8081`                |
+| API prefix in the supplied main configuration              | `/ezfBackend`                 |
+| Login mode in the manifests                                | `login_required`              |
+| API documentation in the manifests                         | `swagger`                     |
+| `Common` runtime profile                                   | `docker` and `db_mssql`       |
+| Primary database plugin in the current ProcessTracker flow | `MolgenDB`                    |
 
 The build scripts can alter the login, Swagger, and Docker feature selection in the manifests before compilation. The table therefore describes the unmodified starting state of the uploaded project.
 
@@ -119,20 +119,20 @@ In the current implementation, `ProcessTracker` builds its database protocols fo
 
 ### Workspace crate responsibilities
 
-| Crate or directory | Responsibility |
-|---|---|
-| `BackendSrv` | Binary entry point, CLI parsing, startup, API launch, import, export, and connection test |
-| `UserApi` | Rocket routes, request guards, authorization, OIDC, CORS, error responses, and OpenAPI |
-| `UseCases` | Domain protocols, `PatientManager`, plugin abstractions, and the dynamic plugin manager |
-| `Infrastructure` | Main-configuration loading, data sources, and construction of concrete operations |
-| `Entities` | Domain objects, DTOs, repository types, persistence structures, and errors |
-| `Common` | Logging, URL/network helpers, authentication helpers, and MSSQL, MySQL, and ODBC access |
-| `Plugins/ProcessTracker` | Process, form, persistence, import, and export operations |
-| `Plugins/Panels` | Additional domain plugin; not used by the current `function_modules` mapping |
-| `Plugins/Database/MolgenDB` | Microsoft SQL Server plugin; cache support enabled by default |
-| `Plugins/Database/Onkostar` | MySQL plugin using, among other libraries, Diesel and SQLx |
-| `welds*` | Embedded or adapted ORM and connection components |
-| `odbc-rs` | Embedded ODBC library |
+| Crate or directory          | Responsibility                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `BackendSrv`                | Binary entry point, CLI parsing, startup, API launch, import, export, and connection test |
+| `UserApi`                   | Rocket routes, request guards, authorization, OIDC, CORS, error responses, and OpenAPI    |
+| `UseCases`                  | Domain protocols, `PatientManager`, plugin abstractions, and the dynamic plugin manager   |
+| `Infrastructure`            | Main-configuration loading, data sources, and construction of concrete operations         |
+| `Entities`                  | Domain objects, DTOs, repository types, persistence structures, and errors                |
+| `Common`                    | Logging, URL/network helpers, authentication helpers, and MSSQL, MySQL, and ODBC access   |
+| `Plugins/ProcessTracker`    | Process, form, persistence, import, and export operations                                 |
+| `Plugins/Panels`            | Additional domain plugin; not used by the current `function_modules` mapping              |
+| `Plugins/Database/MolgenDB` | Microsoft SQL Server plugin; cache support enabled by default                             |
+| `Plugins/Database/Onkostar` | MySQL plugin using, among other libraries, Diesel and SQLx                                |
+| `welds*`                    | Embedded or adapted ORM and connection components                                         |
+| `odbc-rs`                   | Embedded ODBC library                                                                     |
 
 ### Typical request flow
 
@@ -222,11 +222,11 @@ For `aarch64-apple-darwin`, `.cargo/config.toml` currently assumes `/opt/homebre
 
 ### Platform-specific shared libraries
 
-| Operating system | `EZFBACKEND_SHAREDLIBS` | Typical file |
-|---|---:|---|
-| Linux | `so` | `libProcessTracker.so` |
-| macOS | `dylib` | `libProcessTracker.dylib` |
-| Windows | `dll` | `ProcessTracker.dll` or a toolchain-specific name |
+| Operating system | `EZFBACKEND_SHAREDLIBS` | Typical file                                      |
+| ---------------- | ----------------------: | ------------------------------------------------- |
+| Linux            |                    `so` | `libProcessTracker.so`                            |
+| macOS            |                 `dylib` | `libProcessTracker.dylib`                         |
+| Windows          |                   `dll` | `ProcessTracker.dll` or a toolchain-specific name |
 
 The staging scripts expect the exact file names used in `make.sh`. The supplied shell scripts do not define a dedicated Windows build path.
 
@@ -234,13 +234,13 @@ The staging scripts expect the exact file names used in `make.sh`. The supplied 
 
 ### Required environment variables
 
-| Variable | Purpose | Example |
-|---|---|---|
-| `EZFBACKEND_HOME` | Absolute project/runtime root; effectively required for configuration and plugin paths | `export EZFBACKEND_HOME="$PWD"` |
-| `EZFBACKEND_SHAREDLIBS` | Dynamic-library extension used by the staging script | `so` or `dylib` |
-| `EZFBACKEND_LOGIN_REQUIRED` | `1` for `login_required`, `0` for `no_login_required` | `1` |
-| `EZFBACKEND_DOCKERIZED` | `1` for `docker`, `0` for `without_docker` | `0` |
-| `EZFBACKEND_SWAGGERUI` | `1` for `swagger`, `0` for `noswagger` | `1` |
+| Variable                    | Purpose                                                                                | Example                         |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------------- |
+| `EZFBACKEND_HOME`           | Absolute project/runtime root; effectively required for configuration and plugin paths | `export EZFBACKEND_HOME="$PWD"` |
+| `EZFBACKEND_SHAREDLIBS`     | Dynamic-library extension used by the staging script                                   | `so` or `dylib`                 |
+| `EZFBACKEND_LOGIN_REQUIRED` | `1` for `login_required`, `0` for `no_login_required`                                  | `1`                             |
+| `EZFBACKEND_DOCKERIZED`     | `1` for `docker`, `0` for `without_docker`                                             | `0`                             |
+| `EZFBACKEND_SWAGGERUI`      | `1` for `swagger`, `0` for `noswagger`                                                 | `1`                             |
 
 When `EZFBACKEND_HOME` is absent, `getHomeDir()` falls back to an empty string. This produces relative or incorrect paths, so the variable should be set explicitly during both build and runtime.
 
@@ -286,36 +286,36 @@ Config/config_test.json
 
 Important fields in the actual `MainConfig` schema:
 
-| Field | Meaning |
-|---|---|
-| `function_modules` | Maps domain function names to domain plugins |
-| `allowedOrigins` | CORS origin allowlist |
-| `servicelocation` | Path relative to `EZFBACKEND_HOME`; `/version` executes `BackendSrv` from this location |
-| `deploymentlocation` | Deployment directory used for authentication/runtime data |
-| `loglevel` | Logging level |
-| `domain` | Optional cookie domain |
-| `secureCookie` | Session-cookie `Secure` attribute |
-| `httpOnlyCookie` | Session-cookie `HttpOnly` attribute |
-| `cookieExpireSeconds` | Cookie lifetime |
-| `baseUrlExtension` | Data-API prefix, such as `/ezfBackend` |
-| `oiidentitysource` | Configured identity source |
-| `oisidkey` | Claim/SID key |
-| `oisecretkeys` | List of relevant secret claims or keys |
-| `oiuserkeys` | User-claim mapping |
-| `oiusergroupkeys` | Group-claim mapping |
-| `oildapconfigurationendpoint` | LDAP/identity configuration endpoint |
-| `oikeycloakbase` | Base URL of the OIDC/Keycloak provider |
-| `oirealm` | Realm |
-| `oiclientid` | OIDC client ID |
-| `oiclientsecret` | OIDC client secret |
-| `oiredirectendpoint` | Callback URL for `/redirect` |
-| `oilogoutendpoint` | Logout endpoint |
-| `oiauthendpoint` | Authorization endpoint |
-| `oikeycloaktokenendpoint` | OIDC-provider token endpoint |
-| `oildaptokenendpoint` | Token endpoint of the additional identity source |
-| `loginurl` | Login URL used by the frontend |
-| `redirectafterlogin` | Destination after login or logout |
-| `systemuser` | Technical user in `no_login_required` mode |
+| Field                         | Meaning                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| `function_modules`            | Maps domain function names to domain plugins                                            |
+| `allowedOrigins`              | CORS origin allowlist                                                                   |
+| `servicelocation`             | Path relative to `EZFBACKEND_HOME`; `/version` executes `BackendSrv` from this location |
+| `deploymentlocation`          | Deployment directory used for authentication/runtime data                               |
+| `loglevel`                    | Logging level                                                                           |
+| `domain`                      | Optional cookie domain                                                                  |
+| `secureCookie`                | Session-cookie `Secure` attribute                                                       |
+| `httpOnlyCookie`              | Session-cookie `HttpOnly` attribute                                                     |
+| `cookieExpireSeconds`         | Cookie lifetime                                                                         |
+| `baseUrlExtension`            | Data-API prefix, such as `/ezfBackend`                                                  |
+| `oiidentitysource`            | Configured identity source                                                              |
+| `oisidkey`                    | Claim/SID key                                                                           |
+| `oisecretkeys`                | List of relevant secret claims or keys                                                  |
+| `oiuserkeys`                  | User-claim mapping                                                                      |
+| `oiusergroupkeys`             | Group-claim mapping                                                                     |
+| `oildapconfigurationendpoint` | LDAP/identity configuration endpoint                                                    |
+| `oikeycloakbase`              | Base URL of the OIDC/Keycloak provider                                                  |
+| `oirealm`                     | Realm                                                                                   |
+| `oiclientid`                  | OIDC client ID                                                                          |
+| `oiclientsecret`              | OIDC client secret                                                                      |
+| `oiredirectendpoint`          | Callback URL for `/redirect`                                                            |
+| `oilogoutendpoint`            | Logout endpoint                                                                         |
+| `oiauthendpoint`              | Authorization endpoint                                                                  |
+| `oikeycloaktokenendpoint`     | OIDC-provider token endpoint                                                            |
+| `oildaptokenendpoint`         | Token endpoint of the additional identity source                                        |
+| `loginurl`                    | Login URL used by the frontend                                                          |
+| `redirectafterlogin`          | Destination after login or logout                                                       |
+| `systemuser`                  | Technical user in `no_login_required` mode                                              |
 
 Safe, incomplete configuration excerpt:
 
@@ -570,15 +570,15 @@ Import process templates instead of process data:
 
 ### Exit codes
 
-| Code | Meaning |
-|---:|---|
-| `0` | Success |
-| `1` | System user could not be resolved, created, or updated |
-| `2` | Import failed |
-| `3` | Export failed |
-| `4` | Database connection test failed |
-| `5` | Startup/configuration preparation failed |
-| `6` | API failed to start or the API thread panicked |
+| Code | Meaning                                                |
+| ---: | ------------------------------------------------------ |
+|  `0` | Success                                                |
+|  `1` | System user could not be resolved, created, or updated |
+|  `2` | Import failed                                          |
+|  `3` | Export failed                                          |
+|  `4` | Database connection test failed                        |
+|  `5` | Startup/configuration preparation failed               |
+|  `6` | API failed to start or the API thread panicked         |
 
 ### Launcher scripts
 
@@ -620,30 +620,30 @@ Browsers, SDKs, and proxies must URL-encode the inner value so that `&includeina
 
 ### General and authentication endpoints
 
-| Method | Path | Mode | Description |
-|---|---|---|---|
-| `GET` | `${BASE_URL}/version` | both | executes `BackendSrv -V` and returns its output |
-| `GET` | `${BASE_URL}/getLoginUrl` | both | returns the login URL; redirects to the configured frontend in no-login mode |
-| `GET` | `/login` | login only | starts the OIDC Authorization Code flow |
-| `GET` | `/redirect?code=...&state=...` | login only | OIDC callback and token exchange |
-| `GET` | `/isAuthenticated` | login only | validates the session cookie |
-| `GET` | `${BASE_URL}/getLogoutUrl` | login only | returns the configured provider logout URL |
-| `GET` | `${BASE_URL}/getlogout` | login only | removes the server-side session/cookie |
-| `GET` | `/logout` | login only | redirects to the configured post-logout destination |
+| Method | Path                           | Mode       | Description                                                                  |
+| ------ | ------------------------------ | ---------- | ---------------------------------------------------------------------------- |
+| `GET`  | `${BASE_URL}/version`          | both       | executes `BackendSrv -V` and returns its output                              |
+| `GET`  | `${BASE_URL}/getLoginUrl`      | both       | returns the login URL; redirects to the configured frontend in no-login mode |
+| `GET`  | `/login`                       | login only | starts the OIDC Authorization Code flow                                      |
+| `GET`  | `/redirect?code=...&state=...` | login only | OIDC callback and token exchange                                             |
+| `GET`  | `/isAuthenticated`             | login only | validates the session cookie                                                 |
+| `GET`  | `${BASE_URL}/getLogoutUrl`     | login only | returns the configured provider logout URL                                   |
+| `GET`  | `${BASE_URL}/getlogout`        | login only | removes the server-side session/cookie                                       |
+| `GET`  | `/logout`                      | login only | redirects to the configured post-logout destination                          |
 
 ### Read endpoints
 
-| Method | Path | Inner `query` value |
-|---|---|---|
-| `GET` | `/getTableRowCount` | `table=patients[&filter=<Base64 JSON>]` |
-| `GET` | `/getPatientList` | `table=patients[&filter=<Base64 JSON>]` |
-| `GET` | `/getProcessListById` | Templates: `template=true[&includeinactives=false]`; patient: `template=false&pid=<patientId>` |
-| `GET` | `/getProcessById` | `template=<bool>&pid=<processId-or-processValueId>[&includeinactives=false]` |
-| `GET` | `/getFormById` | `template=<bool>&pid=<processId-or-processValueId>&fid=<formId>[&includeinactives=false]` |
-| `GET` | `/getRecursiveFormById` | `pid=<processValueId>&fid=<formId>&pfvid=<parentFormValueId>[&cfvid=<childFormValueId>]` |
-| `GET` | `/getFieldExtension` | `formid=<formId>&fieldid=<fieldId>&optionnames=<names>[&formvalueid=<formValueId>]` |
-| `GET` | `/getViewByProcessIdRowCount` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]` |
-| `GET` | `/getViewByProcessId` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]` |
+| Method | Path                          | Inner `query` value                                                                            |
+| ------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET`  | `/getTableRowCount`           | `table=patients[&filter=<Base64 JSON>]`                                                        |
+| `GET`  | `/getPatientList`             | `table=patients[&filter=<Base64 JSON>]`                                                        |
+| `GET`  | `/getProcessListById`         | Templates: `template=true[&includeinactives=false]`; patient: `template=false&pid=<patientId>` |
+| `GET`  | `/getProcessById`             | `template=<bool>&pid=<processId-or-processValueId>[&includeinactives=false]`                   |
+| `GET`  | `/getFormById`                | `template=<bool>&pid=<processId-or-processValueId>&fid=<formId>[&includeinactives=false]`      |
+| `GET`  | `/getRecursiveFormById`       | `pid=<processValueId>&fid=<formId>&pfvid=<parentFormValueId>[&cfvid=<childFormValueId>]`       |
+| `GET`  | `/getFieldExtension`          | `formid=<formId>&fieldid=<fieldId>&optionnames=<names>[&formvalueid=<formValueId>]`            |
+| `GET`  | `/getViewByProcessIdRowCount` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
+| `GET`  | `/getViewByProcessId`         | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
 
 Append every path in this table to `${BASE_URL}`. For table-based operations, the current validation accepts only `patients`.
 
@@ -680,13 +680,13 @@ In `login_required` mode, calls must include the session cookie created by the b
 
 ### Persistence endpoints
 
-| Method | Path | JSON body |
-|---|---|---|
-| `POST` | `/persistLogFromUi` | `LogFromUx` with `logObject`, `logLevel`, `element`, `action`, and `message` |
-| `POST` | `/persistProcessTemplate` | arbitrary JSON matching the expected process-template schema |
-| `POST` | `/persistProcessForm` | `WrapupProcess` |
-| `POST` | `/persistRecursiveProcessForm` | `WrapupRecursiveProcess` |
-| `POST` | `/persistPatient` | `WrapupPatient` |
+| Method | Path                           | JSON body                                                                    |
+| ------ | ------------------------------ | ---------------------------------------------------------------------------- |
+| `POST` | `/persistLogFromUi`            | `LogFromUx` with `logObject`, `logLevel`, `element`, `action`, and `message` |
+| `POST` | `/persistProcessTemplate`      | arbitrary JSON matching the expected process-template schema                 |
+| `POST` | `/persistProcessForm`          | `WrapupProcess`                                                              |
+| `POST` | `/persistRecursiveProcessForm` | `WrapupRecursiveProcess`                                                     |
+| `POST` | `/persistPatient`              | `WrapupPatient`                                                              |
 
 Append all paths to `${BASE_URL}`.
 
@@ -792,12 +792,12 @@ The plugin manager prevents duplicate loads by canonical path and assigns intern
 
 ### Available plugins
 
-| Plugin | Type | Current role |
-|---|---|---|
-| `ProcessTracker` | Domain | Implements the currently mapped process, form, view, import/export, and persistence functions |
-| `Panels` | Domain | Built and staged, but not assigned to any function in the current main configuration |
-| `MolgenDB` | Database | Microsoft SQL Server access; used by the current ProcessTracker protocols |
-| `Onkostar` | Database | MySQL access; available as a plugin but not the default target of the current ProcessTracker protocols |
+| Plugin           | Type     | Current role                                                                                           |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `ProcessTracker` | Domain   | Implements the currently mapped process, form, view, import/export, and persistence functions          |
+| `Panels`         | Domain   | Built and staged, but not assigned to any function in the current main configuration                   |
+| `MolgenDB`       | Database | Microsoft SQL Server access; used by the current ProcessTracker protocols                              |
+| `Onkostar`       | Database | MySQL access; available as a plugin but not the default target of the current ProcessTracker protocols |
 
 ### Adding a domain plugin
 
@@ -857,11 +857,11 @@ The supplied `Caddyfile` matcher currently proxies only `POST /redirect` to port
 
 ### Supplied Dockerfiles
 
-| File | Login | Swagger | Configuration template |
-|---|---:|---:|---|
-| `Docker/dockerfile_dev` | off | on | `Config/config_dev.json` |
-| `Docker/dockerfile_test` | on | on | currently `Config/config_local_test.json` |
-| `Docker/dockerfile_prod` | on | off | `Config/config_prod.json` |
+| File                     | Login | Swagger | Configuration template                    |
+| ------------------------ | ----: | ------: | ----------------------------------------- |
+| `Docker/dockerfile_dev`  |   off |      on | `Config/config_dev.json`                  |
+| `Docker/dockerfile_test` |    on |      on | currently `Config/config_local_test.json` |
+| `Docker/dockerfile_prod` |    on |     off | `Config/config_prod.json`                 |
 
 All images install, among other packages, `unixodbc`, build through `run_make.sh`, and clean the result with `Docker/Clean_container.sh`. The cleanup script reduces `/opt/ezf-backend` to the `BackendSrv` binary, `deployment`, `Rocket.toml`, `Cargo.toml`, the launchers, and `docs/TestCases`.
 
