@@ -173,6 +173,7 @@ pub fn preapreRocketRestApi(
         api = api.mount("/", routes![ApiDef::login]);
         api = api.mount("/", routes![ApiDef::logout]);
         api = api.mount("/", routes![ApiDef::redirect]);
+        api = api.mount("/", routes![ApiDef::isAuthenticated]);
         api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogout]);
         api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogoutUrl]);
     }

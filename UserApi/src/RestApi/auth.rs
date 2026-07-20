@@ -50,6 +50,7 @@
 /// # Requires
 ///
 /// This function is only available when the `no_login_required` feature is enabled.
+#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 #[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
@@ -82,5 +83,5 @@ pub(crate) fn is_authorized(
 
 #[cfg(feature = "no_login_required")]
 pub(crate) fn system_user_id() -> String {
-    MainConfigFactory::getConfig().systemuser
+    Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser
 }

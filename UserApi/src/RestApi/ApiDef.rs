@@ -65,6 +65,10 @@
 /// validation errors, or data access issues.
 #[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
+#[cfg(feature = "login_required")]
+use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
+#[cfg(feature = "login_required")]
+use crate::ApiHelper::RequestGuards::AuthError;
 use crate::{
     ApiHelper::{
         EntityWrapper::{
@@ -74,8 +78,10 @@ use crate::{
         },
         RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
-    RestApi::{ LogFromUx, auth::is_authorized, handlers, query::QuerySearch },
+    RestApi::{ LogFromUx, handlers, query::QuerySearch },
 };
+#[cfg(feature = "login_required")]
+use crate::RestApi::auth::is_authorized;
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
@@ -185,9 +191,7 @@ pub fn getLoginUrl() -> Json<String> {
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Redirector {
     let main_config = MainConfigFactory::getConfig();
-    Redirector::to(
-        format!("{}?firstName={}&lastName={}", main_config.redirectafterlogin, "UX", "HAS NO LOGIN")
-    )
+    Redirector::to(main_config.redirectafterlogin)
 }
 
 #[cfg(feature = "login_required")]
@@ -321,6 +325,21 @@ pub async fn redirect(
     }
 
     Ok(Redirector::to(main_config.redirectafterlogin))
+}
+
+#[cfg(feature = "login_required")]
+#[get("/isAuthenticated")]
+pub async fn isAuthenticated(
+    token: Result<&AuthenticateToken, AuthError>
+) -> Result<Json<bool>, NetworkResponse> {
+    let authenticated = token.map_err(|e| NetworkResponse::Unauthorized(format!("{:?}", e)))?;
+    let result = if !authenticated.user_id.is_empty() {
+        Ok(Json(true))
+    } else {
+        Err(NetworkResponse::Unauthorized("User is not authenticated".to_string()))
+    };
+
+    result
 }
 
 test_redirect_route_login!(

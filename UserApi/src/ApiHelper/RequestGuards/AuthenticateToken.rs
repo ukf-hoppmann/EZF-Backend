@@ -103,7 +103,23 @@ async fn authenticate_user_from_request<'r>(
                     jsonwebtoken::errors::ErrorKind::InvalidToken.into()
                 )
             }
-            _ => Err(jsonwebtoken::errors::ErrorKind::InvalidToken.into()),
+            IdentitySource::Auto => {
+                let jwtResult = UserAuthManager::decoder(
+                    ld_token,
+                    clientid,
+                    &AuthenticateTokenFactory::GetOiPublicKey()
+                );
+                let tokens = match jwtResult.as_ref() {
+                    Ok(jwt) => Ok(jwt.clone()),
+                    Err(_) => {
+                        getKeycloakTokenData(ld_token).ok_or(
+                            jsonwebtoken::errors::ErrorKind::InvalidToken.into()
+                        )
+                    }
+                };
+
+                tokens
+            }
         };
 
         tokens
@@ -206,7 +222,7 @@ async fn authenticate_user_from_request<'r>(
     };
 
     let token_result = match IdentitySource::from_configuration(&main_config) {
-        IdentitySource::LdapBoundary => {
+        IdentitySource::LdapBoundary | IdentitySource::Auto => {
             AuthenticateTokenFactory::GetLdapAccessToken(session_token)
         }
         IdentitySource::Keycloak =>
@@ -214,7 +230,6 @@ async fn authenticate_user_from_request<'r>(
                 main_config.oiclientid.clone(),
                 token,
             )),
-        _ => None,
     };
 
     if let Some((clientid, token)) = token_result.as_ref() {

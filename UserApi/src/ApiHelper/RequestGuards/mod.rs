@@ -28,7 +28,6 @@
 /// - `sync_get_oi_endpoint`: Synchronous wrapper for GET requests
 use std::path::PathBuf;
 use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
-use Entities::Data::ConfigCore::MainConfig;
 use serde::Deserialize;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateToken;
@@ -41,6 +40,7 @@ pub(crate) mod AuthHelper;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
 
+#[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentitySource {
     /// Existing behaviour: Keycloak authenticates the user and the backend calls the
@@ -57,8 +57,10 @@ pub(crate) enum IdentitySource {
     Auto,
 }
 
+#[cfg(feature = "login_required")]
 impl IdentitySource {
-    pub(crate) fn from_configuration(main_config: &MainConfig) -> Self {
+    #[cfg(feature = "login_required")]
+    pub(crate) fn from_configuration(main_config: &Entities::Data::ConfigCore::MainConfig) -> Self {
         let value = main_config.oiidentitysource.trim();
 
         match value.trim().to_ascii_lowercase().as_str() {
