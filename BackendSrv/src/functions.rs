@@ -13,17 +13,17 @@ use glob::glob;
 use std::path::Path;
 
 pub(crate) fn create_system_user() -> Result<String, String> {
-    let main_config = MainConfigFactory::getConfig();
+    let main_config = MainConfigFactory::get_config();
     let fallback_user = Common::User::SYSSUSER.split_once('_').unwrap_or(("test", "generator"));
-    let user_parts = main_config.systemuser.split_once('_').unwrap_or(fallback_user);
+    let (given_name, family_name) = main_config.systemuser.split_once('_').unwrap_or(fallback_user);
 
-    let username = format!("{}_{}", user_parts.0, user_parts.1);
+    let username = format!("{}_{}", given_name, family_name);
     let user = UserCore {
         id: uuid::Uuid::new_v4().to_string(),
         user_id: String::default(),
         user_name: username.clone(),
-        first_name: user_parts.0.to_string(),
-        last_name: user_parts.1.to_string(),
+        first_name: given_name.to_string(),
+        last_name: family_name.to_string(),
         api_key: None,
     };
 

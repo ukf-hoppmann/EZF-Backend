@@ -8,12 +8,15 @@
 //! * 4 - database connection test failed
 //! * 5 - startup preparation failed
 //! * 6 - API startup failed
+//! * 7 - CLI authorization failed
+//! * 8 - invalid CLI argument combination
 
 use clap::Parser;
-use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
+use Infrastructure::MainSetup::{ prepareStartup, MainConfigFactory };
 use UserApi::ApiHelper::ApiStartUp;
 
 mod args;
+mod cli_auth;
 mod functions;
 
 const EXIT_SUCCESS: i32 = 0;
@@ -23,6 +26,8 @@ const EXIT_EXPORT_FAILED: i32 = 3;
 const EXIT_DBTEST_FAILED: i32 = 4;
 const EXIT_PREPARE_FAILED: i32 = 5;
 const EXIT_API_START_FAILED: i32 = 6;
+const EXIT_CLI_AUTH_FAILED: i32 = 7;
+const EXIT_CLI_ARGUMENTS_INVALID: i32 = 8;
 
 #[tokio::main]
 async fn main() {
@@ -31,6 +36,18 @@ async fn main() {
 }
 
 async fn run(args: args::Args) -> i32 {
+    if let Err(message) = args.validate() {
+        eprintln!("Invalid CLI arguments: {message}");
+        return EXIT_CLI_ARGUMENTS_INVALID;
+    }
+
+    if args.has_operational_command() {
+        if let Err(error) = cli_auth::authorize(&args) {
+            eprintln!("CLI authorization failed: {error}");
+            return EXIT_CLI_AUTH_FAILED;
+        }
+    }
+
     if let Err(error) = prepareStartup() {
         eprintln!("Preparing failed: {error:?}");
         return EXIT_PREPARE_FAILED;
@@ -89,18 +106,19 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
         return Ok(username);
     }
 
-    Ok(MainConfigFactory::getConfig().systemuser.clone())
+    Ok(MainConfigFactory::get_config().systemuser.clone())
 }
 
 fn start_api() -> i32 {
     match ApiStartUp::startApi() {
-        Some(api_thread) => match api_thread.join() {
-            Ok(()) => EXIT_SUCCESS,
-            Err(_) => {
-                eprintln!("API thread terminated with a panic.");
-                EXIT_API_START_FAILED
+        Some(api_thread) =>
+            match api_thread.join() {
+                Ok(()) => EXIT_SUCCESS,
+                Err(_) => {
+                    eprintln!("API thread terminated with a panic.");
+                    EXIT_API_START_FAILED
+                }
             }
-        },
         None => {
             eprintln!("Failed to start API thread.");
             EXIT_API_START_FAILED

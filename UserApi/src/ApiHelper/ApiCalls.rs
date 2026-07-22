@@ -80,7 +80,7 @@ use UseCases::Interfaces::IResponse::IResponse;
 
 fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -144,7 +144,7 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
 
 fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetExporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -185,7 +185,7 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
 
 fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -262,7 +262,7 @@ pub(crate) fn processPersistUser(
     userAsJson: &str,
     isSystemUser: bool
 ) -> Result<Box<dyn IResponse>, ErrorData> {
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let database = KindOfDatabase::MolgenDB.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
@@ -437,7 +437,7 @@ pub(crate) fn getProcessListByTemplate(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -480,7 +480,7 @@ pub(crate) fn processGetTemplateProcess(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -533,7 +533,7 @@ pub(crate) fn processGetTemplateForm(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -596,7 +596,7 @@ pub(crate) fn processGetFieldExtension(
         None => &"*".to_string(),
     };
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFieldExtension.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -655,7 +655,7 @@ pub(crate) fn processGetRecursiveFormByFormId(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function =
         UseCases::Protocol::ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId.to_string();
 
@@ -715,7 +715,7 @@ pub(crate) fn processGetFormByFormId(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -770,7 +770,7 @@ pub(crate) fn processGetProcessById(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -820,7 +820,7 @@ pub(crate) fn processGetProcessListByPatientId(
         detailedMessage: None,
     });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -868,7 +868,7 @@ pub(crate) fn processGetViewByProcessIdRowCount(
         None => String::default(),
     };
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function =
         UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessIdRowCount.to_string();
 
@@ -930,7 +930,7 @@ pub(crate) fn processGetViewByProcessId(
         None => String::default(),
     };
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -992,7 +992,7 @@ pub(crate) fn processPersistProcessForm(
     });
 
     if let Ok(formAsJson) = form.to_json() {
-        let mainConfig = MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::get_config();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
@@ -1063,7 +1063,7 @@ pub(crate) fn processPersistRecursiveProcessForm(
     });
 
     if let Ok(formAsJson) = form.to_json() {
-        let mainConfig = MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::get_config();
         let function =
             UseCases::Protocol::ProcessTrackerFuncton::PersistRecursiveProcessForm.to_string();
 

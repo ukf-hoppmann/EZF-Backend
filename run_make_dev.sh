@@ -36,6 +36,7 @@ fi
 rm -rf $DEPLOYMENT_DIR
 
 $BASE_DIR/set_enviro.sh $BACKEND_VERSION $LOGIN_REQUIRED $DOCKERIZATION $SWAGGER
+$BASE_DIR/02-ezf-backend.sh init
 $BASE_DIR/make.sh build
 $BASE_DIR/make.sh build --release
 

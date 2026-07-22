@@ -45,6 +45,7 @@ pub enum NetworkResponse {
     #[response(status = 404)] NotFound(String),
     #[response(status = 407)] ProxyRequired(String),
     #[response(status = 409)] Conflict(String),
+    #[response(status = 500)] InternalServerError(String),
 }
 
 impl OpenApiResponderInner for NetworkResponse {

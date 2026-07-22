@@ -91,7 +91,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
     let apiThread = Some(
         thread::spawn(move || {
-            let mainConfig = MainConfigFactory::getConfig();
+            let mainConfig = MainConfigFactory::get_config();
             let oidc_config = OidcConfig {
                 keycloak_base: mainConfig.oikeycloakbase,
                 realm: mainConfig.oirealm,
@@ -161,7 +161,7 @@ pub fn preapreRocketRestApi(
     config: Config,
     routesMap: HashMap<String, Vec<Route>>
 ) -> Rocket<Build> {
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let baseUrlExtension = match mainConfig.baseUrlExtension {
         Some(baseUrlExtension) => baseUrlExtension,
         None => "/".to_string(),

@@ -49,7 +49,6 @@ use Entities::Data::ProcessCore::Process;
 use Infrastructure::MainSetup::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
-use regex::Regex;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 #[cfg(feature = "login_required")]
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
@@ -74,34 +73,34 @@ pub struct AuthorizeToken<'r> {
     pub permission: bool,
 }
 
-const RESOURCE_BLACK_LIST: &[&'static str] = &["/getFormById"];
+const RESOURCE_BLACK_LIST: &[&str] = &["/getformbyid"];
 
-const RESOURCE_WHITE_LIST: &[&'static str] = &[
+const RESOURCE_WHITE_LIST: &[&str] = &[
     "/version",
-    "/getLogoutUrl",
+    "/getlogouturl",
     "/getlogout",
-    "/getTableRowCount",
-    "/getPatientList",
-    "/getProcessListById",
-    "/getProcessById",
-    "/getRecursiveFormById",
-    "/getFieldExtension",
-    "/getViewByProcessIdRowCount",
-    "/getViewByProcessId",
-    "/persistLogFromUi",
-    "/persistProcessTemplate",
-    "/persistProcessForm",
-    "/persistRecursiveProcessForm",
-    "/persistPatient",
+    "/gettablerowcount",
+    "/getpatientlist",
+    "/getprocesslistbyid",
+    "/getprocessbyid",
+    "/getrecursiveformbyid",
+    "/getfieldextension",
+    "/getviewbyprocessidrowcount",
+    "/getviewbyprocessid",
+    "/persistlogfromui",
+    "/persistprocesstemplate",
+    "/persistprocessform",
+    "/persistrecursiveprocessform",
+    "/persistpatient",
 ];
 
-fn get_process_id_from_query(user_id: &str, queries: &HashMap<&str, &str>) -> Option<String> {
-    let template = queries
-        .get(UriQueryKey::Template.to_string().to_lowercase().as_str())?
-        .to_string();
-
-    let is_template = if template.to_lowercase().eq("true") { true } else { false };
-    let id = queries.get(UriQueryKey::PId.to_string().to_lowercase().as_str())?.to_string();
+fn get_process_id_from_query(user_id: &str, queries: &HashMap<String, String>) -> Option<String> {
+    let template_key = UriQueryKey::Template.to_string().to_ascii_lowercase();
+    let process_id_key = UriQueryKey::PId.to_string().to_ascii_lowercase();
+    let is_template = queries
+        .get(&template_key)
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+    let id = queries.get(&process_id_key)?.to_string();
 
     let result = if is_template {
         Ok(Process { process_id: Some(id), ..Default::default() })
@@ -109,145 +108,179 @@ fn get_process_id_from_query(user_id: &str, queries: &HashMap<&str, &str>) -> Op
         processGetProcessById(user_id, &id, false)
     };
 
-    let returnData = match result {
-        Ok(data) => data.process_id.map(|id| { id.to_uppercase() }),
+    match result {
+        Ok(data) => data.process_id.map(|id| id.to_uppercase()),
         Err(_) => None,
-    };
-
-    returnData
+    }
 }
 
 fn prepare_resource_claims(
     resource: &str,
     user_id: &str,
     user_group: &str,
-    queries: &HashMap<&str, &str>
+    queries: &HashMap<String, String>
 ) -> Option<(String, String)> {
-    let resource_uri = RESOURCE_BLACK_LIST.into_iter()
-        .filter(|&&whitelisted| { resource.contains(&whitelisted.to_lowercase()) })
-        .collect::<Vec<_>>()
-        .first()?
-        .to_string();
-
-    let claim_part = resource_uri.split_once('/').map(|(_, post_part)| post_part)?;
+    let resource_uri = RESOURCE_BLACK_LIST.iter()
+        .find(|candidate| resource.contains(**candidate))
+        .copied()?;
+    let claim_part = resource_uri.strip_prefix('/')?;
     let process_id = get_process_id_from_query(user_id, queries)?;
-    let claim_json =
-        json!({format!("claim-{}-{}", claim_part, user_group).to_lowercase().as_str(): [&process_id]});
-    let result = if !claim_json.is_null() {
-        let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
-        Some((format!("{}-{}", resource_uri, user_group).to_lowercase(), claim_token))
-    } else {
-        None
+    let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
+    let claim_json = json!({ claim_name: [process_id] });
+    let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
+
+    Some((format!("{resource_uri}-{user_group}").to_lowercase(), claim_token))
+}
+
+fn decode_query_component(value: &str) -> String {
+    urlencoding
+        ::decode(value)
+        .map(|decoded| decoded.into_owned())
+        .unwrap_or_else(|_| value.to_string())
+}
+
+fn insert_query_pair(queries: &mut HashMap<String, String>, key: &str, value: &str) {
+    let key = decode_query_component(key).trim().to_ascii_lowercase();
+    if key.is_empty() {
+        return;
+    }
+
+    queries.insert(key, decode_query_component(value));
+}
+
+fn parse_query_parameters(uri: &str) -> HashMap<String, String> {
+    let mut queries = HashMap::new();
+    let Some((_, raw_query)) = uri.split_once('?') else {
+        return queries;
     };
 
-    result
+    for outer_part in raw_query.split('&').filter(|part| !part.is_empty()) {
+        let Some((outer_key, outer_value)) = outer_part.split_once('=') else {
+            continue;
+        };
+        insert_query_pair(&mut queries, outer_key, outer_value);
+
+        // Several legacy endpoints wrap their actual query in a single encoded
+        // `query` parameter. Parse that form as well without assuming it is present.
+        let decoded_value = decode_query_component(outer_value);
+        for nested_part in decoded_value.split('&').filter(|part| !part.is_empty()) {
+            if let Some((nested_key, nested_value)) = nested_part.split_once('=') {
+                insert_query_pair(&mut queries, nested_key, nested_value);
+            }
+        }
+    }
+
+    queries
+}
+
+fn authorization_scope(method: rocket::http::Method) -> AuthScope {
+    match method {
+        rocket::http::Method::Delete => AuthScope::Delete,
+        rocket::http::Method::Post | rocket::http::Method::Put | rocket::http::Method::Patch =>
+            AuthScope::Write,
+        _ => AuthScope::Read,
+    }
+}
+
+fn resource_path(uri: &str, base_url_extension: Option<&str>) -> String {
+    let path = uri
+        .split_once('?')
+        .map(|(path, _)| path)
+        .unwrap_or(uri);
+    let normalized_path = path.to_ascii_lowercase();
+    let base = base_url_extension
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+
+    if base.is_empty() || base == "/" {
+        return normalized_path;
+    }
+
+    normalized_path
+        .strip_prefix(&base)
+        .filter(|resource| resource.starts_with('/'))
+        .unwrap_or(&normalized_path)
+        .to_string()
 }
 
 fn is_mv_group(group: &str) -> Option<&str> {
-    let user_group = match group.split_once('/') {
-        Some((root, sub_group)) => if
-            root.to_lowercase().eq(&super::UserGroup::MV.to_string().to_lowercase())
-        {
-            Some(sub_group)
-        } else {
-            None
-        }
-        None => None,
-    };
-    user_group
+    let (root, sub_group) = group.trim_start_matches('/').split_once('/')?;
+    root.eq_ignore_ascii_case("MV").then_some(sub_group)
 }
 
-async fn check_permission_with_keycloak<'r>(
+async fn check_permission_with_keycloak(
     user: &AuthenticateToken,
     resource: &str,
-    queries: &HashMap<&str, &str>,
+    queries: &HashMap<String, String>,
     scope: AuthScope
 ) -> Result<bool, AuthError> {
-    let main_config = MainConfigFactory::getConfig();
-    let ref auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+    let main_config = MainConfigFactory::get_config();
+
+    if RESOURCE_WHITE_LIST.iter().any(|allowed| resource.contains(allowed)) {
+        return Ok(true);
+    }
+
+    let mut path = std::path::PathBuf::from(getHomeDir());
+    path.push(&main_config.deploymentlocation);
+    let auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
         ::kctokenurl()
         .to_string();
 
-    let found = RESOURCE_WHITE_LIST.iter().any(|&whitelisted| {
-        resource.contains(&whitelisted.to_lowercase())
-    });
+    for group in &user.groups {
+        let Some(user_group) = is_mv_group(group) else {
+            continue;
+        };
+        let resource_claim = prepare_resource_claims(
+            resource,
+            &user.user_id,
+            user_group,
+            queries
+        ).ok_or(AuthError::KeycloakError)?;
 
-    let result: Result<bool, AuthError> = if !found {
-        let mut decisions_ok: Result<bool, AuthError> = Ok(false);
-        let ref mut path = std::path::PathBuf::from(getHomeDir());
-        path.push(main_config.deploymentlocation);
+        let keycloak_resource = match scope {
+            AuthScope::Read => format!("{}#read", resource_claim.0),
+            AuthScope::Write => format!("{}#write", resource_claim.0),
+            AuthScope::Delete => format!("{}#delete", resource_claim.0),
+        };
 
-        for group in &user.groups {
-            let user_group = match is_mv_group(group) {
-                Some(sub_group) => sub_group,
-                None => {
-                    return Ok(false);
-                }
-            };
+        let params = [
+            ("grant_type", "urn:ietf:params:oauth:grant-type:uma-ticket"),
+            ("audience", main_config.oiclientid.as_str()),
+            ("response_mode", "decision"),
+            ("permission_resource_format", "uri"),
+            ("permission", keycloak_resource.as_str()),
+            ("permission_resource_matching_uri", "true"),
+        ];
+        let mut url_encoded_data = build_form_pairs(&params);
+        url_encoded_data.extend(
+            build_form_pairs(
+                &[
+                    ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
+                    ("claim_token", resource_claim.1.as_str()),
+                ]
+            )
+        );
 
-            let resource_claim = prepare_resource_claims(
-                resource,
-                &user.user_id,
-                user_group,
-                queries
-            ).ok_or(AuthError::KeycloakError)?;
+        let authorization_basic = general_purpose::STANDARD.encode(
+            format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
+        );
+        let decision = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
+            &path,
+            &url_encoded_data,
+            FORM_HEADER,
+            &AUTHORIZATION_BASIC_HEADER.format(&[&authorization_basic]),
+            "",
+            &auth_url
+        ).await;
 
-            let keycloak_resource = match scope {
-                AuthScope::Read => format!("{}#read", resource_claim.0),
-                AuthScope::Write => format!("{}#write", resource_claim.0),
-                AuthScope::Delete => format!("{}#delete", resource_claim.0),
-            };
-
-            let params = [
-                ("grant_type", "urn:ietf:params:oauth:grant-type:uma-ticket"),
-                ("audience", &main_config.oiclientid),
-                ("response_mode", "decision"),
-                ("permission_resource_format", "uri"),
-                ("permission", &keycloak_resource),
-                ("permission_resource_matching_uri", "true"),
-            ];
-
-            let mut url_encoded_data = build_form_pairs(&params);
-
-            let params = [
-                ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
-                ("claim_token", &resource_claim.1),
-            ];
-
-            let mut appended_url_encoded_data = build_form_pairs(&params);
-            url_encoded_data.append(&mut appended_url_encoded_data);
-
-            let authosization_basic = general_purpose::STANDARD.encode(
-                &format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
-            );
-
-            let decisioon = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
-                path,
-                &url_encoded_data,
-                FORM_HEADER,
-                &AUTHORIZATION_BASIC_HEADER.format(&[&authosization_basic]),
-                "",
-                &auth_url
-            ).await;
-
-            let descision = match decisioon {
-                Some(dec) => Some(dec.result),
-                None => Some(false),
-            };
-
-            if !descision.as_ref().unwrap() {
-                continue;
-            }
-
-            decisions_ok = Ok(true);
-            break;
+        if decision.map(|value| value.result).unwrap_or(false) {
+            return Ok(true);
         }
-        decisions_ok
-    } else {
-        Ok(true)
-    };
+    }
 
-    result
+    Ok(false)
 }
 
 #[cfg(feature = "login_required")]
@@ -266,78 +299,42 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
     type Error = NetworkResponse;
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        let result;
-        let main_config = MainConfigFactory::getConfig();
+        let main_config = MainConfigFactory::get_config();
+        let uri = request.uri().to_string();
+        let resource = resource_path(&uri, main_config.baseUrlExtension.as_deref());
 
-        let pattern = format!(
-            r"^{}(/[^?]+)(?:\?.*)?$",
-            regex::escape(&main_config.baseUrlExtension.unwrap_or_default())
-        );
-        let re = Regex::new(&pattern).unwrap();
-
-        let uri_str = request.uri().to_string();
-        let resource = match re.captures(&uri_str) {
-            Some(caps) => caps.get(1).unwrap().as_str().to_lowercase(),
-            None => uri_str.to_lowercase(),
-        };
-
-        let has_cookie = request.cookies().get(SID_TOKEN).is_some();
-        result = if has_cookie {
-            let user = match request.guard::<&AuthenticateToken>().await {
-                Outcome::Success(user) => user,
-                Outcome::Error((status, err)) => {
-                    return Outcome::Error((
-                        status,
-                        NetworkResponse::Unauthorized(format!("{:?}", err)),
-                    ));
-                }
-                Outcome::Forward(status) => {
-                    return Outcome::Forward(status);
-                }
-            };
-
-            let params = request
-                .query_fields()
-                .map(|f| { f.value.to_string() })
-                .collect::<Vec<String>>();
-
-            let has_values = params.iter().any(|s| !s.is_empty());
-            let queries = if has_values {
-                let q = params
-                    .iter()
-                    .flat_map(|s| {
-                        let s = s.split('&');
-                        s.map(|d| {
-                            let l = d.split_once('=');
-                            l.unwrap()
-                        })
-                    })
-                    .collect::<HashMap<&str, &str>>();
-                q
-            } else {
-                HashMap::default()
-            };
-
-            match check_permission_with_keycloak(user, &resource, &queries, AuthScope::Read).await {
-                Ok(permission) => Outcome::Success(AuthorizeToken { user, permission }),
-                Err(e) =>
-                    Outcome::Error((
-                        Status::PreconditionFailed,
-                        NetworkResponse::Unauthorized(format!("{:?}", e)),
-                    )),
-            }
-        } else {
+        if request.cookies().get(SID_TOKEN).is_none() {
             let response = Response {
-                body: ResponseBody::Message(format!("No cookie detected - {}", resource)),
+                body: ResponseBody::Message(format!("No cookie detected - {resource}")),
             };
+            let message = serde_json
+                ::to_string(&response)
+                .unwrap_or_else(|_| "No authentication cookie detected".to_string());
+            return Outcome::Error((Status::Unauthorized, NetworkResponse::Unauthorized(message)));
+        }
 
-            let result = Outcome::Error((
-                Status::Unauthorized,
-                NetworkResponse::Unauthorized(serde_json::to_string(&response).unwrap()),
-            ));
-            result
+        let user = match request.guard::<&AuthenticateToken>().await {
+            Outcome::Success(user) => user,
+            Outcome::Error((status, error)) => {
+                return Outcome::Error((
+                    status,
+                    NetworkResponse::Unauthorized(format!("{error:?}")),
+                ));
+            }
+            Outcome::Forward(status) => {
+                return Outcome::Forward(status);
+            }
         };
 
-        result
+        let queries = parse_query_parameters(&uri);
+        let scope = authorization_scope(request.method());
+        match check_permission_with_keycloak(user, &resource, &queries, scope).await {
+            Ok(permission) => Outcome::Success(AuthorizeToken { user, permission }),
+            Err(error) =>
+                Outcome::Error((
+                    Status::PreconditionFailed,
+                    NetworkResponse::Unauthorized(format!("{error:?}")),
+                )),
+        }
     }
 }

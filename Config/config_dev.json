@@ -40,6 +40,6 @@
   "oikeycloaktokenendpoint": "{}/realms/{}/protocol/openid-connect/token",
   "oildaptokenendpoint": "{}/realms/{}/broker/ukl-oidc/token",
   "loginurl": "http://localhost:8081/login",
-  "redirectafterlogin": "http://localhost:5173/loginCallback",
+  "redirectafterlogin": "http://localhost:5173/",
   "systemuser": "test_generator"
 }

@@ -39,6 +39,7 @@ pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
 
+#[allow(unused)]
 pub(crate) mod MySqlConfigFactory {
     use crate::Database::MySql::Config::MySqlConfig::Config;
     use std::sync::{ Mutex, OnceLock };

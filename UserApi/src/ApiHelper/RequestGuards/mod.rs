@@ -26,19 +26,22 @@
 /// - `sync_post_oi_endpoint`: Synchronous wrapper for POST requests
 /// - `get_oi_endpoint`: Async GET request to external OAuth/OIDC endpoints
 /// - `sync_get_oi_endpoint`: Synchronous wrapper for GET requests
-use std::path::PathBuf;
-use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
-use serde::Deserialize;
+pub(crate) mod Redirector;
+pub(crate) mod NetworkResponse;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateToken;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateManager;
-pub(crate) mod NetworkResponse;
-pub(crate) mod Redirector;
+#[cfg(feature = "login_required")]
+pub(crate) mod OidcVerifier;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthHelper;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
+
+use std::path::PathBuf;
+use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
+use serde::Deserialize;
 
 #[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

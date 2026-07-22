@@ -27,8 +27,7 @@ case "$1" in
       echo " Starting backend"
       echo "#########################################################################"
 
-		  cargo run --release -q&
-      #$BASE_DIR/target/release/BackendSrv&
+      ${BASE_DIR}/02-ezf-backend.sh server&
 		  _pid=$!
 
 	    echo "$_pid" > $PID_FILE

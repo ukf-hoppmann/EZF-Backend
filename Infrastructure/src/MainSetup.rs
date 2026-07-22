@@ -140,8 +140,4 @@ pub mod MainConfigFactory {
     pub fn createInstance(config: &MainConfig) {
         create_instance(config);
     }
-
-    pub fn getConfig() -> MainConfig {
-        get_config()
-    }
 }

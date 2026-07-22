@@ -26,18 +26,12 @@
 /// ```
 use jsonwebtoken::TokenData;
 use serde_json::Value;
-use std::{ collections::HashMap, path::PathBuf };
+use std::collections::HashMap;
 
 pub trait IAuthorize {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, Value>>, sidkey: &str) -> String;
     fn CreateUserObject(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
     fn CreateIdentifier(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
-    fn saveOiPublicKey(
-        &mut self,
-        path: &PathBuf,
-        header: &str,
-        keys: (&str, &str)
-    ) -> impl std::future::Future<Output = bool> + Send;
     fn HasValidUserGroup(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,

@@ -92,6 +92,12 @@ use Entities::Data::{
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::{ get, options, post, serde::json::Json };
+#[cfg(feature = "login_required")]
+use base64::Engine;
+#[cfg(feature = "login_required")]
+use rand::TryRngCore;
+#[cfg(feature = "login_required")]
+use rocket::http::{ Cookie, SameSite };
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
@@ -115,6 +121,35 @@ pub struct RedirectQuery {
     pub error_description: Option<String>,
 }
 
+#[cfg(feature = "login_required")]
+const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
+
+#[cfg(feature = "login_required")]
+fn create_oidc_state() -> Result<String, NetworkResponse> {
+    let mut bytes = [0u8; 32];
+    let mut random = rand::rngs::OsRng;
+    random
+        .try_fill_bytes(&mut bytes)
+        .map_err(|error| {
+            NetworkResponse::InternalServerError(format!("Unable to create OAuth state: {error}"))
+        })?;
+
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
+
+#[cfg(feature = "login_required")]
+fn constant_time_equal(left: &str, right: &str) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    left
+        .as_bytes()
+        .iter()
+        .zip(right.as_bytes())
+        .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
+}
+
 fn extract_function_name_from_test(function_name: &str) -> &str {
     const TEST_SUFFIX: &str = "Test";
     function_name.strip_suffix(TEST_SUFFIX).unwrap_or(function_name)
@@ -126,7 +161,7 @@ fn redirectToApiCall(
     query: Option<QuerySearch>
 ) -> rocket::response::Redirect {
     let test_query = query.map(|value| value.testparams).unwrap_or_default();
-    let main_config = MainConfigFactory::getConfig();
+    let main_config = MainConfigFactory::get_config();
     let base_url_extension = main_config.baseUrlExtension.unwrap_or_else(|| "/".to_string());
     let encoded = urlencoding::encode(&test_query);
 
@@ -190,7 +225,7 @@ pub fn getLoginUrl() -> Json<String> {
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Redirector {
-    let main_config = MainConfigFactory::getConfig();
+    let main_config = MainConfigFactory::get_config();
     Redirector::to(main_config.redirectafterlogin)
 }
 
@@ -241,24 +276,37 @@ pub fn getLogout(
 #[cfg(feature = "login_required")]
 #[get("/logout")]
 pub fn logout() -> Redirector {
-    Redirector::to(MainConfigFactory::getConfig().redirectafterlogin)
+    Redirector::to(MainConfigFactory::get_config().redirectafterlogin)
 }
 
 #[cfg(feature = "login_required")]
 #[get("/login")]
-pub(crate) async fn login(cfg: &rocket::State<OidcConfig>) -> rocket::response::Redirect {
-    let mut auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::authurl();
+pub(crate) async fn login(
+    cfg: &rocket::State<OidcConfig>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let state = create_oidc_state()?;
+    let main_config = MainConfigFactory::get_config();
+    let state_cookie = Cookie::build(Cookie::new(OIDC_STATE_COOKIE, state.clone()))
+        .path("/")
+        .same_site(SameSite::Lax)
+        .secure(main_config.secureCookie)
+        .http_only(true)
+        .max_age(rocket::time::Duration::minutes(10))
+        .build();
+    cookies.add_private(state_cookie);
 
+    let mut auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::authurl();
     auth_url
         .query_pairs_mut()
         .append_pair("client_id", &cfg.client_id)
         .append_pair("redirect_uri", &cfg.redirect_uri)
         .append_pair("response_type", "code")
         .append_pair("scope", "openid email profile")
-        .append_pair("state", "authentication")
+        .append_pair("state", &state)
         .append_pair("response_mode", "query");
 
-    rocket::response::Redirect::to(auth_url.to_string())
+    Ok(rocket::response::Redirect::to(auth_url.to_string()))
 }
 
 #[cfg(feature = "login_required")]
@@ -276,16 +324,28 @@ pub async fn redirect(
         );
     }
 
+    let returned_state = query.state.ok_or_else(|| {
+        NetworkResponse::BadRequest("Missing OAuth state".to_string())
+    })?;
+    let expected_state = cookies
+        .get_private(OIDC_STATE_COOKIE)
+        .map(|cookie| cookie.value().to_string())
+        .ok_or_else(|| {
+            NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_string())
+        })?;
+    cookies.remove_private(Cookie::build(Cookie::new(OIDC_STATE_COOKIE, "")).path("/").build());
+
+    if !constant_time_equal(&returned_state, &expected_state) {
+        return Err(NetworkResponse::Unauthorized("OAuth state validation failed".to_string()));
+    }
+
     let code = query.code.ok_or_else(|| {
         NetworkResponse::BadRequest(
             "Missing authorization code. Expected /redirect?code=...".to_string()
         )
     })?;
-    let state = query.state.ok_or_else(||
-        NetworkResponse::BadRequest("Missing state".to_string())
-    )?;
 
-    let main_config = MainConfigFactory::getConfig();
+    let main_config = MainConfigFactory::get_config();
     let mut path = std::path::PathBuf::from(Common::Helper::Functions::getHomeDir());
     path.push(main_config.deploymentlocation);
 
@@ -296,34 +356,40 @@ pub async fn redirect(
         crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
     ).await?;
 
-    if state == "authentication" && !tokens.access_token.is_empty() {
-        let mut firstname = "<first name>".to_string();
-        let mut lastname = "<last name>".to_string();
+    if tokens.access_token.trim().is_empty() {
+        return Err(
+            NetworkResponse::Unauthorized(
+                "OIDC provider returned an empty access token".to_string()
+            )
+        );
+    }
 
-        let cookie =
-            crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
-                &path,
-                &tokens.access_token,
-                tokens.id_token.as_ref(),
-                tokens.refresh_token.as_ref(),
-                Some(tokens.expires_in),
-                tokens.refresh_expires_in,
-                &mut firstname,
-                &mut lastname
-            ).await;
-
-        if let Some(cookie_value) = cookie {
-            cookies.add(cookie_value);
-        } else {
+    let mut firstname = "<first name>".to_string();
+    let mut lastname = "<last name>".to_string();
+    let cookie = crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory
+        ::Authenticate(
+            &path,
+            &tokens.access_token,
+            tokens.id_token.as_ref(),
+            tokens.refresh_token.as_ref(),
+            Some(tokens.expires_in),
+            tokens.refresh_expires_in,
+            &mut firstname,
+            &mut lastname
+        ).await
+        .ok_or_else(|| {
             Common::Logging::Logger::Log::Dump(
-                "Failed to create session cookie for user",
+                "Failed to create an authenticated session",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Warn,
                 &[]
             );
-        }
-    }
+            NetworkResponse::Unauthorized(
+                "Authentication succeeded at the identity provider, but the backend session could not be created".to_string()
+            )
+        })?;
 
+    cookies.add(cookie);
     Ok(Redirector::to(main_config.redirectafterlogin))
 }
 

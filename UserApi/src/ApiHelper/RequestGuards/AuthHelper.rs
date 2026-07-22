@@ -90,7 +90,7 @@ pub(crate) mod AuthHelper {
         Url::from_str(&url).unwrap()
     }
 
-    pub(crate) fn configurl() -> Url {
+    pub(crate) fn _configurl() -> Url {
         let url = getUrl(&OIUrlType::ConfigUrl.to_string()).unwrap();
         Url::from_str(&url).unwrap()
     }
@@ -145,7 +145,7 @@ pub(crate) mod AuthHelper {
         refresh_token: &str,
         endpoint: &str
     ) -> Result<TokenResponse, NetworkResponse> {
-        let main_config = MainConfigFactory::getConfig();
+        let main_config = MainConfigFactory::get_config();
         let params = [
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
@@ -178,53 +178,48 @@ pub(crate) mod AuthHelper {
     }
 
     fn getUrl(urlType: &str) -> Option<String> {
+        let main_config = MainConfigFactory::get_config();
         let token_type = urlType.parse::<OIUrlType>();
 
         if let Ok(query) = token_type {
             match query {
                 OIUrlType::LoginUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    return Some(mainConfig.loginurl);
+                    return Some(main_config.loginurl);
                 }
                 OIUrlType::LogoutUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    let url = mainConfig.oilogoutendpoint.format(
+                    let url = main_config.oilogoutendpoint.format(
                         &[
-                            mainConfig.oikeycloakbase.trim_end_matches('/'),
-                            &mainConfig.oirealm,
-                            &mainConfig.oiclientid,
+                            main_config.oikeycloakbase.trim_end_matches('/'),
+                            &main_config.oirealm,
+                            &main_config.oiclientid,
                         ]
                     );
 
                     return Some(url);
                 }
                 OIUrlType::AuthUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    let url = mainConfig.oiauthendpoint.format(
-                        &[mainConfig.oikeycloakbase.trim_end_matches('/'), &mainConfig.oirealm]
+                    let url = main_config.oiauthendpoint.format(
+                        &[main_config.oikeycloakbase.trim_end_matches('/'), &main_config.oirealm]
                     );
 
                     return Some(url);
                 }
                 OIUrlType::LDAPTokenUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    let url = mainConfig.oildaptokenendpoint.format(
-                        &[mainConfig.oikeycloakbase.trim_end_matches('/'), &mainConfig.oirealm]
+                    let url = main_config.oildaptokenendpoint.format(
+                        &[main_config.oikeycloakbase.trim_end_matches('/'), &main_config.oirealm]
                     );
 
                     return Some(url);
                 }
                 OIUrlType::KCTokenUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    let url = mainConfig.oikeycloaktokenendpoint.format(
-                        &[mainConfig.oikeycloakbase.trim_end_matches('/'), &mainConfig.oirealm]
+                    let url = main_config.oikeycloaktokenendpoint.format(
+                        &[main_config.oikeycloakbase.trim_end_matches('/'), &main_config.oirealm]
                     );
 
                     return Some(url);
                 }
                 OIUrlType::ConfigUrl => {
-                    let mainConfig = MainConfigFactory::getConfig();
-                    return Some(mainConfig.oildapconfigurationendpoint);
+                    return Some(main_config.oildapconfigurationendpoint);
                 }
             }
         }

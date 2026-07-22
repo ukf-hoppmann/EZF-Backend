@@ -83,5 +83,5 @@ pub(crate) fn is_authorized(
 
 #[cfg(feature = "no_login_required")]
 pub(crate) fn system_user_id() -> String {
-    Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser
+    Infrastructure::MainSetup::MainConfigFactory::get_config().systemuser
 }

@@ -63,7 +63,7 @@ fn log_query(message: &str, query: &str) {
 }
 
 pub(crate) fn read_backend_version() -> Result<String, NetworkResponse> {
-    let main_config = MainConfigFactory::getConfig();
+    let main_config = MainConfigFactory::get_config();
     let backend_service = format!("{}{}BackendSrv", getHomeDir(), main_config.servicelocation);
 
     let output = Command::new(backend_service)
