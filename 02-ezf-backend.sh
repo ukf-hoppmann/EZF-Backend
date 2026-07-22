@@ -190,7 +190,7 @@ backend_source_description() {
     elif [[ -x "$PROJECT_DIR/target/release/BackendSrv" ]]; then
         printf 'release binary: %s' "$PROJECT_DIR/target/release/BackendSrv"
     elif [[ -x "$PROJECT_DIR/BackendSrv" ]]; then
-        printf 'release binary: %s' "$PROJECT_DIR/BackendSrv"
+        printf 'dockerized release binary: %s' "$PROJECT_DIR/BackendSrv"
     elif command -v cargo >/dev/null 2>&1; then
         printf 'Cargo: cargo run -p BackendSrv --release'
     else
