@@ -19,7 +19,7 @@
   "servicelocation": "/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
-  "domain": "https://test.et-ibsm.uniklinik-freiburg.de/",
+  "domain": "test.et-ibsm.uniklinik-freiburg.de",
   "secureCookie": true,
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
