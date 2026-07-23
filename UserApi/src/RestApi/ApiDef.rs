@@ -107,7 +107,6 @@ pub struct OidcConfig {
     pub keycloak_base: String,
     pub realm: String,
     pub client_id: String,
-    pub client_secret: String,
     pub redirect_uri: String,
 }
 
@@ -346,13 +345,16 @@ pub async fn redirect(
     })?;
 
     let main_config = MainConfigFactory::get_config();
+
     let mut path = std::path::PathBuf::from(Common::Helper::Functions::getHomeDir());
-    path.push(main_config.deploymentlocation);
+    path.push(main_config.deploymentlocation.clone());
 
     let tokens = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::exchange_code_for_tokens(
         &path,
         &code,
-        cfg,
+        &cfg.client_id,
+        &main_config.oiclientsecret,
+        &main_config.oiredirectendpoint,
         crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
     ).await?;
 

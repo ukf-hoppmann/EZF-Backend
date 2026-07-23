@@ -15,7 +15,10 @@
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
-  "allowedOrigins": ["https://localhost", "http://localhost:5173"],
+  "allowedOrigins": [
+    "https://test.et-ibsm.uniklinik-freiburg.de",
+    "http://test.et-ibsm.uniklinik-freiburg.de:5173"
+  ],
   "servicelocation": "/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
@@ -33,13 +36,13 @@
   "oikeycloakbase": "https://keycloak.et-ibsm.uniklinik-freiburg.de",
   "oirealm": "ldap",
   "oiclientid": "ezf-backend",
-  "oiclientsecret": "qxpXVvONEJyXNPQXNgfFfUefveC0KOL1",
+  "oiclientsecret": "01epHEgE0KWpGHUg7RwW0WkEnQLmdbrQ",
   "oiredirectendpoint": "https://test.et-ibsm.uniklinik-freiburg.de/redirect",
   "oilogoutendpoint": "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://test.et-ibsm.uniklinik-freiburg.de/logout",
   "oiauthendpoint": "{}/realms/{}/protocol/openid-connect/auth",
   "oikeycloaktokenendpoint": "{}/realms/{}/protocol/openid-connect/token",
   "oildaptokenendpoint": "{}/realms/{}/broker/ukl-oidc/token",
   "loginurl": "https://test.et-ibsm.uniklinik-freiburg.de/login",
-  "redirectafterlogin": "https://test.et-ibsm.uniklinik-freiburg.de/",
+  "redirectafterlogin": "https://test.et-ibsm.uniklinik-freiburg.de",
   "systemuser": "test_generator"
 }

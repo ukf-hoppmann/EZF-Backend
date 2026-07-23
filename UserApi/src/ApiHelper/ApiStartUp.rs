@@ -91,13 +91,12 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
     let apiThread = Some(
         thread::spawn(move || {
-            let mainConfig = MainConfigFactory::get_config();
+            let main_config = MainConfigFactory::get_config();
             let oidc_config = OidcConfig {
-                keycloak_base: mainConfig.oikeycloakbase,
-                realm: mainConfig.oirealm,
-                client_id: mainConfig.oiclientid,
-                client_secret: mainConfig.oiclientsecret,
-                redirect_uri: mainConfig.oiredirectendpoint,
+                keycloak_base: main_config.oikeycloakbase,
+                realm: main_config.oirealm,
+                client_id: main_config.oiclientid,
+                redirect_uri: main_config.oiredirectendpoint,
             };
 
             let runtime = rocket::tokio::runtime::Builder

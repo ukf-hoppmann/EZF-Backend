@@ -458,6 +458,7 @@ impl AuthenticateManager {
             kc_token,
             &mainConfig.oiclientid
         )?;
+
         if !self.HasValidUserGroup(&keycloak_token_data, &mainConfig.oiusergroupkeys) {
             Common::Logging::Logger::Log::Dump(
                 "Authorization error: {}",

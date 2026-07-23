@@ -33,13 +33,10 @@
 /// All async token operations return `Result<TokenResponse, NetworkResponse>` where failures
 /// are wrapped in the `NetworkResponse` error type for standardized API error handling.
 pub(crate) mod AuthHelper {
-    use crate::{
-        ApiHelper::RequestGuards::{
-            NetworkResponse::NetworkResponse,
-            Urls::OIUrlType,
-            post_oi_endpoint,
-        },
-        RestApi::ApiDef::OidcConfig,
+    use crate::ApiHelper::RequestGuards::{
+        NetworkResponse::NetworkResponse,
+        Urls::OIUrlType,
+        post_oi_endpoint,
     };
     use Common::Net::FORM_HEADER;
     use dyn_fmt::AsStrFormatExt;
@@ -105,17 +102,19 @@ pub(crate) mod AuthHelper {
     pub(crate) async fn exchange_code_for_tokens(
         path: &PathBuf,
         code: &str,
-        cfg: &OidcConfig,
-        endpoint: &str
+        client_id: &str,
+        client_secret: &str,
+        redirect_endpoint: &str,
+        kc_tokenurl_endpoint: &str
     ) -> Result<TokenResponse, NetworkResponse> {
         let params = [
             ("grant_type", "authorization_code"),
             ("code", code),
-            ("redirect_uri", cfg.redirect_uri.as_str()),
-            ("client_id", cfg.client_id.as_str()),
+            ("redirect_uri", redirect_endpoint),
+            ("client_id", client_id),
         ];
 
-        let auth = format!("{}:{}", cfg.client_id, cfg.client_secret);
+        let auth = format!("{}:{}", client_id, client_secret);
         let ref url_encoded_data = build_form_pairs(&params);
 
         let result = (match
@@ -125,7 +124,7 @@ pub(crate) mod AuthHelper {
                 FORM_HEADER,
                 "",
                 &auth,
-                endpoint
+                kc_tokenurl_endpoint
             ).await
         {
             Some(tokens) => Ok(tokens),
