@@ -468,14 +468,14 @@ impl AuthenticateManager {
             .keycloak_access_token_data(kc_token, &mainConfig.oiclientid)
             .ok_or_else(|| {
                 NetworkResponse::Unauthorized(
-                    "Failed to validate Keycloak access token".to_string()
+                    "Keycloak access token validation has failed".to_string()
                 )
             })?;
 
         if !self.HasValidUserGroup(&keycloak_token_data, &mainConfig.oiusergroupkeys) {
-            let err_msg = "No valid user group found in Keycloak token".to_string();
+            let err_msg = "No valid user group found".to_string();
             Common::Logging::Logger::Log::Dump(
-                "Authorization error: {}",
+                "Authentication error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Error,
                 &[&err_msg]
@@ -488,7 +488,7 @@ impl AuthenticateManager {
             Err(error) => {
                 let err_msg = error.to_string();
                 Common::Logging::Logger::Log::Dump(
-                    "Unable to create a cryptographically random session id: {}",
+                    "Unable to create a random session id: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
                     &[&err_msg]
@@ -501,7 +501,7 @@ impl AuthenticateManager {
         if userAsJson.is_empty() {
             return Err(
                 NetworkResponse::Unauthorized(
-                    "Failed to create user object from token data".to_string()
+                    "Creation of user info from token has failed".to_string()
                 )
             );
         }
@@ -523,7 +523,7 @@ impl AuthenticateManager {
         if let Err(err) = persistingResult {
             let err_msg = err.userMessage;
             Common::Logging::Logger::Log::Dump(
-                "Authorization error: {}",
+                "Authentication error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Error,
                 &[&err_msg]
@@ -543,11 +543,13 @@ impl AuthenticateManager {
         };
 
         if !self.addToken(&session_token, stored_token) {
-            return Err(NetworkResponse::Unauthorized("Failed to store session token".to_string()));
+            return Err(
+                NetworkResponse::Unauthorized("Persisting of session token has failed".to_string())
+            );
         }
 
         Common::Logging::Logger::Log::Dump(
-            "User login: {}",
+            "Logged-in user: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Info,
             &[&format!("\x1b[31m{}\x1b[0m", userident)]
@@ -593,7 +595,7 @@ impl AuthenticateManager {
         ).await;
 
         let ldap_token = result.ok_or_else(|| {
-            NetworkResponse::Unauthorized("Failed to retrieve LDAP token".to_string())
+            NetworkResponse::Unauthorized("Retrieving of LDAP token has failed".to_string())
         })?;
 
         let ld_token = ldap_token.id_token.as_str();
@@ -668,7 +670,7 @@ impl AuthenticateManager {
                     lastname
                 ),
             Err(error) => {
-                let err_msg = format!("Keycloak identity token validation failed: {:?}", error);
+                let err_msg = format!("Keycloak identity token validation has failed: {:?}", error);
 
                 Common::Logging::Logger::Log::Dump(
                     &err_msg,
@@ -696,7 +698,7 @@ impl AuthenticateManager {
         let identity_source = IdentitySource::from_configuration(&mainConfig);
 
         if !self.load_required_verifiers(path, identity_source).await {
-            return Err(NetworkResponse::Unauthorized("Verifier not unavailable".to_string()));
+            return Err(NetworkResponse::Unauthorized("Verifier could not loaded".to_string()));
         }
 
         match identity_source {
@@ -733,7 +735,7 @@ impl AuthenticateManager {
                     ).await
                     .or_else(|e| {
                         let err_msg = format!(
-                            "LDAP boundary authentication failed: {:?}. Falling back to direct Keycloak identity mode.",
+                            "LDAP boundary authentication has failed: {:?}. Falling back to direct Keycloak identity mode.",
                             e
                         );
                         Common::Logging::Logger::Log::Dump(
@@ -856,15 +858,6 @@ pub(crate) mod AuthenticateTokenFactory {
         pub inner: Mutex<super::AuthenticateManager>,
     }
 
-    ///Function to create the singelton for the configuration
-    ///
-    /// # Arguemnts
-    ///
-    /// * `contents` - as `String` that is the content of the configuration-file
-    ///
-    /// # Return
-    ///
-    /// * `getInstance`
     fn getInstance() -> &'static SingletonReader {
         static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
         INSTANCE.get_or_init(|| SingletonReader {
@@ -969,8 +962,6 @@ pub(crate) mod AuthenticateTokenFactory {
             }
         }
 
-        // Reload discovery/JWKS before validating refreshed tokens. This handles
-        // normal signing-key rotation without weakening signature validation.
         let main_config = MainConfigFactory::get_config();
         let keycloak_discovery_url = format!(
             "{}/realms/{}/.well-known/openid-configuration",
