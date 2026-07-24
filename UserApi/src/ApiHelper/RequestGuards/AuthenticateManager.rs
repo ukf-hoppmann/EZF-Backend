@@ -81,7 +81,11 @@ use Common::{
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 use rand::TryRngCore;
-use crate::ApiHelper::RequestGuards::{ IdentitySource, OidcVerifier::OidcVerifier };
+use crate::ApiHelper::RequestGuards::{
+    IdentitySource,
+    NetworkResponse::NetworkResponse,
+    OidcVerifier::OidcVerifier,
+};
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -457,40 +461,49 @@ impl AuthenticateManager {
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
-    ) -> Option<Cookie<'static>> {
+    ) -> Result<Cookie<'static>, NetworkResponse> {
         let mainConfig = MainConfigFactory::get_config();
 
-        let keycloak_token_data = self.keycloak_access_token_data(
-            kc_token,
-            &mainConfig.oiclientid
-        )?;
+        let keycloak_token_data = self
+            .keycloak_access_token_data(kc_token, &mainConfig.oiclientid)
+            .ok_or_else(|| {
+                NetworkResponse::Unauthorized(
+                    "Failed to validate Keycloak access token".to_string()
+                )
+            })?;
 
         if !self.HasValidUserGroup(&keycloak_token_data, &mainConfig.oiusergroupkeys) {
+            let err_msg = "No valid user group found in Keycloak token".to_string();
             Common::Logging::Logger::Log::Dump(
                 "Authorization error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Error,
-                &[&"No valid user group found in Keycloak token".to_string()]
+                &[&err_msg]
             );
-            return None;
+            return Err(NetworkResponse::Unauthorized(err_msg));
         }
 
         let session_token = match create_session_id() {
             Ok(session_token) => session_token,
             Err(error) => {
+                let err_msg = error.to_string();
                 Common::Logging::Logger::Log::Dump(
                     "Unable to create a cryptographically random session id: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&error.to_string()]
+                    &[&err_msg]
                 );
-                return None;
+                return Err(NetworkResponse::Unauthorized(err_msg));
             }
         };
 
         let userAsJson = self.CreateUserObject(user_token_data, &mainConfig.oiuserkeys);
         if userAsJson.is_empty() {
-            return None;
+            return Err(
+                NetworkResponse::Unauthorized(
+                    "Failed to create user object from token data".to_string()
+                )
+            );
         }
         let userident = self.CreateIdentifier(user_token_data, &mainConfig.oiuserkeys);
 
@@ -508,13 +521,14 @@ impl AuthenticateManager {
         );
 
         if let Err(err) = persistingResult {
+            let err_msg = err.userMessage;
             Common::Logging::Logger::Log::Dump(
                 "Authorization error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Error,
-                &[&err.userMessage]
+                &[&err_msg]
             );
-            return None;
+            return Err(NetworkResponse::Unauthorized(err_msg));
         }
 
         let stored_token = StoredToken {
@@ -529,7 +543,7 @@ impl AuthenticateManager {
         };
 
         if !self.addToken(&session_token, stored_token) {
-            return None;
+            return Err(NetworkResponse::Unauthorized("Failed to store session token".to_string()));
         }
 
         Common::Logging::Logger::Log::Dump(
@@ -558,7 +572,7 @@ impl AuthenticateManager {
             cookie = cookie.domain(domain.to_string());
         }
 
-        Some(cookie.build())
+        Ok(cookie.build())
     }
 
     async fn authenticate_with_ldap_boundary(
@@ -570,7 +584,7 @@ impl AuthenticateManager {
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
-    ) -> Option<Cookie<'static>> {
+    ) -> Result<Cookie<'static>, NetworkResponse> {
         let result = super::get_oi_endpoint::<LdapToken>(
             path,
             "",
@@ -578,8 +592,11 @@ impl AuthenticateManager {
             super::AuthHelper::AuthHelper::ldaptokenurl().as_str()
         ).await;
 
-        let ldap_token = result.as_ref()?;
-        let ld_token = &ldap_token.id_token;
+        let ldap_token = result.ok_or_else(|| {
+            NetworkResponse::Unauthorized("Failed to retrieve LDAP token".to_string())
+        })?;
+
+        let ld_token = ldap_token.id_token.as_str();
 
         let jwtResult = self.ldap_token_data(ld_token, &ldap_token.resource);
         match jwtResult.as_ref() {
@@ -597,13 +614,14 @@ impl AuthenticateManager {
                     lastname
                 ),
             Err(err) => {
+                let err_msg = format!("JWT decode error from LDAP boundary token: {:?}", err);
                 Common::Logging::Logger::Log::Dump(
-                    "JWT decode error from LDAP boundary token: {}",
+                    &err_msg,
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&format!("{:?}", err)]
+                    &[]
                 );
-                None
+                Err(NetworkResponse::Unauthorized(err_msg))
             }
         }
     }
@@ -617,7 +635,7 @@ impl AuthenticateManager {
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
-    ) -> Option<Cookie<'static>> {
+    ) -> Result<Cookie<'static>, NetworkResponse> {
         let mainConfig = MainConfigFactory::get_config();
         let identity_token = kc_id_token
             .map(|token| token.as_str())
@@ -650,13 +668,15 @@ impl AuthenticateManager {
                     lastname
                 ),
             Err(error) => {
+                let err_msg = format!("Keycloak identity token validation failed: {:?}", error);
+
                 Common::Logging::Logger::Log::Dump(
-                    "Keycloak identity token validation failed: {}",
+                    &err_msg,
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Error,
-                    &[&format!("{:?}", error)]
+                    &[]
                 );
-                None
+                Err(NetworkResponse::Unauthorized(err_msg))
             }
         }
     }
@@ -671,12 +691,12 @@ impl AuthenticateManager {
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
-    ) -> Option<Cookie<'static>> {
+    ) -> Result<Cookie<'static>, NetworkResponse> {
         let mainConfig = MainConfigFactory::get_config();
         let identity_source = IdentitySource::from_configuration(&mainConfig);
 
         if !self.load_required_verifiers(path, identity_source).await {
-            return None;
+            return Err(NetworkResponse::Unauthorized("Verifier not unavailable".to_string()));
         }
 
         match identity_source {
@@ -711,9 +731,13 @@ impl AuthenticateManager {
                         firstname,
                         lastname
                     ).await
-                    .or_else(|| {
+                    .or_else(|e| {
+                        let err_msg = format!(
+                            "LDAP boundary authentication failed: {:?}. Falling back to direct Keycloak identity mode.",
+                            e
+                        );
                         Common::Logging::Logger::Log::Dump(
-                            "LDAP boundary did not create a session. Falling back to direct Keycloak identity mode.",
+                            &err_msg,
                             Common::Logging::LogConstants::LOGGERDEF,
                             log::LevelFilter::Warn,
                             &[]
@@ -817,6 +841,7 @@ pub(crate) mod AuthenticateTokenFactory {
         AuthError,
         AuthHelper::AuthHelper::TokenResponse,
         IdentitySource,
+        NetworkResponse::NetworkResponse,
         get_oi_endpoint,
     };
     use chrono::Utc;
@@ -862,60 +887,67 @@ pub(crate) mod AuthenticateTokenFactory {
         refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
         lastname: &mut String
-    ) -> Option<Cookie<'static>> {
+    ) -> Result<Cookie<'static>, NetworkResponse> {
         let path = path.clone();
         let token = token.to_string();
         let id_token = id_token.cloned();
         let refresh_token = refresh_token.cloned();
         let handle = rocket::tokio::runtime::Handle::current();
 
-        let result = rocket::tokio::task::spawn_blocking(move || {
-            handle.block_on(async move {
-                let mut manager = super::AuthenticateManager::default();
-                let mut local_firstname = String::default();
-                let mut local_lastname = String::default();
+        let result = rocket::tokio::task
+            ::spawn_blocking(move || {
+                let result = handle.block_on(async move {
+                    let mut manager = super::AuthenticateManager::default();
+                    let mut local_firstname = String::default();
+                    let mut local_lastname = String::default();
 
-                let cookie = manager.authenticate(
-                    &path,
-                    &token,
-                    id_token.as_ref(),
-                    refresh_token.as_ref(),
-                    access_token_expires_in,
-                    refresh_token_expires_in,
-                    &mut local_firstname,
-                    &mut local_lastname
-                ).await?;
+                    let cookie_result = manager.authenticate(
+                        &path,
+                        &token,
+                        id_token.as_ref(),
+                        refresh_token.as_ref(),
+                        access_token_expires_in,
+                        refresh_token_expires_in,
+                        &mut local_firstname,
+                        &mut local_lastname
+                    ).await;
 
-                let super::AuthenticateManager { ldap_verifier, keycloak_verifier, tokens } =
-                    manager;
-                {
-                    let mut global_manager = lock_manager();
-                    global_manager.ldap_verifier = ldap_verifier;
-                    global_manager.keycloak_verifier = keycloak_verifier;
-                    global_manager.purge_expired_sessions();
-                    global_manager.tokens.extend(tokens);
-                }
-
-                Some((cookie, local_firstname, local_lastname))
-            })
-        }).await;
+                    let result = match cookie_result {
+                        Ok(cookie) => {
+                            let super::AuthenticateManager {
+                                ldap_verifier,
+                                keycloak_verifier,
+                                tokens,
+                            } = manager;
+                            {
+                                let mut global_manager = lock_manager();
+                                global_manager.ldap_verifier = ldap_verifier;
+                                global_manager.keycloak_verifier = keycloak_verifier;
+                                global_manager.purge_expired_sessions();
+                                global_manager.tokens.extend(tokens);
+                            }
+                            Ok((cookie, local_firstname, local_lastname))
+                        }
+                        Err(e) => Err(e),
+                    };
+                    match result {
+                        Ok(r) => Ok(r),
+                        Err(e) => Err(e),
+                    }
+                });
+                result
+            }).await
+            .map_err(|e|
+                NetworkResponse::Unauthorized(format!("Authentication task failed: {:?}", e))
+            )?;
 
         match result {
-            Ok(Some((cookie, local_firstname, local_lastname))) => {
-                *firstname = local_firstname;
-                *lastname = local_lastname;
-                Some(cookie)
+            Ok((cookie, given_name, family_name)) => {
+                *firstname = given_name;
+                *lastname = family_name;
+                Ok(cookie)
             }
-            Ok(None) => None,
-            Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Authentication worker failed: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&error.to_string()]
-                );
-                None
-            }
+            Err(error) => Err(error),
         }
     }
 

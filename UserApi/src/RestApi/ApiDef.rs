@@ -326,12 +326,14 @@ pub async fn redirect(
     let returned_state = query.state.ok_or_else(|| {
         NetworkResponse::BadRequest("Missing OAuth state".to_string())
     })?;
+
     let expected_state = cookies
         .get_private(OIDC_STATE_COOKIE)
         .map(|cookie| cookie.value().to_string())
         .ok_or_else(|| {
             NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_string())
         })?;
+
     cookies.remove_private(Cookie::build(Cookie::new(OIDC_STATE_COOKIE, "")).path("/").build());
 
     if !constant_time_equal(&returned_state, &expected_state) {
@@ -366,30 +368,20 @@ pub async fn redirect(
         );
     }
 
-    let mut firstname = "<first name>".to_string();
-    let mut lastname = "<last name>".to_string();
-    let cookie = crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory
-        ::Authenticate(
+    let mut given_name = "<first name>".to_string();
+    let mut family_name = "<last name>".to_string();
+
+    let cookie =
+        crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
             &path,
             &tokens.access_token,
             tokens.id_token.as_ref(),
             tokens.refresh_token.as_ref(),
             Some(tokens.expires_in),
             tokens.refresh_expires_in,
-            &mut firstname,
-            &mut lastname
-        ).await
-        .ok_or_else(|| {
-            Common::Logging::Logger::Log::Dump(
-                "Failed to create an authenticated session",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Warn,
-                &[]
-            );
-            NetworkResponse::Unauthorized(
-                "Authentication succeeded at the identity provider, but the backend session could not be created".to_string()
-            )
-        })?;
+            &mut given_name,
+            &mut family_name
+        ).await?;
 
     cookies.add(cookie);
     Ok(Redirector::to(main_config.redirectafterlogin))
