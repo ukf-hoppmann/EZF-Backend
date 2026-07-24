@@ -73,7 +73,12 @@ pub struct AuthorizeToken<'r> {
     pub permission: bool,
 }
 
-const RESOURCE_BLACK_LIST: &[&str] = &["/getformbyid"];
+const RESOURCE_TEMPLATE_RELATED_BLACK_LIST: &[&str] = &["/getformbyid"];
+
+const RESOURCE_PROCESS_RELATED_BLACK_LIST: &[&str] = &[
+    "/getviewbyprocessidrowcount",
+    "/getviewbyprocessid",
+];
 
 const RESOURCE_WHITE_LIST: &[&str] = &[
     "/version",
@@ -85,8 +90,6 @@ const RESOURCE_WHITE_LIST: &[&str] = &[
     "/getprocessbyid",
     "/getrecursiveformbyid",
     "/getfieldextension",
-    "/getviewbyprocessidrowcount",
-    "/getviewbyprocessid",
     "/persistlogfromui",
     "/persistprocesstemplate",
     "/persistprocessform",
@@ -94,24 +97,51 @@ const RESOURCE_WHITE_LIST: &[&str] = &[
     "/persistpatient",
 ];
 
-fn get_process_id_from_query(user_id: &str, queries: &HashMap<String, String>) -> Option<String> {
+fn get_process_id_from_query(
+    resource: &str,
+    user_id: &str,
+    queries: &HashMap<String, String>
+) -> Option<String> {
     let template_key = UriQueryKey::Template.to_string().to_ascii_lowercase();
     let process_id_key = UriQueryKey::PId.to_string().to_ascii_lowercase();
-    let is_template = queries
-        .get(&template_key)
-        .is_some_and(|value| value.eq_ignore_ascii_case("true"));
-    let id = queries.get(&process_id_key)?.to_string();
+    let found_resource = RESOURCE_TEMPLATE_RELATED_BLACK_LIST.iter().find(|candidate|
+        resource.eq(**candidate)
+    );
 
-    let result = if is_template {
-        Ok(Process { process_id: Some(id), ..Default::default() })
+    let result = if found_resource.is_some() {
+        let is_template = queries
+            .get(&template_key)
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+        let id = queries.get(&process_id_key)?.to_string();
+
+        let result = if is_template {
+            Ok(Process { process_id: Some(id.clone()), ..Default::default() })
+        } else {
+            processGetProcessById(user_id, &id, false)
+        };
+        result
     } else {
-        processGetProcessById(user_id, &id, false)
+        let found_resource = RESOURCE_PROCESS_RELATED_BLACK_LIST.iter().find(|candidate|
+            resource.eq(**candidate)
+        );
+        if found_resource.is_some() {
+            let id = queries.get(&process_id_key)?.to_string();
+            Ok(Process { process_id: Some(id.clone()), ..Default::default() })
+        } else {
+            Err(
+                Entities::Data::Error::ErrorData::new(
+                    "Resource is not in the process-related black list",
+                    None
+                )
+            )
+        }
     };
 
-    match result {
+    let result = match result {
         Ok(data) => data.process_id.map(|id| id.to_uppercase()),
         Err(_) => None,
-    }
+    };
+    result
 }
 
 fn prepare_resource_claims(
@@ -120,11 +150,27 @@ fn prepare_resource_claims(
     user_group: &str,
     queries: &HashMap<String, String>
 ) -> Option<(String, String)> {
-    let resource_uri = RESOURCE_BLACK_LIST.iter()
-        .find(|candidate| resource.contains(**candidate))
-        .copied()?;
+    let resource_uri = match
+        RESOURCE_TEMPLATE_RELATED_BLACK_LIST.iter()
+            .find(|candidate| resource.eq(**candidate))
+            .copied()
+    {
+        Some(res) => res.to_string(),
+        None =>
+            match
+                RESOURCE_PROCESS_RELATED_BLACK_LIST.iter()
+                    .find(|candidate| resource.eq(**candidate))
+                    .copied()
+            {
+                Some(res) => res.to_string(),
+                None => {
+                    return None;
+                }
+            }
+    };
+
     let claim_part = resource_uri.strip_prefix('/')?;
-    let process_id = get_process_id_from_query(user_id, queries)?;
+    let process_id = get_process_id_from_query(resource, user_id, queries)?;
     let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
     let claim_json = json!({ claim_name: [process_id] });
     let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
@@ -218,7 +264,7 @@ async fn check_permission_with_keycloak(
 ) -> Result<bool, AuthError> {
     let main_config = MainConfigFactory::get_config();
 
-    if RESOURCE_WHITE_LIST.iter().any(|allowed| resource.contains(allowed)) {
+    if RESOURCE_WHITE_LIST.iter().any(|allowed| resource.eq(*allowed)) {
         return Ok(true);
     }
 

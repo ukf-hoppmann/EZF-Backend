@@ -30,7 +30,7 @@
   "oiidentitysource": "auto",
   "oisidkey": "sid",
   "oisecretkeys": "jwks_uri;x5c",
-  "oiuserkeys": "sub;unique_name;given_name;family_name",
+  "oiuserkeys": "sub;unique_name;preferred_username;given_name;family_name",
   "oiusergroupkeys": "groups;mv/onco;mv/humgen",
   "oildapconfigurationendpoint": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "oikeycloakbase": "https://keycloak.et-ibsm.uniklinik-freiburg.de",

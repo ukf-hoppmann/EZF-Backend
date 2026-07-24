@@ -81,7 +81,6 @@ use Common::{
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 use rand::TryRngCore;
-
 use crate::ApiHelper::RequestGuards::{ IdentitySource, OidcVerifier::OidcVerifier };
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
@@ -256,9 +255,13 @@ impl IAuthorize for AuthenticateManager {
     ) -> String {
         let params: Vec<&str> = userkeys.split(';').collect();
         let user_id = claim_as_string_with_default(jwt, &params, 0, "sub");
-        let user_name = claim_as_string_with_default(jwt, &params, 1, "preferred_username");
-        let first_name = claim_as_string_with_default(jwt, &params, 2, "given_name");
-        let last_name = claim_as_string_with_default(jwt, &params, 3, "family_name");
+        let user_name = if claim_as_string_with_default(jwt, &params, 1, "unique_name").is_empty() {
+            claim_as_string_with_default(jwt, &params, 2, "preferred_username")
+        } else {
+            claim_as_string_with_default(jwt, &params, 1, "unique_name")
+        };
+        let first_name = claim_as_string_with_default(jwt, &params, 3, "given_name");
+        let last_name = claim_as_string_with_default(jwt, &params, 4, "family_name");
 
         let user = UserCore {
             id: Uuid::new_v4().to_string(),
@@ -289,11 +292,14 @@ impl IAuthorize for AuthenticateManager {
         userkeys: &str
     ) -> String {
         let params: Vec<&str> = userkeys.split(';').collect();
-        let userid = claim_as_string_with_default(jwt, &params, 0, "sub");
-        let username = claim_as_string_with_default(jwt, &params, 1, "preferred_username");
-        let username = if username.is_empty() { userid.clone() } else { username };
+        let user_id = claim_as_string_with_default(jwt, &params, 0, "sub");
+        let user_name = if claim_as_string_with_default(jwt, &params, 1, "unique_name").is_empty() {
+            claim_as_string_with_default(jwt, &params, 2, "preferred_username")
+        } else {
+            claim_as_string_with_default(jwt, &params, 1, "unique_name")
+        };
 
-        format!("{},{}", username, userid)
+        format!("{},{}", user_name, user_id)
     }
 
     fn HasValidUserGroup(
@@ -327,8 +333,8 @@ impl AuthenticateManager {
     ) -> (String, String) {
         let params: Vec<&str> = userkeys.split(';').collect();
         (
-            claim_as_string_with_default(jwt, &params, 2, "given_name"),
-            claim_as_string_with_default(jwt, &params, 3, "family_name"),
+            claim_as_string_with_default(jwt, &params, 3, "given_name"),
+            claim_as_string_with_default(jwt, &params, 4, "family_name"),
         )
     }
 
@@ -488,9 +494,12 @@ impl AuthenticateManager {
         }
         let userident = self.CreateIdentifier(user_token_data, &mainConfig.oiuserkeys);
 
-        let firstlastName = self.CreateUserFirstLastName(user_token_data, &mainConfig.oiuserkeys);
-        *firstname = firstlastName.0.to_string();
-        *lastname = firstlastName.1.to_string();
+        let (given_name, family_name) = self.CreateUserFirstLastName(
+            user_token_data,
+            &mainConfig.oiuserkeys
+        );
+        *firstname = given_name;
+        *lastname = family_name;
 
         let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
             &userident,
@@ -523,19 +532,11 @@ impl AuthenticateManager {
             return None;
         }
 
-        let params: Vec<&str> = mainConfig.oiuserkeys.split(';').collect();
-        let username_for_log = claim_as_string_with_default(
-            user_token_data,
-            &params,
-            1,
-            "preferred_username"
-        );
-
         Common::Logging::Logger::Log::Dump(
             "User login: {}",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Info,
-            &[&format!("\x1b[31m{}\x1b[0m", username_for_log)]
+            &[&format!("\x1b[31m{}\x1b[0m", userident)]
         );
 
         let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
