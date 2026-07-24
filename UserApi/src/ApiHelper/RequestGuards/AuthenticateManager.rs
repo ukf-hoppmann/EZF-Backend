@@ -574,7 +574,7 @@ impl AuthenticateManager {
         let result = super::get_oi_endpoint::<LdapToken>(
             path,
             "",
-            &AUTHORIZATION_BEARER_HEADER.format(&[&kc_token]),
+            &AUTHORIZATION_BEARER_HEADER.format(&[kc_token]),
             super::AuthHelper::AuthHelper::ldaptokenurl().as_str()
         ).await;
 
@@ -869,9 +869,6 @@ pub(crate) mod AuthenticateTokenFactory {
         let refresh_token = refresh_token.cloned();
         let handle = rocket::tokio::runtime::Handle::current();
 
-        // Network discovery, token exchange and synchronous user persistence run
-        // outside the global session lock. Concurrent logins therefore no longer
-        // serialize behind slow identity-provider or database calls.
         let result = rocket::tokio::task::spawn_blocking(move || {
             handle.block_on(async move {
                 let mut manager = super::AuthenticateManager::default();
