@@ -4,7 +4,7 @@
 
 `EZF-Backend` is a modular Rust backend service for patient, process, form, and view data. It combines a Rocket-based REST API with a dynamically loaded plugin architecture, administrative import/export commands, and database plugins for Microsoft SQL Server and MySQL.
 
-This document describes the latest uploaded project state, using workspace version **3.0.2** and Rust edition **2024**.
+This document describes the latest uploaded project state, using workspace version **3.0.5** and Rust edition **2024**.
 
 > [!CAUTION]
 > **Read the security section before publishing or deploying this project.** The supplied project archive contains configuration and helper files that may hold credentials, tokens, or other sensitive values. Any real production secrets must be revoked or rotated and then removed from files, the build context, and Git history.
@@ -48,7 +48,7 @@ This document describes the latest uploaded project state, using workspace versi
 
 | Property                                                   | Value in the uploaded project |
 | ---------------------------------------------------------- | ----------------------------- |
-| Workspace version                                          | `3.0.2`                       |
+| Workspace version                                          | `3.0.5`                       |
 | Rust edition                                               | `2024`                        |
 | Server binary                                              | `BackendSrv`                  |
 | HTTP framework                                             | Rocket `0.5.1`                |
