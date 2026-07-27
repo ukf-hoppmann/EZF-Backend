@@ -135,7 +135,6 @@ create_secret() {
     validate_secret_value "$generated_secret" \
         || fail 'The generated Rocket secret_key has an invalid format.'
 
-    # The hard link creates the destination atomically and without overwriting it.
     if ! ln -- "$temporary_file" "$SECRET_FILE" 2>/dev/null; then
         fail "The secret file could not be created atomically or already exists: $SECRET_FILE"
     fi
@@ -174,8 +173,6 @@ load_secret_environment() {
     local secret_value
     secret_value="$(read_secret)"
 
-    # ROCKET_SECRET_KEY determines Rocket's effective key. The CLI credential is
-    # deliberately passed only as a file path so that the key does not appear in argv.
     export ROCKET_SECRET_KEY="$secret_value"
     export EZFBACKEND_CLI_SECRET_KEY_FILE="$SECRET_FILE"
     unset EZFBACKEND_CLI_SECRET_KEY || true

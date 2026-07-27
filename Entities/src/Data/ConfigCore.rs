@@ -71,6 +71,8 @@ use uuid::Uuid;
 pub struct MainConfig {
     #[serde(with = "vectorize")]
     pub function_modules: HashMap<MappingKey, String>,
+    #[serde(with = "vectorize")]
+    pub authorization_lists: HashMap<MappingKey, String>,
     pub allowedOrigins: Vec<String>,
     pub servicelocation: String,
     pub deploymentlocation: String,

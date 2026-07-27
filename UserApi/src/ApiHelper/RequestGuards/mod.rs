@@ -46,18 +46,19 @@ use serde::Deserialize;
 #[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentitySource {
-    /// Existing behaviour: Keycloak authenticates the user and the backend calls the
-    /// LDAP boundary endpoint to receive the application-specific identity token.
     LdapBoundary,
-
-    /// New behaviour: Keycloak is used as the identity provider. The backend uses
-    /// the Keycloak ID token / access token directly and does not call the LDAP
-    /// boundary endpoint.
     Keycloak,
-
-    /// Migration mode: first try the existing LDAP boundary. If it is not able to
-    /// create an application token, fall back to direct Keycloak identity.
     Auto,
+}
+
+#[cfg(feature = "login_required")]
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Clone, Copy, PartialEq, Eq)]
+    pub enum AuthorizeList {
+        WhiteList,
+        ResourceTemplateBlackList,
+        ResourceProcessRelatedBlackList,
+    }
 }
 
 #[cfg(feature = "login_required")]

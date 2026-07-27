@@ -15,6 +15,28 @@
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
     [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
   ],
+  "authorization_lists": [
+    [{ "key": "/version" }, "WhiteList"],
+    [{ "key": "/getlogouturl" }, "WhiteList"],
+    [{ "key": "/getlogout" }, "WhiteList"],
+    [{ "key": "/gettablerowcount" }, "WhiteList"],
+    [{ "key": "/getpatientlist" }, "WhiteList"],
+    [{ "key": "/getprocesslistbyid" }, "WhiteList"],
+    [{ "key": "/getprocessbyid" }, "WhiteList"],
+    [{ "key": "/getrecursiveformbyid" }, "WhiteList"],
+    [{ "key": "/getfieldextension" }, "WhiteList"],
+    [{ "key": "/persistlogfromui" }, "WhiteList"],
+    [{ "key": "/persistprocesstemplate" }, "WhiteList"],
+    [{ "key": "/persistprocessform" }, "WhiteList"],
+    [{ "key": "/persistrecursiveprocessform" }, "WhiteList"],
+    [{ "key": "/persistpatient" }, "WhiteList"],
+    [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
+    [
+      { "key": "/getviewbyprocessidrowcount" },
+      "ResourceProcessRelatedBlackList"
+    ],
+    [{ "key": "/getviewbyprocessid" }, "ResourceProcessRelatedBlackList"]
+  ],
   "allowedOrigins": ["https://localhost", "http://localhost:5173"],
   "servicelocation": "/",
   "deploymentlocation": "deployment",
