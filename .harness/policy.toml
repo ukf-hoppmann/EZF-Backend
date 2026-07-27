@@ -49,6 +49,7 @@ backlog = ["docs/TODO.md"]
 [todo]
 enabled = true
 path = "docs/TODO.md"
+format_version = 2
 
 # Optional isolated Docker Compose resources for profiles that require local
 # databases or services. The effective topology must pass Harness safety

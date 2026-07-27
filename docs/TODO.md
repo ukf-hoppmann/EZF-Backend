@@ -1,21 +1,254 @@
 # Project Backlog
 
-This file records open or not yet confirmed project work. An entry may be marked
-as completed only after explicit confirmation by the project owner.
+This file is the authoritative record of concrete project work. It uses backlog
+format version 2. Every item records its own type, status, and relationships;
+document position and order do not determine lifecycle or hierarchy.
 
-## Open
+## Work items
 
-- [ ] **TODO-001 - Concise title**
-  - Goal: Briefly describe the intended result.
-  - Done when: State the verifiable completion criteria.
-  - Created: YYYY-MM-DD
-  - Area: Project area.
-  - Priority: Wichtig
+- `EZF-EFI-001` **EazyFindings Filter Integration**
+  - Type: Epic.
+  - Status: Open.
+  - Created: 2026-07-27.
+  - Area: Plugin-System / Genetische Daten.
+  - Priority: Wichtig.
+  - Dependencies: None.
+  - Goal: Das EZF-Backend um eine möglichst pluginbasierte Verarbeitung genetischer Varianten erweitern, sodass SNV-Rohdaten ausgewählter Patienten aus MolgenDB geladen, pro Benutzer isoliert gecacht, im Backend gefiltert und tabellarisch über die REST-API bereitgestellt werden können.
+  - Completion criteria: Der gemeinsame API-Integrationsweg sowie alle erforderlichen Stories sind abgeschlossen; SNV-Rohdaten einschließlich dynamischer Annotationen können benutzerisoliert geladen und gecacht werden; kombinierbare Filter werden vollständig im Backend ausgeführt; Ergebnisse sind paginiert und tabellarisch abrufbar; Performance, Speicherbedarf und Nutzen der KI-gestützten Entwicklung sind dokumentiert; die integrierte Backend-Funktionalität wurde vollständig verifiziert.
 
-## In progress
+- `EZF-EFI-T-001` **Minimalen Plugin-zu-REST-Integrationsweg bereitstellen**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: UserApi / Plugin-System.
+  - Priority: Wichtig.
+  - Dependencies: None.
+  - Goal: Einen minimal-invasiven und für Lade- sowie Filterfunktionen wiederverwendbaren Weg zwischen der bestehenden REST-API und dem VariantFilter-Plugin auswählen und bereitstellen.
+  - Completion criteria: Feste VariantFilter-Endpunkte, ein generischer Plugin-Dispatcher und eine Startzeit-Registrierung sind verglichen; die kleinste tragfähige Lösung ist begründet ausgewählt; Lade- und Filterfunktionen können an das konfigurierte Plugin delegiert werden; die verifizierte Benutzeridentität wird weitergereicht; interne Plugin-Funktionen werden nicht unbeabsichtigt öffentlich erreichbar; die Orchestrierung vermeidet einen verschachtelten synchronen Aufruf des MolgenDB-Plugins aus einem bereits durch den globalen Plugin-Manager gesperrten VariantFilter-Plugin.
 
-## Awaiting confirmation
+- `EZF-EFI-S-001` **SNV-Rohdaten benutzerbezogen laden und cachen**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / MolgenDB / Cache.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-001`.
+  - Goal: Ein API-Nutzer kann SNV-Rohdaten für eine Liste von Patienten laden, wobei pro Patient zunächst genau eine Analyse in einen ausschließlich diesem Benutzer zugeordneten Cache übernommen wird.
+  - Completion criteria: Ein Load kann mehrere Patienten enthalten; pro Patient wird genau ein genetischer Datensatz geladen; alle benötigten SNV- und Annotationsdaten werden übernommen; ein erfolgreicher Load ersetzt den bisherigen User-Cache atomar; fehlgeschlagene oder überholte Loads überschreiben keinen gültigen Cache; unterschiedliche Benutzer können niemals gegenseitig auf Cache-Daten zugreifen; die Cache-Größe ist standardmäßig unbegrenzt und optional begrenzbar.
 
-## Completed
+- `EZF-EFI-T-002` **SNV-Ladeumfang und Analyseauswahl spezifizieren**
+  - Type: Task.
+  - Status: Completed.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: MolgenDB / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: None.
+  - Goal: Die genaue Datenbankauswahl und das Fehlerverhalten für einen patientenbezogenen SNV-Load festlegen.
+  - Context: Das relevante genetische Schema der laufenden Entwicklungsdatenbank wurde am 2026-07-27 mit dem SQLAlchemy-Modell aus `molgendb-v2` verglichen. Tabellen, Spalten, Fremdschlüssel, fachliche Unique Constraints und Check Constraints stimmen für den vorgesehenen SNV-Ladepfad überein. Die vorhandenen Indizes bestehen im Wesentlichen aus Primärschlüssel- und Unique-Constraint-Indizes; eigene Leseindizes für mehrere rückwärts durchlaufene Fremdschlüsselpfade fehlen. Die Entwicklungsdatenbank enthält derzeit keine Analysen oder Varianten und liefert deshalb noch keine empirischen Kardinalitäten.
+  - Decisions: Der Load erhält eine Liste aus Patienten-ID und optionaler Analyse-ID. Eine angegebene Analyse muss über `samples → sequences → seq_ana_maps` zum Patienten gehören. Ohne angegebene Analyse wird genau eine vorhandene Analyse automatisch verwendet; keine Analyse und mehrere mögliche Analysen führen zu eindeutigen Fehlern. Doppelte Patientenangaben sind ungültig. Der gesamte Mehrpatienten-Load ist atomar: Kann ein Eintrag nicht aufgelöst oder vollständig geladen werden, wird kein neuer Cache veröffentlicht. Version 1 lädt ausschließlich SNVs und geht fachlich von einem Caller aus.
+  - Data scope: Der Leser folgt `patients → samples → sequences → seq_ana_maps → analyses → analysis_specific_variants → variants → simple_variants` sowie `analysis_specific_variants → annotation_maps → annotations`. Geladen werden alle festen SNV-Spalten, alle zugeordneten Annotationen und alle im Ladepfad verfügbaren Datenbank-IDs. `analysis_specific_variants.id` bildet die ursprüngliche Vorkommensgrenze. Tool-, Pipeline-, Referenzgenom- und Analysemetadaten liegen nicht im heißen Filterobjekt; ihre relevanten IDs bleiben für Herkunft und Rückabbildung erhalten. Annotationen werden roh und verlustfrei als Datenbank-Strings einschließlich `annotation_id` übernommen; ursprüngliche Typen können aus der Datenbank allein nicht allgemein rekonstruiert werden.
+  - Query boundary: Patienten- und Analyseauflösung, SNV-Vorkommen mit intrinsischen Variantendaten sowie Annotationen werden gestuft geladen. Dadurch werden Annotationen nicht durch einen einzigen großen Join in jede Variantenzeile vervielfacht. Die konkrete Parametrisierung, Batchgröße und Indexnutzung gehören zur Implementierung und Performance-Verifikation.
+  - Completion criteria: Eingabe, Analyseauswahl, Fehlerverhalten, Atomarität, Tabellenpfad, Caller-Grenze, Datenumfang, Identitäten, Vorkommensgrenze, Annotationsrepräsentation und Abfragegrenzen sind eindeutig spezifiziert; die Regeln widersprechen weder dem Live-Schema noch dem aktuellen Uploadpfad.
+  - Resolution: Vom Projektinhaber am 2026-07-27 fachlich bestätigt.
 
-## Rejected
+- `EZF-EFI-T-003` **Dynamisches SNV-Rohdatenmodell definieren**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: Entities / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-002`.
+  - Goal: Ein internes Rohdatenmodell definieren, das vollständige SNV-Daten, Patienten- und Analysezuordnung sowie unbekannte Annotationen verlustfrei abbildet.
+  - Context: Der aktuelle MolgenDB-Upload wandelt sämtliche Annotationen vor dem Speichern in Strings um und serialisiert Listen kommasepariert. Das Rohdatenmodell muss deshalb den gespeicherten Wert unverändert erhalten. Nur bekannte Felder dürfen anhand eines expliziten Feldschemas typisiert werden; unbekannte Annotationstypen dürfen nicht aus ihrem Inhalt geraten werden.
+  - Completion criteria: Feste Identitäts- und SNV-Felder sind definiert; Annotationen werden als dynamische JSON-kompatible Struktur mit unverändertem Datenbankwert, Annotation-ID und Unterstützung mehrerer Werte je Name abgebildet; bekannte Zahlen, Wahrheitswerte und andere Fachtypen werden über ein explizites versionierbares Feldschema interpretiert, während unbekannte Werte Strings bleiben; analyseabhängige Variantenvorkommen gehen nicht durch Deduplizierung verloren; alle im Ladeumfang verfügbaren Datenbank-IDs werden für eine spätere Rückabbildung mitgeführt, auch wenn Tool-, Pipeline- und Analysemetadaten nicht im heißen Filterobjekt liegen; der variantenzentrierte Cache kann `Variante → Patient → Liste von Vorkommen` abbilden und bewahrt insbesondere Varianten-, Patienten-, Analyse-, Analysis-Specific-Variant- und Tool-Identitäten sowie die ursprünglichen Vorkommensgrenzen; das Modell ist serialisierbar, cachebar und filterbar; das angekündigte MOI-Annotationsfeld ist als optionaler zukünftiger Bestandteil vorbereitet, wird in der ersten Ausbaustufe jedoch nicht fachlich ausgewertet.
+
+- `EZF-EFI-T-004` **SNV-Rohdaten aus MolgenDB extrahieren**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: MolgenDB / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-002`, `EZF-EFI-T-003`.
+  - Goal: Die spezifizierten SNV-Rohdaten einschließlich dynamischer Annotationen für die ausgewählten Patienten aus MolgenDB extrahieren und in das interne Modell überführen.
+  - Context: Die Implementierung soll die bestehende Rust-Schichtung des MolgenDB-Plugins fortführen: typisierte Protokoll- und Request-Auswahl, Dispatch des neuen Ladefalls in `LoadResponse`, eigener Data-Access-Reader, interne DB-Modelle und Rückgabe über ein geeignetes Repository beziehungsweise eine geeignete Response. Die genaue Grenze zwischen MolgenDB-Plugin, VariantFilter-Plugin und API-Orchestrierung wird gemeinsam mit `EZF-EFI-T-001` festgelegt.
+  - Completion criteria: Datenbankabfragen sind parametrisiert; Patienten- und Analysegrenzen werden eingehalten; alle spezifizierten Varianten-, Zuordnungs- und Annotationsdaten einschließlich ihrer IDs werden vollständig gemappt; die Implementierung verwendet die bestehenden Rust-Muster für Connector, Lesetransaktion, Fehlerabbildung und Plugin-Dispatch oder dokumentiert eine notwendige begrenzte Abweichung; Fehler behalten ihre technische Ursache und werden an der Plugin-Grenze angemessen übersetzt; repräsentative Integrationstests bestätigen Varianten-, Vorkommens-, Patienten-, ID- und Annotationszahlen.
+
+- `EZF-EFI-T-005` **Atomaren benutzerisolierten Load-Cache implementieren**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / Cache.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-003`.
+  - Goal: Einen In-Memory-Cache mit genau einem aktuellen, vollständig einem Benutzer zugeordneten Load bereitstellen.
+  - Completion criteria: Der Cache speichert Benutzer-ID, Load-ID oder Generation, Patientenliste, Rohdaten und Metadaten; ein neuer Cache wird erst nach vollständig erfolgreichem Load veröffentlicht; fehlgeschlagene Loads lassen den bestehenden Cache unverändert; ältere Loads überschreiben keinen neueren Stand; User-Isolation wird an jeder Lese- und Schreibgrenze durchgesetzt; eine optionale Größenbegrenzung kann vor Veröffentlichung geprüft werden.
+
+- `EZF-EFI-T-006` **SNV-Load über die REST-API bereitstellen**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: UserApi / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-001`, `EZF-EFI-T-004`, `EZF-EFI-T-005`.
+  - Goal: Den vollständigen patientenbezogenen SNV-Load über einen Backend-Endpunkt auslösen und seinen erfolgreichen Cache-Stand beschreiben.
+  - Completion criteria: Die Anfrage enthält die spezifizierte Patientenauswahl; die bestehende Benutzeridentität wird an das Plugin weitergereicht; die Antwort enthält Load-ID, Patientenanzahl, Variantenanzahl, vorhandene Annotationsschlüssel, Laufzeit und geschätzte Cache-Größe; API-Integrationstests decken erfolgreiche, fehlerhafte und überholte Loads sowie Benutzerisolation ab.
+
+- `EZF-EFI-S-002` **Gecachte SNVs filtern und tabellarisch bereitstellen**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / UserApi.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-S-001`.
+  - Goal: Ein API-Nutzer kann seinen aktuellen SNV-Cache mit kombinierbaren Backend-Filtern auswerten und das Ergebnis paginiert in tabellarisch darstellbarer Form abrufen.
+  - Completion criteria: Filterbedingungen können explizit mit AND und OR kombiniert werden; mehrere gewöhnliche Bedingungen verwenden standardmäßig AND; feste SNV-Felder und dynamische Annotationen sind filterbar; MOI-Filter werden vorbereitet, aber als noch nicht unterstützt behandelt; ausschließlich der Cache des aktuellen Benutzers wird verwendet; Ergebnisse werden nicht gecacht; die Antwort ist paginiert und enthält die für dynamische Tabellenspalten benötigten Informationen.
+
+- `EZF-EFI-T-007` **Kombinierbaren Filtervertrag definieren**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-002`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / API-Vertrag.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-S-001`.
+  - Goal: Einen typisierten Filterbaum für Bedingungen sowie verschachtelte AND- und OR-Gruppen definieren.
+  - Completion criteria: Operatoren für Zahlen, Texte, Wahrheitswerte und fehlende Werte sind definiert; feste Felder und dynamische Annotationen können adressiert werden; mehrere Bedingungen verwenden standardmäßig AND; verschachtelte Gruppen sind eindeutig serialisierbar; ungültige Felder, Typen und Operatoren erzeugen verständliche Fehler; Verweise auf das noch nicht verfügbare MOI-Feld erzeugen bis zu dessen Einführung einen eindeutigen Nicht-unterstützt-Fehler und werden nicht stillschweigend ignoriert.
+
+- `EZF-EFI-T-008` **SNV-Filterengine implementieren**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-002`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-007`.
+  - Goal: Den definierten Filterbaum deterministisch und ohne Mutation des Caches auf die SNV-Rohdaten anwenden.
+  - Completion criteria: AND-, OR- und verschachtelte Gruppen liefern korrekte Ergebnisse; dynamische Annotationen werden typgerecht verglichen; fehlende Annotationen besitzen definiertes Verhalten; ungültige oder nicht unterstützte Filter werden abgelehnt; der Rohdaten-Cache bleibt unverändert; Filterergebnisse werden nach Verwendung verworfen; Unit-Tests decken Operatoren, Verknüpfungen, Typfälle und Randbedingungen ab.
+
+- `EZF-EFI-T-009` **Paginierte tabellarische Filter-API bereitstellen**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-002`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: UserApi / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-001`, `EZF-EFI-T-008`.
+  - Goal: Filterbeschreibung, Load-ID und Pagination über einen Backend-Endpunkt verarbeiten und gefilterte SNVs tabellarisch serialisieren.
+  - Completion criteria: Nur der Cache des aktuellen Benutzers wird verwendet; fehlende und veraltete Load-IDs werden erkannt; die Antwort enthält stabile Variantenspalten, dynamische Annotationsspalten oder deren Metadaten, Zeilen, Gesamtzahl und Pagination; unterschiedliche Annotationsstrukturen sind abbildbar; große Ergebnisse müssen nicht als ein einzelnes JSON-Dokument übertragen werden; API-Tests decken Validierung, Pagination und User-Isolation ab.
+
+- `EZF-EFI-S-003` **Technische und KI-gestützte Weiterentwicklung bewerten**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: Performance / Entwicklungsprozess.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-S-001`, `EZF-EFI-S-002`.
+  - Goal: Mit reproduzierbarer Evidenz bewerten, ob der Cache technisch sinnvoll ist und ob die weitere KI-gestützte Entwicklung gegenüber der gewohnten Entwicklungsmethode ausreichenden Nutzen bietet.
+  - Completion criteria: Datenbank-Load, Mapping, Cache-Veröffentlichung, Speicherverbrauch, Filterung und API-Serialisierung sind getrennt gemessen; repräsentative kleine und große Datenmengen wurden untersucht; wiederholte Filterläufe wurden mit erneutem Datenbank-Load verglichen; Entwicklungszeit, Korrekturen, Testqualität und Review-Aufwand sind dokumentiert; eine nachvollziehbare Empfehlung liegt vor.
+
+- `EZF-EFI-T-010` **Cache- und Filterperformance messen**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-003`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: Performance.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-S-001`, `EZF-EFI-S-002`.
+  - Goal: Den tatsächlichen Nutzen und die technischen Grenzen des User-Load-Caches mit repräsentativen SNV-Datenmengen messen.
+  - Completion criteria: Szenarien für ungefähr 10000 und 1000000 Variantenvorkommen sind definiert; Datenbankzeit, Mappingzeit, Cache-Veröffentlichung, Speicherbedarf, Filterzeit und Serialisierung werden getrennt erfasst; Warm- und Kaltläufe sind unterscheidbar; der Geschwindigkeitsgewinn wiederholter Filterungen ist quantifiziert; Grenzen durch Plugin-Mutex, JSON-Größe oder Speicherverbrauch werden ausgewiesen; Ausführungspläne prüfen insbesondere die derzeit nicht separat indizierten Leserichtungen über `samples.patient_id`, `sequences.sample_id`, `seq_ana_maps.sequence_id`, `analysis_specific_variants.analysis_id`, `simple_variants.variant_id` und `annotation_maps.analysis_specific_variant_id`; erforderliche Indexänderungen sind evidenzbasiert begründet; mehrere reproduzierbare Läufe dokumentieren Umgebung und Streuung.
+
+- `EZF-EFI-T-011` **KI-gestützten Entwicklungsversuch auswerten**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-003`.
+  - Required for parent: Yes.
+  - Created: 2026-07-27.
+  - Area: Entwicklungsprozess.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-010`.
+  - Goal: Den KI-gestützten Entwicklungsprozess dieses Epics nachvollziehbar anhand vorher festgelegter Kriterien bewerten.
+  - Completion criteria: Planungs-, Implementierungs-, Test- und Review-Aufwand sind dokumentiert; fehlerhafte KI-Annahmen und notwendige manuelle Korrekturen sind erfasst; Qualität, Wartbarkeit und Testabdeckung werden bewertet; eine begründete Empfehlung für oder gegen die weitere KI-gestützte Entwicklung liegt vor.
+
+- `EZF-EFI-S-004` **MOI- und Vererbungsfilter unterstützen**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: No.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / Genetik.
+  - Priority: Perspektivisch.
+  - Dependencies: `EZF-EFI-S-002`.
+  - Goal: Das angekündigte, künftig nachgereichte MOI-Annotationsfeld laden und Index-, Duo-, Trio- sowie Vererbungsfilter fachlich auswerten.
+  - Context: Das MOI-Feld wird nachgereicht; bis dahin wird es im Daten- und Filtervertrag vorbereitet, nicht ausgewertet und bei direkter Referenz mit einem eindeutigen Fehler abgelehnt. Zygosität bleibt als davon getrennte Varianteninformation für die spätere Vererbungsbewertung relevant.
+  - Completion criteria: Die MOI-Quelle und fachlichen Regeln sind geklärt; unterstützte Vererbungsmodi sind spezifiziert; Index-, Duo- und Trio-Szenarien liefern genetisch validierte Ergebnisse; nicht unterstützte Konstellationen werden eindeutig behandelt.
+
+- `EZF-EFI-S-005` **CNVs laden und filtern**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: No.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / CNV.
+  - Priority: Perspektivisch.
+  - Dependencies: `EZF-EFI-S-001`, `EZF-EFI-S-002`.
+  - Goal: Den bestehenden Lade-, Cache-, Filter- und Ausgabeablauf um Copy Number Variations erweitern.
+  - Completion criteria: CNV-Rohdaten und Annotationen werden vollständig geladen; sie werden benutzerisoliert gecacht; CNV-spezifische Felder können typgerecht gefiltert werden; Ergebnisse sind über den bestehenden paginierten Tabellenvertrag abrufbar; CNV-spezifische Mapping-, Cache-, Filter- und API-Tests bestehen.
+
+- `EZF-EFI-S-006` **Fusionen laden und filtern**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: No.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / Fusionen.
+  - Priority: Perspektivisch.
+  - Dependencies: `EZF-EFI-S-001`, `EZF-EFI-S-002`.
+  - Goal: Den bestehenden Lade-, Cache-, Filter- und Ausgabeablauf um genetische Fusionen erweitern.
+  - Completion criteria: Fusionsdaten und Annotationen werden vollständig geladen; sie werden benutzerisoliert gecacht; fusionsspezifische Felder können typgerecht gefiltert werden; Ergebnisse sind über den bestehenden paginierten Tabellenvertrag abrufbar; fusionsspezifische Mapping-, Cache-, Filter- und API-Tests bestehen.
+
+- `EZF-EFI-S-007` **REST-Funktionen allgemein durch Plugins deklarieren**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: No.
+  - Created: 2026-07-27.
+  - Area: Plugin-System / UserApi.
+  - Priority: Perspektivisch.
+  - Dependencies: `EZF-EFI-T-001`.
+  - Goal: Plugins sollen freigegebene REST-Funktionen deklarieren können, ohne für jede Funktion eine individuelle Änderung der statischen UserApi-Routen zu benötigen.
+  - Completion criteria: Ein geeigneter Deklarations- oder Dispatchvertrag ist definiert; Plugins können Pfad, Methode, interne Funktion und Berechtigungsanforderung beschreiben; nur explizit freigegebene Funktionen werden veröffentlicht; Routen werden rechtzeitig vor Rocket-Ignition bereitgestellt oder über einen sicheren generischen Dispatcher aufgelöst; ein Beispielplugin sowie Routing- und Sicherheitstests verifizieren die Erweiterbarkeit.
+
+- `EZF-EFI-S-008` **Mehrere Caller je Analyse auswerten**
+  - Type: Story.
+  - Status: Open.
+  - Parent: `EZF-EFI-001`.
+  - Required for parent: No.
+  - Created: 2026-07-27.
+  - Area: VariantFilter / Caller.
+  - Priority: Perspektivisch.
+  - Dependencies: `EZF-EFI-S-001`, `EZF-EFI-S-002`.
+  - Goal: Varianten anhand ihrer Nachweise durch mehrere Caller auswählen können, beispielsweise nur Varianten, die in mindestens X von Y ausgewählten Callern gefunden wurden.
+  - Context: Die erste Ausbaustufe geht fachlich von einem Caller aus. Das Datenbankmodell erlaubt über den Schlüssel `(variant_id, tool_id, analysis_id)` mehrere Vorkommen derselben Variante in derselben Analyse; die allgemeine Cache-Struktur bewahrt diese deshalb bereits als Liste von Vorkommen. Noch zu entscheiden ist, ob die Caller-Auswahl den Load begrenzt, als Filter auf dem vollständigen Cache arbeitet oder beide Varianten unterstützt werden.
+  - Completion criteria: Caller und Versionen sind eindeutig adressierbar; die Semantik für X-von-Y-Nachweise ist festgelegt; die Platzierung beim Laden, Filtern oder in beiden Phasen ist anhand von Speicherbedarf, Wiederverwendbarkeit und Laufzeit entschieden; mehrere Caller-Vorkommen derselben Variante bleiben unterscheidbar; Load-, Filter- und API-Verhalten sowie Randfälle sind automatisiert verifiziert.
