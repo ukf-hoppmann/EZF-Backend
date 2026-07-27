@@ -204,8 +204,6 @@ fn parse_query_parameters(uri: &str) -> HashMap<String, String> {
         };
         insert_query_pair(&mut queries, outer_key, outer_value);
 
-        // Several legacy endpoints wrap their actual query in a single encoded
-        // `query` parameter. Parse that form as well without assuming it is present.
         let decoded_value = decode_query_component(outer_value);
         for nested_part in decoded_value.split('&').filter(|part| !part.is_empty()) {
             if let Some((nested_key, nested_value)) = nested_part.split_once('=') {

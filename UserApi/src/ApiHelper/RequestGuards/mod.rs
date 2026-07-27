@@ -1,31 +1,39 @@
-/// Module for request guards and utility functions to handle API authentication,
-/// authorization, and HTTP communication with external endpoints.
+/// Module for handling request guards and authentication/authorization logic.
 ///
-/// This module provides:
-/// - **Authentication & Authorization**: Conditional modules for token validation,
-///   manager authentication, and authorization checks (enabled via `login_required` feature)
-/// - **User Groups**: Enum representing different user groups (MV, Onco, HumGen)
-/// - **Error Handling**: `AuthError` enum for authentication-related errors
-/// - **Authorization Scopes**: `AuthScope` enum defining access levels (Read, Write, Delete)
-/// - **HTTP Utilities**: Functions for POST and GET requests to external OAuth/OIDC endpoints
-///   with support for both async and synchronous operations
+/// This module provides request guards for the API, including:
+/// - **Redirector**: Handles request redirections
+/// - **NetworkResponse**: Manages network response handling
+/// - **Authentication** (when `login_required` feature is enabled):
+///   - `AuthenticateToken`: Token validation guard
+///   - `AuthenticateManager`: Manager authentication
+///   - `OidcVerifier`: OpenID Connect token verification
+///   - `AuthHelper`: Authentication helper utilities
+///   - `AuthorizeToken`: Token authorization guard
 ///
 /// # Features
-/// - `login_required`: Enables authentication, authorization, and related modules
 ///
-/// # Enums
-/// - `UserGroup`: Represents user group classifications
-/// - `AuthError`: Authentication and authorization error types
-/// - `AuthScope`: Access permission scopes
-/// - `ResponseBody` & `Response`: Serializable response structures
-/// - `OIUrlType`: OAuth/OIDC endpoint types
-/// - `ApiUrlFunctionCaller`: API function caller types
+/// Most authentication and authorization functionality is gated behind the `login_required` feature flag.
+///
+/// # Types
+///
+/// - `IdentitySource`: Enum representing identity provider sources (LDAP, Keycloak, Auto)
+/// - `AuthorizeList`: Authorization list types (WhiteList, BlackLists)
+/// - `UserGroup`: User group classifications with bitflags
+/// - `AuthError`: Authentication error types
+/// - `AuthScope`: Available authorization scopes (Read, Write, Delete)
+/// - `Response`: Serializable response structure
+/// - `Urls::OIUrlType`: OpenID endpoint URL types
+/// - `Urls::ApiUrlFunctionCaller`: API URL function caller types
 ///
 /// # Functions
-/// - `post_oi_endpoint`: Async POST request to external OAuth/OIDC endpoints
-/// - `sync_post_oi_endpoint`: Synchronous wrapper for POST requests
-/// - `get_oi_endpoint`: Async GET request to external OAuth/OIDC endpoints
-/// - `sync_get_oi_endpoint`: Synchronous wrapper for GET requests
+///
+/// - `post_oi_endpoint`: Async POST request to OpenID endpoint with deserialization
+/// - `sync_post_oi_endpoint`: Synchronous wrapper for POST endpoint requests
+/// - `get_oi_endpoint`: Async GET request to OpenID endpoint with deserialization
+/// - `sync_get_oi_endpoint`: Synchronous wrapper for GET endpoint requests
+/// - `log_oidc_endpoint_failure`: Logs OIDC endpoint call failures
+///
+/// All endpoint functions return `Option<T>` where T implements `Deserialize`, with `None` on failure.
 pub(crate) mod Redirector;
 pub(crate) mod NetworkResponse;
 #[cfg(feature = "login_required")]
@@ -140,9 +148,18 @@ pub(crate) mod Urls {
     }
 }
 
+fn log_oidc_endpoint_failure(endpoint: &str, reason: &str) {
+    Common::Logging::Logger::Log::Dump(
+        "OIDC endpoint call failed for {}: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Warn,
+        &[endpoint, reason]
+    );
+}
+
 pub(crate) async fn post_oi_endpoint<T>(
     path: &PathBuf,
-    url_encoded_data: &Vec<String>,
+    url_encoded_data: &[String],
     header: &str,
     auth_header: &str,
     auth: &str,
@@ -156,8 +173,9 @@ pub(crate) async fn post_oi_endpoint<T>(
     let selfsignedcert = true;
     let proxy = None;
 
+    let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Post(
-        path.as_os_str().to_str().unwrap(),
+        &path,
         endpoint,
         url_encoded_data,
         issecured,
@@ -170,20 +188,24 @@ pub(crate) async fn post_oi_endpoint<T>(
         proxy
     ).await?;
 
-    if response.issuccessstatuscode {
-        let res = serde_json::from_str::<T>(response.result.as_str());
-        if let Ok(json) = res {
-            return Some(json);
-        }
+    if !response.issuccessstatuscode {
+        log_oidc_endpoint_failure(endpoint, &format!("HTTP status {:?}", response.httpstatuscode));
+        return None;
     }
 
-    None
+    match serde_json::from_str::<T>(response.result.as_str()) {
+        Ok(json) => Some(json),
+        Err(error) => {
+            log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
+            None
+        }
+    }
 }
 
 #[allow(dead_code)]
 pub(crate) fn sync_post_oi_endpoint<T>(
     path: &PathBuf,
-    url_encoded_data: &Vec<String>,
+    url_encoded_data: &[String],
     header: &str,
     auth_header: &str,
     auth: &str,
@@ -212,8 +234,9 @@ pub(crate) async fn get_oi_endpoint<T>(
     let selfsignedcert = true;
     let proxy = None;
 
+    let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Get(
-        path.as_os_str().to_str().unwrap(),
+        &path,
         endpoint,
         issecured,
         auth_header,
@@ -224,14 +247,18 @@ pub(crate) async fn get_oi_endpoint<T>(
         proxy
     ).await?;
 
-    if response.issuccessstatuscode {
-        let res = serde_json::from_str::<T>(response.result.as_str());
-        if let Ok(json) = res {
-            return Some(json);
-        }
+    if !response.issuccessstatuscode {
+        log_oidc_endpoint_failure(endpoint, &format!("HTTP status {:?}", response.httpstatuscode));
+        return None;
     }
 
-    None
+    match serde_json::from_str::<T>(response.result.as_str()) {
+        Ok(json) => Some(json),
+        Err(error) => {
+            log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
+            None
+        }
+    }
 }
 
 #[allow(dead_code)]

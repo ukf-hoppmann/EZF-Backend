@@ -1,8 +1,39 @@
-//! Rocket request guard for authenticated users.
-//!
-//! Session identifiers are opaque server-side references. Both the stored
-//! identity token and the associated Keycloak access token are cryptographically
-//! verified on every request before user claims or group memberships are used.
+/// Handles JWT token authentication and validation for incoming requests.
+///
+/// This module provides the `AuthenticateToken` struct and implements Rocket's
+/// `FromRequest` trait to extract and validate authentication tokens from request cookies.
+///
+/// # Features
+///
+/// - Extracts and validates JWT tokens from session cookies
+/// - Validates both identity tokens and Keycloak access tokens
+/// - Handles token refresh when tokens expire
+/// - Extracts user information and group memberships from JWT claims
+/// - Supports OpenAPI documentation through conditional compilation
+///
+/// # Token Validation Flow
+///
+/// 1. Attempts to retrieve and validate the session token
+/// 2. If token is expired, attempts to refresh it server-side
+/// 3. Validates user has required group membership
+/// 4. Extracts user claims (ID, name, groups) and builds `AuthenticateToken`
+///
+/// # Errors
+///
+/// Returns appropriate HTTP status codes for different authentication failures:
+/// - `401 Unauthorized` for missing, invalid, or expired tokens
+/// - `403 Forbidden` for valid tokens lacking required group membership
+///
+/// # Examples
+///
+/// Used as a request guard in Rocket route handlers:
+///
+/// ```ignore
+/// #[get("/protected")]
+/// fn protected_route(auth: &AuthenticateToken) -> String {
+///     format!("Hello, {}", auth.username)
+/// }
+/// ```
 use crate::ApiHelper::RequestGuards::{
     AuthError,
     AuthenticateManager::{ normalize_group_name, AuthenticateTokenFactory },
@@ -45,7 +76,11 @@ fn map_jwt_error(error: ErrorKind) -> AuthError {
     match error {
         ErrorKind::ExpiredSignature => AuthError::TokenExpired,
         ErrorKind::InvalidToken => AuthError::InvalidToken,
-        ErrorKind::InvalidKeyFormat => AuthError::TokenExpired,
+        ErrorKind::InvalidKeyFormat => AuthError::InvalidToken,
+        ErrorKind::InvalidSignature => AuthError::InvalidToken,
+        ErrorKind::InvalidIssuer => AuthError::InvalidToken,
+        ErrorKind::InvalidAudience => AuthError::InvalidToken,
+        ErrorKind::InvalidAlgorithm => AuthError::InvalidToken,
         other => AuthError::OtherError(format!("JWT validation failed: {other:?}")),
     }
 }
