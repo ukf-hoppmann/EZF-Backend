@@ -14,3 +14,5 @@ log
 RUNNING_BACKEND_PID
 Docker/ghcr.login
 .secrets
+.harness/runs/
+.agent-harness-worktrees/
