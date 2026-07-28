@@ -32,7 +32,8 @@ branch_prefix = "changes/"
 worktree_directory = ".agent-harness-worktrees"
 worktree_location = "project"
 autonomous_follow_on = true
-approval_mode = "exact"
+approval_mode = "goal"
+goal_default_operations = ["integration", "cleanup"]
 integration_profile = "default"
 
 [changes.companion_scopes]
