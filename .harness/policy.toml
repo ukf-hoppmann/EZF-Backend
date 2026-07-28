@@ -27,7 +27,7 @@ project_rules = ".harness/project-rules.md"
 
 [changes]
 enabled = true
-target_branch = "main"
+target_branch = "ansTest"
 branch_prefix = "changes/"
 worktree_directory = ".agent-harness-worktrees"
 worktree_location = "project"
