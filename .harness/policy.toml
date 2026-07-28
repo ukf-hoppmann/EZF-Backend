@@ -3,7 +3,7 @@ policy_version = "YYYY.MM.REVISION"
 default_profile = "default"
 
 [execution.container]
-image = "general-agent-harness-test:1.0.0"
+image = "ezf-backend-rust-test:1.0.0"
 uid = 10001
 gid = 10001
 warning_seconds = 30
@@ -86,6 +86,29 @@ external_services = false
 destructive = false
 filesystem_scope = "repository"
 
+[runners.entities_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "Entities",
+  "--source-prefix",
+  "Entities/src/Data/Genetics",
+  "--minimum-lines",
+  "85",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
 [profiles.default]
 runners = ["fixture_uploader"]
 # test_resources = ["example"]
@@ -99,3 +122,9 @@ name = "fixture-uploader"
 source_paths = ["docs/TestCases/molgen/"]
 test_paths = ["tests/test_molgen_fixture_upload.py"]
 targets = ["fixture_uploader"]
+
+[[selection.components]]
+name = "entities-rust"
+source_paths = ["Entities/"]
+test_paths = ["Entities/"]
+targets = ["entities_rust"]
