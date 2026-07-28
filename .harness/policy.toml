@@ -86,14 +86,14 @@ external_services = false
 destructive = false
 filesystem_scope = "repository"
 
-[runners.entities_rust]
+[runners.variant_filter_rust]
 program = "python3"
 arguments = [
   "tests/rust_coverage_adapter.py",
   "--package",
-  "Entities",
+  "VariantFilter",
   "--source-prefix",
-  "Entities/src/Data/Genetics",
+  "Plugins/VariantFilter/src",
   "--minimum-lines",
   "85",
   "--junit-path",
@@ -110,7 +110,7 @@ destructive = false
 filesystem_scope = "repository"
 
 [profiles.default]
-runners = ["fixture_uploader"]
+runners = ["fixture_uploader", "variant_filter_rust"]
 # test_resources = ["example"]
 standard = true
 
@@ -124,7 +124,7 @@ test_paths = ["tests/test_molgen_fixture_upload.py"]
 targets = ["fixture_uploader"]
 
 [[selection.components]]
-name = "entities-rust"
-source_paths = ["Entities/"]
-test_paths = ["Entities/"]
-targets = ["entities_rust"]
+name = "variant-filter-rust"
+source_paths = ["Plugins/VariantFilter/"]
+test_paths = ["Plugins/VariantFilter/"]
+targets = ["variant_filter_rust"]

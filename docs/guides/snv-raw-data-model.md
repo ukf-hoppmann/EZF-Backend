@@ -1,0 +1,145 @@
+# Dynamic SNV raw-data model
+
+The VariantFilter plugin owns the internal SNV model in
+`Plugins/VariantFilter`. It represents one complete load as two related
+structures:
+
+- `SnvRawData` is the authoritative, database-aligned record set.
+- `VariantMap` is a derived filter index containing stable record IDs only.
+
+`SnvDataset::try_from_raw_data` validates the records before building the
+index. It returns the complete pair or an error, so callers cannot obtain a
+partially built dataset. Publishing and isolating that dataset in a user cache
+remains the responsibility of `EZF-EFI-T-005`.
+
+This model does not change MolgenDB. It adds no migration, table, column,
+constraint, index, or DDL operation.
+
+## Database alignment
+
+Every record keeps its explicit database primary key. Foreign keys and
+timestamps needed to trace a value back to its source record are fields on the
+record and are not inferred solely from a collection key.
+
+| MolgenDB table | Rust record | Collection key |
+|---|---|---|
+| `patients` | `PatientRecord` | `Uuid` |
+| `samples` | `SampleRecord` | `Uuid` |
+| `sequences` | `SequenceRecord` | `Uuid` |
+| `seq_ana_maps` | `SeqAnaMapRecord` | `SeqAnaMapKey` |
+| `analyses` | `AnalysisRecord` | `Uuid` |
+| `variants` | `VariantRecord` | `Uuid` |
+| `simple_variants` | `SimpleVariantRecord` | `Uuid` |
+| `analysis_specific_variants` | `AnalysisSpecificVariantRecord` | `Uuid` |
+| `annotations` | `AnnotationRecord` | `Uuid` |
+| `annotation_maps` | `AnnotationMapRecord` | `AnnotationMapKey` |
+
+Tables with UUID primary keys use `HashMap<Uuid, Record>`. Join tables use
+typed composite keys matching their database primary keys. `Vec` is reserved
+for relationships where multiple values are expected, such as several
+annotation values with the same name or several occurrences in one filter
+bucket.
+
+`SimpleVariantRecord` includes the alleles, allele hashes, chromosome,
+positions, variant type, timestamps, its own ID, and `variant_id`.
+`AnalysisSpecificVariantRecord` is the occurrence boundary and retains its own
+ID together with `variant_id`, `analysis_id`, and `tool_id`. Consequently,
+occurrences from different analyses or callers remain distinct.
+
+## Identity and relationship validation
+
+`SnvRawData::validate` fails before index construction when:
+
+- a UUID map key differs from the record's primary key;
+- a composite map key differs from the foreign keys stored in its record;
+- a required patient, sample, sequence, analysis, variant, occurrence, or
+  annotation reference is missing;
+- an occurrence cannot be resolved to exactly one `simple_variants` record.
+
+Variant-map construction additionally requires every occurrence's analysis to
+resolve to at least one patient through
+`seq_ana_maps → sequences → samples`. Errors name the broken database
+relationship and preserve the involved IDs for diagnosis.
+
+## Dynamic annotations
+
+All annotations are loaded by name. The model does not define a closed list of
+allowed annotations:
+
+```text
+HashMap<String, Vec<AnnotationValue>>
+```
+
+Each `AnnotationValue` stores:
+
+- `annotation_id`;
+- the exact `raw_value` read from the database;
+- the selected interpretation kind;
+- an optional typed interpretation.
+
+Failed interpretation never discards or rewrites the raw value. Unknown names
+remain strings. Multiple records with the same annotation name remain separate
+values in the vector.
+
+The explicit mapping is versioned by
+`ANNOTATION_TYPE_MAPPING_VERSION`. Version 1 contains:
+
+| Annotation name | Interpretation |
+|---|---|
+| `zygosity` | `Zygosity` (`het`, `hom`, `loh`, `unk`) |
+| `t_ref_count`, `t_alt_count` | Integer |
+| `n_ref_count`, `n_alt_count` | Integer |
+| `is_tumorsuppressor`, `is_oncogene`, `is_hotspot` | Boolean |
+| `is_flag`, `is_gene_positive_list` | Boolean |
+| every other name | String |
+
+Boolean interpretation accepts `true`, `false`, `1`, and `0`
+case-insensitively after trimming. Integer and zygosity interpretation also use
+a trimmed view. The stored raw value is always byte-for-byte the original Rust
+string.
+
+MOI is intentionally handled as an unknown string in version 1. This is a
+provisional implementation: once MolgenDB supplies a stable MOI annotation
+name and value vocabulary, a later mapping version can recognize it without
+changing the dynamic storage structure. A filter can therefore treat missing
+MOI as “ignore this criterion” until that contract exists.
+
+## Derived variant map
+
+The filter index has the shape:
+
+```text
+variant_id → patient_id → [analysis_specific_variant_id]
+```
+
+It contains no copied patient, variant, analysis, tool, or annotation records.
+Every occurrence ID resolves against
+`SnvRawData::analysis_specific_variants`, which in turn retains the source
+analysis, tool, and variant IDs. This avoids record duplication for large
+loads while keeping the index rebuildable from the authoritative raw records.
+
+Occurrence vectors are sorted and deduplicated during construction. One
+analysis may resolve to multiple patients through its sequences, and one
+variant may retain occurrences from multiple analyses and callers.
+
+## Serialization and cache sizing
+
+All records, composite keys, raw data, and the variant map support Serde
+round-trips. Composite keys use the JSON object-key form
+`<first-uuid>:<second-uuid>`.
+
+`SnvDataset::serialized_footprint` reports the serialized byte size of
+`raw_data`, `variant_map`, and their combined dataset. This measures the cache
+payload representation; it is not an estimate of allocator or process-memory
+overhead.
+
+The standard Harness Rust runner executes `cargo llvm-cov`, exports JUnit and
+Cobertura evidence, and enforces at least 85 percent line coverage for
+`Plugins/VariantFilter/src`.
+
+## Follow-up boundaries
+
+- `EZF-EFI-T-004` loads these records from MolgenDB without schema changes.
+- `EZF-EFI-T-005` owns atomic, user-isolated cache publication.
+- `EZF-EFI-T-001` defines the minimal transport boundary shared with the REST
+  integration. No central transport contract is introduced by this model task.

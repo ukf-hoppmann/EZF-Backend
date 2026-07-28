@@ -12,8 +12,9 @@ members = [
 	"Infrastructure",
     "Plugins/Panels",
     "Plugins/ProcessTracker",
-    "Plugins/Database/Onkostar",
-	"Plugins/Database/MolgenDB"
+	"Plugins/Database/Onkostar",
+	"Plugins/Database/MolgenDB",
+	"Plugins/VariantFilter"
 ]
 
 resolver = "2"
