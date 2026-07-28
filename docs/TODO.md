@@ -59,7 +59,7 @@ document position and order do not determine lifecycle or hierarchy.
 
 - `EZF-EFI-T-003` **Dynamisches SNV-Rohdatenmodell definieren**
   - Type: Task.
-  - Status: Awaiting confirmation.
+  - Status: Completed.
   - Parent: `EZF-EFI-S-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -72,6 +72,7 @@ document position and order do not determine lifecycle or hierarchy.
   - Implementation: Das Modell liegt vollständig im neuen `VariantFilter`-Plugin. `SnvRawData` enthält die datenbanknahen Records und typisierten Schlüssel; `SnvDataset` validiert diese Records und erzeugt daraus die ID-basierte `VariantMap`. Ein zentraler Transportvertrag, der MolgenDB-Leser, Cache oder REST-API koppelt, wird erst mit `EZF-EFI-T-001`, `EZF-EFI-T-004` oder `EZF-EFI-T-005` eingeführt, sobald sein tatsächlicher kleinster Umfang feststeht. Das bestehende Datenbankschema blieb unverändert.
   - Verification: Aus der Spezifikation abgeleitete Rust-Tests decken vollständige Felder und Beziehungen, Primär- und Fremdschlüssel, Rückführung jedes Map-Eintrags, mehrere Patienten, Analysen und Caller je Variante, mehrere Werte je Annotationname, bekannte und unbekannte Annotationstypen, Erhalt ungültig interpretierbarer Rohwerte, Serialisierungs-Roundtrips, verwaiste Referenzen und deterministischen Map-Neuaufbau ab. Der Harness-Runner verwendet `cargo llvm-cov`, prüft mindestens 85 Prozent Line Coverage und exportiert JUnit- sowie Cobertura-Evidenz. Die Implementierungsverifikation erreichte 99,64 Prozent Line Coverage für `Plugins/VariantFilter/src`.
   - Completion criteria: Feste Identitäts- und SNV-Felder sind definiert; Annotationen werden als dynamische JSON-kompatible Struktur mit unverändertem Datenbankwert, Annotation-ID und Unterstützung mehrerer Werte je Name abgebildet; das bekannte Typmapping ist explizit und versionierbar, während unbekannte Werte Strings bleiben; analyseabhängige Variantenvorkommen gehen nicht durch Deduplizierung verloren; alle im Ladeumfang verfügbaren Datenbank- und Herkunfts-IDs werden für eine spätere Rückabbildung mitgeführt; `raw_data` und die daraus erzeugte `variant_map` bilden denselben Load-Stand und werden nur gemeinsam atomar veröffentlicht; die Map kann `Variante → Patient → Liste von Vorkommens-IDs` abbilden und löst diese stabil gegen die autoritativen Rohdaten auf; das Modell ist serialisierbar, cachebar und filterbar; der Speichermehrbedarf gegenüber einem einzelnen Cache ist messbar; die spezifizierten kritischen Fälle bestehen und der neue Rust-Code erreicht grundsätzlich mindestens 85 Prozent Line Coverage; das angekündigte MOI-Annotationsfeld kann später als bekannte String- oder Enum-Annotation in das Typmapping aufgenommen werden.
+  - Resolution: Vom Projektinhaber am 2026-07-28 nach erfolgreicher Implementierung und vollständiger Harness-Verifikation bestätigt.
 
 - `EZF-EFI-T-004` **SNV-Rohdaten aus MolgenDB extrahieren**
   - Type: Task.
