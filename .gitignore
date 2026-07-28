@@ -16,3 +16,5 @@ Docker/ghcr.login
 .secrets
 .harness/runs/
 .agent-harness-worktrees/
+__pycache__/
+*.pyc

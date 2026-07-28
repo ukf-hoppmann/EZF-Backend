@@ -3,7 +3,7 @@ policy_version = "YYYY.MM.REVISION"
 default_profile = "default"
 
 [execution.container]
-image = "replace-with-local-runner-image:version"
+image = "general-agent-harness-test:1.0.0"
 uid = 10001
 gid = 10001
 warning_seconds = 30
@@ -64,10 +64,20 @@ format_version = 2
 # startup_timeout_seconds = 60
 # cleanup_timeout_seconds = 5
 
-[runners.example]
-program = "example-test-program"
-arguments = ["--junit", "{junit_path}"]
-affected_arguments = ["--junit", "{junit_path}", "{test_paths}"]
+[runners.fixture_uploader]
+program = "python3"
+arguments = [
+  "-m",
+  "pytest",
+  "tests/test_molgen_fixture_upload.py",
+  "--junitxml={junit_path}",
+]
+affected_arguments = [
+  "-m",
+  "pytest",
+  "{test_paths}",
+  "--junitxml={junit_path}",
+]
 working_directory = "."
 result_format = "junit"
 junit_required = true
@@ -77,7 +87,7 @@ destructive = false
 filesystem_scope = "repository"
 
 [profiles.default]
-runners = ["example"]
+runners = ["fixture_uploader"]
 # test_resources = ["example"]
 standard = true
 
@@ -85,7 +95,7 @@ standard = true
 fallback_paths = [".harness/", "AGENTS.md"]
 
 [[selection.components]]
-name = "example"
-source_paths = ["src/example/", "tests/example/"]
-test_paths = ["tests/example/"]
-targets = ["example"]
+name = "fixture-uploader"
+source_paths = ["docs/TestCases/molgen/"]
+test_paths = ["tests/test_molgen_fixture_upload.py"]
+targets = ["fixture_uploader"]
