@@ -1,0 +1,22 @@
+[package]
+name = "VariantFilter"
+version = "3.0.6"
+edition = "2024"
+authors = [
+    "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
+    "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>",
+    "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>",
+    "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>",
+]
+description = "Plugin-local genetic variant filtering domain"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hoppmann/EZF-Backend.git"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[lib]
+crate-type = ["rlib"]

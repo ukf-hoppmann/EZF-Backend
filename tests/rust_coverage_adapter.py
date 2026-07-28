@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -116,9 +117,9 @@ def main() -> int:
         "--cobertura",
         "--output-path",
         str(temporary_coverage),
-        "--target-dir",
-        str(cargo_target),
     ]
+    environment = os.environ.copy()
+    environment["CARGO_TARGET_DIR"] = str(cargo_target)
 
     started = time.monotonic()
     completed = subprocess.run(
@@ -126,7 +127,7 @@ def main() -> int:
         check=False,
         capture_output=True,
         cwd=Path.cwd(),
-        env=os.environ.copy(),
+        env=environment,
         text=True,
     )
     duration = time.monotonic() - started
@@ -152,6 +153,10 @@ def main() -> int:
         except (ET.ParseError, OSError, ValueError) as error:
             failure = str(error)
     temporary_coverage.unlink(missing_ok=True)
+    try:
+        shutil.rmtree(cargo_target)
+    except OSError as error:
+        failure = failure or f"could not remove temporary Cargo target: {error}"
 
     write_junit(
         args.junit_path,
