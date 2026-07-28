@@ -93,7 +93,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::GET,
             path,
@@ -122,7 +122,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::POST,
             path,
@@ -149,7 +149,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         run_with_tokio_runtime(
             Get(path, endpoint, issecured, auth_header, header, auth, phrase, selfsignedcert, proxy)
         )
@@ -167,7 +167,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         run_with_tokio_runtime(
             Post(
                 path,
@@ -198,20 +198,20 @@ pub mod SecureHttpFactory {
         phrase: &str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         if tokio::runtime::Handle::try_current().is_err() {
             log_http_error(
                 "Tokio runtime missing",
                 "SecureHttpTokio::Get/Post must be awaited inside a Tokio runtime. Use GetWithTokioRuntime/PostWithTokioRuntime for synchronous callers."
             );
-            return None;
+            return Err("Tokio runtime missing".to_string());
         }
 
         let connect_timeout = match parse_connect_timeout(timeout) {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("Invalid HTTP connect timeout", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -219,7 +219,7 @@ pub mod SecureHttpFactory {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("Invalid HTTP request timeout", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -237,7 +237,7 @@ pub mod SecureHttpFactory {
             Ok(client) => client,
             Err(error) => {
                 log_http_error("Failed to build HTTP client", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -249,7 +249,7 @@ pub mod SecureHttpFactory {
             Ok(request) => request,
             Err(error) => {
                 log_http_error("Invalid HTTP header", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -257,7 +257,7 @@ pub mod SecureHttpFactory {
             Ok(request) => request,
             Err(error) => {
                 log_http_error("Invalid HTTP authorization header", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -268,7 +268,7 @@ pub mod SecureHttpFactory {
                 Ok(value) => value,
                 Err(error) => {
                     log_http_error("Failed to encode POST body", &error);
-                    return None;
+                    return Err(error);
                 }
             };
 
@@ -286,7 +286,7 @@ pub mod SecureHttpFactory {
             Ok(response) => response,
             Err(error) => {
                 log_http_error("HTTP request failed", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
@@ -298,7 +298,7 @@ pub mod SecureHttpFactory {
             Ok(bytes) => bytes,
             Err(error) => {
                 log_http_error("Failed to read HTTP response body", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
@@ -306,11 +306,11 @@ pub mod SecureHttpFactory {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("HTTP response body is not valid UTF-8", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
-        Some(build_response(status, version, &headers, &body))
+        Ok(build_response(status, version, &headers, &body))
     }
 
     async fn build_client(
@@ -608,22 +608,22 @@ pub mod SecureHttpFactory {
         }
     }
 
-    fn run_with_tokio_runtime<F>(future: F) -> Option<SecureHttpResponse>
-        where F: Future<Output = Option<SecureHttpResponse>>
+    fn run_with_tokio_runtime<F>(future: F) -> Result<SecureHttpResponse, String>
+        where F: Future<Output = Result<SecureHttpResponse, String>>
     {
         if tokio::runtime::Handle::try_current().is_ok() {
             log_http_error(
                 "Tokio runtime already active",
                 "Do not call GetWithTokioRuntime/PostWithTokioRuntime inside Tokio. Use Get(...).await or Post(...).await instead."
             );
-            return None;
+            return Err("Tokio runtime already active".to_string());
         }
 
         let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
             Ok(runtime) => runtime,
             Err(error) => {
                 log_http_error("Failed to create Tokio runtime", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 

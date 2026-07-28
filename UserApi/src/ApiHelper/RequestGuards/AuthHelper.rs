@@ -130,13 +130,8 @@ pub(crate) mod AuthHelper {
                 kc_tokenurl_endpoint
             ).await
         {
-            Some(tokens) => Ok(tokens),
-            None =>
-                Err(
-                    NetworkResponse::BadRequest(
-                        "Token exchange failed for authorization_code grant".to_string()
-                    )
-                ),
+            Ok(tokens) => Ok(tokens),
+            Err(error) => Err(NetworkResponse::BadRequest(error)),
         })?;
 
         Ok(result)
@@ -167,13 +162,8 @@ pub(crate) mod AuthHelper {
                 endpoint
             ).await
         {
-            Some(tokens) => Ok(tokens),
-            None =>
-                Err(
-                    NetworkResponse::BadRequest(
-                        "Token refresh failed for refresh_token grant".to_string()
-                    )
-                ),
+            Ok(tokens) => Ok(tokens),
+            Err(error) => Err(NetworkResponse::BadRequest(error)),
         })?;
 
         Ok(result)

@@ -39,7 +39,8 @@
   ],
   "allowedOrigins": [
     "https://test.et-ibsm.uniklinik-freiburg.de",
-    "http://test.et-ibsm.uniklinik-freiburg.de:5173"
+    "https://localhost",
+    "http://localhost:5173"
   ],
   "servicelocation": "/",
   "deploymentlocation": "deployment",
@@ -50,21 +51,22 @@
   "cookieExpireSeconds": 28800,
   "baseUrlExtension": "/ezfBackend",
   "oiidentitysource": "auto",
+  "oiallowinsecuretls": true,
   "oisidkey": "sid",
   "oisecretkeys": "jwks_uri;x5c",
   "oiuserkeys": "sub;unique_name;preferred_username;given_name;family_name",
-  "oiusergroupkeys": "groups;mv/onco;mv/humgen",
+  "oiusergroupkeys": "groups;et-users;mv/onco;mv/humgen",
   "oildapconfigurationendpoint": "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration",
   "oikeycloakbase": "https://keycloak.et-ibsm.uniklinik-freiburg.de",
   "oirealm": "ldap",
   "oiclientid": "ezf-backend",
   "oiclientsecret": "01epHEgE0KWpGHUg7RwW0WkEnQLmdbrQ",
   "oiredirectendpoint": "https://test.et-ibsm.uniklinik-freiburg.de/redirect",
-  "oilogoutendpoint": "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://test.et-ibsm.uniklinik-freiburg.de/logout",
+  "oilogoutendpoint": "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://test.et-ibsm.uniklinik-freiburg.de/",
   "oiauthendpoint": "{}/realms/{}/protocol/openid-connect/auth",
   "oikeycloaktokenendpoint": "{}/realms/{}/protocol/openid-connect/token",
   "oildaptokenendpoint": "{}/realms/{}/broker/ukl-oidc/token",
   "loginurl": "https://test.et-ibsm.uniklinik-freiburg.de/login",
-  "redirectafterlogin": "https://test.et-ibsm.uniklinik-freiburg.de",
+  "redirectafterlogin": "https://test.et-ibsm.uniklinik-freiburg.de/",
   "systemuser": "test_generator"
 }

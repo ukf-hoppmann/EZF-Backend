@@ -204,6 +204,8 @@ fn parse_query_parameters(uri: &str) -> HashMap<String, String> {
         };
         insert_query_pair(&mut queries, outer_key, outer_value);
 
+        // Several legacy endpoints wrap their actual query in a single encoded
+        // `query` parameter. Parse that form as well without assuming it is present.
         let decoded_value = decode_query_component(outer_value);
         for nested_part in decoded_value.split('&').filter(|part| !part.is_empty()) {
             if let Some((nested_key, nested_value)) = nested_part.split_once('=') {
@@ -376,7 +378,19 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
         match check_permission_with_keycloak(user, &resource, &queries, scope).await {
-            Ok(permission) => Outcome::Success(AuthorizeToken { user, permission }),
+            Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
+            Ok(false) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authorization denied for user {} on resource {}.",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[&user.username, &resource]
+                );
+                Outcome::Error((
+                    Status::Forbidden,
+                    NetworkResponse::Forbidden("Access denied".to_string()),
+                ))
+            }
             Err(error) =>
                 Outcome::Error((
                     Status::PreconditionFailed,

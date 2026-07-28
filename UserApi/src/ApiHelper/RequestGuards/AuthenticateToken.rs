@@ -173,7 +173,13 @@ async fn authenticate_user_from_request<'r>(
             )
         })?;
 
-    match validate_session(&session_token, main_config) {
+    let validation_result = if AuthenticateTokenFactory::ShouldRefreshAccessToken(&session_token) {
+        Err(AuthError::TokenExpired)
+    } else {
+        validate_session(&session_token, main_config)
+    };
+
+    match validation_result {
         Ok((jwt, token, groups)) => {
             return Ok(build_authenticate_token(jwt, token, groups, main_config));
         }

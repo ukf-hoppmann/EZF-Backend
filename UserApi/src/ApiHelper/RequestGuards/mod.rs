@@ -47,8 +47,9 @@ pub(crate) mod AuthHelper;
 #[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
 
-use std::path::PathBuf;
+use std::{ env, path::PathBuf };
 use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
+use Infrastructure::MainSetup::MainConfigFactory;
 use serde::Deserialize;
 
 #[cfg(feature = "login_required")]
@@ -157,6 +158,21 @@ fn log_oidc_endpoint_failure(endpoint: &str, reason: &str) {
     );
 }
 
+fn bool_from_env(value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "y" | "on" => Some(true),
+        "0" | "false" | "no" | "n" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+fn oidc_allow_insecure_tls() -> bool {
+    env::var("OIDC_ALLOW_INSECURE_TLS")
+        .ok()
+        .and_then(|value| bool_from_env(&value))
+        .unwrap_or_else(|| MainConfigFactory::get_config().oiallowinsecuretls)
+}
+
 pub(crate) async fn post_oi_endpoint<T>(
     path: &PathBuf,
     url_encoded_data: &[String],
@@ -164,13 +180,13 @@ pub(crate) async fn post_oi_endpoint<T>(
     auth_header: &str,
     auth: &str,
     endpoint: &str
-) -> Option<T>
+) -> Result<T, String>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let issecured = false;
     let timeout = "10";
     let phrase = "";
-    let selfsignedcert = true;
+    let selfsignedcert = oidc_allow_insecure_tls();
     let proxy = None;
 
     let path = path.to_string_lossy().into_owned();
@@ -189,15 +205,16 @@ pub(crate) async fn post_oi_endpoint<T>(
     ).await?;
 
     if !response.issuccessstatuscode {
-        log_oidc_endpoint_failure(endpoint, &format!("HTTP status {:?}", response.httpstatuscode));
-        return None;
+        let error_string = format!("HTTP status {:?}", response.httpstatuscode);
+        log_oidc_endpoint_failure(endpoint, &error_string);
+        return Err(error_string);
     }
 
     match serde_json::from_str::<T>(response.result.as_str()) {
-        Ok(json) => Some(json),
+        Ok(json) => Ok(json),
         Err(error) => {
             log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
-            None
+            Err(error.to_string())
         }
     }
 }
@@ -210,7 +227,7 @@ pub(crate) fn sync_post_oi_endpoint<T>(
     auth_header: &str,
     auth: &str,
     endpoint: &str
-) -> Option<T>
+) -> Result<T, String>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let responseResult = async_std::task::block_on(async {
@@ -225,13 +242,13 @@ pub(crate) async fn get_oi_endpoint<T>(
     header: &str,
     auth_header: &str,
     endpoint: &str
-) -> Option<T>
+) -> Result<T, String>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let issecured = false;
     let auth = "";
     let phrase = "";
-    let selfsignedcert = true;
+    let selfsignedcert = oidc_allow_insecure_tls();
     let proxy = None;
 
     let path = path.to_string_lossy().into_owned();
@@ -248,15 +265,16 @@ pub(crate) async fn get_oi_endpoint<T>(
     ).await?;
 
     if !response.issuccessstatuscode {
-        log_oidc_endpoint_failure(endpoint, &format!("HTTP status {:?}", response.httpstatuscode));
-        return None;
+        let error_string = format!("HTTP status {:?}", response.httpstatuscode);
+        log_oidc_endpoint_failure(endpoint, &error_string);
+        return Err(error_string);
     }
 
     match serde_json::from_str::<T>(response.result.as_str()) {
-        Ok(json) => Some(json),
+        Ok(json) => Ok(json),
         Err(error) => {
             log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
-            None
+            Err(error.to_string())
         }
     }
 }
@@ -267,7 +285,7 @@ pub(crate) fn sync_get_oi_endpoint<T>(
     header: &str,
     auth_header: &str,
     endpoint: &str
-) -> Option<T>
+) -> Result<T, String>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
     let responseResult = async_std::task::block_on(async {
