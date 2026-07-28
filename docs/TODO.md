@@ -252,3 +252,16 @@ document position and order do not determine lifecycle or hierarchy.
   - Goal: Varianten anhand ihrer Nachweise durch mehrere Caller auswählen können, beispielsweise nur Varianten, die in mindestens X von Y ausgewählten Callern gefunden wurden.
   - Context: Die erste Ausbaustufe geht fachlich von einem Caller aus. Das Datenbankmodell erlaubt über den Schlüssel `(variant_id, tool_id, analysis_id)` mehrere Vorkommen derselben Variante in derselben Analyse; die allgemeine Cache-Struktur bewahrt diese deshalb bereits als Liste von Vorkommen. Noch zu entscheiden ist, ob die Caller-Auswahl den Load begrenzt, als Filter auf dem vollständigen Cache arbeitet oder beide Varianten unterstützt werden.
   - Completion criteria: Caller und Versionen sind eindeutig adressierbar; die Semantik für X-von-Y-Nachweise ist festgelegt; die Platzierung beim Laden, Filtern oder in beiden Phasen ist anhand von Speicherbedarf, Wiederverwendbarkeit und Laufzeit entschieden; mehrere Caller-Vorkommen derselben Variante bleiben unterscheidbar; Load-, Filter- und API-Verhalten sowie Randfälle sind automatisiert verifiziert.
+
+- `EZF-EFI-T-012` **Lokale MolgenDB-Testfixtures direkt laden**
+  - Type: Task.
+  - Status: Awaiting confirmation.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: Yes.
+  - Created: 2026-07-28.
+  - Area: MolgenDB / Testdaten.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-002`.
+  - Goal: Die versionierten genetischen Testfixtures ohne MolgenDB-Upload-API oder API-Key reproduzierbar direkt in die lokale Entwicklungsdatenbank laden.
+  - Context: Der Loader ist ausschließlich für lokale Testdaten vorgesehen. Er validiert zunächst alle ausgewählten JSON-Dateien, erzeugt anschließend einen atomaren und idempotenten SQL-Import und verwendet einen technischen Fixture-Benutzer für die verpflichtenden `created_by`-Beziehungen. Die vorhandene Upload-Implementierung aus `molgendb-v2` dient nur als Referenz für Tabellenabbildung und Wertkonvertierung. Am 2026-07-28 wurden Erst- und Wiederholungsimport aller vier JSON-Fixtures einschließlich Edge Cases erfolgreich gegen `ezf-dev-db-1` ausgeführt. Beide Läufe ergaben unverändert vier Fixture-Patienten, vier Analysen, zwölf intrinsische SNVs, fünfzehn SNV-Vorkommen, achtzehn Vorkommen insgesamt, 277 Annotationszuordnungen sowie je ein Fusions-, CNV- und Biomarker-Vorkommen; die gemeinsame Variante blieb zwei Patienten und die Multi-Caller-Variante zwei Caller-Vorkommen zugeordnet.
+  - Completion criteria: Eine einzelne JSON-Datei oder alle JSON-Dateien eines Ordners können in deterministischer Reihenfolge geladen werden; der Import benötigt weder laufende MolgenDB-API noch API-Key; Patienten, Analysen, Sequenzen, Caller, SNVs, CNVs, Fusionen, Biomarker und dynamische Annotationen werden mit ihren Beziehungen angelegt; vorhandene natürliche Datensätze und Zuordnungen werden ohne Duplikate wiederverwendet; alle normalen Fixtures werden innerhalb einer Transaktion geladen und bei Fehler vollständig zurückgerollt; der optionale Edge-Case-SQL-Datensatz bleibt anwendbar; lokale Validierung kann ohne Datenbankzugriff ausgeführt werden; automatisierte isolierte Tests bestehen; ein Erstimport und ein identischer Wiederholungsimport gegen eine frisch aufgesetzte lokale Testdatenbank bestätigen die erwarteten Tabellen- und Beziehungszahlen.
