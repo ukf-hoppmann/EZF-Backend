@@ -1,33 +1,38 @@
 //! Shared transport contract for the first session-scoped SNV load.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SnvLoadStatus {
     Loaded,
     NotLoaded,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SnvLoadWarningCode {
     TemporaryAnalysisAutoSelection,
     NoAnalysisFound,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AnalysisSelection {
+    #[schemars(with = "String")]
     pub patient_id: Uuid,
+    #[schemars(with = "Option<String>")]
     pub analysis_id: Option<Uuid>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SnvLoadWarning {
     pub code: SnvLoadWarningCode,
+    #[schemars(with = "String")]
     pub patient_id: Uuid,
+    #[schemars(with = "Option<String>")]
     pub analysis_id: Option<Uuid>,
     pub message: String,
 }
@@ -59,9 +64,10 @@ pub struct SnvLoadCommand {
     pub selections: Vec<AnalysisSelection>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SnvLoadResponse {
     pub status: SnvLoadStatus,
+    #[schemars(with = "Option<String>")]
     pub load_id: Option<Uuid>,
     pub generation: Option<u64>,
     pub patients: Vec<AnalysisSelection>,

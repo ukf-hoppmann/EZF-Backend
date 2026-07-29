@@ -6,6 +6,12 @@
 current session. In the supplied configuration the full path is
 `/ezfBackend/loadSnvData`.
 
+With the `swagger` feature enabled, the endpoint is listed under
+`Genetic data` in `/ezfBackend/docs`. Its generated OpenAPI operation includes
+the JSON request body, the successful SNV response schema, and the possible
+HTTP error responses. Swagger UI can submit the request through “Try it out”;
+login mode still requires the normal authenticated session cookie.
+
 The request contains one or more unique patient IDs:
 
 ```json

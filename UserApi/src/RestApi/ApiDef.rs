@@ -217,7 +217,11 @@ pub fn getVersion() -> Result<String, NetworkResponse> {
 
 #[cfg(feature = "login_required")]
 #[allow(non_snake_case)]
-#[openapi(skip = true)]
+/// Loads SNVs for one or more patients into the authenticated session cache.
+///
+/// A missing analysis is a successful domain response with
+/// `status: "not_loaded"`; validation and technical failures use HTTP errors.
+#[openapi(tag = "Genetic data")]
 #[post("/loadSnvData", format = "json", data = "<request>")]
 pub fn loadSnvData(
     token: Result<&AuthenticateToken, AuthError>,
@@ -233,7 +237,11 @@ pub fn loadSnvData(
 
 #[cfg(feature = "no_login_required")]
 #[allow(non_snake_case)]
-#[openapi(skip = true)]
+/// Loads SNVs for one or more patients into the development system-user cache.
+///
+/// A missing analysis is a successful domain response with
+/// `status: "not_loaded"`; validation and technical failures use HTTP errors.
+#[openapi(tag = "Genetic data")]
 #[post("/loadSnvData", format = "json", data = "<request>")]
 pub fn loadSnvData(
     request: Json<SnvLoadRequest>,

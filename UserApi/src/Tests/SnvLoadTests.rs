@@ -214,3 +214,24 @@ fn session_cache_keys_are_stable_and_do_not_expose_the_session_token() {
     assert_ne!(first, session_cache_key("other-session-token"));
     assert!(!first.contains(token));
 }
+
+#[test]
+fn openapi_spec_documents_the_snv_load_contract() {
+    let specification =
+        rocket_okapi::openapi_get_spec![UserApi::RestApi::ApiDef::loadSnvData];
+    let document = serde_json::to_value(specification).unwrap();
+    let operation = &document["paths"]["/loadSnvData"]["post"];
+
+    assert_eq!(operation["requestBody"]["required"], true);
+    assert!(
+        operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+            .as_str()
+            .is_some_and(|reference| reference.ends_with("/SnvLoadRequest"))
+    );
+    for status in ["200", "400", "401", "500"] {
+        assert!(
+            operation["responses"].get(status).is_some(),
+            "OpenAPI response {status} is missing"
+        );
+    }
+}
