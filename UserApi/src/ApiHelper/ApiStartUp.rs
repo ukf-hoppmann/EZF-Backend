@@ -55,6 +55,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::getFieldExtension,
         ApiDef::getViewByProcessIdRowCount,
         ApiDef::getViewByProcessId,
+        ApiDef::loadSnvData,
         // new API function calls as test version for swagger ui
         ApiDef::getTableRowCountTest,
         ApiDef::getPatientListTest,

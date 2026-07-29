@@ -678,6 +678,33 @@ curl --get "$BASE_URL/getFieldExtension" \
 
 In `login_required` mode, calls must include the session cookie created by the browser login.
 
+### Session-scoped SNV load
+
+`POST ${BASE_URL}/loadSnvData` loads SNVs for one or more patients into the
+current session cache:
+
+```json
+{
+  "patient_ids": [
+    "11111111-1111-1111-1111-111111111111",
+    "22222222-2222-2222-2222-222222222222"
+  ]
+}
+```
+
+The first version accepts unique patient IDs only. Until the UI supports an
+explicit analysis choice, the backend uses the first analysis in stable ID
+order for each patient and returns a
+`TEMPORARY_ANALYSIS_AUTO_SELECTION` warning containing the selected analysis
+ID. This is a technical workaround, not a clinical ranking.
+
+If any requested patient has no analysis, the endpoint returns `200 OK` with
+`status: "not_loaded"` and a descriptive `NO_ANALYSIS_FOUND` warning. Nothing
+from that request is published and the previous session cache remains
+unchanged. See [the SNV load API guide](docs/guides/snv-load-api.md) for the
+complete response contract, generation semantics, cache lifetime, and reset
+behavior.
+
 ### Persistence endpoints
 
 | Method | Path                           | JSON body                                                                    |
@@ -796,6 +823,7 @@ The plugin manager prevents duplicate loads by canonical path and assigns intern
 | ---------------- | -------- | ------------------------------------------------------------------------------------------------------ |
 | `ProcessTracker` | Domain   | Implements the currently mapped process, form, view, import/export, and persistence functions          |
 | `Panels`         | Domain   | Built and staged, but not assigned to any function in the current main configuration                   |
+| `VariantFilter`  | Domain   | Owns validated SNV datasets and the atomic session-scoped in-memory load cache                          |
 | `MolgenDB`       | Database | Microsoft SQL Server access; used by the current ProcessTracker protocols                              |
 | `Onkostar`       | Database | MySQL access; available as a plugin but not the default target of the current ProcessTracker protocols |
 
@@ -810,6 +838,10 @@ The plugin manager prevents duplicate loads by canonical path and assigns intern
 7. Test debug/release loading and `on_unload()`.
 
 Rust trait objects cross a dynamic-library boundary here, so host and plugins must be built with compatible toolchains, dependency resolution, and ABI assumptions. A single workspace build is the intended approach.
+
+`make.sh` builds `VariantFilter` with its `dynamic_plugin` feature and stages
+`libVariantFilter` next to the other domain plugins for both debug and release
+deployments.
 
 ## Automation and helper scripts
 

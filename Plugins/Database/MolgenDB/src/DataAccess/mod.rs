@@ -20,6 +20,8 @@
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
 
+pub mod SnvReader;
+
 pub(crate) mod SqlAssets {
     use Infrastructure::Datasource::{ QueryType, WriteToDBType };
     use rust_embed::RustEmbed;

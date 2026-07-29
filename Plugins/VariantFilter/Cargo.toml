@@ -12,11 +12,30 @@ description = "Plugin-local genetic variant filtering domain"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
+[features]
+default = []
+dynamic_plugin = [
+    "dep:Common",
+    "dep:Entities",
+    "dep:Infrastructure",
+    "dep:UseCases",
+    "dep:anyhow",
+    "dep:function_name",
+    "dep:log",
+]
+
 [dependencies]
+Common = { path = "../../Common", features = ["docker"], optional = true }
+Entities = { path = "../../Entities", optional = true }
+Infrastructure = { path = "../../Infrastructure", optional = true }
+UseCases = { path = "../../UseCases", optional = true }
+anyhow = { version = "1.0.80", optional = true }
 chrono = { version = "0.4", features = ["serde"] }
+function_name = { version = "0.3.0", optional = true }
+log = { version = "0.4.20", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 uuid = { version = "1", features = ["serde", "v4"] }
 
 [lib]
-crate-type = ["rlib"]
+crate-type = ["rlib", "cdylib"]

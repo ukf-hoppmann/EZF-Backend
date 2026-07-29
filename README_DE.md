@@ -678,6 +678,33 @@ curl --get "$BASE_URL/getFieldExtension" \
 
 Im Modus `login_required` müssen Aufrufe das vom Browser-Login erzeugte Session-Cookie mitsenden.
 
+### Session-bezogener SNV-Load
+
+`POST ${BASE_URL}/loadSnvData` lädt SNVs für einen oder mehrere Patienten in
+den Cache der aktuellen Session:
+
+```json
+{
+  "patient_ids": [
+    "11111111-1111-1111-1111-111111111111",
+    "22222222-2222-2222-2222-222222222222"
+  ]
+}
+```
+
+Die erste Version akzeptiert ausschließlich eindeutige Patienten-IDs. Solange
+die UI noch keine Analyseauswahl unterstützt, verwendet das Backend pro
+Patient die erste Analyse in stabiler ID-Reihenfolge und liefert eine
+`TEMPORARY_ANALYSIS_AUTO_SELECTION`-Warnung mit der ausgewählten Analyse-ID.
+Das ist ein technischer Workaround und keine klinische Rangfolge.
+
+Fehlt bei mindestens einem angefragten Patienten eine Analyse, antwortet der
+Endpunkt mit `200 OK`, `status: "not_loaded"` und einer beschreibenden
+`NO_ANALYSIS_FOUND`-Warnung. Aus diesem Request wird nichts veröffentlicht;
+der vorherige Session-Cache bleibt unverändert. Der
+[SNV-Load-API-Leitfaden](docs/guides/snv-load-api.md) beschreibt den
+vollständigen Antwortvertrag, Generationen, Cache-Lebensdauer und Reset.
+
 ### Persistenz-Endpunkte
 
 | Methode | Pfad                           | JSON-Body                                                               |
@@ -796,6 +823,7 @@ Der Plugin-Manager verhindert doppelte Ladevorgänge anhand kanonischer Dateipfa
 | ---------------- | --------- | -------------------------------------------------------------------------------------------------------- |
 | `ProcessTracker` | Domain    | Implementiert die derzeit gemappten Prozess-, Formular-, View-, Import-/Export- und Persistenzfunktionen |
 | `Panels`         | Domain    | Wird gebaut und gestaged, ist in der aktuellen Hauptkonfiguration aber keiner Funktion zugeordnet        |
+| `VariantFilter`  | Domain    | Verwaltet validierte SNV-Datensätze und den atomaren Session-bezogenen In-Memory-Load-Cache               |
 | `MolgenDB`       | Datenbank | MS-SQL-Zugriff; von den aktuellen ProcessTracker-Protokollen verwendet                                   |
 | `Onkostar`       | Datenbank | MySQL-Zugriff; als Plugin vorhanden, jedoch nicht Standardziel der aktuellen ProcessTracker-Protokolle   |
 
@@ -810,6 +838,10 @@ Der Plugin-Manager verhindert doppelte Ladevorgänge anhand kanonischer Dateipfa
 7. Debug- und Release-Ladevorgang sowie `on_unload()` testen.
 
 Weil Rust-Trait-Objekte über eine dynamische Bibliotheksgrenze ausgetauscht werden, müssen Host und Plugin mit kompatibler Toolchain, Dependency-Auflösung und ABI-Annahme gebaut werden. Ein gemeinsamer Workspace-Build ist daher der vorgesehene Weg.
+
+`make.sh` baut `VariantFilter` mit dem Feature `dynamic_plugin` und legt
+`libVariantFilter` bei Debug- und Release-Deployments neben den anderen
+Domain-Plugins ab.
 
 ## Automatisierung und Hilfsskripte
 

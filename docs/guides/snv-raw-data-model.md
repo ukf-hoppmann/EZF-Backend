@@ -9,8 +9,9 @@ structures:
 
 `SnvDataset::try_from_raw_data` validates the records before building the
 index. It returns the complete pair or an error, so callers cannot obtain a
-partially built dataset. Publishing and isolating that dataset in a user cache
-remains the responsibility of `EZF-EFI-T-005`.
+partially built dataset. The `VariantFilter` application layer publishes the
+complete dataset atomically through `SnvCacheStore`; the current implementation
+is an in-memory store scoped by an opaque session key.
 
 This model does not change MolgenDB. It adds no migration, table, column,
 constraint, index, or DDL operation.
@@ -133,13 +134,24 @@ round-trips. Composite keys use the JSON object-key form
 payload representation; it is not an estimate of allocator or process-memory
 overhead.
 
+The first cache implementation does not enforce a maximum size or expiration
+timeout. One successfully published dataset remains current until the session
+is cleared or a newer successful load replaces it. Failed, aborted,
+`not_loaded`, or stale attempts do not replace the current dataset.
+
 The standard Harness Rust runner executes `cargo llvm-cov`, exports JUnit and
 Cobertura evidence, and enforces at least 85 percent line coverage for
 `Plugins/VariantFilter/src`.
 
 ## Follow-up boundaries
 
-- `EZF-EFI-T-004` loads these records from MolgenDB without schema changes.
-- `EZF-EFI-T-005` owns atomic, user-isolated cache publication.
-- `EZF-EFI-T-001` defines the minimal transport boundary shared with the REST
-  integration. No central transport contract is introduced by this model task.
+- MolgenDB loads these records through a read-only, parameterized reader without
+  schema changes.
+- Shared load contracts live in `Entities`; the typed raw-data model and cache
+  remain owned by `VariantFilter`.
+- `SnvCacheStore` keeps persistence replaceable. A future persistent
+  implementation can store session metadata, generation and load rows, and the
+  serialized dataset, then publish the new active generation in one transaction
+  with an attempt check. No persistent cache is part of version 1.
+- Version 1 loads SNVs only. CNVs, fusions, and explicit multi-analysis loads
+  remain separate follow-up work.

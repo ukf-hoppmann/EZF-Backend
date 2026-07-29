@@ -18,7 +18,7 @@ document position and order do not determine lifecycle or hierarchy.
 
 - `EZF-EFI-T-001` **Minimalen Plugin-zu-REST-Integrationsweg bereitstellen**
   - Type: Task.
-  - Status: Open.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -26,11 +26,13 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: None.
   - Goal: Einen minimal-invasiven und für Lade- sowie Filterfunktionen wiederverwendbaren Weg zwischen der bestehenden REST-API und dem VariantFilter-Plugin auswählen und bereitstellen.
+  - Implementation: Ausgewählt wurde ein fester fachlicher REST-Endpunkt mit internen typisierten Verträgen und Delegation über den bestehenden Plugin-Manager. UserApi orchestriert `begin → MolgenDB read → publish/abort` außerhalb des globalen Plugin-Locks; dadurch entsteht kein verschachtelter synchroner Plugin-Aufruf. Nur die feste Route ist öffentlich, die internen VariantFilter-Operationen bleiben ausschließlich über den Plugin-Manager erreichbar.
+  - Verification: Dynamisches Plugin, Login- und No-Login-API wurden im vollständigen Standardprofil gemeinsam geprüft. Die verifizierte Session- und Benutzeridentität wird an Begin, Publish und Abort weitergereicht; die Cache-Bereinigung verwendet ausschließlich den nicht rückrechenbaren Session-Schlüssel.
   - Completion criteria: Feste VariantFilter-Endpunkte, ein generischer Plugin-Dispatcher und eine Startzeit-Registrierung sind verglichen; die kleinste tragfähige Lösung ist begründet ausgewählt; Lade- und Filterfunktionen können an das konfigurierte Plugin delegiert werden; die verifizierte Benutzeridentität wird weitergereicht; interne Plugin-Funktionen werden nicht unbeabsichtigt öffentlich erreichbar; die Orchestrierung vermeidet einen verschachtelten synchronen Aufruf des MolgenDB-Plugins aus einem bereits durch den globalen Plugin-Manager gesperrten VariantFilter-Plugin.
 
 - `EZF-EFI-S-001` **SNV-Rohdaten benutzerbezogen laden und cachen**
   - Type: Story.
-  - Status: Open.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -38,11 +40,13 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-T-001`.
   - Goal: Ein API-Nutzer kann SNV-Rohdaten für eine Liste von Patienten laden, wobei pro Patient zunächst genau eine Analyse in einen ausschließlich diesem Benutzer zugeordneten Cache übernommen wird.
+  - Implementation: Der neue SNV-Load akzeptiert mehrere eindeutige Patienten, liest pro Patient eine technisch stabil ausgewählte Analyse und veröffentlicht Rohdaten und VariantMap als eine atomare Session-Generation. Fehlende Analysen, technische Fehler und überholte Loads ersetzen keinen vorhandenen Cache. Logout, Tokenentfernung und Session-Ablauf bereinigen den Session-Cache.
+  - Verification: Das vollständige Standardprofil `20260729T141550484438Z_default_nogit` bestand mit 19 von 19 Harness-Tests. Es prüfte Rohdatenmodell, Cache-Generationen, Stale-Load-Schutz, Session-Isolation, MolgenDB-Mapping, dynamische Plugin-Grenze sowie beide UserApi-Featuremodi.
   - Completion criteria: Ein Load kann mehrere Patienten enthalten; pro Patient wird genau ein genetischer Datensatz geladen; alle benötigten SNV- und Annotationsdaten werden übernommen; ein erfolgreicher Load ersetzt den bisherigen User-Cache atomar; fehlgeschlagene oder überholte Loads überschreiben keinen gültigen Cache; unterschiedliche Benutzer können niemals gegenseitig auf Cache-Daten zugreifen; die Cache-Größe ist standardmäßig unbegrenzt und optional begrenzbar.
 
 - `EZF-EFI-T-002` **SNV-Ladeumfang und Analyseauswahl spezifizieren**
   - Type: Task.
-  - Status: Completed.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-S-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -51,11 +55,13 @@ document position and order do not determine lifecycle or hierarchy.
   - Dependencies: None.
   - Goal: Die genaue Datenbankauswahl und das Fehlerverhalten für einen patientenbezogenen SNV-Load festlegen.
   - Context: Das relevante genetische Schema der laufenden Entwicklungsdatenbank wurde am 2026-07-27 mit dem SQLAlchemy-Modell aus `molgendb-v2` verglichen. Tabellen, Spalten, Fremdschlüssel, fachliche Unique Constraints und Check Constraints stimmen für den vorgesehenen SNV-Ladepfad überein. Die vorhandenen Indizes bestehen im Wesentlichen aus Primärschlüssel- und Unique-Constraint-Indizes; eigene Leseindizes für mehrere rückwärts durchlaufene Fremdschlüsselpfade fehlen. Die Entwicklungsdatenbank enthält derzeit keine Analysen oder Varianten und liefert deshalb noch keine empirischen Kardinalitäten.
-  - Decisions: Der Load erhält eine Liste aus Patienten-ID und optionaler Analyse-ID. Eine angegebene Analyse muss über `samples → sequences → seq_ana_maps` zum Patienten gehören. Ohne angegebene Analyse wird genau eine vorhandene Analyse automatisch verwendet; keine Analyse und mehrere mögliche Analysen führen zu eindeutigen Fehlern. Doppelte Patientenangaben sind ungültig. Der gesamte Mehrpatienten-Load ist atomar: Kann ein Eintrag nicht aufgelöst oder vollständig geladen werden, wird kein neuer Cache veröffentlicht. Version 1 lädt ausschließlich SNVs und geht fachlich von einem Caller aus.
+  - Decisions: Der erste API-Vertrag erhält eine Liste eindeutiger Patienten-IDs, weil die UI noch keine Analyseauswahl kennt. Für jeden Patienten werden die zugehörigen Analysen in technisch stabiler Reihenfolge geladen und vorübergehend `analyses[0]` verwendet. Diese Auswahl ist kein fachliches Ranking und muss für jeden Patienten mit der ausgewählten Analyse-ID als beschreibende Workaround-Warnung an die UI zurückgegeben werden. Wird für mindestens einen Patienten keine Analyse gefunden, wird der gesamte Mehrpatienten-Load nicht veröffentlicht, ein vorhandener Cache bleibt unverändert und die API antwortet fachlich erfolgreich mit `status: "not_loaded"` sowie einer beschreibenden Warnung. Doppelte Patientenangaben sind ungültig. Sobald die UI Analysen darstellen kann, muss sie Patient und Analyse gemeinsam auswählen; mehrere Analysen desselben Patienten in einem Load bleiben zunächst außerhalb des API-Vertrags, werden vom Rohdatenmodell aber nicht grundsätzlich ausgeschlossen. Version 1 lädt ausschließlich SNVs.
   - Data scope: Der Leser folgt `patients → samples → sequences → seq_ana_maps → analyses → analysis_specific_variants → variants → simple_variants` sowie `analysis_specific_variants → annotation_maps → annotations`. Geladen werden alle festen SNV-Spalten, alle zugeordneten Annotationen und alle im Ladepfad verfügbaren Datenbank-IDs. `analysis_specific_variants.id` bildet die ursprüngliche Vorkommensgrenze. Tool-, Pipeline-, Referenzgenom- und Analysemetadaten liegen nicht im heißen Filterobjekt; ihre relevanten IDs bleiben für Herkunft und Rückabbildung erhalten. Annotationen werden roh und verlustfrei als Datenbank-Strings einschließlich `annotation_id` übernommen; ursprüngliche Typen können aus der Datenbank allein nicht allgemein rekonstruiert werden.
   - Query boundary: Patienten- und Analyseauflösung, SNV-Vorkommen mit intrinsischen Variantendaten sowie Annotationen werden gestuft geladen. Dadurch werden Annotationen nicht durch einen einzigen großen Join in jede Variantenzeile vervielfacht. Die konkrete Parametrisierung, Batchgröße und Indexnutzung gehören zur Implementierung und Performance-Verifikation.
+  - Implementation: Die Spezifikation ist im gemeinsamen Transportvertrag, dem parameterisierten MolgenDB-Reader und dem REST-Vertrag umgesetzt. `analyses[0]` wird explizit durch `ORDER BY analyses.id` bestimmt. Erfolgreiche Antworten melden die gewählte Analyse-ID; bei mindestens einer fehlenden Analyse wird atomar `not_loaded` zurückgegeben.
+  - Verification: Reader-, Plugin- und API-Tests decken mehrere Patienten, stabile Auswahl, doppelte Patienten, fehlende Analyse, beschreibende Warnungen und unveränderten Alt-Cache ab.
   - Completion criteria: Eingabe, Analyseauswahl, Fehlerverhalten, Atomarität, Tabellenpfad, Caller-Grenze, Datenumfang, Identitäten, Vorkommensgrenze, Annotationsrepräsentation und Abfragegrenzen sind eindeutig spezifiziert; die Regeln widersprechen weder dem Live-Schema noch dem aktuellen Uploadpfad.
-  - Resolution: Vom Projektinhaber am 2026-07-27 fachlich bestätigt.
+  - Reopened: Die ursprüngliche Spezifikation wurde vom Projektinhaber am 2026-07-27 fachlich bestätigt und am 2026-07-29 wegen des ausdrücklich als temporär gekennzeichneten `analyses[0]`-Workarounds sowie des geänderten Verhaltens bei fehlender Analyse wieder geöffnet.
 
 - `EZF-EFI-T-003` **Dynamisches SNV-Rohdatenmodell definieren**
   - Type: Task.
@@ -76,7 +82,7 @@ document position and order do not determine lifecycle or hierarchy.
 
 - `EZF-EFI-T-004` **SNV-Rohdaten aus MolgenDB extrahieren**
   - Type: Task.
-  - Status: Open.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-S-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -85,11 +91,13 @@ document position and order do not determine lifecycle or hierarchy.
   - Dependencies: `EZF-EFI-T-002`, `EZF-EFI-T-003`.
   - Goal: Die spezifizierten SNV-Rohdaten einschließlich dynamischer Annotationen für die ausgewählten Patienten aus MolgenDB extrahieren und in das interne Modell überführen.
   - Context: Die Implementierung soll die bestehende Rust-Schichtung des MolgenDB-Plugins fortführen: typisierte Protokoll- und Request-Auswahl, Dispatch des neuen Ladefalls in `LoadResponse`, eigener Data-Access-Reader, interne DB-Modelle und Rückgabe über ein geeignetes Repository beziehungsweise eine geeignete Response. Die genaue Grenze zwischen MolgenDB-Plugin, VariantFilter-Plugin und API-Orchestrierung wird gemeinsam mit `EZF-EFI-T-001` festgelegt.
+  - Implementation: `SnvReader` führt einen ausschließlich lesenden, über einen JSON-Parameter gebundenen SQL-Vertrag aus. Er wählt Analysen stabil, lädt die vollständigen SNV- und Annotationsbeziehungen und normalisiert das Ergebnis in die ID-basierten Collections des Rohdatenmodells. Als begrenzte Abweichung liegt der zusammengehörige SQL-Vertrag direkt beim Reader, weil für diesen Change keine zusätzliche SQL-Asset-Datei freigegeben war; Schema und bestehende SQL-Assets bleiben unverändert.
+  - Verification: Sieben MolgenDB-Reader-Tests prüfen Auswahl, Mehrpatienten-Daten, Identitäten, Annotationen, Hash-Konvertierung und Fehlerfälle. Im vollständigen Standardprofil wurden 135 von 163 Reader-Zeilen abgedeckt (82,82 Prozent).
   - Completion criteria: Datenbankabfragen sind ausschließlich lesend und parametrisiert; das bestehende MolgenDB-Schema bleibt unverändert und die Änderung enthält weder Migrationen noch DDL; Patienten- und Analysegrenzen werden eingehalten; alle spezifizierten Varianten-, Zuordnungs- und Annotationsdaten einschließlich ihrer IDs werden vollständig gemappt; die Implementierung verwendet die bestehenden Rust-Muster für Connector, Lesetransaktion, Fehlerabbildung und Plugin-Dispatch oder dokumentiert eine notwendige begrenzte Abweichung; Fehler behalten ihre technische Ursache und werden an der Plugin-Grenze angemessen übersetzt; repräsentative Integrationstests bestätigen Varianten-, Vorkommens-, Patienten-, ID- und Annotationszahlen.
 
 - `EZF-EFI-T-005` **Atomaren benutzerisolierten Load-Cache implementieren**
   - Type: Task.
-  - Status: Open.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-S-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -97,11 +105,13 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-T-003`.
   - Goal: Einen In-Memory-Cache mit genau einem aktuellen, vollständig einem Benutzer zugeordneten Load bereitstellen.
+  - Implementation: `SnvCacheStore` definiert Begin, Publish, Abort, Read und Clear unabhängig von der Speicherform. `InMemorySnvCache` hält genau einen veröffentlichten Datensatz pro opaque Session-Schlüssel, erhöht Generationen nur bei erfolgreicher Veröffentlichung und weist unbekannte, fremde oder überholte Tickets zurück. Die Größe ist zunächst unbegrenzt; der serialisierte Footprint wird vor Veröffentlichung ermittelt und zurückgegeben.
+  - Verification: Cache- und Plugin-Tests prüfen Generationen, abgebrochene Versuche, Stale-Load-Schutz, Session-Isolation, atomare Rohdaten-/Map-Veröffentlichung und Reset. Das vollständige Profil erreichte 87,25 Prozent für den VariantFilter-Kern und 97,89 Prozent für die dynamische Plugin-Grenze.
   - Completion criteria: Der Cache speichert Benutzer-ID, Load-ID oder Generation, Patientenliste, `raw_data`, die daraus erzeugte `variant_map` und Metadaten; `raw_data` ist autoritativ und die Map ein abgeleiteter Filterindex; ein neuer gemeinsamer Cache-Stand wird erst nach vollständig erfolgreichem Load und erfolgreicher Map-Erzeugung veröffentlicht; fehlgeschlagene Loads oder Transformationen lassen den bestehenden Cache unverändert; ältere Loads überschreiben keinen neueren Stand; User-Isolation wird an jeder Lese- und Schreibgrenze durchgesetzt; Rohdaten und Map werden nicht unabhängig voneinander aktualisiert; eine optionale Größenbegrenzung kann vor Veröffentlichung geprüft werden.
 
 - `EZF-EFI-T-006` **SNV-Load über die REST-API bereitstellen**
   - Type: Task.
-  - Status: Open.
+  - Status: Awaiting confirmation.
   - Parent: `EZF-EFI-S-001`.
   - Required for parent: Yes.
   - Created: 2026-07-27.
@@ -109,6 +119,8 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-T-001`, `EZF-EFI-T-004`, `EZF-EFI-T-005`.
   - Goal: Den vollständigen patientenbezogenen SNV-Load über einen Backend-Endpunkt auslösen und seinen erfolgreichen Cache-Stand beschreiben.
+  - Implementation: `POST /loadSnvData` validiert eine Liste eindeutiger Patienten-IDs, verwendet im Login-Modus den gehashten Session-Schlüssel und die verifizierte Benutzer-ID und liefert Status, Load-ID, Generation, Patienten-/Analyseauswahl, Variantenzahl, Annotationsnamen, serialisierte Cache-Größe, End-to-End-Laufzeit und beschreibende Warnungen. Fehlende Analysen sind ein `200 OK` mit `status: "not_loaded"`; technische Fehler bleiben Serverfehler.
+  - Verification: Sechs API-Orchestrierungstests laufen sowohl mit `login_required` als auch separat mit `no_login_required`. Der relevante Orchestrierungsbereich erreichte in beiden Modi 60 von 60 Zeilen; Requestvalidierung, atomarer Non-Load, erfolgreiche Publikation, technischer Abort, Session-Schlüssel und Laufzeit sind abgedeckt.
   - Completion criteria: Die Anfrage enthält die spezifizierte Patientenauswahl; die bestehende Benutzeridentität wird an das Plugin weitergereicht; die Antwort enthält Load-ID, Patientenanzahl, Variantenanzahl, vorhandene Annotationsschlüssel, Laufzeit und geschätzte Cache-Größe; API-Integrationstests decken erfolgreiche, fehlerhafte und überholte Loads sowie Benutzerisolation ab.
 
 - `EZF-EFI-S-002` **Gecachte SNVs filtern und tabellarisch bereitstellen**
@@ -270,3 +282,16 @@ document position and order do not determine lifecycle or hierarchy.
   - Context: Der Loader ist ausschließlich für lokale Testdaten vorgesehen. Er validiert zunächst alle ausgewählten JSON-Dateien, erzeugt anschließend einen atomaren und idempotenten SQL-Import und verwendet einen technischen Fixture-Benutzer für die verpflichtenden `created_by`-Beziehungen. Die vorhandene Upload-Implementierung aus `molgendb-v2` dient nur als Referenz für Tabellenabbildung und Wertkonvertierung. Am 2026-07-28 wurden Erst- und Wiederholungsimport aller vier JSON-Fixtures einschließlich Edge Cases erfolgreich gegen `ezf-dev-db-1` ausgeführt. Beide Läufe ergaben unverändert vier Fixture-Patienten, vier Analysen, zwölf intrinsische SNVs, fünfzehn SNV-Vorkommen, achtzehn Vorkommen insgesamt, 277 Annotationszuordnungen sowie je ein Fusions-, CNV- und Biomarker-Vorkommen; die gemeinsame Variante blieb zwei Patienten und die Multi-Caller-Variante zwei Caller-Vorkommen zugeordnet.
   - Completion criteria: Eine einzelne JSON-Datei oder alle JSON-Dateien eines Ordners können in deterministischer Reihenfolge geladen werden; der Import benötigt weder laufende MolgenDB-API noch API-Key; Patienten, Analysen, Sequenzen, Caller, SNVs, CNVs, Fusionen, Biomarker und dynamische Annotationen werden mit ihren Beziehungen angelegt; vorhandene natürliche Datensätze und Zuordnungen werden ohne Duplikate wiederverwendet; alle normalen Fixtures werden innerhalb einer Transaktion geladen und bei Fehler vollständig zurückgerollt; der optionale Edge-Case-SQL-Datensatz bleibt anwendbar; lokale Validierung kann ohne Datenbankzugriff ausgeführt werden; automatisierte isolierte Tests bestehen; ein Erstimport und ein identischer Wiederholungsimport gegen eine frisch aufgesetzte lokale Testdatenbank bestätigen die erwarteten Tabellen- und Beziehungszahlen.
   - Resolution: Vom Projektinhaber am 2026-07-28 nach erfolgreichem Erst- und Wiederholungsimport sowie vollständiger automatisierter Verifikation bestätigt.
+
+- `EZF-EFI-T-013` **Explizite Analyseauswahl in UI und API bereitstellen**
+  - Type: Task.
+  - Status: Open.
+  - Parent: `EZF-EFI-S-001`.
+  - Required for parent: No.
+  - Created: 2026-07-29.
+  - Area: UserApi / UI / VariantFilter.
+  - Priority: Wichtig.
+  - Dependencies: `EZF-EFI-T-006`.
+  - Goal: Den ausdrücklich temporären `analyses[0]`-Workaround durch eine bewusste Auswahl einer zum Patienten gehörenden Analyse ersetzen.
+  - Context: Die erste SNV-Load-API erhält nur Patienten-IDs, weil die UI Analysen noch nicht kennt. Sie wählt deshalb technisch stabil `analyses[0]` und weist diesen Workaround einschließlich der gewählten Analyse-ID in jeder erfolgreichen Antwort aus.
+  - Completion criteria: Die UI kann die verfügbaren Analysen eines Patienten abrufen und darstellen; sie übermittelt Patient und gewählte Analyse gemeinsam; das Backend weist Analysen zurück, die nicht über `samples → sequences → seq_ana_maps` zum Patienten gehören; die automatische Auswahl und ihre Workaround-Warnung werden entfernt; API-, Zuordnungs- und UI-Tests decken erfolgreiche sowie ungültige Auswahlfälle ab.

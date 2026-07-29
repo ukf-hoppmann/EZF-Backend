@@ -1,0 +1,171 @@
+//! Atomic session-scoped publication of validated SNV datasets.
+
+use crate::Domain::SnvDataset;
+use crate::Application::load::SnvLoadTicket;
+use chrono::{NaiveDateTime, Utc};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard},
+};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnvCacheEntry {
+    pub session_key: String,
+    pub user_id: String,
+    pub load_id: Uuid,
+    pub generation: u64,
+    pub patient_ids: Vec<Uuid>,
+    pub dataset: SnvDataset,
+    pub created_at: NaiveDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnvCacheError {
+    Poisoned,
+    UnknownLoad,
+    StaleLoad,
+    OwnerMismatch,
+}
+
+impl std::fmt::Display for SnvCacheError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Poisoned => "SNV cache lock is poisoned",
+            Self::UnknownLoad => "SNV load ticket is unknown",
+            Self::StaleLoad => "SNV load ticket is stale",
+            Self::OwnerMismatch => "SNV load ticket does not match its session owner",
+        })
+    }
+}
+
+impl std::error::Error for SnvCacheError {}
+
+pub trait SnvCacheStore: Send + Sync {
+    fn begin_load(
+        &self,
+        session_key: &str,
+        user_id: &str,
+        patient_ids: Vec<Uuid>,
+    ) -> Result<SnvLoadTicket, SnvCacheError>;
+
+    fn publish(
+        &self,
+        ticket: SnvLoadTicket,
+        patient_ids: Vec<Uuid>,
+        dataset: SnvDataset,
+    ) -> Result<SnvCacheEntry, SnvCacheError>;
+
+    fn abort_load(&self, ticket: &SnvLoadTicket) -> Result<(), SnvCacheError>;
+
+    fn current(&self, session_key: &str) -> Result<Option<SnvCacheEntry>, SnvCacheError>;
+
+    fn clear(&self, session_key: &str) -> Result<(), SnvCacheError>;
+}
+
+#[derive(Debug, Default)]
+struct SessionState {
+    latest_attempt: u64,
+    generation: u64,
+    active_ticket: Option<SnvLoadTicket>,
+    current: Option<SnvCacheEntry>,
+}
+
+#[derive(Debug, Default)]
+pub struct InMemorySnvCache {
+    sessions: Mutex<HashMap<String, SessionState>>,
+}
+
+impl InMemorySnvCache {
+    fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, SessionState>>, SnvCacheError> {
+        self.sessions.lock().map_err(|_| SnvCacheError::Poisoned)
+    }
+}
+
+impl SnvCacheStore for InMemorySnvCache {
+    fn begin_load(
+        &self,
+        session_key: &str,
+        user_id: &str,
+        patient_ids: Vec<Uuid>,
+    ) -> Result<SnvLoadTicket, SnvCacheError> {
+        let mut sessions = self.lock()?;
+        let state = sessions.entry(session_key.to_owned()).or_default();
+        state.latest_attempt = state.latest_attempt.saturating_add(1);
+        let ticket = SnvLoadTicket {
+            session_key: session_key.to_owned(),
+            user_id: user_id.to_owned(),
+            patient_ids,
+            load_id: Uuid::new_v4(),
+            attempt: state.latest_attempt,
+        };
+        state.active_ticket = Some(ticket.clone());
+        Ok(ticket)
+    }
+
+    fn publish(
+        &self,
+        ticket: SnvLoadTicket,
+        patient_ids: Vec<Uuid>,
+        dataset: SnvDataset,
+    ) -> Result<SnvCacheEntry, SnvCacheError> {
+        let mut sessions = self.lock()?;
+        let state = sessions
+            .get_mut(&ticket.session_key)
+            .ok_or(SnvCacheError::UnknownLoad)?;
+        let Some(active) = state.active_ticket.as_ref() else {
+            return if ticket.attempt < state.latest_attempt {
+                Err(SnvCacheError::StaleLoad)
+            } else {
+                Err(SnvCacheError::UnknownLoad)
+            };
+        };
+        if active.user_id != ticket.user_id || active.session_key != ticket.session_key {
+            return Err(SnvCacheError::OwnerMismatch);
+        }
+        if active.attempt != ticket.attempt || active.load_id != ticket.load_id {
+            return Err(SnvCacheError::StaleLoad);
+        }
+
+        state.generation = state.generation.saturating_add(1);
+        let entry = SnvCacheEntry {
+            session_key: ticket.session_key,
+            user_id: ticket.user_id,
+            load_id: ticket.load_id,
+            generation: state.generation,
+            patient_ids,
+            dataset,
+            created_at: Utc::now().naive_utc(),
+        };
+        state.current = Some(entry.clone());
+        state.active_ticket = None;
+        Ok(entry)
+    }
+
+    fn abort_load(&self, ticket: &SnvLoadTicket) -> Result<(), SnvCacheError> {
+        let mut sessions = self.lock()?;
+        let state = sessions
+            .get_mut(&ticket.session_key)
+            .ok_or(SnvCacheError::UnknownLoad)?;
+        if state
+            .active_ticket
+            .as_ref()
+            .is_some_and(|active| active.load_id == ticket.load_id && active.attempt == ticket.attempt)
+        {
+            state.active_ticket = None;
+        }
+        Ok(())
+    }
+
+    fn current(&self, session_key: &str) -> Result<Option<SnvCacheEntry>, SnvCacheError> {
+        Ok(self
+            .lock()?
+            .get(session_key)
+            .and_then(|state| state.current.clone()))
+    }
+
+    fn clear(&self, session_key: &str) -> Result<(), SnvCacheError> {
+        self.lock()?.remove(session_key);
+        Ok(())
+    }
+}

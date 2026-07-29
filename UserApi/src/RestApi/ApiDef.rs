@@ -101,6 +101,8 @@ use rocket::http::{ Cookie, SameSite };
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
+use crate::RestApi::SnvLoad::SnvLoadRequest;
+use Entities::Data::SnvLoad::SnvLoadResponse;
 
 #[derive(Clone, rocket::form::FromForm, JsonSchema)]
 pub struct OidcConfig {
@@ -211,6 +213,38 @@ pub fn all_options() {}
 #[get("/version")]
 pub fn getVersion() -> Result<String, NetworkResponse> {
     handlers::read_backend_version()
+}
+
+#[cfg(feature = "login_required")]
+#[allow(non_snake_case)]
+#[openapi(skip = true)]
+#[post("/loadSnvData", format = "json", data = "<request>")]
+pub fn loadSnvData(
+    token: Result<&AuthenticateToken, AuthError>,
+    request: Json<SnvLoadRequest>,
+) -> Result<Json<SnvLoadResponse>, NetworkResponse> {
+    let user = token.map_err(|error| NetworkResponse::Unauthorized(format!("{error:?}")))?;
+    crate::RestApi::LogAuthorizedUser("loadSnvData", user);
+    let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
+    crate::ApiHelper::SnvLoad::load_snvs(&user.session_key, &user.user_id, &patient_ids)
+        .map(Json)
+        .map_err(NetworkResponse::InternalServerError)
+}
+
+#[cfg(feature = "no_login_required")]
+#[allow(non_snake_case)]
+#[openapi(skip = true)]
+#[post("/loadSnvData", format = "json", data = "<request>")]
+pub fn loadSnvData(
+    request: Json<SnvLoadRequest>,
+) -> Result<Json<SnvLoadResponse>, NetworkResponse> {
+    let user_id = crate::RestApi::auth::system_user_id();
+    let session_key =
+        crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
+    let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
+    crate::ApiHelper::SnvLoad::load_snvs(&session_key, &user_id, &patient_ids)
+        .map(Json)
+        .map_err(NetworkResponse::InternalServerError)
 }
 
 #[cfg(feature = "login_required")]

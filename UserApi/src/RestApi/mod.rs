@@ -32,6 +32,7 @@ pub(crate) mod auth;
 pub(crate) mod handlers;
 pub(crate) mod query;
 pub(crate) mod response;
+pub mod SnvLoad;
 
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
