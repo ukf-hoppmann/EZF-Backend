@@ -109,7 +109,7 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-T-001`, `EZF-EFI-T-004`, `EZF-EFI-T-005`.
   - Goal: Den vollständigen patientenbezogenen SNV-Load über einen Backend-Endpunkt auslösen und seinen erfolgreichen Cache-Stand beschreiben.
-  - Completion criteria: Die Anfrage enthält die spezifizierte Patientenauswahl; die bestehende Benutzeridentität wird an das Plugin weitergereicht; die Antwort enthält Load-ID, Patientenanzahl, Variantenanzahl, vorhandene Annotationsschlüssel, Laufzeit und geschätzte Cache-Größe; API-Integrationstests decken erfolgreiche, fehlerhafte und überholte Loads sowie Benutzerisolation ab.
+  - Completion criteria: Die Anfrage enthält die spezifizierte Patientenauswahl; die bestehende Benutzeridentität wird an das Plugin weitergereicht; die Antwort enthält Load-ID, Patientenanzahl, Variantenanzahl, vorhandene Annotationsschlüssel, Laufzeit und geschätzte Cache-Größe; der Endpunkt ist bei aktiviertem Swagger-Feature in der OpenAPI-Beschreibung sichtbar; Request-Schema, Parameter, Erfolgsantwort und Fehlerantworten sind in der Swagger-UI verständlich dargestellt und über „Try it out“ aufrufbar; API-Integrationstests decken erfolgreiche, fehlerhafte und überholte Loads sowie Benutzerisolation ab; ein OpenAPI-/Swagger-Test prüft die veröffentlichte Endpunktbeschreibung.
 
 - `EZF-EFI-S-002` **Gecachte SNVs filtern und tabellarisch bereitstellen**
   - Type: Story.
