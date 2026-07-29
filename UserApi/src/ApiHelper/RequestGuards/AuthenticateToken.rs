@@ -23,6 +23,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct AuthenticateToken {
     pub user_id: String,
+    pub session_key: String,
     pub username: String,
     pub given_name: String,
     pub family_name: String,
@@ -91,6 +92,7 @@ fn build_authenticate_token(
     jwt: TokenData<HashMap<String, Value>>,
     token: String,
     groups: Vec<String>,
+    session_token: &str,
     main_config: &MainConfig
 ) -> AuthenticateToken {
     let user_id = AuthenticateTokenFactory::GetUserIdentifier(&jwt, &main_config.oiuserkeys);
@@ -112,6 +114,7 @@ fn build_authenticate_token(
 
     AuthenticateToken {
         user_id,
+        session_key: crate::ApiHelper::SnvLoad::session_cache_key(session_token),
         username,
         given_name,
         family_name,
@@ -140,7 +143,13 @@ async fn authenticate_user_from_request<'r>(
 
     match validate_session(&session_token, main_config) {
         Ok((jwt, token, groups)) => {
-            return Ok(build_authenticate_token(jwt, token, groups, main_config));
+            return Ok(build_authenticate_token(
+                jwt,
+                token,
+                groups,
+                &session_token,
+                main_config,
+            ));
         }
         Err(AuthError::TokenExpired) => {
             // Continue with the server-side refresh flow.
@@ -161,7 +170,13 @@ async fn authenticate_user_from_request<'r>(
 
     match validate_session(&session_token, main_config) {
         Ok((jwt, token, groups)) => {
-            Ok(build_authenticate_token(jwt, token, groups, main_config))
+            Ok(build_authenticate_token(
+                jwt,
+                token,
+                groups,
+                &session_token,
+                main_config,
+            ))
         }
         Err(error) => {
             AuthenticateTokenFactory::Logout(request.cookies());

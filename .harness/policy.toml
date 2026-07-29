@@ -8,12 +8,12 @@ uid = 10001
 gid = 10001
 warning_seconds = 30
 heartbeat_seconds = 30
-timeout_seconds = 900
-memory_bytes = 2147483648
+timeout_seconds = 1800
+memory_bytes = 8589934592
 cpus = 2.0
 pids_limit = 256
-workspace_bytes = 1073741824
-temp_bytes = 268435456
+workspace_bytes = 4294967296
+temp_bytes = 1073741824
 export_bytes = 134217728
 export_entries = 10000
 
@@ -109,9 +109,143 @@ external_services = false
 destructive = false
 filesystem_scope = "repository"
 
+[runners.molgen_snv_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "MolgenDB",
+  "--source-prefix",
+  "Plugins/Database/MolgenDB/src/DataAccess",
+  "--minimum-lines",
+  "70",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.variant_filter_plugin_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "VariantFilter",
+  "--features",
+  "dynamic_plugin",
+  "--source-prefix",
+  "Plugins/VariantFilter/src/lib.rs",
+  "--minimum-lines",
+  "75",
+  "--test-target",
+  "plugin_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.user_api_snv_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "UserApi",
+  "--features",
+  "swagger",
+  "--source-prefix",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "--line-start",
+  "43",
+  "--line-end",
+  "113",
+  "--minimum-lines",
+  "80",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.user_api_snv_no_login_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "UserApi",
+  "--no-default-features",
+  "--features",
+  "no_login_required,swagger",
+  "--source-prefix",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "--line-start",
+  "43",
+  "--line-end",
+  "113",
+  "--minimum-lines",
+  "80",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
 [profiles.default]
-runners = ["fixture_uploader", "variant_filter_rust"]
+runners = [
+  "fixture_uploader",
+  "variant_filter_rust",
+  "variant_filter_plugin_rust",
+  "molgen_snv_rust",
+  "user_api_snv_rust",
+  "user_api_snv_no_login_rust",
+]
 # test_resources = ["example"]
+standard = true
+
+[profiles.variant_plugin]
+runners = ["variant_filter_plugin_rust"]
+standard = true
+
+[profiles.user_api_snv]
+runners = ["user_api_snv_rust"]
+standard = true
+
+[profiles.user_api_snv_no_login]
+runners = ["user_api_snv_no_login_rust"]
 standard = true
 
 [selection]
@@ -127,4 +261,33 @@ targets = ["fixture_uploader"]
 name = "variant-filter-rust"
 source_paths = ["Plugins/VariantFilter/"]
 test_paths = ["Plugins/VariantFilter/"]
-targets = ["variant_filter_rust"]
+targets = ["variant_filter_rust", "variant_filter_plugin_rust"]
+
+[[selection.components]]
+name = "molgen-snv-rust"
+source_paths = [
+  "Entities/src/Data/SnvLoad.rs",
+  "Entities/src/Data/mod.rs",
+  "Entities/src/Interfaces/mod.rs",
+  "Plugins/Database/MolgenDB/src/DataAccess/SnvReader.rs",
+  "Plugins/Database/MolgenDB/src/DataAccess/mod.rs",
+  "Plugins/Database/MolgenDB/src/LoadResponse.rs",
+]
+test_paths = ["Plugins/Database/MolgenDB/tests/snv_load.rs"]
+targets = ["molgen_snv_rust"]
+
+[[selection.components]]
+name = "user-api-snv-rust"
+source_paths = [
+  "UserApi/Cargo.toml",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "UserApi/src/ApiHelper/ApiStartUp.rs",
+  "UserApi/src/ApiHelper/RequestGuards/AuthenticateManager.rs",
+  "UserApi/src/ApiHelper/RequestGuards/AuthenticateToken.rs",
+  "UserApi/src/ApiHelper/mod.rs",
+  "UserApi/src/RestApi/ApiDef.rs",
+  "UserApi/src/RestApi/SnvLoad.rs",
+  "UserApi/src/RestApi/mod.rs",
+]
+test_paths = ["UserApi/src/Tests/SnvLoadTests.rs"]
+targets = ["user_api_snv_rust", "user_api_snv_no_login_rust"]

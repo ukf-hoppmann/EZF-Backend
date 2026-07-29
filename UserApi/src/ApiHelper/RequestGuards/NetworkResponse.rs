@@ -29,9 +29,10 @@
 /// ```
 use rocket::response::Responder;
 use rocket_okapi::{
-    okapi::openapi3::Responses,
+    okapi::openapi3::{RefOr, Responses},
     r#gen::OpenApiGenerator,
     response::OpenApiResponderInner,
+    util::add_schema_response,
 };
 
 #[derive(Clone, Responder, Debug)]
@@ -49,7 +50,33 @@ pub enum NetworkResponse {
 }
 
 impl OpenApiResponderInner for NetworkResponse {
-    fn responses(_gen: &mut OpenApiGenerator) -> rocket_okapi::Result<Responses> {
-        Ok(Responses::default())
+    fn responses(generator: &mut OpenApiGenerator) -> rocket_okapi::Result<Responses> {
+        let mut responses = Responses::default();
+        let text_schema = generator.json_schema::<String>();
+        for (status, description) in [
+            (200, "Successful request"),
+            (201, "Resource created"),
+            (400, "Invalid request"),
+            (401, "Authentication required or failed"),
+            (402, "Payment required"),
+            (403, "Authenticated user is not authorized"),
+            (404, "Resource not found"),
+            (407, "Proxy authentication required"),
+            (409, "Request conflicts with current state"),
+            (500, "Internal server error"),
+        ] {
+            add_schema_response(
+                &mut responses,
+                status,
+                "text/plain",
+                text_schema.clone(),
+            )?;
+            if let Some(RefOr::Object(response)) =
+                responses.responses.get_mut(&status.to_string())
+            {
+                response.description = description.to_owned();
+            }
+        }
+        Ok(responses)
     }
 }
