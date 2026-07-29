@@ -64,21 +64,3 @@ pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken)
         &[&format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name)]
     );
 }
-
-#[cfg(feature = "login_required")]
-#[allow(non_snake_case)]
-pub(crate) fn LogNotAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
-    Common::Logging::Logger::Log::Dump(
-        "User identifier {} for api function '{}' not determined ...",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", user.user_id), function]
-    );
-
-    Common::Logging::Logger::Log::Dump(
-        "Not authorized for user {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Warn,
-        &[&format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name)]
-    );
-}

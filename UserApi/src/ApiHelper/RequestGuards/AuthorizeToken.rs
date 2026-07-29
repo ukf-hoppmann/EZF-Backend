@@ -204,8 +204,6 @@ fn parse_query_parameters(uri: &str) -> HashMap<String, String> {
         };
         insert_query_pair(&mut queries, outer_key, outer_value);
 
-        // Several legacy endpoints wrap their actual query in a single encoded
-        // `query` parameter. Parse that form as well without assuming it is present.
         let decoded_value = decode_query_component(outer_value);
         for nested_part in decoded_value.split('&').filter(|part| !part.is_empty()) {
             if let Some((nested_key, nested_value)) = nested_part.split_once('=') {
@@ -226,11 +224,30 @@ fn authorization_scope(method: rocket::http::Method) -> AuthScope {
     }
 }
 
+fn auth_error_response(error: AuthError) -> (Status, NetworkResponse) {
+    match error {
+        AuthError::Forbidden =>
+            (Status::Forbidden, NetworkResponse::Forbidden("Access denied".to_string())),
+        AuthError::MissingToken | AuthError::InvalidToken | AuthError::TokenExpired =>
+            (
+                Status::Unauthorized,
+                NetworkResponse::Unauthorized("Authentication failed".to_string()),
+            ),
+        AuthError::KeycloakError | AuthError::OtherError(_) =>
+            (
+                Status::PreconditionFailed,
+                NetworkResponse::Unauthorized(
+                    "Authorization service validation failed".to_string()
+                ),
+            ),
+    }
+}
+
 fn resource_path(uri: &str, base_url_extension: Option<&str>) -> String {
     let path = uri
         .split_once('?')
-        .map(|(path, _)| path)
-        .unwrap_or(uri);
+        .map(|(path, _)| path.trim_end_matches('/'))
+        .unwrap_or(uri.trim_end_matches('/'));
     let normalized_path = path.to_ascii_lowercase();
     let base = base_url_extension
         .unwrap_or_default()
@@ -364,11 +381,15 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let user = match request.guard::<&AuthenticateToken>().await {
             Outcome::Success(user) => user,
-            Outcome::Error((status, error)) => {
-                return Outcome::Error((
-                    status,
-                    NetworkResponse::Unauthorized(format!("{error:?}")),
-                ));
+            Outcome::Error((_status, error)) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authentication guard rejected resource {}: {:?}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[&resource, &format!("{:?}", error)]
+                );
+                let (status, response) = auth_error_response(error);
+                return Outcome::Error((status, response));
             }
             Outcome::Forward(status) => {
                 return Outcome::Forward(status);
@@ -384,18 +405,40 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
                     "Authorization denied for user {} on resource {}.",
                     Common::Logging::LogConstants::LOGGERDEF,
                     log::LevelFilter::Warn,
-                    &[&user.username, &resource]
+                    &[
+                        &format!(
+                            "\x1b[31m{} ({} {})\x1b[0m",
+                            user.username,
+                            user.given_name,
+                            user.family_name
+                        ),
+                        &resource,
+                    ]
                 );
                 Outcome::Error((
                     Status::Forbidden,
                     NetworkResponse::Forbidden("Access denied".to_string()),
                 ))
             }
-            Err(error) =>
-                Outcome::Error((
-                    Status::PreconditionFailed,
-                    NetworkResponse::Unauthorized(format!("{error:?}")),
-                )),
+            Err(error) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authorization check failed for user {} on resource {}: {:?}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[
+                        &format!(
+                            "\x1b[31m{} ({} {})\x1b[0m",
+                            user.username,
+                            user.given_name,
+                            user.family_name
+                        ),
+                        &resource,
+                        &format!("{:?}", error),
+                    ]
+                );
+                let (status, response) = auth_error_response(error);
+                Outcome::Error((status, response))
+            }
         }
     }
 }

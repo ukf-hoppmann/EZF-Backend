@@ -81,7 +81,7 @@ use crate::{
     RestApi::{ LogFromUx, handlers, query::QuerySearch },
 };
 #[cfg(feature = "login_required")]
-use crate::RestApi::auth::is_authorized;
+use crate::RestApi::auth::authenticated_user_id;
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
@@ -245,28 +245,27 @@ pub fn getLogout(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
-    let (authorized, _) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        let authorized = token?;
-        if
-            crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
-                cookies
-            )
-        {
-            Common::Logging::Logger::Log::Dump(
-                "Authorized user {} logged out successfully.",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[
-                    &format!(
-                        "\x1b[31m{} ({} {})\x1b[0m",
-                        authorized.user.username,
-                        authorized.user.given_name,
-                        authorized.user.family_name
-                    ),
-                ]
-            );
-        }
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    if
+        crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
+            cookies
+        )
+    {
+        Common::Logging::Logger::Log::Dump(
+            "Authorized user {} logged out successfully.",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Info,
+            &[
+                &format!(
+                    "\x1b[31m{} ({} {})\x1b[0m",
+                    authorized.user.username,
+                    authorized.user.given_name,
+                    authorized.user.family_name
+                ),
+            ]
+        );
     }
 
     Ok(())
@@ -392,7 +391,9 @@ pub async fn redirect(
 pub async fn isAuthenticated(
     token: Result<&AuthenticateToken, AuthError>
 ) -> Result<Json<bool>, NetworkResponse> {
-    let authenticated = token.map_err(|e| NetworkResponse::Unauthorized(format!("{:?}", e)))?;
+    let authenticated = token.map_err(|_| {
+        NetworkResponse::Unauthorized("Authentication failed".to_string())
+    })?;
     let result = if !authenticated.user_id.is_empty() {
         Ok(Json(true))
     } else {
@@ -421,12 +422,8 @@ pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_table_row_count(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_table_row_count(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -457,12 +454,8 @@ pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_patient_list(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_patient_list(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -494,12 +487,8 @@ pub fn getProcessListById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_process_list_by_id(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_process_list_by_id(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -531,12 +520,8 @@ pub fn getProcessById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_process_by_id(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_process_by_id(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -566,12 +551,8 @@ pub fn getFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_form_by_id(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_form_by_id(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -601,12 +582,8 @@ pub fn getRecursiveFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_recursive_form_by_id(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_recursive_form_by_id(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -639,12 +616,8 @@ pub fn getFieldExtension(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_field_extension(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_field_extension(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -676,12 +649,8 @@ pub fn getViewByProcessIdRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_view_by_process_id_row_count(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_view_by_process_id_row_count(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -713,12 +682,8 @@ pub fn getViewByProcessId(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::get_view_by_process_id(&user_id, query)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_view_by_process_id(&user_id, query)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -739,19 +704,16 @@ pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
-    let (permitted, _) = is_authorized(token.as_ref(), function_name!())?;
-    if permitted {
-        let authorized = token?;
-        let user_prefix = format!(
-            "\x1b[31m{} ({} {})\x1b[0m",
-            authorized.user.username,
-            authorized.user.given_name,
-            authorized.user.family_name
-        );
-        handlers::persist_log_from_ui(message, Some(user_prefix))
-    } else {
-        Ok(())
-    }
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    let user_prefix = format!(
+        "\x1b[31m{} ({} {})\x1b[0m",
+        authorized.user.username,
+        authorized.user.given_name,
+        authorized.user.family_name
+    );
+    handlers::persist_log_from_ui(message, Some(user_prefix))
 }
 
 #[cfg(feature = "no_login_required")]
@@ -769,12 +731,8 @@ pub fn persistProcessTemplate(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     template: Json<serde_json::Value>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::persist_process_template(&user_id, template)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::persist_process_template(&user_id, template)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -795,12 +753,8 @@ pub fn persistProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::persist_process_form(&user_id, process)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::persist_process_form(&user_id, process)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -821,12 +775,8 @@ pub fn persistRecursiveProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     process: Json<WrapupRecursiveProcess>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::persist_recursive_process_form(&user_id, process)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::persist_recursive_process_form(&user_id, process)
 }
 
 #[cfg(feature = "no_login_required")]
@@ -847,12 +797,8 @@ pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
-    if authorized {
-        handlers::persist_patient(&user_id, patient)
-    } else {
-        Ok(Json(None))
-    }
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::persist_patient(&user_id, patient)
 }
 
 #[cfg(feature = "no_login_required")]
