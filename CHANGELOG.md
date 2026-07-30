@@ -14,3 +14,5 @@
 - Added the `VariantFilter` dynamic plugin with an unlimited in-memory cache,
   session-local generations, stale-load protection, and session cleanup.
 - Added a read-only parameterized MolgenDB SNV reader without schema changes.
+- Fixed the MolgenDB SNV reader so library test builds compile the same
+  database hand-off as production builds.
