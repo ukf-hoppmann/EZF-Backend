@@ -134,6 +134,29 @@ external_services = false
 destructive = false
 filesystem_scope = "repository"
 
+[runners.molgen_snv_lib_compile_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "MolgenDB",
+  "--source-prefix",
+  "Plugins/Database/MolgenDB/src/DataAccess/SnvReader.rs",
+  "--minimum-lines",
+  "0",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
 [runners.variant_filter_plugin_rust]
 program = "python3"
 arguments = [
@@ -230,6 +253,7 @@ runners = [
   "variant_filter_rust",
   "variant_filter_plugin_rust",
   "molgen_snv_rust",
+  "molgen_snv_lib_compile_rust",
   "user_api_snv_rust",
   "user_api_snv_no_login_rust",
 ]
@@ -238,6 +262,10 @@ standard = true
 
 [profiles.variant_plugin]
 runners = ["variant_filter_plugin_rust"]
+standard = true
+
+[profiles.molgen_snv]
+runners = ["molgen_snv_rust", "molgen_snv_lib_compile_rust"]
 standard = true
 
 [profiles.user_api_snv]
@@ -274,7 +302,7 @@ source_paths = [
   "Plugins/Database/MolgenDB/src/LoadResponse.rs",
 ]
 test_paths = ["Plugins/Database/MolgenDB/tests/snv_load.rs"]
-targets = ["molgen_snv_rust"]
+targets = ["molgen_snv_rust", "molgen_snv_lib_compile_rust"]
 
 [[selection.components]]
 name = "user-api-snv-rust"

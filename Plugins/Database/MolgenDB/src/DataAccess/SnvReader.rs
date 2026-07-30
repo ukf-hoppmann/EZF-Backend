@@ -1,10 +1,7 @@
 //! Read-only extraction of one multi-patient SNV transport payload.
 
-#[cfg(not(test))]
 use Common::Database::{MsSqlWorker::fetchDataAsync, Odbc::OdbcSupportedType};
-#[cfg(not(test))]
 use Entities::Data::SnvLoad::{AnalysisSelection, SnvLoadReadResult};
-#[cfg(not(test))]
 use odbc::safe::AutocommitMode;
 use serde_json::{Map, Value};
 use std::{
@@ -13,22 +10,7 @@ use std::{
     fmt,
 };
 use uuid::Uuid;
-#[cfg(not(test))]
 use welds::{Client, WeldsError, WeldsModel};
-
-#[cfg(test)]
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-pub struct AnalysisSelection {
-    pub patient_id: Uuid,
-    pub analysis_id: Option<Uuid>,
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct SnvLoadReadResult {
-    pub raw_data: Option<Value>,
-    pub selections: Vec<AnalysisSelection>,
-}
 
 /// Parameterized statement for the first SNV load.
 ///
@@ -181,7 +163,16 @@ impl fmt::Display for SnvLoadReadError {
 
 impl Error for SnvLoadReadError {}
 
-#[cfg(not(test))]
+fn ensure_unique_patient_ids(patient_ids: &[Uuid]) -> Result<(), SnvLoadReadError> {
+    let mut seen = HashSet::new();
+    for patient_id in patient_ids {
+        if !seen.insert(*patient_id) {
+            return Err(SnvLoadReadError::DuplicatePatient(*patient_id));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "snvLoadJson")]
 struct SnvLoadJsonRow {
@@ -189,7 +180,6 @@ struct SnvLoadJsonRow {
     payload: String,
 }
 
-#[cfg(not(test))]
 impl OdbcSupportedType for SnvLoadJsonRow {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
@@ -210,12 +200,7 @@ pub fn resolve_analysis_selections(
     patient_ids: &[Uuid],
     analyses_by_patient: &[(Uuid, Vec<Uuid>)],
 ) -> Result<Vec<AnalysisSelection>, SnvLoadReadError> {
-    let mut seen = HashSet::new();
-    for patient_id in patient_ids {
-        if !seen.insert(*patient_id) {
-            return Err(SnvLoadReadError::DuplicatePatient(*patient_id));
-        }
-    }
+    ensure_unique_patient_ids(patient_ids)?;
 
     let analyses: HashMap<Uuid, Vec<Uuid>> = analyses_by_patient.iter().cloned().collect();
     patient_ids
@@ -382,19 +367,12 @@ pub fn normalize_snv_payload(payload: &str) -> Result<SnvLoadReadResult, SnvLoad
     })
 }
 
-#[cfg(not(test))]
 pub async fn read_snv_load(
     patient_ids: &[Uuid],
     connector: &dyn Client,
 ) -> Result<SnvLoadReadResult, WeldsError> {
-    let mut seen = HashSet::new();
-    for patient_id in patient_ids {
-        if !seen.insert(*patient_id) {
-            return Err(WeldsError::MigrationError(
-                SnvLoadReadError::DuplicatePatient(*patient_id).to_string(),
-            ));
-        }
-    }
+    ensure_unique_patient_ids(patient_ids)
+        .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
     let encoded = serde_json::to_string(patient_ids)
         .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
     let rows = fetchDataAsync::<SnvLoadJsonRow>(SNV_LOAD_SQL, &[&encoded], connector).await?;
