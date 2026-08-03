@@ -92,6 +92,20 @@ derived variant map. It is not the allocator or total process-memory usage.
 until the response is ready, including database read, validation, and cache
 publication.
 
+## Temporary cache inspection endpoint
+
+For Swagger-based integration testing, the current session cache can be read
+with `GET <baseUrlExtension>/getSnvCache`. The endpoint does not access the
+database and does not filter or transform the data. It returns the validated
+`raw_data` and the derived `variant_map` from the same published generation,
+together with its `load_id`, generation, patient IDs, and creation timestamp.
+
+In login mode the endpoint uses the authenticated session. In no-login mode it
+uses the development system-user cache. If the current session has no
+published dataset, it returns `404 Not Found`. This endpoint is temporary and
+is intended to be removed once the cache has been verified independently of
+the future filtered-data API.
+
 ## Missing analysis is a non-load result
 
 If at least one requested patient has no linked analysis, the complete

@@ -1,19 +1,17 @@
 //! Orchestration boundary for atomic session-scoped SNV loads.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use Entities::{
     Data::{
         Error::ErrorData,
         Result::ResultData,
         SnvLoad::{
-            AnalysisSelection, SnvLoadCommand, SnvLoadReadResult, SnvLoadResponse,
-            SnvLoadStatus, SnvLoadTicket, SnvLoadWarning, SnvLoadWarningCode,
+            AnalysisSelection, SnvCacheResponse, SnvLoadCommand, SnvLoadReadResult,
+            SnvLoadResponse, SnvLoadStatus, SnvLoadTicket, SnvLoadWarning, SnvLoadWarningCode,
         },
     },
-    Interfaces::{
-        KindOfDataAccessType, KindOfRepoType, KindOfUserFunction,
-    },
+    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use std::time::Instant;
 use uuid::Uuid;
@@ -119,18 +117,15 @@ fn result_payload(
         return Err("plugin response has no repository".into());
     }
     let repository = response.getRepository();
-    let encoded = repository.to_json(true).map_err(|error| error.to_string())?;
+    let encoded = repository
+        .to_json(true)
+        .map_err(|error| error.to_string())?;
     if repository.getType() == KindOfRepoType::ERRORREPO {
         let error = serde_json::from_str::<ErrorData>(&encoded)
             .map_err(|decode_error| decode_error.to_string())?;
-        return Err(
-            error
-                .detailedMessage
-                .unwrap_or(error.userMessage),
-        );
+        return Err(error.detailedMessage.unwrap_or(error.userMessage));
     }
-    let result =
-        serde_json::from_str::<ResultData>(&encoded).map_err(|error| error.to_string())?;
+    let result = serde_json::from_str::<ResultData>(&encoded).map_err(|error| error.to_string())?;
     Ok(result.result)
 }
 
@@ -182,6 +177,23 @@ impl PluginSnvLifecycle {
         .map_err(|error| error.to_string())?;
         let payload = result_payload(response)?;
         serde_json::from_str(&payload).map_err(|error| error.to_string())
+    }
+
+    pub fn current(session_key: &str, user_id: &str) -> Result<Option<SnvCacheResponse>, String> {
+        #[derive(serde::Serialize)]
+        struct CacheRequest<'a> {
+            session_key: &'a str,
+            user_id: &'a str,
+        }
+
+        Self::call(
+            user_id,
+            "GetSnvCache",
+            &CacheRequest {
+                session_key,
+                user_id,
+            },
+        )
     }
 }
 
@@ -254,4 +266,11 @@ pub fn clear_session_cache(session_key: &str) -> Result<(), String> {
 
 pub fn clear_session_cache_for_token(session_token: &str) -> Result<(), String> {
     clear_session_cache(&session_cache_key(session_token))
+}
+
+pub fn current_session_cache(
+    session_key: &str,
+    user_id: &str,
+) -> Result<Option<SnvCacheResponse>, String> {
+    PluginSnvLifecycle::current(session_key, user_id)
 }

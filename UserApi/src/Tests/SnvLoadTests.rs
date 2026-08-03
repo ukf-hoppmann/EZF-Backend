@@ -1,16 +1,14 @@
 use Entities::Data::SnvLoad::{
-    AnalysisSelection, SnvLoadCommand, SnvLoadReadResult, SnvLoadResponse,
+    AnalysisSelection, SnvCacheResponse, SnvLoadCommand, SnvLoadReadResult, SnvLoadResponse,
     SnvLoadStatus, SnvLoadTicket, SnvLoadWarningCode,
+};
+use UserApi::{
+    ApiHelper::SnvLoad::{SnvLoadLifecycle, SnvLoadSource, load_snvs_with, session_cache_key},
+    RestApi::SnvLoad::SnvLoadRequest,
 };
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
-};
-use UserApi::{
-    ApiHelper::SnvLoad::{
-        SnvLoadLifecycle, SnvLoadSource, load_snvs_with, session_cache_key,
-    },
-    RestApi::SnvLoad::SnvLoadRequest,
 };
 use uuid::Uuid;
 
@@ -99,7 +97,13 @@ fn request_accepts_multiple_distinct_patients() {
 
 #[test]
 fn request_rejects_empty_and_duplicate_patient_lists() {
-    assert!(SnvLoadRequest { patient_ids: vec![] }.validate().is_err());
+    assert!(
+        SnvLoadRequest {
+            patient_ids: vec![]
+        }
+        .validate()
+        .is_err()
+    );
     assert!(
         SnvLoadRequest {
             patient_ids: vec![Uuid::from_u128(1), Uuid::from_u128(1)],
@@ -145,7 +149,10 @@ fn missing_analysis_returns_not_loaded_and_aborts_without_publication() {
     assert!(response.load_id.is_none());
     assert!(response.generation.is_none());
     assert_eq!(response.warnings.len(), 1);
-    assert_eq!(response.warnings[0].code, SnvLoadWarningCode::NoAnalysisFound);
+    assert_eq!(
+        response.warnings[0].code,
+        SnvLoadWarningCode::NoAnalysisFound
+    );
     assert!(
         response.warnings[0]
             .message
@@ -217,8 +224,7 @@ fn session_cache_keys_are_stable_and_do_not_expose_the_session_token() {
 
 #[test]
 fn openapi_spec_documents_the_snv_load_contract() {
-    let specification =
-        rocket_okapi::openapi_get_spec![UserApi::RestApi::ApiDef::loadSnvData];
+    let specification = rocket_okapi::openapi_get_spec![UserApi::RestApi::ApiDef::loadSnvData];
     let document = serde_json::to_value(specification).unwrap();
     let operation = &document["paths"]["/loadSnvData"]["post"];
 
@@ -234,4 +240,35 @@ fn openapi_spec_documents_the_snv_load_contract() {
             "OpenAPI response {status} is missing"
         );
     }
+}
+
+#[test]
+fn cache_response_preserves_raw_data_and_variant_map() {
+    let response = SnvCacheResponse {
+        status: SnvLoadStatus::Loaded,
+        load_id: Uuid::from_u128(100),
+        generation: 2,
+        patient_ids: vec![Uuid::from_u128(1)],
+        created_at: "2026-08-03 12:00:00".to_owned(),
+        raw_data: serde_json::json!({"patients": {"1": {"id": "1"}}}),
+        variant_map: serde_json::json!({"by_variant": {"2": {"1": ["3"]}}}),
+    };
+
+    let document = serde_json::to_value(response).unwrap();
+    assert_eq!(document["status"], "loaded");
+    assert_eq!(document["generation"], 2);
+    assert!(document["raw_data"]["patients"].is_object());
+    assert!(document["variant_map"]["by_variant"].is_object());
+}
+
+#[test]
+fn openapi_spec_documents_the_temporary_cache_endpoint() {
+    let specification = rocket_okapi::openapi_get_spec![UserApi::RestApi::ApiDef::getSnvCache];
+    let document = serde_json::to_value(specification).unwrap();
+    let operation = &document["paths"]["/getSnvCache"]["get"];
+
+    assert_eq!(operation["tags"][0], "Genetic data");
+    assert!(operation["responses"].get("200").is_some());
+    assert!(operation["responses"].get("404").is_some());
+    assert!(operation["responses"].get("500").is_some());
 }

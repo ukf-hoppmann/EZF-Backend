@@ -77,3 +77,21 @@ pub struct SnvLoadResponse {
     pub duration_ms: u64,
     pub warnings: Vec<SnvLoadWarning>,
 }
+
+/// Temporary diagnostic response exposing the current session-scoped cache.
+///
+/// This contract is intentionally limited to the validated raw dataset and
+/// its derived variant map. It exists for Swagger-based integration testing
+/// and is not intended to become the long-term filtered-data API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SnvCacheResponse {
+    pub status: SnvLoadStatus,
+    #[schemars(with = "String")]
+    pub load_id: Uuid,
+    pub generation: u64,
+    #[schemars(with = "Vec<String>")]
+    pub patient_ids: Vec<Uuid>,
+    pub created_at: String,
+    pub raw_data: Value,
+    pub variant_map: Value,
+}

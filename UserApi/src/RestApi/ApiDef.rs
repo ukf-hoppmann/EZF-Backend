@@ -1,3 +1,7 @@
+#[cfg(feature = "login_required")]
+use crate::ApiHelper::RequestGuards::AuthError;
+#[cfg(feature = "login_required")]
+use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 /// API definition module for the EZF Backend REST API.
 ///
 /// This module defines all REST API endpoints for the EZF (Electronic Health Record) system,
@@ -65,44 +69,35 @@
 /// validation errors, or data access issues.
 #[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
+use crate::RestApi::SnvLoad::SnvLoadRequest;
 #[cfg(feature = "login_required")]
-use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
-#[cfg(feature = "login_required")]
-use crate::ApiHelper::RequestGuards::AuthError;
+use crate::RestApi::auth::is_authorized;
 use crate::{
     ApiHelper::{
         EntityWrapper::{
-            WrapupPatient::WrapupPatient,
-            WrapupProcess::WrapupProcess,
+            WrapupPatient::WrapupPatient, WrapupProcess::WrapupProcess,
             WrapupRecursiveProcess::WrapupRecursiveProcess,
         },
-        RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
+        RequestGuards::{NetworkResponse::NetworkResponse, Redirector::Redirector},
     },
-    RestApi::{ LogFromUx, handlers, query::QuerySearch },
+    RestApi::{LogFromUx, handlers, query::QuerySearch},
 };
-#[cfg(feature = "login_required")]
-use crate::RestApi::auth::is_authorized;
+use Entities::Data::SnvLoad::{SnvCacheResponse, SnvLoadResponse};
 use Entities::Data::{
-    Error::ErrorData,
-    FieldExtensions::FieldExtensions,
-    FormCore::Form,
-    PatientCore::PatientCore,
-    ProcessCore::Process,
-    ViewByProcessCore::ViewByPatient,
+    Error::ErrorData, FieldExtensions::FieldExtensions, FormCore::Form, PatientCore::PatientCore,
+    ProcessCore::Process, ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::MainSetup::MainConfigFactory;
-use rocket::{ get, options, post, serde::json::Json };
 #[cfg(feature = "login_required")]
 use base64::Engine;
 #[cfg(feature = "login_required")]
 use rand::TryRngCore;
-#[cfg(feature = "login_required")]
-use rocket::http::{ Cookie, SameSite };
 use rocket::form::FromForm;
+#[cfg(feature = "login_required")]
+use rocket::http::{Cookie, SameSite};
+use rocket::{get, options, post, serde::json::Json};
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
-use crate::RestApi::SnvLoad::SnvLoadRequest;
-use Entities::Data::SnvLoad::SnvLoadResponse;
 
 #[derive(Clone, rocket::form::FromForm, JsonSchema)]
 pub struct OidcConfig {
@@ -129,11 +124,9 @@ const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
 fn create_oidc_state() -> Result<String, NetworkResponse> {
     let mut bytes = [0u8; 32];
     let mut random = rand::rngs::OsRng;
-    random
-        .try_fill_bytes(&mut bytes)
-        .map_err(|error| {
-            NetworkResponse::InternalServerError(format!("Unable to create OAuth state: {error}"))
-        })?;
+    random.try_fill_bytes(&mut bytes).map_err(|error| {
+        NetworkResponse::InternalServerError(format!("Unable to create OAuth state: {error}"))
+    })?;
 
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
@@ -144,36 +137,38 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
         return false;
     }
 
-    left
-        .as_bytes()
+    left.as_bytes()
         .iter()
         .zip(right.as_bytes())
-        .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
+        .fold(0u8, |difference, (a, b)| difference | (a ^ b))
+        == 0
 }
 
 fn extract_function_name_from_test(function_name: &str) -> &str {
     const TEST_SUFFIX: &str = "Test";
-    function_name.strip_suffix(TEST_SUFFIX).unwrap_or(function_name)
+    function_name
+        .strip_suffix(TEST_SUFFIX)
+        .unwrap_or(function_name)
 }
 
 #[allow(non_snake_case)]
 fn redirectToApiCall(
     function_name: &str,
-    query: Option<QuerySearch>
+    query: Option<QuerySearch>,
 ) -> rocket::response::Redirect {
     let test_query = query.map(|value| value.testparams).unwrap_or_default();
     let main_config = MainConfigFactory::get_config();
-    let base_url_extension = main_config.baseUrlExtension.unwrap_or_else(|| "/".to_string());
+    let base_url_extension = main_config
+        .baseUrlExtension
+        .unwrap_or_else(|| "/".to_string());
     let encoded = urlencoding::encode(&test_query);
 
-    rocket::response::Redirect::to(
-        format!(
-            "{}/{}?query={}",
-            base_url_extension,
-            extract_function_name_from_test(function_name),
-            encoded
-        )
-    )
+    rocket::response::Redirect::to(format!(
+        "{}/{}?query={}",
+        base_url_extension,
+        extract_function_name_from_test(function_name),
+        encoded
+    ))
 }
 
 macro_rules! test_redirect_route_login {
@@ -235,6 +230,28 @@ pub fn loadSnvData(
         .map_err(NetworkResponse::InternalServerError)
 }
 
+#[cfg(feature = "login_required")]
+#[allow(non_snake_case)]
+/// Returns the current validated raw SNV dataset and derived map for the session.
+///
+/// This endpoint is temporary and intended only for Swagger-based integration
+/// testing. It does not query the database or filter the cached data.
+#[openapi(tag = "Genetic data")]
+#[get("/getSnvCache")]
+pub fn getSnvCache(
+    token: Result<&AuthenticateToken, AuthError>,
+) -> Result<Json<SnvCacheResponse>, NetworkResponse> {
+    let user = token.map_err(|error| NetworkResponse::Unauthorized(format!("{error:?}")))?;
+    crate::RestApi::LogAuthorizedUser("getSnvCache", user);
+    match crate::ApiHelper::SnvLoad::current_session_cache(&user.session_key, &user.user_id) {
+        Ok(Some(cache)) => Ok(Json(cache)),
+        Ok(None) => Err(NetworkResponse::NotFound(
+            "no SNV cache exists for the current session".to_owned(),
+        )),
+        Err(error) => Err(NetworkResponse::InternalServerError(error)),
+    }
+}
+
 #[cfg(feature = "no_login_required")]
 #[allow(non_snake_case)]
 /// Loads SNVs for one or more patients into the development system-user cache.
@@ -247,12 +264,28 @@ pub fn loadSnvData(
     request: Json<SnvLoadRequest>,
 ) -> Result<Json<SnvLoadResponse>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
-    let session_key =
-        crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
+    let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
     let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
     crate::ApiHelper::SnvLoad::load_snvs(&session_key, &user_id, &patient_ids)
         .map(Json)
         .map_err(NetworkResponse::InternalServerError)
+}
+
+#[cfg(feature = "no_login_required")]
+#[allow(non_snake_case)]
+/// Returns the current development system-user SNV cache.
+#[openapi(tag = "Genetic data")]
+#[get("/getSnvCache")]
+pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
+    let user_id = crate::RestApi::auth::system_user_id();
+    let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
+    match crate::ApiHelper::SnvLoad::current_session_cache(&session_key, &user_id) {
+        Ok(Some(cache)) => Ok(Json(cache)),
+        Ok(None) => Err(NetworkResponse::NotFound(
+            "no SNV cache exists for the development system user".to_owned(),
+        )),
+        Err(error) => Err(NetworkResponse::InternalServerError(error)),
+    }
 }
 
 #[cfg(feature = "login_required")]
@@ -274,10 +307,12 @@ pub fn getLoginUrl() -> Redirector {
 #[function_name::named]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
 ) -> Result<Json<String>, NetworkResponse> {
     let _ = crate::RestApi::auth::authenticated_user_id(token.as_ref(), function_name!())?;
-    Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
+    Ok(Json(
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string(),
+    ))
 }
 
 #[cfg(feature = "login_required")]
@@ -285,28 +320,24 @@ pub fn getLogoutUrl(
 #[get("/getlogout")]
 pub fn getLogout(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    cookies: &rocket::http::CookieJar<'_>
+    cookies: &rocket::http::CookieJar<'_>,
 ) -> Result<(), NetworkResponse> {
     let (authorized, _) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
         let authorized = token?;
-        if
-            crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
-                cookies
-            )
-        {
+        if crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
+            cookies,
+        ) {
             Common::Logging::Logger::Log::Dump(
                 "Authorized user {} logged out successfully.",
                 Common::Logging::LogConstants::LOGGERDEF,
                 log::LevelFilter::Info,
-                &[
-                    &format!(
-                        "\x1b[31m{} ({} {})\x1b[0m",
-                        authorized.user.username,
-                        authorized.user.given_name,
-                        authorized.user.family_name
-                    ),
-                ]
+                &[&format!(
+                    "\x1b[31m{} ({} {})\x1b[0m",
+                    authorized.user.username,
+                    authorized.user.given_name,
+                    authorized.user.family_name
+                )],
             );
         }
     }
@@ -324,7 +355,7 @@ pub fn logout() -> Redirector {
 #[get("/login")]
 pub(crate) async fn login(
     cfg: &rocket::State<OidcConfig>,
-    cookies: &rocket::http::CookieJar<'_>
+    cookies: &rocket::http::CookieJar<'_>,
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
     let state = create_oidc_state()?;
     let main_config = MainConfigFactory::get_config();
@@ -355,19 +386,18 @@ pub(crate) async fn login(
 pub async fn redirect(
     query: RedirectQuery,
     cfg: &rocket::State<OidcConfig>,
-    cookies: &rocket::http::CookieJar<'_>
+    cookies: &rocket::http::CookieJar<'_>,
 ) -> Result<Redirector, NetworkResponse> {
     if let Some(error) = query.error {
-        return Err(
-            NetworkResponse::BadRequest(
-                format!("Keycloak error: {}, description: {:?}", error, query.error_description)
-            )
-        );
+        return Err(NetworkResponse::BadRequest(format!(
+            "Keycloak error: {}, description: {:?}",
+            error, query.error_description
+        )));
     }
 
-    let returned_state = query.state.ok_or_else(|| {
-        NetworkResponse::BadRequest("Missing OAuth state".to_string())
-    })?;
+    let returned_state = query
+        .state
+        .ok_or_else(|| NetworkResponse::BadRequest("Missing OAuth state".to_string()))?;
 
     let expected_state = cookies
         .get_private(OIDC_STATE_COOKIE)
@@ -376,15 +406,21 @@ pub async fn redirect(
             NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_string())
         })?;
 
-    cookies.remove_private(Cookie::build(Cookie::new(OIDC_STATE_COOKIE, "")).path("/").build());
+    cookies.remove_private(
+        Cookie::build(Cookie::new(OIDC_STATE_COOKIE, ""))
+            .path("/")
+            .build(),
+    );
 
     if !constant_time_equal(&returned_state, &expected_state) {
-        return Err(NetworkResponse::Unauthorized("OAuth state validation failed".to_string()));
+        return Err(NetworkResponse::Unauthorized(
+            "OAuth state validation failed".to_string(),
+        ));
     }
 
     let code = query.code.ok_or_else(|| {
         NetworkResponse::BadRequest(
-            "Missing authorization code. Expected /redirect?code=...".to_string()
+            "Missing authorization code. Expected /redirect?code=...".to_string(),
         )
     })?;
 
@@ -399,15 +435,14 @@ pub async fn redirect(
         &cfg.client_id,
         &main_config.oiclientsecret,
         &main_config.oiredirectendpoint,
-        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
-    ).await?;
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str(),
+    )
+    .await?;
 
     if tokens.access_token.trim().is_empty() {
-        return Err(
-            NetworkResponse::Unauthorized(
-                "OIDC provider returned an empty access token".to_string()
-            )
-        );
+        return Err(NetworkResponse::Unauthorized(
+            "OIDC provider returned an empty access token".to_string(),
+        ));
     }
 
     let mut given_name = "<first name>".to_string();
@@ -432,13 +467,15 @@ pub async fn redirect(
 #[cfg(feature = "login_required")]
 #[get("/isAuthenticated")]
 pub async fn isAuthenticated(
-    token: Result<&AuthenticateToken, AuthError>
+    token: Result<&AuthenticateToken, AuthError>,
 ) -> Result<Json<bool>, NetworkResponse> {
     let authenticated = token.map_err(|e| NetworkResponse::Unauthorized(format!("{:?}", e)))?;
     let result = if !authenticated.user_id.is_empty() {
         Ok(Json(true))
     } else {
-        Err(NetworkResponse::Unauthorized("User is not authenticated".to_string()))
+        Err(NetworkResponse::Unauthorized(
+            "User is not authenticated".to_string(),
+        ))
     };
 
     result
@@ -461,7 +498,7 @@ test_redirect_route_no_login!(
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -497,7 +534,7 @@ test_redirect_route_no_login!(
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -511,7 +548,7 @@ pub fn getPatientList(
 #[openapi(skip = true)]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_patient_list(&user_id, query)
@@ -534,7 +571,7 @@ test_redirect_route_no_login!(
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -548,7 +585,7 @@ pub fn getProcessListById(
 #[openapi(skip = true)]
 #[get("/getProcessListById?<query..>")]
 pub fn getProcessListById(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_process_list_by_id(&user_id, query)
@@ -571,7 +608,7 @@ test_redirect_route_no_login!(
 #[get("/getProcessById?<query..>")]
 pub fn getProcessById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Process>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -606,7 +643,7 @@ test_redirect_route_no_login!(
 #[get("/getFormById?<query..>")]
 pub fn getFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Form>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -641,7 +678,7 @@ test_redirect_route_no_login!(
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -656,7 +693,7 @@ pub fn getRecursiveFormById(
 #[openapi(skip = true)]
 #[get("/getRecursiveFormById?<query..>")]
 pub fn getRecursiveFormById(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_recursive_form_by_id(&user_id, query)
@@ -679,7 +716,7 @@ test_redirect_route_no_login!(
 #[get("/getFieldExtension?<query..>")]
 pub fn getFieldExtension(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -693,7 +730,7 @@ pub fn getFieldExtension(
 #[openapi(skip = true)]
 #[get("/getFieldExtension?<query..>")]
 pub fn getFieldExtension(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_field_extension(&user_id, query)
@@ -716,7 +753,7 @@ test_redirect_route_no_login!(
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -730,7 +767,7 @@ pub fn getViewByProcessIdRowCount(
 #[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCount?<query..>")]
 pub fn getViewByProcessIdRowCount(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_view_by_process_id_row_count(&user_id, query)
@@ -753,7 +790,7 @@ test_redirect_route_no_login!(
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -767,7 +804,7 @@ pub fn getViewByProcessId(
 #[openapi(skip = true)]
 #[get("/getViewByProcessId?<query..>")]
 pub fn getViewByProcessId(
-    query: Option<String>
+    query: Option<String>,
 ) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::get_view_by_process_id(&user_id, query)
@@ -779,16 +816,14 @@ pub fn getViewByProcessId(
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    message: Json<LogFromUx>
+    message: Json<LogFromUx>,
 ) -> Result<(), NetworkResponse> {
     let (permitted, _) = is_authorized(token.as_ref(), function_name!())?;
     if permitted {
         let authorized = token?;
         let user_prefix = format!(
             "\x1b[31m{} ({} {})\x1b[0m",
-            authorized.user.username,
-            authorized.user.given_name,
-            authorized.user.family_name
+            authorized.user.username, authorized.user.given_name, authorized.user.family_name
         );
         handlers::persist_log_from_ui(message, Some(user_prefix))
     } else {
@@ -809,7 +844,7 @@ pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse>
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    template: Json<serde_json::Value>
+    template: Json<serde_json::Value>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -823,7 +858,7 @@ pub fn persistProcessTemplate(
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
 pub fn persistProcessTemplate(
-    template: Json<serde_json::Value>
+    template: Json<serde_json::Value>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::persist_process_template(&user_id, template)
@@ -835,7 +870,7 @@ pub fn persistProcessTemplate(
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    process: Json<WrapupProcess>
+    process: Json<WrapupProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -849,7 +884,7 @@ pub fn persistProcessForm(
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
 pub fn persistProcessForm(
-    process: Json<WrapupProcess>
+    process: Json<WrapupProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::persist_process_form(&user_id, process)
@@ -861,7 +896,7 @@ pub fn persistProcessForm(
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    process: Json<WrapupRecursiveProcess>
+    process: Json<WrapupRecursiveProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -875,7 +910,7 @@ pub fn persistRecursiveProcessForm(
 #[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
 pub fn persistRecursiveProcessForm(
-    process: Json<WrapupRecursiveProcess>
+    process: Json<WrapupRecursiveProcess>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::persist_recursive_process_form(&user_id, process)
@@ -887,7 +922,7 @@ pub fn persistRecursiveProcessForm(
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    patient: Json<WrapupPatient>
+    patient: Json<WrapupPatient>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let (authorized, user_id) = is_authorized(token.as_ref(), function_name!())?;
     if authorized {
@@ -901,7 +936,7 @@ pub fn persistPatient(
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
-    patient: Json<WrapupPatient>
+    patient: Json<WrapupPatient>,
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     handlers::persist_patient(&user_id, patient)

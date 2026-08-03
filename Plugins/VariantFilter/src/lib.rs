@@ -8,17 +8,15 @@ pub mod Domain;
 #[cfg(feature = "dynamic_plugin")]
 use Application::{
     cache::{InMemorySnvCache, SnvCacheStore},
-    load::{
-        SnvLoadCommand, SnvLoadTicket, build_not_loaded_response, publish_loaded,
-    },
+    load::{SnvLoadCommand, SnvLoadTicket, build_not_loaded_response, publish_loaded},
 };
 #[cfg(feature = "dynamic_plugin")]
 use Common::Interfaces::IDynamic::IDynamic;
 #[cfg(feature = "dynamic_plugin")]
 use Entities::{
+    Data::SnvLoad::{SnvCacheResponse, SnvLoadStatus},
     Interfaces::{
-        IDataRepository::IDataRepository, KindOfDataAccessType, KindOfRepoType,
-        KindOfUserFunction,
+        IDataRepository::IDataRepository, KindOfDataAccessType, KindOfRepoType, KindOfUserFunction,
     },
     Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -27,8 +25,7 @@ use Infrastructure::MainSetup::prepareStartup;
 #[cfg(feature = "dynamic_plugin")]
 use UseCases::{
     Interfaces::{
-        IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
-        IResponse::IResponse,
+        IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
@@ -51,6 +48,8 @@ pub const PUBLISH_SNV_LOAD: &str = "PublishSnvLoad";
 pub const ABORT_SNV_LOAD: &str = "AbortSnvLoad";
 #[cfg(feature = "dynamic_plugin")]
 pub const CLEAR_SNV_CACHE: &str = "ClearSnvCache";
+#[cfg(feature = "dynamic_plugin")]
+pub const GET_SNV_CACHE: &str = "GetSnvCache";
 
 #[cfg(feature = "dynamic_plugin")]
 static SNV_CACHE: OnceLock<InMemorySnvCache> = OnceLock::new();
@@ -79,6 +78,13 @@ struct BeginRequest {
 #[derive(Debug, Deserialize)]
 struct ClearRequest {
     session_key: String,
+}
+
+#[cfg(feature = "dynamic_plugin")]
+#[derive(Debug, Deserialize)]
+struct CacheRequest {
+    session_key: String,
+    user_id: String,
 }
 
 #[cfg(feature = "dynamic_plugin")]
@@ -125,7 +131,9 @@ impl VariantFilterPlugin {
         if expected == actual {
             Ok(())
         } else {
-            Err(anyhow::anyhow!("SNV load session owner does not match authenticated user"))
+            Err(anyhow::anyhow!(
+                "SNV load session owner does not match authenticated user"
+            ))
         }
     }
 
@@ -188,6 +196,30 @@ impl VariantFilterPlugin {
                 snv_cache().clear(&request.session_key)?;
                 Self::result(&Acknowledgement { status: "cleared" })
             }
+            GET_SNV_CACHE => {
+                let request: CacheRequest = serde_json::from_value(envelope.payload)?;
+                Self::verify_user(&request.user_id, user)?;
+                let cache = snv_cache()
+                    .current(&request.session_key)?
+                    .map(|entry| {
+                        if entry.user_id != request.user_id {
+                            return Err(anyhow::anyhow!(
+                                "SNV cache session owner does not match authenticated user"
+                            ));
+                        }
+                        Ok(SnvCacheResponse {
+                            status: SnvLoadStatus::Loaded,
+                            load_id: entry.load_id,
+                            generation: entry.generation,
+                            patient_ids: entry.patient_ids,
+                            created_at: entry.created_at.to_string(),
+                            raw_data: serde_json::to_value(entry.dataset.raw_data)?,
+                            variant_map: serde_json::to_value(entry.dataset.variant_map)?,
+                        })
+                    })
+                    .transpose()?;
+                Self::result(&cache)
+            }
             operation => Err(anyhow::anyhow!(
                 "unsupported VariantFilter operation {operation}"
             )),
@@ -212,9 +244,7 @@ impl IOperation for VariantFilterPlugin {
         self.execute(user)
     }
 
-    fn getDatasource(
-        &self,
-    ) -> Option<Box<dyn UseCases::Interfaces::IDataSource::IDataSource>> {
+    fn getDatasource(&self) -> Option<Box<dyn UseCases::Interfaces::IDataSource::IDataSource>> {
         None
     }
 
