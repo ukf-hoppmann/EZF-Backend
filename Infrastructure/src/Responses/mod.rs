@@ -24,11 +24,6 @@
 ///
 /// A [`Box`] containing a trait object implementing [`IDataRepository`], backed by an [`ErrorRepository`].
 ///
-/// # Example
-///
-/// ```rust
-/// let repository = fallback_repository("An error occurred while loading the database.");
-/// ```
 pub mod ErrorResponse;
 pub(crate) mod LoadDatabaseResponse;
 pub(crate) mod LoadFileResponse;

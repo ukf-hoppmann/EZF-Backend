@@ -1,30 +1,44 @@
-//! This module provides functionality for establishing a MySQL database connection using configuration values,
-//! including support for placeholder substitution from an ini file. It defines the `DbConnection` struct and
-//! its associated methods for connecting to a MySQL database using the `welds_connections` and `sqlx` crates.
-//!
-//! # Features
-//! - Reads database connection parameters (user, password, server, database name, etc.) from a configuration struct.
-//! - Supports placeholder substitution for sensitive values using a helper function and an ini file.
-//! - Constructs a MySQL connection URL dynamically.
-//! - Establishes a connection using `welds::connections::mysql::connect`.
-//! - Configures connection pool options, including logging of slow statements.
-//!
-//! # Structs
-//! - `DbConnection`: Represents the state of the database connection.
-//!
-//! # Methods
-//! - `establish_connection`: Asynchronously establishes a connection to the MySQL database using the provided configuration.
-//!
-//! # Errors
-//! Returns `Error::PoolError` if the connection to the database could not be established.
-//!
-//! # Example
-//! ```rust,ignore
-//! let config = ...; // Load your MySqlConfig::Config
-//! let db_conn = DbConnection::default();
-//! let client = db_conn.establish_connection(&config).await?;
-//! ```
 #![allow(non_snake_case)]
+/// Establishes a MySQL database connection using configuration parameters.
+///
+/// This asynchronous function reads database connection details from the provided configuration,
+/// resolves placeholder values from an INI file, constructs a connection URL, and establishes
+/// a connection to the MySQL database using the welds connection library.
+///
+/// # Arguments
+///
+/// * `&self` - Reference to the DbConnection instance
+/// * `config: &Config` - Reference to the MySqlConfig containing connection parameters including:
+///   - `ssl`: SSL mode configuration
+///   - `port`: Database port number
+///   - `database`: Database type identifier
+///   - `placeholderinifile`: Path to INI file for placeholder substitution
+///   - `user`: Database username (or placeholder key)
+///   - `password`: Database password (or placeholder key)
+///   - `dbserver`: Database server address (or placeholder key)
+///   - `database_name`: Database name (or placeholder key)
+///
+/// # Returns
+///
+/// * `Ok(MysqlClient)` - Successfully established MySQL connection as a MysqlClient
+/// * `Err(Error::PoolError)` - Failed to establish database connection
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - The connection URL cannot be established with the database
+/// - Placeholder resolution fails (function continues with config fallback)
+///
+/// # Environment
+///
+/// Loads environment variables from a `.env` file via `dotenvy::dotenv()`
+///
+/// # Example
+///
+/// ```ignore
+/// let config = Config::default();
+/// let connection = db_connection.establish_connection(&config).await?;
+/// ```
 #[cfg(feature = "db_mysql")]
 pub(crate) mod MySqlConnection {
     use crate::Database::{
@@ -46,17 +60,6 @@ pub(crate) mod MySqlConnection {
     }
 
     impl DbConnection {
-        /// Function that implement struct DbConnection to read the URL from the configuration adn establish the connection
-        /// by calling the function establish from the singelton ConnectionFactory
-        ///
-        /// # Argument
-        ///
-        /// * `DbConnection`
-        ///
-        /// # Return
-        ///
-        /// * `Ok(con)` - as a `MysqlConnection`
-        /// * `Err("Could not connect to database")` - if the connection to the database failed
         pub(crate) async fn establish_connection(
             &self,
             config: &Config

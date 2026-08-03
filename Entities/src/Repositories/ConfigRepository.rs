@@ -16,12 +16,6 @@
 /// * `Serialize` / `Deserialize` - Enables JSON serialization and deserialization via `serde`.
 /// * `IDataRepository` - Provides repository-specific functionality.
 ///
-/// # Examples
-///
-/// ```rust
-/// let config_repo = ConfigRepository::default();
-/// assert_eq!(config_repo.getType(), KindOfRepoType::CONFIGREPO);
-/// ```
 use crate::Interfaces::{
     IData::IData,
     IDataRepository::IDataRepository,

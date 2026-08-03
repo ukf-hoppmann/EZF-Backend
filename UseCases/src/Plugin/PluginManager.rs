@@ -1,91 +1,23 @@
-/// Manages the lifecycle of dynamically loaded plugins.
+/// A plugin manager that handles loading, unloading, and lifecycle management of dynamically loaded plugins.
 ///
-/// The `PluginManager` is responsible for discovering, loading, and unloading plugins
-/// from shared libraries (`.so`, `.dylib`, `.dll`) at runtime. Plugins are identified
-/// by unique `i64` IDs and tracked by their canonical file paths.
+/// The `PluginManager` is responsible for:
+/// - Loading plugins from a specified directory using glob patterns
+/// - Tracking loaded plugins with unique identifiers
+/// - Managing plugin lifecycle (initialization and cleanup)
+/// - Providing access to loaded plugins by ID
 ///
-/// # Constants
-/// - `PLUGIN_AREA_ID`: The base ID (`0x00ff_ffff`) from which plugin IDs are assigned.
+/// # Plugin Loading
 ///
-/// # Structures
+/// Plugins are loaded from dynamic libraries (.so on Linux, .dylib on macOS, .dll on Windows).
+/// Each plugin must export an `Instantiate` function that returns a boxed `IPlugin` implementation.
 ///
-/// ## `PluginItem`
-/// Represents a loaded plugin instance, holding its file path and the boxed plugin object.
+/// # ID Assignment
 ///
-/// ## `PluginManager`
-/// The central manager struct. Maintains two maps:
-/// - `paths`: Maps canonical [`PathBuf`] to plugin ID.
-/// - `plugins`: Maps plugin ID to [`PluginItem`].
+/// Plugin IDs start from `PLUGIN_AREA_ID` (0x00ff_ffff) and increment sequentially.
 ///
-/// Implements [`Drop`] to automatically unload all plugins when the manager is dropped.
+/// # Cleanup
 ///
-/// ## `LoadPluginsReport`
-/// A report returned by [`PluginManager::load_plugins`], summarizing:
-/// - `loaded_ids`: IDs of successfully loaded plugins.
-/// - `skipped_already_loaded`: Plugins that were skipped because they were already loaded.
-/// - `scan_errors`: Errors encountered while scanning the plugin directory.
-/// - `load_errors`: Errors encountered while loading individual plugins.
-///
-/// ## `UnloadPluginsReport`
-/// A report returned by [`PluginManager::unload_plugins`], summarizing:
-/// - `unloaded_ids`: IDs of successfully unloaded plugins.
-/// - `unload_errors`: Errors encountered during unloading, paired with their plugin IDs.
-///
-/// # Methods
-///
-/// ## `PluginManager::new`
-/// Creates a new, empty `PluginManager`.
-///
-/// ## `PluginManager::plugin_count`
-/// Returns the number of currently loaded plugins.
-///
-/// ## `PluginManager::get_plugin`
-/// Returns an immutable reference to the plugin with the given ID, if it exists.
-///
-/// ## `PluginManager::get_plugin_mut`
-/// Returns a mutable reference to the plugin with the given ID, if it exists.
-///
-/// ## `PluginManager::plugin_ids`
-/// Returns a sorted list of all currently loaded plugin IDs.
-///
-/// ## `PluginManager::load_plugins`
-/// Scans the given directory path for platform-appropriate shared libraries and attempts
-/// to load each as a plugin. Already-loaded plugins are skipped. Returns a [`LoadPluginsReport`].
-///
-/// # Errors
-/// Returns [`PluginManagerError::InvalidPluginPath`] if the path cannot be converted to a string,
-/// or [`PluginManagerError::InvalidGlobPattern`] if the glob pattern is invalid.
-///
-/// ## `PluginManager::unload_plugins`
-/// Unloads all currently loaded plugins. Returns an [`UnloadPluginsReport`].
-///
-/// ## `PluginManager::unload_plugin`
-/// Unloads a single plugin by ID, calling its `on_unload` lifecycle hook.
-///
-/// # Errors
-/// Returns [`PluginManagerError::PluginNotFound`] if no plugin with the given ID exists,
-/// or [`PluginManagerError::PluginUnloadFailed`] if the plugin's `on_unload` hook returns `false`.
-///
-/// ## `PluginManager::load_plugin_file`
-/// Loads a plugin from a specific file path. Returns the assigned plugin ID.
-///
-/// # Errors
-/// Returns [`PluginManagerError::PluginAlreadyLoaded`] if the plugin at the given path
-/// is already loaded.
-///
-/// # Platform Support
-/// Plugin discovery uses platform-specific glob patterns:
-/// - Linux: `*.so`
-/// - macOS: `*.dylib`
-/// - Windows: `*.dll`
-///
-/// # Plugin Contract
-/// Each plugin shared library must export a `C`-compatible function:
-/// ```c
-/// Box<dyn IPlugin> Instantiate();
-/// ```
-/// The plugin's `on_load` hook is called after instantiation, and `on_unload` is called
-/// before the plugin is removed from the manager.
+/// When the `PluginManager` is dropped, all loaded plugins are automatically unloaded.
 extern crate glob;
 use crate::{ Interfaces::IPlugin::IPlugin, Plugin::Factory::PluginManagerError };
 use function_name::named;
@@ -311,9 +243,8 @@ impl PluginManager {
         Ok(id)
     }
 
-    #[allow(improper_ctypes_definitions)]
     fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
-        type PluginCreate = unsafe extern "C" fn() -> Box<dyn IPlugin>;
+        type PluginCreate = fn() -> Box<dyn IPlugin>;
 
         let lib = (unsafe { Library::new(path) }).map_err(|source| PluginManagerError::LibraryLoad {
             path: path.to_path_buf(),
@@ -330,7 +261,7 @@ impl PluginManager {
             }
         )?;
 
-        let mut plugin = unsafe { constructor() };
+        let mut plugin = constructor();
 
         if !plugin.on_load() {
             return Err(PluginManagerError::PluginInitializationFailed {

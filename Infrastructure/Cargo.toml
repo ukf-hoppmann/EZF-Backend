@@ -23,3 +23,7 @@ function_name = "0.3.0"
 string-builder = "0.2.0"
 tokio = { version = "1", features = ["full"] }
 uuid = { version = "*", features = ["v4", "serde"] }
+
+[dev-dependencies]
+welds = { path = "../welds", features = ["full"] }
+welds-connections = { path = "../welds-connections", features = ["full", "mssql", "mssql-chrono"] }

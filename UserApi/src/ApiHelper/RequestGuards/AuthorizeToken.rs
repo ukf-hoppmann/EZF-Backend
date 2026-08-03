@@ -246,9 +246,9 @@ fn auth_error_response(error: AuthError) -> (Status, NetworkResponse) {
 fn resource_path(uri: &str, base_url_extension: Option<&str>) -> String {
     let path = uri
         .split_once('?')
-        .map(|(path, _)| path.trim_end_matches('/'))
-        .unwrap_or(uri.trim_end_matches('/'));
-    let normalized_path = path.to_ascii_lowercase();
+        .map(|(path, _)| path)
+        .unwrap_or(uri);
+    let normalized_path = path.trim_end_matches('/').to_ascii_lowercase();
     let base = base_url_extension
         .unwrap_or_default()
         .trim()

@@ -25,7 +25,6 @@
 ///
 /// ```rust
 /// use Entities::Data::Result::ResultData;
-///
 /// let result_data = ResultData::new("some result");
 /// assert_eq!(result_data.result, "some result");
 /// ```
