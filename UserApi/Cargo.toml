@@ -9,14 +9,14 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = ["login_required"]
+default = ["no_login_required"]
 swagger = []
 noswagger = []
 login_required = []
 no_login_required = []
 
 [dependencies]
-Common = {path = "../Common", features = ["docker"]}
+Common = {path = "../Common", features = ["without_docker"]}
 Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
 Infrastructure = {path = "../Infrastructure"}

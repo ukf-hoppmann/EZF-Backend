@@ -15,7 +15,7 @@ no_cache_support = []
 
 [dependencies]
 odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
+Common = {path = "../../../Common", features = ["without_docker", "db_mssql"] }
 Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}

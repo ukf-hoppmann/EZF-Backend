@@ -25,7 +25,7 @@ dynamic_plugin = [
 ]
 
 [dependencies]
-Common = { path = "../../Common", features = ["docker"], optional = true }
+Common = { path = "../../Common", features = ["without_docker"], optional = true }
 Entities = { path = "../../Entities", optional = true }
 Infrastructure = { path = "../../Infrastructure", optional = true }
 UseCases = { path = "../../UseCases", optional = true }
