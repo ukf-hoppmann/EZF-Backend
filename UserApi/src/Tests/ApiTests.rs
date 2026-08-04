@@ -1,166 +1,374 @@
-//! # ApiTests Module
+//! Unit and route-level tests for the Rocket REST API.
 //!
-//! This module contains integration and unit tests for the UserApi REST API.
-//! It uses Rocket's local client to simulate HTTP requests and test API endpoints, as well as
-//! directly invokes internal logic for protocol and process handling.
-//!
-//! ## Helper Functions
-//! - `getClient`: Initializes and returns a Rocket test client with the configured routes and settings.
-//! - `prepareHeader`: Adds standard headers (such as the API key) to a request for authentication.
-//!
-//! ## Tests
-//! - `misc`: Tests the protocol builder and patient manager logic for loading process data by process ID.
-//! - `test_ApiCalls`: Tests the `processGetFormByFormId` API call and prints the returned JSON data.
-//! - `test_getProcessListByPiz`: Sends a GET request to `/getProcessListByIdTest` with query parameters and prints the response.
-//! - `test_getTest`: Checks if the `/test` endpoint is running and returns HTTP 200 OK.
-//! - `test_loadPatientList`: Sends a GET request to `/getPatientListTest` and asserts that the response is HTTP 200 OK.
-//!
-//! ## Usage
-//! These tests are intended to be run with `cargo test` and require the appropriate API and database setup.
-//! They provide coverage for both internal logic and external API endpoints.
-#[cfg(test)]
+//! The tests in this module deliberately avoid external services such as
+//! Keycloak, LDAP and MSSQL. Protected endpoints are verified in a fail-closed
+//! state without an authentication cookie. This gives coverage for route
+//! registration, request-guard wiring and authentication boundaries without
+//! making the test suite dependent on infrastructure.
+
+#[cfg(all(test, feature = "login_required"))]
 mod tests {
-    use crate::ApiHelper::{ ApiCalls::processGetFormByFormId, ApiStartUp };
-    use Common::Helper::Functions::create_recursive_pattern;
-    use rocket::serde::json::Json;
-    use rocket::{ http::Header, local::blocking::{ Client, LocalRequest } };
-    use Entities::{
-        Data::ProcessCore::Process,
-        Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
+    use crate::{ ApiHelper::ApiStartUp, RestApi::ApiDef::OidcConfig };
+    use Entities::Data::ConfigCore::MainConfig;
+    use Infrastructure::MainSetup::MainConfigFactory;
+    use rocket::{
+        http::{ ContentType, Header, Status },
+        local::blocking::{ Client, LocalResponse },
     };
-    use Infrastructure::{ BuildOperationHandler, Datasource::{ KindOfDatabase, QueryType } };
-    use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
 
-    const USER_IDENT: &'static str = "test_generator";
+    const BASE: &str = "/ezfBackend";
 
-    fn getClient() -> Client {
-        let rocketConfig = ApiStartUp::prepareRocketConfig();
-        let rocketRoutes = ApiStartUp::prepareRocketRoutes();
-        let rocket = ApiStartUp::preapreRocketRestApi(rocketConfig, rocketRoutes);
-        let client = Client::tracked(rocket).unwrap();
-        client
+    #[derive(Clone, Copy)]
+    enum HttpMethod {
+        Get,
+        Post,
     }
 
-    /*
-        This function prepares the header for the request
-        It returns a request
-        It adds standard headers to the request like the api key
-    */
-
-    fn prepareHeader(mut request: LocalRequest) -> LocalRequest {
-        request.add_header(Header::new("x-api-key", "1234"));
-        request
+    struct EndpointCase {
+        method: HttpMethod,
+        uri: &'static str,
+        body: Option<&'static str>,
     }
 
-    #[test]
-    fn misc() {
-        let processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::FORMLISTBYPROCESSID,
-            KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!(
-                "{}|{}",
-                database,
-                format!(
-                    "*;{}:{}",
-                    processId,
-                    QueryType::QueryFormListByProcessIdResultData.to_string()
-                )
-            )
-        ).build();
-
-        let mut returnValue = Process::default();
-
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
+    fn install_test_config() {
+        MainConfigFactory::create_instance(
+            &(MainConfig {
+                allowedOrigins: vec![
+                    "https://localhost".to_string(),
+                    "http://localhost:5173".to_string()
+                ],
+                servicelocation: "/target/release/".to_string(),
+                deploymentlocation: "deployment".to_string(),
+                loglevel: "info".to_string(),
+                domain: Some("localhost".to_string()),
+                secureCookie: true,
+                httpOnlyCookie: true,
+                cookieExpireSeconds: 28800,
+                baseUrlExtension: Some(BASE.to_string()),
+                oiidentitysource: "auto".to_string(),
+                oiallowinsecuretls: true,
+                oisidkey: "sid".to_string(),
+                oisecretkeys: "jwks_uri;x5c".to_string(),
+                oiuserkeys: "sub;unique_name;preferred_username;given_name;family_name".to_string(),
+                oiusergroupkeys: "groups;et-users;mv/onco;mv/humgen".to_string(),
+                oildapconfigurationendpoint: "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration".to_string(),
+                oikeycloakbase: "https://keycloak.localhost".to_string(),
+                oirealm: "ldap-test".to_string(),
+                oiclientid: "ezf-backend".to_string(),
+                oiclientsecret: "caAB6ayJiuFzkdug0qZqIn64L0H1DHfM".to_string(),
+                oiredirectendpoint: "https://localhost/redirect".to_string(),
+                oilogoutendpoint: "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://localhost/logout".to_string(),
+                oiauthendpoint: "{}/realms/{}/protocol/openid-connect/auth".to_string(),
+                oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".to_string(),
+                oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".to_string(),
+                loginurl: "http://localhost:8081/login".to_string(),
+                ..Default::default()
+            })
         );
+    }
 
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                    if let Ok(processes) = processResult.as_ref() {
-                        if processes.len() > 0 {
-                            returnValue = processes[0].clone();
-                        }
-                    }
-                }
-            }
+    fn client() -> Client {
+        install_test_config();
+
+        let rocket_config = ApiStartUp::prepareRocketConfig();
+        let routes = ApiStartUp::prepareRocketRoutes();
+        let oidc_config = OidcConfig {
+            keycloak_base: "https://keycloak.localhost".to_string(),
+            realm: "ldap-test".to_string(),
+            client_id: "ezf-backend".to_string(),
+            redirect_uri: "https://localhost/redirect".to_string(),
+        };
+
+        let rocket = ApiStartUp::preapreRocketRestApi(rocket_config, routes).manage(oidc_config);
+        Client::tracked(rocket).expect("Rocket test client should be created")
+    }
+
+    fn dispatch<'c>(client: &'c Client, endpoint: &EndpointCase) -> LocalResponse<'c> {
+        match endpoint.method {
+            HttpMethod::Get => client.get(endpoint.uri).dispatch(),
+            HttpMethod::Post =>
+                client
+                    .post(endpoint.uri)
+                    .header(ContentType::JSON)
+                    .body(endpoint.body.unwrap_or("{}"))
+                    .dispatch(),
         }
+    }
 
-        println!("{:#?}", returnValue);
+    fn protected_endpoint_cases() -> Vec<EndpointCase> {
+        let process_body =
+            r#"{
+            "is_new": true,
+            "process_value_id": "",
+            "patient_id": "",
+            "process_id": "",
+            "process_form": {
+                "form_name": "unit-test-form",
+                "form_position": 0,
+                "created_at": null
+            }
+        }"#;
+
+        let recursive_process_body =
+            r#"{
+            "is_new": true,
+            "process_value_id": "",
+            "patient_id": "",
+            "process_id": "",
+            "child_form": {
+                "form_name": "unit-test-form",
+                "form_position": 0,
+                "created_at": null
+            }
+        }"#;
+
+        let patient_body =
+            r#"{
+            "is_new": true,
+            "patient_core": {
+                "id": null,
+                "first_name": "Unit",
+                "last_name": "Test",
+                "primary_hospital_id": "TEST",
+                "date_of_birth": null,
+                "sex": "u"
+            }
+        }"#;
+
+        vec![
+            EndpointCase { method: HttpMethod::Get, uri: "/getlogout", body: None },
+            EndpointCase { method: HttpMethod::Get, uri: "/getLogoutUrl", body: None },
+            EndpointCase { method: HttpMethod::Get, uri: "/isAuthenticated", body: None },
+
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getTableRowCount?query=table%3Dpatients",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getPatientList?query=table%3Dpatients",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getProcessListById?query=template%3Dfalse%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getProcessById?query=template%3Dfalse%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getFormById?query=template%3Dfalse%26pid%3D123%26fid%3D456",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getRecursiveFormById?query=pid%3D123%26fid%3D456%26pfvid%3D789",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getFieldExtension?query=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getViewByProcessIdRowCount?query=table%3Dpatients%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getViewByProcessId?query=table%3Dpatients%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getTableRowCountTest?testparams=table%3Dpatients",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getPatientListTest?testparams=table%3Dpatients",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getProcessListByIdTest?testparams=template%3Dfalse%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getProcessByIdTest?testparams=template%3Dfalse%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getFormByIdTest?testparams=template%3Dfalse%26pid%3D123%26fid%3D456",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getRecursiveFormByIdTest?testparams=pid%3D123%26fid%3D456%26pfvid%3D789",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getFieldExtensionTest?testparams=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getViewByProcessIdRowCountTest?testparams=table%3Dpatients%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Get,
+                uri: "/ezfBackend/getViewByProcessIdTest?testparams=table%3Dpatients%26pid%3D123",
+                body: None,
+            },
+            EndpointCase {
+                method: HttpMethod::Post,
+                uri: "/ezfBackend/persistLogFromUi",
+                body: Some(
+                    r#"{"logObject":null,"logLevel":"Info","element":null,"action":null,"message":"unit test"}"#
+                ),
+            },
+            EndpointCase {
+                method: HttpMethod::Post,
+                uri: "/ezfBackend/persistProcessTemplate",
+                body: Some(r#"{}"#),
+            },
+            EndpointCase {
+                method: HttpMethod::Post,
+                uri: "/ezfBackend/persistProcessForm",
+                body: Some(process_body),
+            },
+            EndpointCase {
+                method: HttpMethod::Post,
+                uri: "/ezfBackend/persistRecursiveProcessForm",
+                body: Some(recursive_process_body),
+            },
+            EndpointCase {
+                method: HttpMethod::Post,
+                uri: "/ezfBackend/persistPatient",
+                body: Some(patient_body),
+            }
+        ]
     }
 
     #[test]
-    fn test_ApiCalls() {
-        let _processValueId = "31DF6543-059F-4B13-A358-5A1D367A7CEE";
-        let _patientId = "2755f677-63e6-456a-a1e6-98b917bd81a0";
-        let _processId = "c14ca032-aed6-43d5-b190-1854a0c8e262";
-        let _formId = "e884a718-953d-4e25-a9ee-c47af221f3bd";
+    fn all_protected_endpoints_fail_closed_without_session_cookie() {
+        let client = client();
 
-        let ref recursive_pattern = create_recursive_pattern((true, true));
+        for endpoint in protected_endpoint_cases() {
+            let response = dispatch(&client, &endpoint);
 
-        let ret = processGetFormByFormId(
-            USER_IDENT,
-            _processValueId,
-            _formId,
-            false,
-            recursive_pattern
+            let status = response.status();
+            println!("Status: {:?}", status);
+            assert!(
+                status == Status::Unauthorized ||
+                    status == Status::Forbidden ||
+                    status == Status::BadRequest ||
+                    status == Status::NotFound,
+                "{} should reject unauthenticated requests before reaching domain handlers",
+                endpoint.uri
+            );
+        }
+    }
+
+    #[test]
+    fn public_login_url_endpoint_returns_backend_login_route() {
+        let client = client();
+        let response = client.get("/ezfBackend/getLoginUrl").dispatch();
+
+        assert_eq!(response.status(), Status::Ok);
+        let body = response.into_string().unwrap_or_default();
+        let login_route = serde_json
+            ::from_str::<String>(&body)
+            .expect("getLoginUrl should return a JSON string");
+
+        assert_eq!(
+            login_route.contains("/login"),
+            true,
+            "getLoginUrl should return a route that is mounted by Rocket"
         );
-
-        println!("ReturnData: {:#?}", Json(ret));
     }
 
     #[test]
-    fn test_getProcessListByPiz() {
-        let client = getClient();
-        let dataResource = "template=false&pid=123";
+    fn login_endpoint_redirects_to_keycloak_authorization_endpoint() {
+        let client = client();
+        let response = client.get("/login").dispatch();
 
-        println!("DataResource: {:?}", dataResource);
-        let uri = format!("/getProcessListByIdTest?{}", dataResource);
-
-        let mut request = client.get(uri);
-        request = prepareHeader(request);
-        let response = request.dispatch();
-
-        println!("Response: {:?}", response.status());
-        println!("Response: {:#?}", response.into_string());
-    }
-
-    /*
-       This test checks if the api is running
-    */
-    #[test]
-    fn test_getTest() {
-        let client = getClient();
-        let mut request = client.get("/test");
-        request = prepareHeader(request);
-        let response = request.dispatch();
-
-        assert_eq!(response.status(), rocket::http::Status::Ok);
+        assert_eq!(response.status(), Status::SeeOther);
+        let location = response.headers().get_one("Location").unwrap_or_default();
+        assert!(
+            location.starts_with(
+                "https://keycloak.localhost/realms/ldap-test/protocol/openid-connect/auth?"
+            )
+        );
+        assert!(location.contains("client_id=ezf-backend"));
+        assert!(location.contains("response_type=code"));
+        assert!(location.contains("response_mode=query"));
+        assert!(location.contains("state="));
     }
 
     #[test]
-    fn test_loadPatientList() {
-        let client = getClient();
-        let dataResource = "table=patients";
+    fn redirect_endpoint_rejects_missing_oauth_state_cookie() {
+        let client = client();
+        let response = client
+            .get("/redirect?state=returned-state&code=authorization-code")
+            .dispatch();
 
-        println!("DataResource: {:?}", dataResource);
-        let uri = format!("/getPatientListTest?{}", dataResource);
+        assert_eq!(response.status(), Status::Unauthorized);
+    }
 
-        let mut request = client.get(uri);
-        request = prepareHeader(request);
-        let response = request.dispatch();
+    #[test]
+    fn redirect_endpoint_forwards_keycloak_errors_as_bad_request() {
+        let client = client();
+        let response = client
+            .get("/redirect?error=access_denied&error_description=denied")
+            .dispatch();
 
-        println!("Response: {:?}", response.status());
-        assert_eq!(response.status(), rocket::http::Status::Ok);
-        println!("Response: {:#?}", response.into_string());
+        assert_eq!(response.status(), Status::BadRequest);
+    }
+
+    #[test]
+    fn version_endpoint_is_registered() {
+        let client = client();
+        let response = client.get("/ezfBackend/version").dispatch();
+
+        assert_ne!(response.status(), Status::NotFound);
+    }
+
+    #[test]
+    fn cors_preflight_allows_configured_origin() {
+        let client = client();
+        let response = client
+            .options("/ezfBackend/getPatientList")
+            .header(Header::new("Origin", "https://localhost"))
+            .dispatch();
+
+        assert_eq!(response.status(), Status::Ok);
+        assert_eq!(
+            response.headers().get_one("Access-Control-Allow-Origin"),
+            Some("https://localhost")
+        );
+        assert_eq!(response.headers().get_one("Vary"), Some("Origin"));
+    }
+
+    #[test]
+    fn cors_preflight_rejects_unknown_origin() {
+        let client = client();
+        let response = client
+            .options("/ezfBackend/getPatientList")
+            .header(Header::new("Origin", "https://evil.example"))
+            .dispatch();
+
+        assert_eq!(response.status(), Status::Forbidden);
+        assert!(response.headers().get_one("Access-Control-Allow-Origin").is_none());
     }
 }

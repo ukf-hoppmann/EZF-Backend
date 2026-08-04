@@ -1,6 +1,6 @@
 [package]
 name = "VariantFilter"
-version = "3.0.6"
+version = "3.0.9"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
@@ -13,7 +13,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = []
+default = ["dynamic_plugin"]
 dynamic_plugin = [
     "dep:Common",
     "dep:Entities",
@@ -25,7 +25,7 @@ dynamic_plugin = [
 ]
 
 [dependencies]
-Common = { path = "../../Common", features = ["without_docker"], optional = true }
+Common = { path = "../../Common", features = ["docker"], optional = true }
 Entities = { path = "../../Entities", optional = true }
 Infrastructure = { path = "../../Infrastructure", optional = true }
 UseCases = { path = "../../UseCases", optional = true }

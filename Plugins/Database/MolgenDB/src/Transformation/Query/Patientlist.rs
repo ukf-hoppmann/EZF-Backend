@@ -156,15 +156,11 @@ async fn load_identifiers_batch(
     let mut identifier_map: IdentifierMap = BTreeMap::new();
 
     for row in rows {
-        let Some(patient_id) = row.id.clone() else {
-            continue;
-        };
-
         let Some(identifier_type) = row.identifier_type.clone() else {
             continue;
         };
 
-        identifier_map.entry(patient_id).or_default().push(Identifier {
+        identifier_map.entry(row.id.clone()).or_default().push(Identifier {
             identifierType: identifier_type,
             value: row.identifier_value.clone(),
         });

@@ -66,19 +66,13 @@ pub(crate) fn authenticated_user_id(
 }
 
 #[cfg(feature = "login_required")]
+#[allow(dead_code)]
 pub(crate) fn is_authorized(
     token: Result<&AuthorizeToken<'_>, &NetworkResponse>,
     function_name: &str
 ) -> Result<(bool, String), NetworkResponse> {
-    let authorized = token.map_err(|e| e.clone())?;
-
-    if authorized.permission {
-        crate::RestApi::LogAuthorizedUser(function_name, &authorized.user);
-    } else {
-        crate::RestApi::LogNotAuthorizedUser(function_name, &authorized.user);
-    }
-
-    Ok((authorized.permission, authorized.user.user_id.clone()))
+    let user_id = authenticated_user_id(token, function_name)?;
+    Ok((true, user_id))
 }
 
 #[cfg(feature = "no_login_required")]

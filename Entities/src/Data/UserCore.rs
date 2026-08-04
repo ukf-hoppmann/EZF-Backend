@@ -5,9 +5,8 @@
 /// tools such as OpenAPI generators or to validate JSON data structures at runtime.
 ///
 /// # Example
-/// ```
+/// ```rust
 /// use schemars::JsonSchema;
-///
 /// #[derive(JsonSchema)]
 /// struct MyStruct {
 ///     id: i32,
@@ -15,7 +14,7 @@
 /// }
 /// ```
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]

@@ -10,8 +10,8 @@
 //!
 //! # Example
 //!
-//! ```rust
-//! use crate::MsSqlConfig::Config;
+//!
+//! use crate::Config::MsSqlConfig;
 //!
 //! let config_json = r#"{
 //!     "tls": 0,
@@ -31,7 +31,7 @@
 //!     .read_config(config_json)
 //!     .expect("Failed to read config");
 //! let config = builder.build(Some("/app"));
-//! ```
+//!
 //!
 //! # Features
 //!

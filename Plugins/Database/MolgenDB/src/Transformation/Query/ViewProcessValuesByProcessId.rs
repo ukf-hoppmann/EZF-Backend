@@ -292,7 +292,7 @@ async fn load_identifiers_batch(
     let mut map: IdentifierMap = BTreeMap::new();
 
     for row in rows {
-        let patient_id = row.id.as_ref().map(ToString::to_string).unwrap_or_default();
+        let patient_id = row.id.clone();
 
         let identifier_type = match row.identifier_type.as_ref() {
             Some(v) => v,

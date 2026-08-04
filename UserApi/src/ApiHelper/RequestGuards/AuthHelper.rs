@@ -1,37 +1,35 @@
-/// Authentication helper module for OpenID Connect (OIDC) token management and URL handling.
+/// Authentication helper module for OpenID Connect (OIDC) operations.
 ///
-/// This module provides utilities for interacting with Keycloak OIDC endpoints, including:
-/// - Token exchange for authorization code grant flow
-/// - Token refresh using refresh tokens with support for token rotation
-/// - URL resolution for various OIDC endpoints (login, logout, auth, token, config)
+/// This module provides functionality for handling OIDC authentication flows, including:
+/// - Token exchange (authorization code grant)
+/// - Token refresh (refresh token grant)
+/// - URL configuration for various OIDC endpoints (login, logout, auth, token, etc.)
 ///
-/// # Token Management
+/// # Structures
 ///
-/// The module handles two primary OAuth2 flows:
-/// - **Authorization Code Flow**: Exchange an authorization code for access and refresh tokens
-/// - **Refresh Flow**: Renew expired access tokens using a stored refresh token
+/// - `TokenResponse`: Represents the response from a token endpoint containing access tokens,
+///   refresh tokens, and related metadata.
+/// - `UmaDecisionResponse`: Represents a User-Managed Access (UMA) decision response.
 ///
-/// Both flows return a `TokenResponse` containing access tokens, expiration times, and optionally
-/// refresh tokens and ID tokens. When refresh token rotation is enabled in Keycloak, clients
-/// must persist any new refresh tokens returned and discard previous ones.
+/// # Functions
 ///
-/// # URL Resolution
+/// ## URL Configuration
+/// - `loginurl()`: Returns the configured login URL
+/// - `logouturl()`: Returns the configured logout URL
+/// - `authurl()`: Returns the configured authorization URL
+/// - `ldaptokenurl()`: Returns the configured LDAP token endpoint URL
+/// - `kctokenurl()`: Returns the configured Keycloak token endpoint URL
 ///
-/// OIDC endpoint URLs are resolved dynamically from the application configuration using the
-/// `getUrl` function, which maps `OIUrlType` variants to their corresponding configuration values.
-/// This allows for flexible deployment configurations without code changes.
+/// ## Token Operations
+/// - `exchange_code_for_tokens()`: Exchanges an authorization code for access and refresh tokens
+/// - `refresh_tokens()`: Refreshes expired access tokens using a refresh token
 ///
-/// # Configuration
+/// ## Utility Functions
+/// - `build_form_pairs()`: Builds URL-encoded form data from key-value pairs
 ///
-/// The module relies on `MainConfigFactory` to access runtime configuration including:
-/// - Keycloak base URL and realm
-/// - Client ID and secret credentials
-/// - Endpoint paths for various OIDC operations
+/// # Panics
 ///
-/// # Network Handling
-///
-/// All async token operations return `Result<TokenResponse, NetworkResponse>` where failures
-/// are wrapped in the `NetworkResponse` error type for standardized API error handling.
+/// Functions will panic if required OIDC URLs are missing from configuration or if URL parsing fails.
 pub(crate) mod AuthHelper {
     use crate::ApiHelper::RequestGuards::{
         NetworkResponse::NetworkResponse,
@@ -63,33 +61,38 @@ pub(crate) mod AuthHelper {
     }
 
     pub(crate) fn loginurl() -> Url {
-        let url = getUrl(&OIUrlType::LoginUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::LoginUrl)
     }
 
     pub(crate) fn logouturl() -> Url {
-        let url = getUrl(&OIUrlType::LogoutUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::LogoutUrl)
     }
 
     pub(crate) fn authurl() -> Url {
-        let url = getUrl(&OIUrlType::AuthUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::AuthUrl)
     }
 
     pub(crate) fn ldaptokenurl() -> Url {
-        let url = getUrl(&OIUrlType::LDAPTokenUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::LDAPTokenUrl)
     }
 
     pub(crate) fn kctokenurl() -> Url {
-        let url = getUrl(&OIUrlType::KCTokenUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::KCTokenUrl)
     }
 
     pub(crate) fn _configurl() -> Url {
-        let url = getUrl(&OIUrlType::ConfigUrl.to_string()).unwrap();
-        Url::from_str(&url).unwrap()
+        configured_url(OIUrlType::ConfigUrl)
+    }
+
+    fn configured_url(url_type: OIUrlType) -> Url {
+        let url_type_name = url_type.to_string();
+        let url = getUrl(&url_type_name).unwrap_or_else(|| {
+            panic!("Missing configured OIDC URL for {url_type_name}");
+        });
+
+        Url::from_str(&url).unwrap_or_else(|error| {
+            panic!("Invalid configured OIDC URL for {url_type_name}: {error}");
+        })
     }
 
     pub(crate) fn build_form_pairs(params: &[(&str, &str)]) -> Vec<String> {
@@ -127,13 +130,8 @@ pub(crate) mod AuthHelper {
                 kc_tokenurl_endpoint
             ).await
         {
-            Some(tokens) => Ok(tokens),
-            None =>
-                Err(
-                    NetworkResponse::BadRequest(
-                        "Token exchange failed for authorization_code grant".to_string()
-                    )
-                ),
+            Ok(tokens) => Ok(tokens),
+            Err(error) => Err(NetworkResponse::BadRequest(error)),
         })?;
 
         Ok(result)
@@ -164,13 +162,8 @@ pub(crate) mod AuthHelper {
                 endpoint
             ).await
         {
-            Some(tokens) => Ok(tokens),
-            None =>
-                Err(
-                    NetworkResponse::BadRequest(
-                        "Token refresh failed for refresh_token grant".to_string()
-                    )
-                ),
+            Ok(tokens) => Ok(tokens),
+            Err(error) => Err(NetworkResponse::BadRequest(error)),
         })?;
 
         Ok(result)

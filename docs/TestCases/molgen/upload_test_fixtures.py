@@ -24,7 +24,7 @@ DEFAULT_DB_CONTAINER = "ezf-dev-db-1"
 DEFAULT_DATABASE = "molgendb"
 DEFAULT_EDGE_CASE_FILE = Path(__file__).with_name("05_edge_cases.sql")
 FIXTURE_USER_ID = "f17e57f1-7f75-4af7-bf8b-e9bd15ec6072"
-FIXTURE_USERNAME = "ezf-test-fixture-loader"
+FIXTURE_USERNAME = "test_generator"
 MAX_ERROR_BODY_LENGTH = 4_000
 
 CHROMOSOMES = {str(number) for number in range(1, 23)} | {"X", "Y"}

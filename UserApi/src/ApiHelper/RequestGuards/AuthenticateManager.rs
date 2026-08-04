@@ -1,69 +1,38 @@
-//! # AuthenticateManager
-//!
-//! This module provides authentication and session management functionality for
-//! OpenID Connect (OIDC) / Keycloak-based authentication flows.
-//!
-//! ## Overview
-//!
-//! The module supports two identity source modes:
-//! - **LdapBoundary**: Authenticates via an LDAP boundary service that exchanges a Keycloak token for an LDAP token.
-//! - **Keycloak**: Authenticates directly using the Keycloak identity token.
-//! - **Auto**: Tries LdapBoundary first, falls back to Keycloak on failure.
-//!
-//! ## Main Components
-//!
-//! ### [`LdapToken`]
-//! Represents the token response returned by the LDAP boundary service.
-//! Contains access token, refresh token, identity token, and expiration metadata.
-//!
-//! ### [`AuthenticateManager`]
-//! Core struct managing authentication state, including:
-//! - OpenID Connect configuration and public key caching
-//! - Active session token storage ([`StoredToken`])
-//! - Authentication, refresh, and logout operations
-//!
-//! ### `AuthenticateTokenFactory` (module)
-//! A singleton-based factory module providing thread-safe, public-facing access
-//! to `AuthenticateManager` functionality. Uses a `Mutex<AuthenticateManager>`
-//! wrapped in a `OnceLock` for lazy initialization.
-//!
-//! #### Public Functions
-//! - [`AuthenticateTokenFactory::Authenticate`] — Initiates authentication and returns a session cookie.
-//! - [`AuthenticateTokenFactory::Refresh`] — Refreshes an existing session using the stored refresh token.
-//! - [`AuthenticateTokenFactory::Logout`] — Removes the session cookie and invalidates the session token.
-//! - [`AuthenticateTokenFactory::RemoveToken`] — Removes a session token directly.
-//! - [`AuthenticateTokenFactory::GetLdapToken`] — Retrieves the stored LDAP resource and identity token for a session.
-//! - [`AuthenticateTokenFactory::GetKeycloakAccessToken`] — Retrieves the stored Keycloak access token for a session.
-//! - [`AuthenticateTokenFactory::HasValidUserGroup`] — Checks whether a JWT contains a valid/allowed user group.
-//! - [`AuthenticateTokenFactory::ExtractUserGroups`] — Extracts user group memberships from a JWT claim.
-//! - [`AuthenticateTokenFactory::GetUserIdentifier`] — Constructs a user identifier string from JWT claims.
-//! - [`AuthenticateTokenFactory::CreateUserFirstLastName`] — Extracts first and last name from JWT claims.
-//!
-//! ## Session Tokens
-//!
-//! Session tokens are cryptographically random 32-byte values encoded as URL-safe base64.
-//! They are stored server-side and delivered to the client via a `SID_TOKEN` cookie.
-//! Cookie attributes (domain, secure, http-only, same-site, expiry) are configured
-//! via [`MainConfigFactory`].
-//!
-//! ## User Group Authorization
-//!
-//! Group membership is validated against an allowlist derived from the `oiusergroupkeys`
-//! configuration value. Groups are normalized (trimmed, lowercased, leading `/` removed)
-//! before comparison. Group claims may be provided as JSON arrays or semicolon/comma-separated strings.
-//!
-//! ## Token Refresh
-//!
-//! The [`AuthenticateTokenFactory::Refresh`] function:
-//! 1. Retrieves the stored refresh token context for the session.
-//! 2. Validates the refresh token has not expired.
-//! 3. Exchanges the refresh token with Keycloak for new tokens.
-//! 4. Re-validates group membership.
-//! 5. Replaces the stored session token with updated token data.
-//!
-//! ## Helper Functions
-//!
-//! - [`normalize_group_name`] — Normalizes a group name for case-insensitive, path-insensitive comparison.
+/// Authentication manager for handling OpenID Connect (OIDC) authentication flows with support for both
+/// Keycloak and LDAP boundary verification. This module manages JWT token validation, session creation,
+/// token refresh, and user authentication lifecycle.
+///
+/// # Overview
+/// The `AuthenticateManager` handles:
+/// - JWT token verification using Keycloak and LDAP-boundary OIDC providers
+/// - Session creation and management with server-side token storage
+/// - Token refresh operations with group validation
+/// - User authentication with multiple identity sources (Keycloak, LDAP Boundary, Auto-fallback)
+/// - Cookie-based session management with configurable expiration
+///
+/// # Key Components
+/// - `LdapToken`: OIDC token response from LDAP boundary endpoint
+/// - `AuthenticateManager`: Core authentication manager with token verification and session handling
+/// - `StoredToken`: Server-side session token storage with associated metadata
+/// - `RefreshTokenContext`: Context for token refresh operations
+/// - `AuthenticateTokenFactory`: Thread-safe singleton factory for public API operations
+///
+/// # Features
+/// - **Multi-Source Authentication**: Support for Keycloak, LDAP Boundary, and auto-fallback modes
+/// - **Token Verification**: OIDC-compliant JWT validation with configurable audiences
+/// - **Session Management**: Server-side session tracking with automatic expiration and purging
+/// - **Token Refresh**: Automatic refresh token handling with group re-validation
+/// - **User Extraction**: Claims-based user object creation with configurable field mapping
+/// - **Group Validation**: User group membership validation against configured allowed groups
+/// - **Thread-Safe**: Global singleton with mutex-protected access for concurrent requests
+///
+/// # Configuration
+/// All configuration is driven through environment variables and `MainConfigFactory`:
+/// - OIDC/Keycloak discovery endpoints
+/// - User attributes mapping (ID, username, name fields)
+/// - Group claim path and allowed group list
+/// - Token audiences and lifetimes
+/// - Cookie security settings (domain, secure flag, http-only, expiration)
 use base64::Engine;
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
@@ -131,7 +100,7 @@ struct StoredToken {
     session_expires_at: i64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 struct RefreshTokenContext {
     refresh_token: String,
     refresh_token_expires_at: Option<i64>,
@@ -203,6 +172,8 @@ fn create_session_id() -> Result<String, rand::rand_core::OsError> {
 fn expires_at_from_now(expires_in_seconds: Option<u64>) -> Option<i64> {
     expires_in_seconds.map(|seconds| Utc::now().timestamp() + (seconds as i64))
 }
+
+const REFRESH_SKEW_SECONDS: i64 = 60;
 
 fn configured_group_claim(usergroupkeys: &str) -> &str {
     let claim = usergroupkeys.split(';').next().unwrap_or("groups").trim();
@@ -594,8 +565,10 @@ impl AuthenticateManager {
             super::AuthHelper::AuthHelper::ldaptokenurl().as_str()
         ).await;
 
-        let ldap_token = result.ok_or_else(|| {
-            NetworkResponse::Unauthorized("Retrieving of LDAP token has failed".to_string())
+        let ldap_token = result.map_err(|error| {
+            NetworkResponse::Unauthorized(
+                format!("Retrieving of LDAP token has failed - Error: {error}")
+            )
         })?;
 
         let ld_token = ldap_token.id_token.as_str();
@@ -845,6 +818,18 @@ impl AuthenticateManager {
             })
         })
     }
+
+    fn shouldRefreshAccessToken(&mut self, session_token: &str, skew_seconds: i64) -> bool {
+        self.purge_expired_sessions();
+        let now = Utc::now().timestamp();
+
+        self.tokens
+            .get(session_token)
+            .filter(|token| token.refresh_token.is_some())
+            .and_then(|token| token.access_token_expires_at)
+            .map(|expires_at| now.saturating_add(skew_seconds) >= expires_at)
+            .unwrap_or(false)
+    }
 }
 
 pub(crate) mod AuthenticateTokenFactory {
@@ -858,9 +843,13 @@ pub(crate) mod AuthenticateTokenFactory {
     use chrono::Utc;
     use dyn_fmt::AsStrFormatExt;
     use jsonwebtoken::{ errors::ErrorKind, TokenData };
-    use rocket::http::{ Cookie, CookieJar };
-    use std::{ collections::HashMap, path::PathBuf, sync::{ Mutex, MutexGuard, OnceLock } };
-    use Common::{ Interfaces::IAuthorize::IAuthorize, Net::AUTHORIZATION_BEARER_HEADER };
+    use rocket::{ http::{ Cookie, CookieJar }, tokio::sync::Mutex as AsyncMutex };
+    use std::{ collections::HashMap, path::PathBuf, sync::{ Arc, Mutex, MutexGuard, OnceLock } };
+    use Common::{
+        Interfaces::IAuthorize::IAuthorize,
+        Net::AUTHORIZATION_BEARER_HEADER,
+        User::SID_TOKEN,
+    };
     use Infrastructure::MainSetup::MainConfigFactory;
 
     pub(crate) struct SingletonReader {
@@ -872,6 +861,33 @@ pub(crate) mod AuthenticateTokenFactory {
         INSTANCE.get_or_init(|| SingletonReader {
             inner: Mutex::new(super::AuthenticateManager::default()),
         })
+    }
+
+    type SessionRefreshLock = Arc<AsyncMutex<()>>;
+
+    fn refresh_locks() -> &'static Mutex<HashMap<String, SessionRefreshLock>> {
+        static REFRESH_LOCKS: OnceLock<
+            Mutex<HashMap<String, SessionRefreshLock>>
+        > = OnceLock::new();
+        REFRESH_LOCKS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    fn refresh_lock_for_session(session_token: &str) -> SessionRefreshLock {
+        let mut locks = refresh_locks()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        locks
+            .entry(session_token.to_string())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone()
+    }
+
+    fn remove_refresh_lock(session_token: &str) {
+        let mut locks = refresh_locks()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks.remove(session_token);
     }
 
     fn lock_manager() -> MutexGuard<'static, super::AuthenticateManager> {
@@ -890,79 +906,69 @@ pub(crate) mod AuthenticateTokenFactory {
         firstname: &mut String,
         lastname: &mut String
     ) -> Result<Cookie<'static>, NetworkResponse> {
-        let path = path.clone();
-        let token = token.to_string();
-        let id_token = id_token.cloned();
-        let refresh_token = refresh_token.cloned();
-        let handle = rocket::tokio::runtime::Handle::current();
+        let mut manager = super::AuthenticateManager::default();
+        let mut local_firstname = String::default();
+        let mut local_lastname = String::default();
 
-        let result = rocket::tokio::task
-            ::spawn_blocking(move || {
-                let result = handle.block_on(async move {
-                    let mut manager = super::AuthenticateManager::default();
-                    let mut local_firstname = String::default();
-                    let mut local_lastname = String::default();
+        let cookie = manager.authenticate(
+            path,
+            token,
+            id_token,
+            refresh_token,
+            access_token_expires_in,
+            refresh_token_expires_in,
+            &mut local_firstname,
+            &mut local_lastname
+        ).await?;
 
-                    let cookie_result = manager.authenticate(
-                        &path,
-                        &token,
-                        id_token.as_ref(),
-                        refresh_token.as_ref(),
-                        access_token_expires_in,
-                        refresh_token_expires_in,
-                        &mut local_firstname,
-                        &mut local_lastname
-                    ).await;
+        let super::AuthenticateManager { ldap_verifier, keycloak_verifier, tokens } = manager;
 
-                    let result = match cookie_result {
-                        Ok(cookie) => {
-                            let super::AuthenticateManager {
-                                ldap_verifier,
-                                keycloak_verifier,
-                                tokens,
-                            } = manager;
-                            {
-                                let mut global_manager = lock_manager();
-                                global_manager.ldap_verifier = ldap_verifier;
-                                global_manager.keycloak_verifier = keycloak_verifier;
-                                global_manager.purge_expired_sessions();
-                                global_manager.tokens.extend(tokens);
-                            }
-                            Ok((cookie, local_firstname, local_lastname))
-                        }
-                        Err(e) => Err(e),
-                    };
-                    match result {
-                        Ok(r) => Ok(r),
-                        Err(e) => Err(e),
-                    }
-                });
-                result
-            }).await
-            .map_err(|e|
-                NetworkResponse::Unauthorized(format!("Authentication task failed: {:?}", e))
-            )?;
-
-        match result {
-            Ok((cookie, given_name, family_name)) => {
-                *firstname = given_name;
-                *lastname = family_name;
-                Ok(cookie)
-            }
-            Err(error) => Err(error),
+        {
+            let mut global_manager = lock_manager();
+            global_manager.ldap_verifier = ldap_verifier;
+            global_manager.keycloak_verifier = keycloak_verifier;
+            global_manager.purge_expired_sessions();
+            global_manager.tokens.extend(tokens);
         }
+
+        *firstname = local_firstname;
+        *lastname = local_lastname;
+        Ok(cookie)
     }
 
     pub(crate) async fn Refresh(
         path: &PathBuf,
         session_token: &str
     ) -> Result<(String, String), AuthError> {
+        let initial_refresh_context = (
+            {
+                let mut jwt_manager = lock_manager();
+                jwt_manager.getRefreshContext(session_token)
+            }
+        ).ok_or(AuthError::TokenExpired)?;
+
+        let refresh_lock = refresh_lock_for_session(session_token);
+        let _refresh_guard = refresh_lock.lock().await;
+
         let refresh_context = (
             {
                 let mut jwt_manager = lock_manager();
                 jwt_manager.getRefreshContext(session_token)
             }
         ).ok_or(AuthError::TokenExpired)?;
+
+        if refresh_context != initial_refresh_context {
+            let still_needs_refresh = {
+                let mut jwt_manager = lock_manager();
+                jwt_manager.shouldRefreshAccessToken(session_token, super::REFRESH_SKEW_SECONDS)
+            };
+
+            if !still_needs_refresh {
+                return GetIdentityToken(session_token)
+                    .map(|(resource, token, _)| (resource, token))
+                    .ok_or(AuthError::TokenExpired);
+            }
+        }
 
         if let Some(refresh_expires_at) = refresh_context.refresh_token_expires_at {
             if Utc::now().timestamp() >= refresh_expires_at {
@@ -1032,18 +1038,42 @@ pub(crate) mod AuthenticateTokenFactory {
         }
     }
 
+    pub(crate) fn ShouldRefreshAccessToken(session_token: &str) -> bool {
+        let mut jwt_manager = lock_manager();
+        jwt_manager.shouldRefreshAccessToken(session_token, super::REFRESH_SKEW_SECONDS)
+    }
+
+    fn validate_refreshed_keycloak_access_token(
+        access_token: &str,
+        client_id: &str,
+        usergroupkeys: &str
+    ) -> Result<(), AuthError> {
+        let jwt_manager = lock_manager();
+        let keycloak_token_data = jwt_manager
+            .keycloak_access_token_data(access_token, client_id)
+            .ok_or(AuthError::InvalidToken)?;
+
+        if jwt_manager.HasValidUserGroup(&keycloak_token_data, usergroupkeys) {
+            Ok(())
+        } else {
+            Err(AuthError::Forbidden)
+        }
+    }
+
     async fn refresh_with_ldap_boundary(
         path: &PathBuf,
         session_token: &str,
         token_response: &TokenResponse,
         refresh_context: &super::RefreshTokenContext
     ) -> Result<(String, String), AuthError> {
-        let ldap_token = get_oi_endpoint::<super::LdapToken>(
+        let result = get_oi_endpoint::<super::LdapToken>(
             path,
             "",
             &AUTHORIZATION_BEARER_HEADER.format(&[&token_response.access_token]),
             crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::ldaptokenurl().as_str()
-        ).await.ok_or(AuthError::KeycloakError)?;
+        ).await;
+
+        let ldap_token = result.map_err(|_| { AuthError::KeycloakError })?;
 
         let main_config = MainConfigFactory::get_config();
         let jwt_result = {
@@ -1061,24 +1091,15 @@ pub(crate) mod AuthenticateTokenFactory {
             }
         };
 
-        let keycloak_token_data = (
-            {
-                let jwtManager = lock_manager();
-                jwtManager.keycloak_access_token_data(
-                    &token_response.access_token,
-                    &main_config.oiclientid
-                )
-            }
-        ).ok_or(AuthError::InvalidToken)?;
-
-        let has_valid_user_group = {
-            let jwtManager = lock_manager();
-            jwtManager.HasValidUserGroup(&keycloak_token_data, &main_config.oiusergroupkeys)
-        };
-
-        if !has_valid_user_group {
+        if
+            let Err(error) = validate_refreshed_keycloak_access_token(
+                &token_response.access_token,
+                &main_config.oiclientid,
+                &main_config.oiusergroupkeys
+            )
+        {
             RemoveToken(session_token);
-            return Err(AuthError::Forbidden);
+            return Err(error);
         }
 
         persist_refreshed_token(
@@ -1128,24 +1149,15 @@ pub(crate) mod AuthenticateTokenFactory {
             }
         };
 
-        let keycloak_token_data = (
-            {
-                let jwtManager = lock_manager();
-                jwtManager.keycloak_access_token_data(
-                    &token_response.access_token,
-                    &main_config.oiclientid
-                )
-            }
-        ).ok_or(AuthError::InvalidToken)?;
-
-        let has_valid_user_group = {
-            let jwtManager = lock_manager();
-            jwtManager.HasValidUserGroup(&keycloak_token_data, &main_config.oiusergroupkeys)
-        };
-
-        if !has_valid_user_group {
+        if
+            let Err(error) = validate_refreshed_keycloak_access_token(
+                &token_response.access_token,
+                &main_config.oiclientid,
+                &main_config.oiusergroupkeys
+            )
+        {
             RemoveToken(session_token);
-            return Err(AuthError::Forbidden);
+            return Err(error);
         }
 
         persist_refreshed_token(
@@ -1196,13 +1208,26 @@ pub(crate) mod AuthenticateTokenFactory {
     }
 
     pub(crate) fn RemoveToken(session_token: &str) -> bool {
-        let mut jwtManager = lock_manager();
-        jwtManager.removeToken(session_token)
+        let removed = {
+            let mut jwtManager = lock_manager();
+            jwtManager.removeToken(session_token)
+        };
+        remove_refresh_lock(session_token);
+        removed
     }
 
     pub(crate) fn Logout(cookies: &CookieJar<'_>) -> bool {
-        let mut jwtManager = lock_manager();
-        jwtManager.logout(cookies)
+        let session_token = cookies.get(SID_TOKEN).map(|cookie| cookie.value().to_string());
+        let removed = {
+            let mut jwtManager = lock_manager();
+            jwtManager.logout(cookies)
+        };
+
+        if let Some(session_token) = session_token {
+            remove_refresh_lock(&session_token);
+        }
+
+        removed
     }
 
     pub(crate) fn CreateUserFirstLastName(

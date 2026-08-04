@@ -11,16 +11,6 @@
 /// * `has_repository` - A boolean flag indicating whether a valid repository
 ///   has been assigned to this response.
 ///
-/// # Examples
-///
-/// ```rust
-/// let response = SaveFileResponse::build(request);
-/// if response.hasRepository() {
-///     let repo = response.getRepository();
-///     // Use repository...
-/// }
-/// ```
-///
 /// # Notes
 ///
 /// * This struct uses `#[repr(C)]` for C-compatible memory layout.

@@ -1,10 +1,10 @@
 //! Database-aligned records forming the authoritative SNV load.
 
-use crate::Domain::annotation::{AnnotationValuesByName, interpret_annotation};
-use chrono::{NaiveDate, NaiveDateTime};
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as DeError};
+use crate::Domain::annotation::{ AnnotationValuesByName, interpret_annotation };
+use chrono::{ NaiveDate, NaiveDateTime };
+use serde::{ Deserialize, Deserializer, Serialize, Serializer, de::Error as DeError };
 use serde_json::Value;
-use std::{collections::HashMap, error::Error, fmt};
+use std::{ collections::HashMap, error::Error, fmt };
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,11 +210,7 @@ macro_rules! composite_key {
 }
 
 composite_key!(SeqAnaMapKey, analysis_id, sequence_id);
-composite_key!(
-    AnnotationMapKey,
-    annotation_id,
-    analysis_specific_variant_id
-);
+composite_key!(AnnotationMapKey, annotation_id, analysis_specific_variant_id);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeqAnaMapRecord {
@@ -275,44 +271,28 @@ pub enum SnvModelError {
 impl fmt::Display for SnvModelError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::RecordKeyMismatch {
-                table,
-                key,
-                record_id,
-            } => write!(
-                formatter,
-                "{table} map key {key} does not match record id {record_id}"
-            ),
-            Self::CompositeKeyMismatch {
-                table,
-                key,
-                record_key,
-            } => write!(
-                formatter,
-                "{table} map key {key} does not match record key {record_key}"
-            ),
-            Self::MissingReference {
-                relationship,
-                source_id,
-                target_id,
-            } => write!(
-                formatter,
-                "{relationship} from record {source_id} references missing record {target_id}"
-            ),
-            Self::OccurrenceNotFound { occurrence_id } => {
+            Self::RecordKeyMismatch { table, key, record_id } =>
+                write!(formatter, "{table} map key {key} does not match record id {record_id}"),
+            Self::CompositeKeyMismatch { table, key, record_key } =>
+                write!(formatter, "{table} map key {key} does not match record key {record_key}"),
+            Self::MissingReference { relationship, source_id, target_id } =>
                 write!(
                     formatter,
-                    "analysis_specific_variants.id {occurrence_id} was not found"
-                )
+                    "{relationship} from record {source_id} references missing record {target_id}"
+                ),
+            Self::OccurrenceNotFound { occurrence_id } => {
+                write!(formatter, "analysis_specific_variants.id {occurrence_id} was not found")
             }
-            Self::InvalidSimpleVariantCount { variant_id, count } => write!(
-                formatter,
-                "variants.id {variant_id} requires exactly one simple_variants record, found {count}"
-            ),
-            Self::AnalysisWithoutPatient { analysis_id } => write!(
-                formatter,
-                "analyses.id {analysis_id} cannot be resolved to a patient through seq_ana_maps, sequences, and samples"
-            ),
+            Self::InvalidSimpleVariantCount { variant_id, count } =>
+                write!(
+                    formatter,
+                    "variants.id {variant_id} requires exactly one simple_variants record, found {count}"
+                ),
+            Self::AnalysisWithoutPatient { analysis_id } =>
+                write!(
+                    formatter,
+                    "analyses.id {analysis_id} cannot be resolved to a patient through seq_ana_maps, sequences, and samples"
+                ),
         }
     }
 }
@@ -342,10 +322,7 @@ impl SnvRawData {
         validate_record_keys!(&self.analyses, "analyses");
         validate_record_keys!(&self.variants, "variants");
         validate_record_keys!(&self.simple_variants, "simple_variants");
-        validate_record_keys!(
-            &self.analysis_specific_variants,
-            "analysis_specific_variants"
-        );
+        validate_record_keys!(&self.analysis_specific_variants, "analysis_specific_variants");
         validate_record_keys!(&self.annotations, "annotations");
 
         for sample in self.samples.values() {
@@ -422,8 +399,7 @@ impl SnvRawData {
                 });
             }
 
-            let simple_variant_count = self
-                .simple_variants
+            let simple_variant_count = self.simple_variants
                 .values()
                 .filter(|simple_variant| simple_variant.variant_id == occurrence.variant_id)
                 .count();
@@ -446,7 +422,8 @@ impl SnvRawData {
                     key: format!("{}:{}", key.annotation_id, key.analysis_specific_variant_id),
                     record_key: format!(
                         "{}:{}",
-                        record.annotation_id, record.analysis_specific_variant_id
+                        record.annotation_id,
+                        record.analysis_specific_variant_id
                     ),
                 });
             }
@@ -457,10 +434,7 @@ impl SnvRawData {
                     target_id: record.annotation_id,
                 });
             }
-            if !self
-                .analysis_specific_variants
-                .contains_key(&record.analysis_specific_variant_id)
-            {
+            if !self.analysis_specific_variants.contains_key(&record.analysis_specific_variant_id) {
                 return Err(SnvModelError::MissingReference {
                     relationship: "annotation_maps.analysis_specific_variant_id",
                     source_id: record.annotation_id,
@@ -475,7 +449,7 @@ impl SnvRawData {
     /// Groups all mapped annotations by name for one concrete occurrence.
     pub fn annotations_for_occurrence(
         &self,
-        occurrence_id: Uuid,
+        occurrence_id: Uuid
     ) -> Result<AnnotationValuesByName, SnvModelError> {
         if !self.analysis_specific_variants.contains_key(&occurrence_id) {
             return Err(SnvModelError::OccurrenceNotFound { occurrence_id });
@@ -483,20 +457,20 @@ impl SnvRawData {
         self.validate()?;
 
         let mut grouped = AnnotationValuesByName::new();
-        for annotation_map in self
-            .annotation_maps
+        for annotation_map in self.annotation_maps
             .values()
-            .filter(|annotation_map| annotation_map.analysis_specific_variant_id == occurrence_id)
-        {
+            .filter(|annotation_map| annotation_map.analysis_specific_variant_id == occurrence_id) {
             let annotation = &self.annotations[&annotation_map.annotation_id];
             grouped
                 .entry(annotation.annotation_name.clone())
                 .or_default()
-                .push(interpret_annotation(
-                    annotation.id,
-                    &annotation.annotation_name,
-                    &annotation.annotation_value,
-                ));
+                .push(
+                    interpret_annotation(
+                        annotation.id,
+                        &annotation.annotation_name,
+                        &annotation.annotation_value
+                    )
+                );
         }
         for values in grouped.values_mut() {
             values.sort_by_key(|value| value.annotation_id);

@@ -64,7 +64,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::GET,
             path,
@@ -93,7 +93,7 @@ pub mod SecureHttpFactory {
         phrase: &'static str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::POST,
             path,
@@ -123,7 +123,7 @@ pub mod SecureHttpFactory {
         phrase: &str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         execute_blocking_request(
             method,
             path,
@@ -153,12 +153,12 @@ pub mod SecureHttpFactory {
         phrase: &str,
         selfsignedcert: bool,
         proxy: Option<&Proxy>
-    ) -> Option<SecureHttpResponse> {
+    ) -> Result<SecureHttpResponse, String> {
         let connect_timeout = match parse_connect_timeout(timeout) {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("Invalid HTTP connect timeout", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -166,7 +166,7 @@ pub mod SecureHttpFactory {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("Invalid HTTP request timeout", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -184,7 +184,7 @@ pub mod SecureHttpFactory {
             Ok(client) => client,
             Err(error) => {
                 log_http_error("Failed to build HTTP client", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -196,7 +196,7 @@ pub mod SecureHttpFactory {
             Ok(request) => request,
             Err(error) => {
                 log_http_error("Invalid HTTP header", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -204,7 +204,7 @@ pub mod SecureHttpFactory {
             Ok(request) => request,
             Err(error) => {
                 log_http_error("Invalid HTTP authorization header", &error);
-                return None;
+                return Err(error);
             }
         };
 
@@ -213,7 +213,7 @@ pub mod SecureHttpFactory {
                 Ok(value) => value,
                 Err(error) => {
                     log_http_error("Failed to encode POST body", &error);
-                    return None;
+                    return Err(error);
                 }
             };
 
@@ -231,7 +231,7 @@ pub mod SecureHttpFactory {
             Ok(response) => response,
             Err(error) => {
                 log_http_error("HTTP request failed", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
@@ -243,7 +243,7 @@ pub mod SecureHttpFactory {
             Ok(bytes) => bytes,
             Err(error) => {
                 log_http_error("Failed to read HTTP response body", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
@@ -251,11 +251,11 @@ pub mod SecureHttpFactory {
             Ok(value) => value,
             Err(error) => {
                 log_http_error("HTTP response body is not valid UTF-8", &error.to_string());
-                return None;
+                return Err(error.to_string());
             }
         };
 
-        Some(build_response(status, version, &headers, &body))
+        Ok(build_response(status, version, &headers, &body))
     }
 
     fn build_client(

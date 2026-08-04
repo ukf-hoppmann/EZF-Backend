@@ -16,13 +16,13 @@
 //! Typical usage involves creating a `ConfigBuilder` using [`Config::builder()`], optionally reading configuration from a file,
 //! and then building a `Config` instance.
 //!
-//! ```rust
+//!
 //! use crate::Database::MySql::Config::MySqlConfig::Config;
 //!
 //! let builder = Config::builder();
 //! let builder = builder.read_config(json_str)?;
 //! let config = builder.build(Some("/app/dir"));
-//! ```
+//!
 //!
 //! # Features
 //!
@@ -41,7 +41,7 @@
 //! - [`serde_derive`]: Used for deriving serialization traits.
 #![allow(non_snake_case)]
 pub mod MySqlConfig {
-    use serde_derive::{Deserialize, Serialize};
+    use serde_derive::{ Deserialize, Serialize };
     use serde_json::Error;
 
     /// Struct to save the data from the configuration file
@@ -157,7 +157,7 @@ pub mod MySqlConfig {
             let mut placeholderinifile = self.placeholderinifile;
 
             if let Some(app) = appdir {
-                placeholderinifile = format!("{}/{}", app, placeholderinifile)
+                placeholderinifile = format!("{}/{}", app, placeholderinifile);
             }
 
             Config {

@@ -1,609 +1,362 @@
-/// # Infrastructure Tests Module
-///
-/// This module contains integration tests for the EZF-Backend Infrastructure layer.
-/// The tests cover various aspects of the system including configuration loading,
-/// plugin management, and sequential manager operations.
-///
-/// ## Test Constants
-///
-/// The following UUIDs are used across tests:
-/// - `TEST_PAT_ID`: Patient identifier
-/// - `TEST_PROC_ID`: Process identifier
-/// - `TEST_FORM_ID`: Form identifier
-/// - `TEST_PVAL_ID`: Process value identifier
-/// - `USER_IDENT`: Test user identifier (`"test_generator"`)
-///
-/// ## Tests
-///
-/// ### `run_test1_congigload`
-/// Verifies that the configuration can be successfully loaded from the deployment
-/// configuration file. Validates that a [`ConfigRepository`] is returned containing
-/// a valid [`ConfigCore`] that can be serialized to JSON.
-///
-/// ### `run_test2_pluginload`
-/// Tests the plugin loading mechanism for the `ProcessTracker` plugin.
-/// Verifies that:
-/// - Plugins can be loaded from the plugin root directory
-/// - The `ProcessTracker` plugin queries patient identifier list from the database
-/// - Results can be serialized to JSON
-///
-/// ### `run_test3_seqmanager_fileload`
-/// Tests the sequential manager's ability to load patient data from JSON files
-/// matching the pattern `TestData/PatientCoreJSON/PatientCore*.json`.
-/// Validates that the repository is populated and serializable.
-///
-/// ### `run_test4_seqmanager_processlisttemplates`
-/// Tests retrieval of process list templates from the database ([`KindOfDatabase::MolgenDB`]).
-/// Validates that results can be deserialized into a [`Vec<Process>`] and writes
-/// the pretty-printed output to `/tmp/processtemplate.json`.
-///
-/// ### `run_test5_seqmanager_processlistbypatientid`
-/// Tests retrieval of process list filtered by patient ID ([`TEST_PAT_ID`]).
-/// Validates deserialization into [`Vec<Process>`] and writes output to
-/// `/tmp/processlistbypatientid.json`.
-///
-/// ### `run_test6_seqmanager_formlistbyprocessid`
-/// Tests retrieval of form list filtered by process ID using [`TEST_PVAL_ID`].
-/// Uses [`QueryType::QueryFormListByProcessIdResultData`] for the query.
-/// Results are written to `/tmp/formlistbyprocessId.json`.
-///
-/// ### `run_test7_seqmanager_formfieldsbyformid`
-/// Tests retrieval of form fields for a specific form ([`TEST_FORM_ID`]).
-/// Combines [`QueryType::QueryFormListByProcessIdResultData`] and
-/// [`QueryType::QueryFieldListResultData`] queries.
-/// Results are written to `/tmp/formfieldsbyformId.json`.
-///
-/// ### `run_test8_seqmanager_saveformbypatient`
-/// Tests persisting form data for a patient. Reads input JSON from a file in `/tmp`,
-/// Base64-encodes the payload, and submits it using multiple [`WriteToDBType`] operations
-/// covering both insert and update scenarios for process values, form values, and
-/// form-form values. Results are written to `/tmp/saveformbypatient.json`.
+//! Integration tests for the `Infrastructure` crate.
+//!
+//! The tests in this module intentionally differ from the pure unit tests in
+//! `Infrastructure/src/lib.rs`:
+//!
+//! - they exercise the real plugin and database wiring,
+//! - they use the runtime plugin layout under `deployment/{debug|release}/plugins`,
+//! - and the database credentials are always resolved from `database.ini`.
+//!
+//! Most tests are marked as ignored because they require a reachable MSSQL
+//! database. Run them explicitly with:
+//!
+//! ```bash
+//! cargo test -p Infrastructure -- --ignored --test-threads=1
+//! ```
+//!
+//! Optional environment variables:
+//!
+//! - `EZF_TEST_DATABASE_INI`: absolute or relative path to the `database.ini`
+//!   file that should be used for integration tests. If not set,
+//!   `Plugins/Database/MolgenDB/database.ini` is used.
+//! - `EZF_TEST_USER`: test user identifier. Defaults to `integration_test`.
+//! - `EZF_RUN_MUTATING_INTEGRATION_TESTS=true`: enables tests that would write
+//!   data. Mutating tests are disabled by default.
+
 #[cfg(test)]
-mod infrastructuretests {
-    use crate::{ BuildOperationHandler, Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
-    use base64::{ engine::general_purpose, Engine };
-    use function_name::named;
-    use Common::Helper::Functions::{
-        getHomeDir,
-        getPluginRootDir,
-        readfiletostring,
-        writefilefromstring,
+mod infrastructure_integration_tests {
+    use crate::{
+        BuildOperationHandler,
+        Datasource::{ KindOfDatabase, QueryType, PLUGIN_CONFIGFILE },
     };
-    use Entities::{
-        Data::{ ConfigCore::ConfigCore, FormCore::Form, ProcessCore::Process },
-        Interfaces::{
-            IData::IData,
-            KindOfDataAccessType,
-            KindOfDataType,
-            KindOfRepoType,
-            KindOfUserFunction,
-        },
-        Repositories::ConfigRepository::ConfigRepository,
+    use Common::{
+        Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
+        Helper::Functions::getHomeDir,
     };
+    use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
+    use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
     use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
+    use welds_connections::row::MssqlRowWrapper;
 
-    const TEST_PAT_ID: &'static str = "F9B93B88-24CB-4818-99A5-0AB28E40B44F";
-    const TEST_PROC_ID: &'static str = "62443faf-f386-4de5-a149-061a28c54c47";
-    const TEST_FORM_ID: &'static str = "8f8894da-aba3-42c2-8902-ccf2b7338e34";
-    const TEST_PVAL_ID: &'static str = "63DC79AD-5801-486A-9319-1396492A71FD";
+    type TestResult<T = ()> = anyhow::Result<T>;
 
-    const USER_IDENT: &'static str = "test_generator";
+    const DEFAULT_TEST_USER: &str = "test_generator";
+    const MOLGEN_DB: &str = "MolgenDB";
+    const DB_INI_REQUIRED_KEYS: [&str; 4] = ["USERNAME", "PASSWORD", "DBSERVER", "DATABASENAME"];
+    const TEST_PATIENT_FILTER: &str =
+        "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
+    static TEST_ENV: Once = Once::new();
 
-    #[named]
-    #[test]
-    fn run_test1_congigload() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-        let params = format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE);
+    #[derive(Debug, Default, Clone, PartialEq)]
+    struct ScalarI32 {
+        value: i32,
+    }
+
+    impl SequentiallyData<MssqlRowWrapper> for ScalarI32 {
+        type Error = welds_connections::Error;
+
+        fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
+            Ok(Self {
+                value: row.try_get("value")?,
+            })
+        }
+    }
+
+    fn repository_root() -> PathBuf {
+        Path::new(getHomeDir()).to_path_buf()
+    }
+
+    fn source_molgendb_dir() -> PathBuf {
+        repository_root().join("Plugins").join("Database").join(MOLGEN_DB)
+    }
+
+    fn runtime_plugin_root() -> PathBuf {
+        repository_root()
+            .join("deployment")
+            .join(if cfg!(debug_assertions) { "debug" } else { "release" })
+            .join("plugins")
+    }
+
+    fn runtime_molgendb_dir() -> PathBuf {
+        runtime_plugin_root().join("Database").join(MOLGEN_DB)
+    }
+
+    fn database_ini_path() -> PathBuf {
+        env::var_os("EZF_TEST_DATABASE_INI")
+            .map(PathBuf::from)
+            .map(|path| {
+                if path.is_absolute() { path } else { repository_root().join(path) }
+            })
+            .unwrap_or_else(|| source_molgendb_dir().join("database.ini"))
+    }
+
+    fn test_user() -> String {
+        env::var("EZF_TEST_USER").unwrap_or_else(|_| DEFAULT_TEST_USER.to_string())
+    }
+
+    fn setup_runtime_environment() -> TestResult {
+        TEST_ENV.call_once(|| {
+            unsafe {
+                env::set_var("EZFBACKEND_HOME", repository_root());
+            }
+        });
+
+        let source_ini = database_ini_path();
+        anyhow::ensure!(
+            source_ini.exists(),
+            "database.ini not found at {}. Set EZF_TEST_DATABASE_INI if a different file should be used.",
+            source_ini.display()
+        );
+
+        let runtime_dir = runtime_molgendb_dir();
+        fs::create_dir_all(&runtime_dir)?;
+
+        let runtime_ini = runtime_dir.join("database.ini");
+        let source_canonical = source_ini.canonicalize().ok();
+        let runtime_canonical = runtime_ini.canonicalize().ok();
+
+        if source_canonical != runtime_canonical {
+            fs::copy(&source_ini, &runtime_ini)?;
+        }
+
+        Ok(())
+    }
+
+    fn read_database_ini() -> TestResult<HashMap<String, String>> {
+        let path = database_ini_path();
+        let content = fs
+            ::read_to_string(&path)
+            .map_err(|error| anyhow::anyhow!("failed to read {}: {error}", path.display()))?;
+
+        let values = content
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'))
+            .filter_map(|line| line.split_once('|'))
+            .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+            .collect::<HashMap<_, _>>();
+
+        Ok(values)
+    }
+
+    fn assert_database_ini_complete(values: &HashMap<String, String>) -> TestResult {
+        for key in DB_INI_REQUIRED_KEYS {
+            let value = values.get(key).map(String::as_str).unwrap_or_default();
+            anyhow::ensure!(!value.trim().is_empty(), "database.ini key {key} is missing or empty");
+        }
+        Ok(())
+    }
+
+    fn load_mssql_config_from_database_ini() -> TestResult<Config> {
+        let source_dir = source_molgendb_dir();
+        let config_path = source_dir.join(PLUGIN_CONFIGFILE);
+        let database_ini = database_ini_path();
+
+        let mut config_json = serde_json::from_str::<serde_json::Value>(
+            &fs
+                ::read_to_string(&config_path)
+                .map_err(|error|
+                    anyhow::anyhow!("failed to read {}: {error}", config_path.display())
+                )?
+        )?;
+
+        config_json["placeholderinifile"] = serde_json::Value::String(
+            database_ini.to_string_lossy().into_owned()
+        );
+
+        let config = Config::builder()
+            .read_config(&serde_json::to_string(&config_json)?)
+            .map_err(|error| anyhow::anyhow!("invalid MolgenDB config: {error}"))?
+            .build(None);
+
+        Ok(config)
+    }
+
+    fn assert_repository_json_not_empty(json: &str) -> TestResult {
+        anyhow::ensure!(!json.trim().is_empty(), "repository JSON must not be empty");
+        let value = serde_json::from_str::<serde_json::Value>(json)?;
+        anyhow::ensure!(!value.is_null(), "repository JSON must contain a non-null value");
+        Ok(())
+    }
+
+    fn run_database_load_protocol(
+        user_function: KindOfUserFunction,
+        repo_type: KindOfRepoType,
+        query_parameter: &str
+    ) -> TestResult<String> {
+        setup_runtime_environment()?;
+
+        let database = KindOfDatabase::MolgenDB.to_string();
         let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::CONFIGURATION,
-            KindOfRepoType::CONFIGREPO,
-            KindOfDataAccessType::FILES,
+            user_function,
+            repo_type,
+            KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            &params
+            &format!("{}|{}", database, query_parameter)
         ).build();
 
-        let mut result = false;
-
         let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            "",
-            Some(getHomeDir()),
+            &test_user(),
+            &database,
+            None,
             &protocol,
             BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                let repositoryRef = response.getRepository();
-                if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-                    for setting in repository.settingsMap.iter() {
-                        match setting.0 {
-                            KindOfDataType::ConfigCore => {
-                                if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                                    if let Ok(json) = configCore.mainConfig.to_json() {
-                                        let output = format!("** Imported data:\n{}", &json);
-                                        Common::Logging::Logger::Log::Dump(
-                                            "Testfunction '{}': {}",
-                                            Common::Logging::LogConstants::LOGGERDEF,
-                                            log::LevelFilter::Info,
-                                            &[function_name!(), &output]
-                                        );
-                                    }
-                                    result = true;
-                                }
-                            }
-                            _ => unimplemented!(),
-                        }
-                    }
-                }
-            }
-        }
+        )?;
 
-        assert!(result);
+        anyhow::ensure!(response.hasRepository(), "database response did not contain a repository");
+        let json = response.getRepository().to_json(true)?;
+        assert_repository_json_not_empty(&json)?;
+
+        Ok(json)
     }
 
-    #[named]
     #[test]
-    fn run_test2_pluginload() {
-        let WORKER = ["ProcessTracker"];
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-        let pluginpath = getPluginRootDir();
-        let mut result = UseCases::Plugin::Factory::load_plugins(&pluginpath).is_ok();
-        if result {
-            for name in WORKER.into_iter() {
-                let _ = UseCases::Plugin::Factory::with_plugin_by_name(name, |plugin| {
-                    if plugin.isLoaded() {
-                        let responseRef;
-                        if plugin.name() == WORKER[0] {
-                            let params = format!(
-                                "{}|{}",
-                                KindOfDatabase::MolgenDB.to_string(),
-                                QueryType::QueryPatientIdentifierListResultData.to_string()
-                            );
-                            responseRef = UseCases::Plugin::Factory::apply_plugin(
-                                USER_IDENT,
-                                &plugin.name(),
-                                None,
-                                &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
-                                &params
-                            );
-                        } else {
-                            let params = "TestData/PatientCoreJSON/PatientCore*.json".to_string();
-                            responseRef = UseCases::Plugin::Factory::apply_plugin(
-                                USER_IDENT,
-                                &plugin.name(),
-                                Some(getHomeDir()),
-                                &UseCases::Protocol::GeneralFuncton::GetPatientListFromFiles.to_string(),
-                                &params
-                            );
-                        }
-                        let mut builder = String::new();
-                        result = result && plugin.isLoaded();
-
-                        if responseRef.is_ok() {
-                            if let Ok(response) = responseRef.as_ref() {
-                                if response.hasRepository() {
-                                    if let Ok(json) = response.getRepository().to_json(false) {
-                                        let s = format!(
-                                            "PLUGIN: {}\n** Imported data:\n{}\n",
-                                            plugin.name(),
-                                            &json
-                                        );
-                                        builder.push_str(&s);
-                                    }
-                                }
-                            }
-                        }
-
-                        if !builder.is_empty() {
-                            let output = builder;
-                            Common::Logging::Logger::Log::Dump(
-                                "Testfunction '{}':\n{}",
-                                Common::Logging::LogConstants::LOGGERDEF,
-                                log::LevelFilter::Info,
-                                &[function_name!(), &output]
-                            );
-                        }
-                    }
-                });
-            }
-        }
-
-        assert!(result);
+    fn database_ini_contains_required_connection_keys() -> TestResult {
+        let values = read_database_ini()?;
+        assert_database_ini_complete(&values)
     }
 
-    #[named]
     #[test]
-    fn run_test3_seqmanager_fileload() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    fn mssql_config_is_resolved_from_database_ini() -> TestResult {
+        let ini_values = read_database_ini()?;
+        assert_database_ini_complete(&ini_values)?;
 
-        let params = "TestData/PatientCoreJSON/PatientCore*.json";
-        let protocol = ProtocolBuilder::new(
+        let config = load_mssql_config_from_database_ini()?;
+
+        let resolved_user = Common::Helper::Functions
+            ::getsubsituteplaceholder(
+                PathBuf::from(&config.placeholderinifile),
+                "USERNAME",
+                &config.user
+            )
+            .map_err(|_|
+                anyhow::anyhow!("USERNAME placeholder could not be resolved from database.ini")
+            )?;
+
+        let resolved_server = Common::Helper::Functions
+            ::getsubsituteplaceholder(
+                PathBuf::from(&config.placeholderinifile),
+                "DBSERVER",
+                &config.dbserver
+            )
+            .map_err(|_|
+                anyhow::anyhow!("DBSERVER placeholder could not be resolved from database.ini")
+            )?;
+
+        let resolved_database = Common::Helper::Functions
+            ::getsubsituteplaceholder(
+                PathBuf::from(&config.placeholderinifile),
+                "DATABASENAME",
+                &config.database_name
+            )
+            .map_err(|_|
+                anyhow::anyhow!("DATABASENAME placeholder could not be resolved from database.ini")
+            )?;
+
+        assert_eq!(resolved_user, ini_values["USERNAME"]);
+        assert_eq!(resolved_server, ini_values["DBSERVER"]);
+        assert_eq!(resolved_database, ini_values["DATABASENAME"]);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a reachable MSSQL database configured by database.ini"]
+    fn mssql_connection_can_be_established_from_database_ini() -> TestResult {
+        let config = load_mssql_config_from_database_ini()?;
+        let mut connector = Common::Database::MsSqlWorker::establishConnector(&config)?;
+
+        let rows = Common::Database::MsSqlWorker::fetchDataSequentially::<ScalarI32>(
+            "SELECT CAST(1 AS INT) AS value",
+            &[],
+            &mut connector
+        )?;
+
+        Common::Database::MsSqlWorker::removeConnector().ok();
+
+        anyhow::ensure!(rows.len() == 1, "expected exactly one health-check row");
+        assert_eq!(rows[0].value, 1);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
+    fn molgendb_plugin_can_be_loaded_with_database_ini_configuration() -> TestResult {
+        setup_runtime_environment()?;
+
+        let loaded = UseCases::Plugin::Factory::load_plugin_if_missing(
+            MOLGEN_DB,
+            &runtime_molgendb_dir().to_string_lossy()
+        )?;
+
+        anyhow::ensure!(loaded, "MolgenDB plugin was not loaded");
+
+        let is_loaded = UseCases::Plugin::Factory
+            ::with_plugin_by_name(MOLGEN_DB, |plugin| { plugin.isLoaded() })
+            .unwrap_or(false);
+
+        anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
+        Ok(())
+    }
+
+    #[test]
+    fn patient_list_can_be_loaded_from_molgendb() -> TestResult {
+        let json = run_database_load_protocol(
             KindOfUserFunction::PATIENTLIST,
             KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::FILES,
-            KindOfOperation::Load,
-            params
-        ).build();
+            &format!(
+                "{};{};{}",
+                test_user(),
+                QueryType::QueryPatientRowResultData,
+                TEST_PATIENT_FILTER
+            )
+        )?;
 
-        let mut result = false;
-
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            "",
-            Some(getHomeDir()),
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(false) {
-                    let output = format!("** Imported data:\n{}", &json);
-                    Common::Logging::Logger::Log::Dump(
-                        "Testfunction '{}':\n{}",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Info,
-                        &[function_name!(), &output]
-                    );
-
-                    result = true;
-                }
-            }
-        }
-
-        assert!(result);
+        assert_repository_json_not_empty(&json)
     }
 
-    #[named]
     #[test]
-    fn run_test4_seqmanager_processlisttemplates() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
+    fn process_templates_can_be_loaded_from_molgendb() -> TestResult {
+        let json = run_database_load_protocol(
             KindOfUserFunction::PROCESSLISTTEMPLATES,
             KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!("{}|*", database)
-        ).build();
+            "*"
+        )?;
 
-        let mut result = false;
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                    if let Ok(processes) = patientResult.as_ref() {
-                        let mut output = format!("** Patient(s):\n{}\n", processes.len());
-
-                        let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
-
-                        output = format!("{}** JSON result:\n{}\n", output, &o);
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &output]
-                        );
-
-                        let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
-
-                        let _ = writefilefromstring(
-                            &format!("{}/processtemplate.json", "/tmp"),
-                            &o
-                        );
-                    } else {
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &patientResult.err().as_ref().unwrap().to_string()]
-                        );
-                    }
-                    result = true;
-                }
-            }
-        }
-
-        assert!(result);
+        assert_repository_json_not_empty(&json)
     }
 
-    #[named]
     #[test]
-    fn run_test5_seqmanager_processlistbypatientid() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::PROCESSLISTBYPATIENTID,
-            KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!("{}|{}", database, TEST_PAT_ID)
-        ).build();
-
-        let mut result = false;
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let patientResult = serde_json::from_str::<Vec<Process>>(&json);
-                    if let Ok(processes) = patientResult.as_ref() {
-                        let mut output = format!("** Patient(s):\n{}\n", processes.len());
-
-                        let o = serde_json::to_string::<Vec<Process>>(&processes).unwrap();
-
-                        output = format!("{}** JSON result:\n{}\n", output, &o);
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &output]
-                        );
-
-                        let o = serde_json::to_string_pretty::<Vec<Process>>(&processes).unwrap();
-
-                        let _ = writefilefromstring(
-                            &format!("{}/processlistbypatientid.json", "/tmp"),
-                            &o
-                        );
-                    } else {
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &patientResult.err().as_ref().unwrap().to_string()]
-                        );
-                    }
-
-                    result = true;
-                }
-            }
-        }
-
-        assert!(result);
-    }
-
-    #[named]
-    #[test]
-    fn run_test6_seqmanager_formlistbyprocessid() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::FORMLISTBYPROCESSID,
-            KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
+    fn patient_row_count_can_be_loaded_from_molgendb() -> TestResult {
+        let json = run_database_load_protocol(
+            KindOfUserFunction::TABLEROWCOUNT,
+            KindOfRepoType::RESULTREPO,
             &format!(
-                "{}|{}",
-                database,
-                format!(
-                    "{};*:{}", // Patient Id; Process Id
-                    TEST_PVAL_ID,
-                    QueryType::QueryFormListByProcessIdResultData.to_string()
-                )
+                "{};{};{}",
+                test_user(),
+                QueryType::QueryPatientRowCountResultData,
+                TEST_PATIENT_FILTER
             )
-        ).build();
+        )?;
 
-        let mut result = false;
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                    if let Ok(processes) = processResult.as_ref() {
-                        let mut output = format!("** Process(es):\n{}\n", processes.len());
-
-                        if !processes.is_empty() {
-                            output = format!(
-                                "{}** JSON result:\n{}\n",
-                                output,
-                                processes[0].to_json().unwrap()
-                            );
-                            Common::Logging::Logger::Log::Dump(
-                                "Testfunction '{}':\n{}",
-                                Common::Logging::LogConstants::LOGGERDEF,
-                                log::LevelFilter::Info,
-                                &[function_name!(), &output]
-                            );
-
-                            let s = serde_json::to_string_pretty(&processes[0]);
-                            if let Ok(data) = s {
-                                let _ = writefilefromstring(
-                                    &format!("{}/formlistbyprocessId.json", "/tmp"),
-                                    &data
-                                );
-                            }
-                        }
-                    } else {
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &processResult.err().as_ref().unwrap().to_string()]
-                        );
-                    }
-
-                    result = true;
-                }
-            }
-        }
-
-        assert!(result);
+        assert_repository_json_not_empty(&json)
     }
 
-    #[named]
     #[test]
-    fn run_test7_seqmanager_formfieldsbyformid() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
+    fn mutating_database_integration_tests_are_explicitly_opt_in() -> TestResult {
+        let enabled = env
+            ::var("EZF_RUN_MUTATING_INTEGRATION_TESTS")
+            .map(|value| value.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
 
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::FORMFIELDSBYFORMID,
-            KindOfRepoType::COREDATAREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!(
-                "{}|{}",
-                database,
-                format!(
-                    "{};*;{}:{}:{}", // Patient Id;Process Id;Form Id
-                    TEST_PVAL_ID,
-                    TEST_FORM_ID,
-                    QueryType::QueryFormListByProcessIdResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string()
-                )
-            )
-        ).build();
-
-        let mut result = false;
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                    if let Ok(forms) = formsResult.as_ref() {
-                        let mut output = format!("** Forms(s):\n{}\n", forms.len());
-
-                        output = format!(
-                            "{}** JSON result:\n{}\n",
-                            output,
-                            forms[0].to_json().unwrap()
-                        );
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &output]
-                        );
-
-                        let s = serde_json::to_string_pretty(&forms[0]);
-                        if let Ok(data) = s {
-                            let _ = writefilefromstring(
-                                &format!("{}/formfieldsbyformId.json", "/tmp"),
-                                &data
-                            );
-                        }
-                    } else {
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &formsResult.err().as_ref().unwrap().to_string()]
-                        );
-                    }
-                    result = true;
-                }
-            }
+        if !enabled {
+            eprintln!(
+                "Skipping mutating Infrastructure integration test. Set EZF_RUN_MUTATING_INTEGRATION_TESTS=true to enable."
+            );
+            return Ok(());
         }
 
-        assert!(result);
-    }
-
-    #[named]
-    #[test]
-    fn run_test8_seqmanager_saveformbypatient() {
-        Entities::registerLogger(Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL);
-
-        let json = readfiletostring(
-            &format!("{}/62443faf-f386-4de5-a149-061a28c54c47_response_1744292576089.json", "/tmp")
-        ).unwrap();
-
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            KindOfUserFunction::FORMBYPATIENTID,
-            KindOfRepoType::PERSISTREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Save,
-            &format!(
-                "{}|{}",
-                database,
-                format!(
-                    "{};{};{};{}:{}:{}:{}:{}:{}:{}", //Process Value Id;Patient Id;Process Id
-                    TEST_PVAL_ID,
-                    TEST_PAT_ID,
-                    TEST_PROC_ID,
-                    general_purpose::STANDARD.encode(&json),
-                    WriteToDBType::InsertProcessValues.to_string(),
-                    WriteToDBType::UpdateProcessValues.to_string(),
-                    WriteToDBType::InsertFormValues.to_string(),
-                    WriteToDBType::UpdateFormValues.to_string(),
-                    WriteToDBType::InsertFormFormValues.to_string(),
-                    WriteToDBType::UpdateFormFormValues.to_string()
-                )
-            )
-        ).build();
-
-        let mut result = false;
-        let response = UseCases::ApplyPatientManager(
-            USER_IDENT,
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let resultData = serde_json::from_str::<Entities::Data::Result::ResultData>(
-                        &json
-                    );
-                    if let Ok(result) = resultData.as_ref() {
-                        let output = format!("** JSON result:\n{}\n", result.to_json().unwrap());
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &output]
-                        );
-
-                        let s = serde_json::to_string_pretty(&result);
-                        if let Ok(data) = s {
-                            let _ = writefilefromstring(
-                                &format!("{}/saveformbypatient.json", "/tmp"),
-                                &data
-                            );
-                        }
-                    } else {
-                        Common::Logging::Logger::Log::Dump(
-                            "Testfunction '{}':\n{}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Info,
-                            &[function_name!(), &resultData.err().as_ref().unwrap().to_string()]
-                        );
-                    }
-
-                    result = true;
-                }
-            }
-        }
-
-        assert!(result);
+        anyhow::bail!(
+            "No mutating Infrastructure integration test has been enabled yet. Add deterministic fixture data before enabling writes."
+        )
     }
 }

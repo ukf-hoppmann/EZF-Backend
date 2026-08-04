@@ -1,10 +1,10 @@
 //! Validation, warnings, and response construction for one SNV load.
 
 use crate::{
-    Application::cache::{SnvCacheError, SnvCacheStore},
-    Domain::{SnvDataset, SnvRawData},
+    Application::cache::{ SnvCacheError, SnvCacheStore },
+    Domain::{ SnvDataset, SnvRawData },
 };
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -78,7 +78,8 @@ impl std::fmt::Display for SnvLoadError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::MissingRawData => formatter.write_str("successful SNV load has no raw data"),
-            Self::InvalidRawData(error) => write!(formatter, "invalid SNV raw-data transport: {error}"),
+            Self::InvalidRawData(error) =>
+                write!(formatter, "invalid SNV raw-data transport: {error}"),
             Self::InvalidModel(error) => write!(formatter, "invalid SNV model: {error}"),
             Self::Cache(error) => write!(formatter, "SNV cache publication failed: {error}"),
         }
@@ -88,8 +89,7 @@ impl std::fmt::Display for SnvLoadError {
 impl std::error::Error for SnvLoadError {}
 
 pub fn selection_warnings(command: &SnvLoadCommand) -> Vec<SnvLoadWarning> {
-    command
-        .selections
+    command.selections
         .iter()
         .filter_map(|selection| {
             selection.analysis_id.map(|analysis_id| SnvLoadWarning {
@@ -98,7 +98,8 @@ pub fn selection_warnings(command: &SnvLoadCommand) -> Vec<SnvLoadWarning> {
                 analysis_id: Some(analysis_id),
                 message: format!(
                     "Für Patient {} wurde vorübergehend automatisch analyses[0] mit der Analyse-ID {} ausgewählt, weil die UI noch keine Analyseauswahl übermittelt.",
-                    selection.patient_id, analysis_id
+                    selection.patient_id,
+                    analysis_id
                 ),
             })
         })
@@ -106,8 +107,7 @@ pub fn selection_warnings(command: &SnvLoadCommand) -> Vec<SnvLoadWarning> {
 }
 
 pub fn build_not_loaded_response(command: &SnvLoadCommand) -> SnvLoadResponse {
-    let warnings = command
-        .selections
+    let warnings = command.selections
         .iter()
         .filter(|selection| selection.analysis_id.is_none())
         .map(|selection| SnvLoadWarning {
@@ -136,19 +136,16 @@ pub fn build_not_loaded_response(command: &SnvLoadCommand) -> SnvLoadResponse {
 
 pub fn publish_loaded(
     cache: &dyn SnvCacheStore,
-    command: SnvLoadCommand,
+    command: SnvLoadCommand
 ) -> Result<SnvLoadResponse, SnvLoadError> {
     let raw_value = command.raw_data.clone().ok_or(SnvLoadError::MissingRawData)?;
-    let raw_data: SnvRawData =
-        serde_json::from_value(raw_value).map_err(SnvLoadError::InvalidRawData)?;
-    let dataset = SnvDataset::try_from_raw_data(raw_data).map_err(SnvLoadError::InvalidModel)?;
-    let footprint = dataset
-        .serialized_footprint()
+    let raw_data: SnvRawData = serde_json
+        ::from_value(raw_value)
         .map_err(SnvLoadError::InvalidRawData)?;
+    let dataset = SnvDataset::try_from_raw_data(raw_data).map_err(SnvLoadError::InvalidModel)?;
+    let footprint = dataset.serialized_footprint().map_err(SnvLoadError::InvalidRawData)?;
     let variant_count = dataset.raw_data.variants.len();
-    let annotation_names: Vec<String> = dataset
-        .raw_data
-        .annotations
+    let annotation_names: Vec<String> = dataset.raw_data.annotations
         .values()
         .map(|annotation| annotation.annotation_name.clone())
         .collect::<BTreeSet<_>>()
@@ -156,11 +153,7 @@ pub fn publish_loaded(
         .collect();
     let warnings = selection_warnings(&command);
     let entry = cache
-        .publish(
-            command.ticket.clone(),
-            command.ticket.patient_ids.clone(),
-            dataset,
-        )
+        .publish(command.ticket.clone(), command.ticket.patient_ids.clone(), dataset)
         .map_err(SnvLoadError::Cache)?;
 
     Ok(SnvLoadResponse {

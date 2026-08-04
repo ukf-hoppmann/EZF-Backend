@@ -77,7 +77,13 @@ impl OidcVerifier {
     ) -> Result<Self, String> {
         let discovery = super
             ::get_oi_endpoint::<DiscoveryDocument>(path, JSON_HEADER, "", discovery_url).await
-            .ok_or_else(|| format!("Unable to load OIDC discovery document from {discovery_url}"))?;
+            .or_else(|err|
+                Err(
+                    format!(
+                        "Unable to load OIDC discovery document from {discovery_url} - Error: {err}"
+                    )
+                )
+            )?;
 
         let issuer = discovery.issuer.trim().to_string();
         let jwks_uri = discovery.jwks_uri.trim().to_string();
@@ -87,7 +93,9 @@ impl OidcVerifier {
 
         let jwks = super
             ::get_oi_endpoint::<JwksDocument>(path, JSON_HEADER, "", &jwks_uri).await
-            .ok_or_else(|| format!("Unable to load OIDC JWKS from {jwks_uri}"))?;
+            .or_else(|err|
+                Err(format!("Unable to load OIDC JWKS from {jwks_uri} - Error: {err}"))
+            )?;
 
         let mut signing_keys = HashMap::new();
 

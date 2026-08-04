@@ -1,8 +1,8 @@
 //! Stable ID-based filter index derived from authoritative SNV records.
 
-use crate::Domain::raw_data::{SnvModelError, SnvRawData};
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use crate::Domain::raw_data::{ SnvModelError, SnvRawData };
+use serde::{ Deserialize, Serialize };
+use std::collections::{ BTreeSet, HashMap };
 use uuid::Uuid;
 
 /// Variant ID to patient ID to concrete occurrence IDs.
@@ -34,22 +34,18 @@ impl SnvDataset {
         for mapping in raw_data.seq_ana_maps.values() {
             let sequence = &raw_data.sequences[&mapping.sequence_id];
             let sample = &raw_data.samples[&sequence.sample_id];
-            patients_by_analysis
-                .entry(mapping.analysis_id)
-                .or_default()
-                .insert(sample.patient_id);
+            patients_by_analysis.entry(mapping.analysis_id).or_default().insert(sample.patient_id);
         }
 
         let mut variant_map = VariantMap::default();
         for occurrence in raw_data.analysis_specific_variants.values() {
-            let patient_ids = patients_by_analysis.get(&occurrence.analysis_id).ok_or(
-                SnvModelError::AnalysisWithoutPatient {
+            let patient_ids = patients_by_analysis
+                .get(&occurrence.analysis_id)
+                .ok_or(SnvModelError::AnalysisWithoutPatient {
                     analysis_id: occurrence.analysis_id,
-                },
-            )?;
+                })?;
             for patient_id in patient_ids {
-                variant_map
-                    .by_variant
+                variant_map.by_variant
                     .entry(occurrence.variant_id)
                     .or_default()
                     .entry(*patient_id)

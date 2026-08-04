@@ -1,6 +1,6 @@
 //! Dynamic annotation interpretation without loss of database values.
 
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -50,11 +50,8 @@ pub fn annotation_kind(name: &str) -> AnnotationKind {
     match name {
         "zygosity" => AnnotationKind::Zygosity,
         "t_ref_count" | "t_alt_count" | "n_ref_count" | "n_alt_count" => AnnotationKind::Integer,
-        "is_tumorsuppressor"
-        | "is_oncogene"
-        | "is_hotspot"
-        | "is_flag"
-        | "is_gene_positive_list" => AnnotationKind::Boolean,
+        "is_tumorsuppressor" | "is_oncogene" | "is_hotspot" | "is_flag" | "is_gene_positive_list" =>
+            AnnotationKind::Boolean,
         _ => AnnotationKind::String,
     }
 }
@@ -64,19 +61,21 @@ pub fn interpret_annotation(annotation_id: Uuid, name: &str, raw_value: &str) ->
     let kind = annotation_kind(name);
     let normalized = raw_value.trim();
     let interpreted_value = match kind {
-        AnnotationKind::Zygosity => match normalized.to_ascii_lowercase().as_str() {
-            "het" => Some(TypedAnnotationValue::Zygosity(Zygosity::Het)),
-            "hom" => Some(TypedAnnotationValue::Zygosity(Zygosity::Hom)),
-            "loh" => Some(TypedAnnotationValue::Zygosity(Zygosity::Loh)),
-            "unk" => Some(TypedAnnotationValue::Zygosity(Zygosity::Unk)),
-            _ => None,
-        },
+        AnnotationKind::Zygosity =>
+            match normalized.to_ascii_lowercase().as_str() {
+                "het" => Some(TypedAnnotationValue::Zygosity(Zygosity::Het)),
+                "hom" => Some(TypedAnnotationValue::Zygosity(Zygosity::Hom)),
+                "loh" => Some(TypedAnnotationValue::Zygosity(Zygosity::Loh)),
+                "unk" => Some(TypedAnnotationValue::Zygosity(Zygosity::Unk)),
+                _ => None,
+            }
         AnnotationKind::Integer => normalized.parse().ok().map(TypedAnnotationValue::Integer),
-        AnnotationKind::Boolean => match normalized.to_ascii_lowercase().as_str() {
-            "true" | "1" => Some(TypedAnnotationValue::Boolean(true)),
-            "false" | "0" => Some(TypedAnnotationValue::Boolean(false)),
-            _ => None,
-        },
+        AnnotationKind::Boolean =>
+            match normalized.to_ascii_lowercase().as_str() {
+                "true" | "1" => Some(TypedAnnotationValue::Boolean(true)),
+                "false" | "0" => Some(TypedAnnotationValue::Boolean(false)),
+                _ => None,
+            }
         AnnotationKind::String => Some(TypedAnnotationValue::String(raw_value.to_owned())),
     };
 

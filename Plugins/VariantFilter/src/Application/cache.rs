@@ -2,11 +2,8 @@
 
 use crate::Domain::SnvDataset;
 use crate::Application::load::SnvLoadTicket;
-use chrono::{NaiveDateTime, Utc};
-use std::{
-    collections::HashMap,
-    sync::{Mutex, MutexGuard},
-};
+use chrono::{ NaiveDateTime, Utc };
+use std::{ collections::HashMap, sync::{ Mutex, MutexGuard } };
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,14 +43,14 @@ pub trait SnvCacheStore: Send + Sync {
         &self,
         session_key: &str,
         user_id: &str,
-        patient_ids: Vec<Uuid>,
+        patient_ids: Vec<Uuid>
     ) -> Result<SnvLoadTicket, SnvCacheError>;
 
     fn publish(
         &self,
         ticket: SnvLoadTicket,
         patient_ids: Vec<Uuid>,
-        dataset: SnvDataset,
+        dataset: SnvDataset
     ) -> Result<SnvCacheEntry, SnvCacheError>;
 
     fn abort_load(&self, ticket: &SnvLoadTicket) -> Result<(), SnvCacheError>;
@@ -87,7 +84,7 @@ impl SnvCacheStore for InMemorySnvCache {
         &self,
         session_key: &str,
         user_id: &str,
-        patient_ids: Vec<Uuid>,
+        patient_ids: Vec<Uuid>
     ) -> Result<SnvLoadTicket, SnvCacheError> {
         let mut sessions = self.lock()?;
         let state = sessions.entry(session_key.to_owned()).or_default();
@@ -107,12 +104,10 @@ impl SnvCacheStore for InMemorySnvCache {
         &self,
         ticket: SnvLoadTicket,
         patient_ids: Vec<Uuid>,
-        dataset: SnvDataset,
+        dataset: SnvDataset
     ) -> Result<SnvCacheEntry, SnvCacheError> {
         let mut sessions = self.lock()?;
-        let state = sessions
-            .get_mut(&ticket.session_key)
-            .ok_or(SnvCacheError::UnknownLoad)?;
+        let state = sessions.get_mut(&ticket.session_key).ok_or(SnvCacheError::UnknownLoad)?;
         let Some(active) = state.active_ticket.as_ref() else {
             return if ticket.attempt < state.latest_attempt {
                 Err(SnvCacheError::StaleLoad)
@@ -144,13 +139,13 @@ impl SnvCacheStore for InMemorySnvCache {
 
     fn abort_load(&self, ticket: &SnvLoadTicket) -> Result<(), SnvCacheError> {
         let mut sessions = self.lock()?;
-        let state = sessions
-            .get_mut(&ticket.session_key)
-            .ok_or(SnvCacheError::UnknownLoad)?;
-        if state
-            .active_ticket
-            .as_ref()
-            .is_some_and(|active| active.load_id == ticket.load_id && active.attempt == ticket.attempt)
+        let state = sessions.get_mut(&ticket.session_key).ok_or(SnvCacheError::UnknownLoad)?;
+        if
+            state.active_ticket
+                .as_ref()
+                .is_some_and(
+                    |active| active.load_id == ticket.load_id && active.attempt == ticket.attempt
+                )
         {
             state.active_ticket = None;
         }
@@ -158,10 +153,12 @@ impl SnvCacheStore for InMemorySnvCache {
     }
 
     fn current(&self, session_key: &str) -> Result<Option<SnvCacheEntry>, SnvCacheError> {
-        Ok(self
-            .lock()?
-            .get(session_key)
-            .and_then(|state| state.current.clone()))
+        Ok(
+            self
+                .lock()?
+                .get(session_key)
+                .and_then(|state| state.current.clone())
+        )
     }
 
     fn clear(&self, session_key: &str) -> Result<(), SnvCacheError> {

@@ -7,16 +7,19 @@ pub mod Domain;
 
 #[cfg(feature = "dynamic_plugin")]
 use Application::{
-    cache::{InMemorySnvCache, SnvCacheStore},
-    load::{SnvLoadCommand, SnvLoadTicket, build_not_loaded_response, publish_loaded},
+    cache::{ InMemorySnvCache, SnvCacheStore },
+    load::{ SnvLoadCommand, SnvLoadTicket, build_not_loaded_response, publish_loaded },
 };
 #[cfg(feature = "dynamic_plugin")]
 use Common::Interfaces::IDynamic::IDynamic;
 #[cfg(feature = "dynamic_plugin")]
 use Entities::{
-    Data::SnvLoad::{SnvCacheResponse, SnvLoadStatus},
+    Data::SnvLoad::{ SnvCacheResponse, SnvLoadStatus },
     Interfaces::{
-        IDataRepository::IDataRepository, KindOfDataAccessType, KindOfRepoType, KindOfUserFunction,
+        IDataRepository::IDataRepository,
+        KindOfDataAccessType,
+        KindOfRepoType,
+        KindOfUserFunction,
     },
     Repositories::ResultDataRepository::ResultDataRepository,
 };
@@ -25,18 +28,21 @@ use Infrastructure::MainSetup::prepareStartup;
 #[cfg(feature = "dynamic_plugin")]
 use UseCases::{
     Interfaces::{
-        IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse,
+        IDomain::IDomain,
+        IOperation::IOperation,
+        IPlugin::IPlugin,
+        IResponse::IResponse,
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
     declare_plugin,
 };
 #[cfg(feature = "dynamic_plugin")]
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 #[cfg(feature = "dynamic_plugin")]
 use serde_json::Value;
 #[cfg(feature = "dynamic_plugin")]
-use std::{any::Any, collections::HashSet, sync::OnceLock};
+use std::{ any::Any, collections::HashSet, sync::OnceLock };
 #[cfg(feature = "dynamic_plugin")]
 use uuid::Uuid;
 
@@ -122,24 +128,23 @@ pub struct VariantFilterPlugin {
 impl VariantFilterPlugin {
     fn result<T: Serialize>(value: &T) -> anyhow::Result<Box<dyn IResponse>> {
         let payload = serde_json::to_string(value)?;
-        Ok(Box::new(VariantFilterResponse {
-            repository: ResultDataRepository::new(&payload),
-        }))
+        Ok(
+            Box::new(VariantFilterResponse {
+                repository: ResultDataRepository::new(&payload),
+            })
+        )
     }
 
     fn verify_user(expected: &str, actual: &str) -> anyhow::Result<()> {
         if expected == actual {
             Ok(())
         } else {
-            Err(anyhow::anyhow!(
-                "SNV load session owner does not match authenticated user"
-            ))
+            Err(anyhow::anyhow!("SNV load session owner does not match authenticated user"))
         }
     }
 
     fn execute(&self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        let request = self
-            .request
+        let request = self.request
             .as_deref()
             .ok_or_else(|| anyhow::anyhow!("VariantFilter domainSetup() was not called"))?;
         let envelope: PluginEnvelope = serde_json::from_str(request)?;
@@ -158,28 +163,25 @@ impl VariantFilterPlugin {
                 let ticket = snv_cache().begin_load(
                     &request.session_key,
                     &request.user_id,
-                    request.patient_ids,
+                    request.patient_ids
                 )?;
                 Self::result(&ticket)
             }
             PUBLISH_SNV_LOAD => {
                 let command: SnvLoadCommand = serde_json::from_value(envelope.payload)?;
                 Self::verify_user(&command.ticket.user_id, user)?;
-                let selected_patients: Vec<_> = command
-                    .selections
+                let selected_patients: Vec<_> = command.selections
                     .iter()
                     .map(|selection| selection.patient_id)
                     .collect();
                 if selected_patients != command.ticket.patient_ids {
-                    return Err(anyhow::anyhow!(
-                        "SNV analysis selections do not match the load ticket patients"
-                    ));
+                    return Err(
+                        anyhow::anyhow!(
+                            "SNV analysis selections do not match the load ticket patients"
+                        )
+                    );
                 }
-                if command
-                    .selections
-                    .iter()
-                    .any(|selection| selection.analysis_id.is_none())
-                {
+                if command.selections.iter().any(|selection| selection.analysis_id.is_none()) {
                     snv_cache().abort_load(&command.ticket)?;
                     return Self::result(&build_not_loaded_response(&command));
                 }
@@ -189,12 +191,12 @@ impl VariantFilterPlugin {
                 let ticket: SnvLoadTicket = serde_json::from_value(envelope.payload)?;
                 Self::verify_user(&ticket.user_id, user)?;
                 snv_cache().abort_load(&ticket)?;
-                Self::result(&Acknowledgement { status: "aborted" })
+                Self::result(&(Acknowledgement { status: "aborted" }))
             }
             CLEAR_SNV_CACHE => {
                 let request: ClearRequest = serde_json::from_value(envelope.payload)?;
                 snv_cache().clear(&request.session_key)?;
-                Self::result(&Acknowledgement { status: "cleared" })
+                Self::result(&(Acknowledgement { status: "cleared" }))
             }
             GET_SNV_CACHE => {
                 let request: CacheRequest = serde_json::from_value(envelope.payload)?;
@@ -203,9 +205,11 @@ impl VariantFilterPlugin {
                     .current(&request.session_key)?
                     .map(|entry| {
                         if entry.user_id != request.user_id {
-                            return Err(anyhow::anyhow!(
-                                "SNV cache session owner does not match authenticated user"
-                            ));
+                            return Err(
+                                anyhow::anyhow!(
+                                    "SNV cache session owner does not match authenticated user"
+                                )
+                            );
                         }
                         Ok(SnvCacheResponse {
                             status: SnvLoadStatus::Loaded,
@@ -220,9 +224,7 @@ impl VariantFilterPlugin {
                     .transpose()?;
                 Self::result(&cache)
             }
-            operation => Err(anyhow::anyhow!(
-                "unsupported VariantFilter operation {operation}"
-            )),
+            operation => Err(anyhow::anyhow!("unsupported VariantFilter operation {operation}")),
         }
     }
 }
@@ -297,13 +299,14 @@ impl IPlugin for VariantFilterPlugin {
     }
 
     fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol {
-        let payload =
-            serde_json::from_str(params).unwrap_or_else(|_| Value::String(params.to_owned()));
-        let encoded = serde_json::json!({
+        let payload = serde_json
+            ::from_str(params)
+            .unwrap_or_else(|_| Value::String(params.to_owned()));
+        let encoded =
+            serde_json::json!({
             "operation": function,
             "payload": payload,
-        })
-        .to_string();
+        }).to_string();
 
         Protocol::builder()
             .userfunction(KindOfUserFunction::SNVLOAD)

@@ -10,12 +10,6 @@
 ///
 /// For preflight (OPTIONS) requests from disallowed origins, the response status is set to `403 Forbidden`.
 ///
-/// # Usage
-/// Attach this fairing to your Rocket instance to enable CORS handling:
-/// ```rust
-/// rocket::build().attach(CORS)
-/// ```
-///
 /// # Configuration
 /// Allowed origins are determined by the application's main configuration (`MainConfigFactory`).
 use rocket::{ fairing::{ Fairing, Info, Kind }, http::Header, Build, Request, Response, Rocket };
