@@ -1,0 +1,59 @@
+//! MolgenDB adapter used by the VariantFilter load use case.
+
+use crate::Application::load::SnvLoadSource;
+use Entities::{
+    Data::{Error::ErrorData, Result::ResultData, SnvLoad::SnvLoadReadResult},
+    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+};
+use Infrastructure::{BuildOperationHandler, Datasource::KindOfDatabase};
+use UseCases::{Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder};
+use uuid::Uuid;
+
+#[derive(Debug, Default)]
+pub struct MolgenSnvSource;
+
+fn result_payload(
+    response: Box<dyn UseCases::Interfaces::IResponse::IResponse>,
+) -> Result<String, String> {
+    if !response.hasRepository() {
+        return Err("plugin response has no repository".to_owned());
+    }
+
+    let repository = response.getRepository();
+    let encoded = repository.to_json(true).map_err(|error| error.to_string())?;
+    if repository.getType() == KindOfRepoType::ERRORREPO {
+        let error = serde_json::from_str::<ErrorData>(&encoded)
+            .map_err(|decode_error| decode_error.to_string())?;
+        return Err(error.detailedMessage.unwrap_or(error.userMessage));
+    }
+
+    let result = serde_json::from_str::<ResultData>(&encoded)
+        .map_err(|error| error.to_string())?;
+    Ok(result.result)
+}
+
+impl SnvLoadSource for MolgenSnvSource {
+    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<SnvLoadReadResult, String> {
+        let database = KindOfDatabase::MolgenDB.to_string();
+        let encoded_patient_ids =
+            serde_json::to_string(patient_ids).map_err(|error| error.to_string())?;
+        let protocol = ProtocolBuilder::new(
+            KindOfUserFunction::SNVLOAD,
+            KindOfRepoType::RESULTREPO,
+            KindOfDataAccessType::DATABASE,
+            KindOfOperation::Load,
+            &format!("{database}|{encoded_patient_ids}"),
+        )
+        .build();
+        let response = UseCases::ApplyPatientManager(
+            user_id,
+            &database,
+            None,
+            &protocol,
+            BuildOperationHandler,
+        )
+        .map_err(|error| error.to_string())?;
+        let payload = result_payload(response)?;
+        serde_json::from_str(&payload).map_err(|error| error.to_string())
+    }
+}

@@ -234,6 +234,33 @@ pub mod Factory {
         Some(results)
     }
 
+    /// Executes a plugin on a request-scoped clone.
+    ///
+    /// This variant releases the plugin-manager mutex before protocol setup and
+    /// domain execution. It is intended for domain plugins such as
+    /// `VariantFilter` that delegate to another plugin while handling the same
+    /// request. Holding the manager mutex across `apply()` would otherwise
+    /// deadlock when the nested plugin is resolved.
+    pub fn apply_plugin_request_scoped(
+        user: &str,
+        plugin_name: &str,
+        path: Option<&str>,
+        function: &str,
+        params: &str
+    ) -> anyhow::Result<Box<dyn IResponse>> {
+        if !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(anyhow::Error::from)? {
+            return Err(Error::from(ErrorKind::NotFound).into());
+        }
+
+        let mut plugin = with_plugin_by_name(plugin_name, |plugin| plugin.to_box()).ok_or_else(||
+            Error::from(ErrorKind::NotFound)
+        )?;
+
+        let protocol = plugin.buildProtocol(function, params);
+        plugin.domainSetup(path, &protocol);
+        plugin.getDomain().apply(user)
+    }
+
     pub fn apply_plugin(
         user: &str,
         plugin_name: &str,

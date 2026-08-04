@@ -213,13 +213,6 @@ impl IDomain for ProcessTracker {
 
         let default_err = || Err(Error::from(ErrorKind::Other).into());
 
-        // if self.database.is_empty() {
-        //     return match self.operation.as_mut() {
-        //         Some(op) => op.apply(user),
-        //         None => default_err(),
-        //     };
-        // }
-
         let apply_result = match
             UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
                 if !plugin.isLoaded() {
@@ -249,11 +242,7 @@ impl IDomain for ProcessTracker {
         This function get the operation interface
     */
     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        if let Some(operation) = self.operation.as_ref() {
-            return Some(operation.to_op_box());
-        }
-
-        None
+        self.operation.as_ref().map(|operation| operation.to_op_box())
     }
 }
 

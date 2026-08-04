@@ -793,9 +793,11 @@ pub fn loadSnvData(
 
     let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
     crate::ApiHelper::SnvLoad
-        ::load_snvs(&authorized.user.session_key, &authorized.user.user_id, &patient_ids)
+        ::processLoadSnvData(&authorized.user.session_key, &authorized.user.user_id, &patient_ids)
         .map(Json)
-        .map_err(NetworkResponse::InternalServerError)
+        .map_err(|error| {
+            NetworkResponse::InternalServerError(crate::ApiHelper::SnvLoad::error_message(error))
+        })
 }
 
 #[cfg(feature = "login_required")]
@@ -808,7 +810,7 @@ pub fn getSnvCache(
     let authorized = token.map_err(|e| e.clone())?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
     match
-        crate::ApiHelper::SnvLoad::current_session_cache(
+        crate::ApiHelper::SnvLoad::processGetSnvCache(
             &authorized.user.session_key,
             &authorized.user.user_id
         )
@@ -818,7 +820,12 @@ pub fn getSnvCache(
             Err(
                 NetworkResponse::NotFound("no SNV cache exists for the current session".to_owned())
             ),
-        Err(error) => Err(NetworkResponse::InternalServerError(error)),
+        Err(error) =>
+            Err(
+                NetworkResponse::InternalServerError(
+                    crate::ApiHelper::SnvLoad::error_message(error)
+                )
+            ),
     }
 }
 
@@ -832,9 +839,11 @@ pub fn loadSnvData(
     let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
     let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
     crate::ApiHelper::SnvLoad
-        ::load_snvs(&session_key, &user_id, &patient_ids)
+        ::processLoadSnvData(&session_key, &user_id, &patient_ids)
         .map(Json)
-        .map_err(NetworkResponse::InternalServerError)
+        .map_err(|error| {
+            NetworkResponse::InternalServerError(crate::ApiHelper::SnvLoad::error_message(error))
+        })
 }
 
 #[cfg(feature = "no_login_required")]
@@ -843,7 +852,7 @@ pub fn loadSnvData(
 pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
     let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
-    match crate::ApiHelper::SnvLoad::current_session_cache(&session_key, &user_id) {
+    match crate::ApiHelper::SnvLoad::processGetSnvCache(&session_key, &user_id) {
         Ok(Some(cache)) => Ok(Json(cache)),
         Ok(None) =>
             Err(
@@ -851,6 +860,11 @@ pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
                     "no SNV cache exists for the development system user".to_owned()
                 )
             ),
-        Err(error) => Err(NetworkResponse::InternalServerError(error)),
+        Err(error) =>
+            Err(
+                NetworkResponse::InternalServerError(
+                    crate::ApiHelper::SnvLoad::error_message(error)
+                )
+            ),
     }
 }

@@ -1,276 +1,182 @@
-//! Orchestration boundary for atomic session-scoped SNV loads.
+//! Thin REST-to-plugin adapter for session-scoped SNV operations.
+//!
+//! In line with the ProcessTracker integration, this module only resolves the
+//! configured plugin, serializes the request, invokes the mapped function, and
+//! deserializes the result. The VariantFilter plugin owns the complete load and
+//! cache business logic.
 
 use Entities::{
     Data::{
+        ConfigMapper::findValue,
         Error::ErrorData,
         Result::ResultData,
         SnvLoad::{
-            AnalysisSelection, SnvCacheResponse, SnvLoadCommand, SnvLoadReadResult,
-            SnvLoadResponse, SnvLoadStatus, SnvLoadTicket, SnvLoadWarning, SnvLoadWarningCode,
+            ClearSnvCacheRequest,
+            GetSnvCacheRequest,
+            LoadSnvDataRequest,
+            SnvCacheCommand,
+            SnvCacheResponse,
+            SnvLoadResponse,
         },
     },
-    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Interfaces::KindOfRepoType,
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use sha2::{Digest, Sha256};
-use std::time::Instant;
+use Infrastructure::MainSetup::MainConfigFactory;
+use UseCases::Protocol::VariantFilterFuncton;
+use base64::{ engine::general_purpose::URL_SAFE_NO_PAD, Engine };
+use serde::{ de::DeserializeOwned, Serialize };
+use sha2::{ Digest, Sha256 };
 use uuid::Uuid;
 
-const MOLGEN_PLUGIN: &str = "MolgenDB";
-const VARIANT_FILTER_PLUGIN: &str = "VariantFilter";
 const CACHE_CLEANUP_USER: &str = "session-cache-cleanup";
-
-pub trait SnvLoadSource {
-    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<SnvLoadReadResult, String>;
-}
-
-pub trait SnvLoadLifecycle {
-    fn begin(
-        &self,
-        session_key: &str,
-        user_id: &str,
-        patient_ids: &[Uuid],
-    ) -> Result<SnvLoadTicket, String>;
-
-    fn publish(&self, command: SnvLoadCommand) -> Result<SnvLoadResponse, String>;
-
-    fn abort(&self, ticket: &SnvLoadTicket) -> Result<(), String>;
-
-    fn clear(&self, session_key: &str) -> Result<(), String>;
-}
 
 pub fn session_cache_key(session_token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(session_token.as_bytes()))
 }
 
-fn not_loaded_response(selections: &[AnalysisSelection]) -> SnvLoadResponse {
-    let warnings = selections
-        .iter()
-        .filter(|selection| selection.analysis_id.is_none())
-        .map(|selection| SnvLoadWarning {
-            code: SnvLoadWarningCode::NoAnalysisFound,
-            patient_id: selection.patient_id,
-            analysis_id: None,
-            message: format!(
-                "Für Patient {} wurde keine Analyse gefunden. Der gesamte Load wurde nicht ausgeführt; der bisherige Cache bleibt unverändert.",
-                selection.patient_id
-            ),
-        })
-        .collect();
-
-    SnvLoadResponse {
-        status: SnvLoadStatus::NotLoaded,
-        load_id: None,
-        generation: None,
-        patients: Vec::new(),
-        variant_count: 0,
-        annotation_names: Vec::new(),
-        cache_size_bytes: None,
-        duration_ms: 0,
-        warnings,
+fn adapter_error(user_message: &str, detail: impl Into<String>) -> ErrorData {
+    ErrorData {
+        userMessage: user_message.to_owned(),
+        detailedMessage: Some(detail.into()),
     }
-}
-
-pub fn load_snvs_with(
-    source: &dyn SnvLoadSource,
-    lifecycle: &dyn SnvLoadLifecycle,
-    session_key: &str,
-    user_id: &str,
-    patient_ids: &[Uuid],
-) -> Result<SnvLoadResponse, String> {
-    let started = Instant::now();
-    let ticket = lifecycle.begin(session_key, user_id, patient_ids)?;
-    let read_result = match source.load(user_id, patient_ids) {
-        Ok(result) => result,
-        Err(error) => {
-            lifecycle
-                .abort(&ticket)
-                .map_err(|abort_error| format!("{error}; SNV abort failed: {abort_error}"))?;
-            return Err(error);
-        }
-    };
-
-    if read_result
-        .selections
-        .iter()
-        .any(|selection| selection.analysis_id.is_none())
-    {
-        lifecycle.abort(&ticket)?;
-        let mut response = not_loaded_response(&read_result.selections);
-        response.duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        return Ok(response);
-    }
-
-    let mut response = lifecycle.publish(SnvLoadCommand {
-        ticket,
-        raw_data: read_result.raw_data,
-        selections: read_result.selections,
-    })?;
-    response.duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-    Ok(response)
 }
 
 fn result_payload(
-    response: Box<dyn UseCases::Interfaces::IResponse::IResponse>,
-) -> Result<String, String> {
+    response: Box<dyn UseCases::Interfaces::IResponse::IResponse>
+) -> Result<String, ErrorData> {
     if !response.hasRepository() {
-        return Err("plugin response has no repository".into());
+        return Err(
+            adapter_error("VariantFilter returned no result", "plugin response has no repository")
+        );
     }
+
     let repository = response.getRepository();
     let encoded = repository
         .to_json(true)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| {
+            adapter_error("VariantFilter result could not be read", error.to_string())
+        })?;
+
     if repository.getType() == KindOfRepoType::ERRORREPO {
-        let error = serde_json::from_str::<ErrorData>(&encoded)
-            .map_err(|decode_error| decode_error.to_string())?;
-        return Err(error.detailedMessage.unwrap_or(error.userMessage));
+        return Err(
+            serde_json
+                ::from_str::<ErrorData>(&encoded)
+                .unwrap_or_else(|error| {
+                    adapter_error(
+                        "VariantFilter returned an invalid error response",
+                        error.to_string()
+                    )
+                })
+        );
     }
-    let result = serde_json::from_str::<ResultData>(&encoded).map_err(|error| error.to_string())?;
-    Ok(result.result)
+
+    serde_json
+        ::from_str::<ResultData>(&encoded)
+        .map(|result| result.result)
+        .map_err(|error| {
+            adapter_error("VariantFilter returned an invalid result response", error.to_string())
+        })
 }
 
-#[derive(Debug, Default)]
-pub struct MolgenSnvSource;
-
-impl SnvLoadSource for MolgenSnvSource {
-    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<SnvLoadReadResult, String> {
-        let encoded_patient_ids =
-            serde_json::to_string(patient_ids).map_err(|error| error.to_string())?;
-        let protocol = UseCases::Protocol::Builder::ProtocolBuilder::new(
-            KindOfUserFunction::SNVLOAD,
-            KindOfRepoType::RESULTREPO,
-            KindOfDataAccessType::DATABASE,
-            UseCases::Operation::KindOfOperation::Load,
-            &format!("{MOLGEN_PLUGIN}|{encoded_patient_ids}"),
-        )
-        .build();
-        let response = UseCases::ApplyPatientManager(
-            user_id,
-            MOLGEN_PLUGIN,
-            None,
-            &protocol,
-            Infrastructure::BuildOperationHandler,
-        )
-        .map_err(|error| error.to_string())?;
-        let payload = result_payload(response)?;
-        serde_json::from_str(&payload).map_err(|error| error.to_string())
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct PluginSnvLifecycle;
-
-impl PluginSnvLifecycle {
-    fn call<T: serde::Serialize, R: serde::de::DeserializeOwned>(
-        user_id: &str,
-        operation: &str,
-        payload: &T,
-    ) -> Result<R, String> {
-        let encoded = serde_json::to_string(payload).map_err(|error| error.to_string())?;
-        let response = UseCases::Plugin::Factory::apply_plugin(
-            user_id,
-            VARIANT_FILTER_PLUGIN,
-            None,
-            operation,
-            &encoded,
-        )
-        .map_err(|error| error.to_string())?;
-        let payload = result_payload(response)?;
-        serde_json::from_str(&payload).map_err(|error| error.to_string())
-    }
-
-    pub fn current(session_key: &str, user_id: &str) -> Result<Option<SnvCacheResponse>, String> {
-        #[derive(serde::Serialize)]
-        struct CacheRequest<'a> {
-            session_key: &'a str,
-            user_id: &'a str,
+fn call_variant_filter<T, R>(
+    user_id: &str,
+    function: VariantFilterFuncton,
+    request: &T
+)
+    -> Result<R, ErrorData>
+    where T: Serialize + ?Sized, R: DeserializeOwned
+{
+    let function_name = function.to_string();
+    let main_config = MainConfigFactory::get_config();
+    let plugin_name = findValue(&function_name, &main_config.function_modules).ok_or_else(|| {
+        ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_owned(),
+            detailedMessage: Some(format!("Related function is '{function_name}'")),
         }
+    })?;
+    let params = serde_json
+        ::to_string(request)
+        .map_err(|error| {
+            adapter_error("VariantFilter request could not be created", error.to_string())
+        })?;
+    let response = UseCases::Plugin::Factory
+        ::apply_plugin_request_scoped(user_id, &plugin_name, None, &function_name, &params)
+        .map_err(|error| { adapter_error("VariantFilter operation failed", error.to_string()) })?;
+    let payload = result_payload(response)?;
 
-        Self::call(
-            user_id,
-            "GetSnvCache",
-            &CacheRequest {
-                session_key,
-                user_id,
-            },
-        )
-    }
+    serde_json
+        ::from_str::<R>(&payload)
+        .map_err(|error| {
+            adapter_error("VariantFilter result has an unexpected format", error.to_string())
+        })
 }
 
-impl SnvLoadLifecycle for PluginSnvLifecycle {
-    fn begin(
-        &self,
-        session_key: &str,
-        user_id: &str,
-        patient_ids: &[Uuid],
-    ) -> Result<SnvLoadTicket, String> {
-        #[derive(serde::Serialize)]
-        struct BeginRequest<'a> {
-            session_key: &'a str,
-            user_id: &'a str,
-            patient_ids: &'a [Uuid],
-        }
-
-        Self::call(
-            user_id,
-            "BeginSnvLoad",
-            &BeginRequest {
-                session_key,
-                user_id,
-                patient_ids,
-            },
-        )
-    }
-
-    fn publish(&self, command: SnvLoadCommand) -> Result<SnvLoadResponse, String> {
-        Self::call(&command.ticket.user_id, "PublishSnvLoad", &command)
-    }
-
-    fn abort(&self, ticket: &SnvLoadTicket) -> Result<(), String> {
-        let _: serde_json::Value = Self::call(&ticket.user_id, "AbortSnvLoad", ticket)?;
-        Ok(())
-    }
-
-    fn clear(&self, session_key: &str) -> Result<(), String> {
-        #[derive(serde::Serialize)]
-        struct ClearRequest<'a> {
-            session_key: &'a str,
-        }
-
-        let _: serde_json::Value = Self::call(
-            CACHE_CLEANUP_USER,
-            "ClearSnvCache",
-            &ClearRequest { session_key },
-        )?;
-        Ok(())
-    }
-}
-
-pub fn load_snvs(
+pub fn processLoadSnvData(
     session_key: &str,
     user_id: &str,
-    patient_ids: &[Uuid],
-) -> Result<SnvLoadResponse, String> {
-    load_snvs_with(
-        &MolgenSnvSource,
-        &PluginSnvLifecycle,
-        session_key,
+    patient_ids: &[Uuid]
+) -> Result<SnvLoadResponse, ErrorData> {
+    call_variant_filter(
         user_id,
-        patient_ids,
+        VariantFilterFuncton::LoadSnvData,
+        &(LoadSnvDataRequest {
+            session_key: session_key.to_owned(),
+            user_id: user_id.to_owned(),
+            patient_ids: patient_ids.to_vec(),
+        })
     )
 }
 
+pub fn processGetSnvCache(
+    session_key: &str,
+    user_id: &str
+) -> Result<Option<SnvCacheResponse>, ErrorData> {
+    call_variant_filter(
+        user_id,
+        VariantFilterFuncton::GetSnvCache,
+        &SnvCacheCommand::Get(GetSnvCacheRequest {
+            session_key: session_key.to_owned(),
+            user_id: user_id.to_owned(),
+        })
+    )
+}
+
+fn process_clear_session_cache(session_key: &str) -> Result<(), ErrorData> {
+    let _: serde_json::Value = call_variant_filter(
+        CACHE_CLEANUP_USER,
+        VariantFilterFuncton::GetSnvCache,
+        &SnvCacheCommand::Clear(ClearSnvCacheRequest {
+            session_key: session_key.to_owned(),
+        })
+    )?;
+    Ok(())
+}
+
+/// Compatibility wrapper retaining the former REST-helper contract.
+pub fn load_snvs(
+    session_key: &str,
+    user_id: &str,
+    patient_ids: &[Uuid]
+) -> Result<SnvLoadResponse, String> {
+    processLoadSnvData(session_key, user_id, patient_ids).map_err(error_message)
+}
+
+/// Compatibility wrapper retaining the former cache-read contract.
+pub fn current_session_cache(
+    session_key: &str,
+    user_id: &str
+) -> Result<Option<SnvCacheResponse>, String> {
+    processGetSnvCache(session_key, user_id).map_err(error_message)
+}
+
 pub fn clear_session_cache(session_key: &str) -> Result<(), String> {
-    PluginSnvLifecycle.clear(session_key)
+    process_clear_session_cache(session_key).map_err(error_message)
 }
 
 pub fn clear_session_cache_for_token(session_token: &str) -> Result<(), String> {
     clear_session_cache(&session_cache_key(session_token))
 }
 
-pub fn current_session_cache(
-    session_key: &str,
-    user_id: &str,
-) -> Result<Option<SnvCacheResponse>, String> {
-    PluginSnvLifecycle::current(session_key, user_id)
+pub fn error_message(error: ErrorData) -> String {
+    error.detailedMessage.unwrap_or(error.userMessage)
 }
