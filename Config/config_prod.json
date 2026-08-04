@@ -30,6 +30,8 @@
     [{ "key": "/persistprocessform" }, "WhiteList"],
     [{ "key": "/persistrecursiveprocessform" }, "WhiteList"],
     [{ "key": "/persistpatient" }, "WhiteList"],
+    [{ "key": "/loadSnvData" }, "WhiteList"],
+    [{ "key": "/getSnvCache" }, "WhiteList"],
     [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
     [
       { "key": "/getviewbyprocessidrowcount" },
