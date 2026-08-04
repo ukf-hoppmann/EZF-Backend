@@ -164,7 +164,6 @@ arguments = [
   "--package",
   "VariantFilter",
   "--features",
-  "dynamic_plugin",
   "--source-prefix",
   "Plugins/VariantFilter/src/lib.rs",
   "--minimum-lines",

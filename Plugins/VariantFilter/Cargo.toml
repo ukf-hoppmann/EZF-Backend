@@ -1,6 +1,6 @@
 [package]
 name = "VariantFilter"
-version = "3.0.9"
+version = "3.0.10"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
@@ -13,8 +13,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [features]
-default = ["dynamic_plugin"]
-dynamic_plugin = [
+default = [
     "dep:Common",
     "dep:Entities",
     "dep:Infrastructure",

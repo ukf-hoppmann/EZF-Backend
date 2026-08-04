@@ -13,7 +13,9 @@
     [{ "key": "DatasetExporter" }, "ProcessTracker"],
     [{ "key": "DatasetImporter" }, "ProcessTracker"],
     [{ "key": "ProcessTemplateImporter" }, "ProcessTracker"],
-    [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"]
+    [{ "key": "PersistAllPatientsForAnalysis" }, "ProcessTracker"],
+    [{ "key": "LoadSnvData" }, "VariantFilter"],
+    [{ "key": "GetSnvCache" }, "VariantFilter"]
   ],
   "authorization_lists": [
     [{ "key": "/version" }, "WhiteList"],

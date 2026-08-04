@@ -8,14 +8,12 @@ use VariantFilter::Application::load::{
 use VariantFilter::Application::load::build_not_loaded_response;
 use uuid::Uuid;
 
-#[cfg(feature = "dynamic_plugin")]
 fn result_payload(response: &dyn UseCases::Interfaces::IResponse::IResponse) -> String {
     assert!(response.hasRepository());
     let json = response.getRepository().to_json(true).unwrap();
     serde_json::from_str::<Entities::Data::Result::ResultData>(&json).unwrap().result
 }
 
-#[cfg(feature = "dynamic_plugin")]
 fn begin_ticket(
     plugin: &mut Box<dyn UseCases::Interfaces::IPlugin::IPlugin>,
     session_key: &str,
@@ -118,7 +116,6 @@ fn automatic_analysis_selection_is_visible_for_every_patient() {
     );
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[test]
 fn dynamic_plugin_exposes_begin_and_atomic_not_loaded_operations() {
     let patient_id = Uuid::from_u128(1);
@@ -156,7 +153,6 @@ fn dynamic_plugin_exposes_begin_and_atomic_not_loaded_operations() {
     assert_eq!(response.warnings[0].code, SnvLoadWarningCode::NoAnalysisFound);
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[test]
 fn dynamic_plugin_supports_abort_clear_and_operation_clones() {
     let patient_id = Uuid::from_u128(2);
@@ -209,7 +205,6 @@ fn dynamic_plugin_supports_abort_clear_and_operation_clones() {
     assert!(!plugin.isLoaded());
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[test]
 fn dynamic_plugin_rejects_invalid_owners_patients_and_operations() {
     let patient_id = Uuid::from_u128(3);

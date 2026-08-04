@@ -20,10 +20,6 @@ if cargo "$@"; then
         echo "++      Running some post build steps for debug...     ++"
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 
-        if ! cargo build --package VariantFilter --features dynamic_plugin; then
-            exit 1
-        fi
-    
         mkdir $DEPLOYMENT_DIR/debug > /dev/null 2>&1 &
         sleep 0.1
         mkdir $DEPLOYMENT_DIR/debug/plugins > /dev/null 2>&1 &
@@ -49,10 +45,6 @@ if cargo "$@"; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-
-        if ! cargo build --release --package VariantFilter --features dynamic_plugin; then
-            exit 1
-        fi
 
         mkdir $DEPLOYMENT_DIR/release > /dev/null 2>&1 &
         sleep 0.1

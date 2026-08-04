@@ -1,18 +1,47 @@
 #![allow(non_snake_case)]
 
-//! Plugin-local domain types for genetic variant filtering.
+/// # VariantFilter Plugin
+///
+/// A plugin for managing SNV (Single Nucleotide Variant) load operations and caching.
+///
+/// ## Operations
+///
+/// - `BeginSnvLoad`: Initiates a new SNV load session for specified patients
+/// - `PublishSnvLoad`: Publishes SNV analysis selections and persists cached data
+/// - `AbortSnvLoad`: Cancels an in-progress SNV load session
+/// - `ClearSnvCache`: Clears cached SNV data for a session
+/// - `GetSnvCache`: Retrieves cached SNV data for a session
+///
+/// ## Cache Management
+///
+/// Uses a thread-safe, static in-memory cache (`OnceLock<InMemorySnvCache>`) to store
+/// SNV load sessions across requests. Each session is keyed by `session_key` and tracks
+/// load status, patient IDs, and variant analysis data.
+///
+/// ## Security
+///
+/// All operations verify that the authenticated user matches the session owner via
+/// `verify_user()` to prevent unauthorized access to SNV data.
+///
+/// ## Request/Response Flow
+///
+/// Requests are wrapped in a `PluginEnvelope` containing operation name and JSON payload.
+/// Responses are serialized and wrapped in a `ResultDataRepository` through `IResponse`.
+///
+/// ## Validation
+///
+/// - Requires at least one patient ID for SNV loads
+/// - Rejects duplicate patient IDs within a single load
+/// - Validates that analysis selections match the original load ticket patients
 
 pub mod Application;
 pub mod Domain;
 
-#[cfg(feature = "dynamic_plugin")]
 use Application::{
     cache::{ InMemorySnvCache, SnvCacheStore },
     load::{ SnvLoadCommand, SnvLoadTicket, build_not_loaded_response, publish_loaded },
 };
-#[cfg(feature = "dynamic_plugin")]
 use Common::Interfaces::IDynamic::IDynamic;
-#[cfg(feature = "dynamic_plugin")]
 use Entities::{
     Data::SnvLoad::{ SnvCacheResponse, SnvLoadStatus },
     Interfaces::{
@@ -23,9 +52,7 @@ use Entities::{
     },
     Repositories::ResultDataRepository::ResultDataRepository,
 };
-#[cfg(feature = "dynamic_plugin")]
 use Infrastructure::MainSetup::prepareStartup;
-#[cfg(feature = "dynamic_plugin")]
 use UseCases::{
     Interfaces::{
         IDomain::IDomain,
@@ -37,42 +64,29 @@ use UseCases::{
     Protocol::Builder::Protocol,
     declare_plugin,
 };
-#[cfg(feature = "dynamic_plugin")]
 use serde::{ Deserialize, Serialize };
-#[cfg(feature = "dynamic_plugin")]
 use serde_json::Value;
-#[cfg(feature = "dynamic_plugin")]
 use std::{ any::Any, collections::HashSet, sync::OnceLock };
-#[cfg(feature = "dynamic_plugin")]
 use uuid::Uuid;
 
-#[cfg(feature = "dynamic_plugin")]
 pub const BEGIN_SNV_LOAD: &str = "BeginSnvLoad";
-#[cfg(feature = "dynamic_plugin")]
 pub const PUBLISH_SNV_LOAD: &str = "PublishSnvLoad";
-#[cfg(feature = "dynamic_plugin")]
 pub const ABORT_SNV_LOAD: &str = "AbortSnvLoad";
-#[cfg(feature = "dynamic_plugin")]
 pub const CLEAR_SNV_CACHE: &str = "ClearSnvCache";
-#[cfg(feature = "dynamic_plugin")]
 pub const GET_SNV_CACHE: &str = "GetSnvCache";
 
-#[cfg(feature = "dynamic_plugin")]
 static SNV_CACHE: OnceLock<InMemorySnvCache> = OnceLock::new();
 
-#[cfg(feature = "dynamic_plugin")]
 fn snv_cache() -> &'static InMemorySnvCache {
     SNV_CACHE.get_or_init(InMemorySnvCache::default)
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[derive(Debug, Deserialize)]
 struct PluginEnvelope {
     operation: String,
     payload: Value,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[derive(Debug, Deserialize)]
 struct BeginRequest {
     session_key: String,
@@ -80,31 +94,26 @@ struct BeginRequest {
     patient_ids: Vec<Uuid>,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[derive(Debug, Deserialize)]
 struct ClearRequest {
     session_key: String,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[derive(Debug, Deserialize)]
 struct CacheRequest {
     session_key: String,
     user_id: String,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[derive(Debug, Serialize)]
 struct Acknowledgement {
     status: &'static str,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 struct VariantFilterResponse {
     repository: ResultDataRepository,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl IResponse for VariantFilterResponse {
     fn hasRepository(&self) -> bool {
         true
@@ -115,7 +124,6 @@ impl IResponse for VariantFilterResponse {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[repr(C)]
 #[repr(align(1))]
 #[derive(Debug, Default, Clone)]
@@ -124,7 +132,6 @@ pub struct VariantFilterPlugin {
     request: Option<String>,
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl VariantFilterPlugin {
     fn result<T: Serialize>(value: &T) -> anyhow::Result<Box<dyn IResponse>> {
         let payload = serde_json::to_string(value)?;
@@ -229,7 +236,6 @@ impl VariantFilterPlugin {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl IDynamic for VariantFilterPlugin {
     fn as_any(&self) -> &dyn Any {
         self
@@ -240,7 +246,6 @@ impl IDynamic for VariantFilterPlugin {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl IOperation for VariantFilterPlugin {
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         self.execute(user)
@@ -255,7 +260,6 @@ impl IOperation for VariantFilterPlugin {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl IDomain for VariantFilterPlugin {
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         self.execute(user)
@@ -266,7 +270,6 @@ impl IDomain for VariantFilterPlugin {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 impl IPlugin for VariantFilterPlugin {
     fn to_box(&self) -> Box<dyn IPlugin> {
         Box::new(self.clone())
@@ -318,12 +321,10 @@ impl IPlugin for VariantFilterPlugin {
     }
 }
 
-#[cfg(feature = "dynamic_plugin")]
 #[must_use]
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
     let _ = prepareStartup();
     Box::new(VariantFilterPlugin::default())
 }
 
-#[cfg(feature = "dynamic_plugin")]
 declare_plugin!(CreatePlugin);
