@@ -179,7 +179,7 @@ fn parse_form_field_request(expressions: &[String]) -> Result<FormFieldRequest, 
 
     let [recursion_pattern, process_value_id, process_id, form_id]: [&str; 4] = params
         .try_into()
-        .map_err(|_| WeldsError::RowNowFound)?;
+        .map_err(|_| WeldsError::InsertFailed("Wrong parameters for form fields detected".into()))?;
 
     Ok(FormFieldRequest {
         recursion_pattern: recursion_pattern.to_lowercase(),
@@ -365,7 +365,7 @@ fn build_base_field(
     let field_type = field_result.field_type
         .to_uppercase()
         .parse::<KindOfFieldType>()
-        .map_err(|_| WeldsError::RowNowFound)?;
+        .map_err(|_| WeldsError::InsertFailed("Wrong field type".into()))?;
 
     let field = Field {
         field_id: Some(field_result.id.clone()),
@@ -511,7 +511,7 @@ async fn load_field_value(
         }
 
         _ => {
-            return Err(WeldsError::RowNowFound);
+            return Err(WeldsError::InsertFailed("Wrong field type for reading".into()));
         }
     };
 

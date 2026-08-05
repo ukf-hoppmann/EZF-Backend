@@ -72,7 +72,10 @@ pub(crate) async fn create_form_list_by_process_id(
         connector
     ).await?;
 
-    let process_id = process.process_id.as_ref().ok_or(WeldsError::RowNowFound)?.clone();
+    let process_id = process.process_id
+        .as_ref()
+        .ok_or(WeldsError::InsertFailed("Process Id not found".into()))?
+        .clone();
 
     let form_rows = fetchDataAsync::<FormListByProcessIdResultData>(
         &request.form_list_expression,
@@ -95,13 +98,18 @@ pub(crate) async fn create_form_list_by_process_id(
 }
 
 fn parse_form_list_request(expressions: &[String]) -> Result<FormListRequest, WeldsError> {
-    let raw_expression = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+    let raw_expression = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("Wrong expression detected".into()))?;
 
-    let (raw_params, raw_options) = raw_expression.split_once(':').ok_or(WeldsError::RowNowFound)?;
+    let (raw_params, raw_options) = raw_expression
+        .split_once(':')
+        .ok_or(WeldsError::InsertFailed("Expression splitting error detected".into()))?;
 
     let (include_inactives_raw, raw_script_list) = raw_options
         .split_once(':')
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("Expression options detected".into()))?;
 
     let include_inactives = include_inactives_raw.trim().parse::<bool>().unwrap_or(false);
 
@@ -111,14 +119,14 @@ fn parse_form_list_request(expressions: &[String]) -> Result<FormListRequest, We
         .first()
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?
+        .ok_or(WeldsError::InsertFailed("No process value id detected".into()))?
         .to_lowercase();
 
     let process_id = params
         .get(1)
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?
+        .ok_or(WeldsError::InsertFailed("No process id value id detected".into()))?
         .to_lowercase();
 
     let script_names: Vec<&str> = raw_script_list
@@ -191,7 +199,9 @@ async fn build_process(
             connector
         ).await?;
 
-        let process_value = process_values.first().ok_or(WeldsError::RowNowFound)?;
+        let process_value = process_values
+            .first()
+            .ok_or(WeldsError::InsertFailed("No process value detected".into()))?;
 
         process.process_value_id = Some(process_value.id.clone());
         process.current_step = Some(process_value.currentStep);
@@ -214,7 +224,7 @@ async fn build_process(
     let found_process = processes
         .iter()
         .find(|candidate| candidate.id == process_id)
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No process detected".into()))?;
 
     process.process_id = Some(found_process.id.clone());
     process.active = Some(found_process.active);

@@ -79,11 +79,14 @@ pub(crate) async fn insert_or_update_form(
 ) -> Result<u64, WeldsError> {
     let user_id = load_user_id(username, transaction).await?;
 
-    let raw_expression = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+    let raw_expression = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("Wrong expression detected".into()))?;
 
     let (raw_params, raw_script_list) = raw_expression
         .split_once(':')
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("Expression splitting error detected".into()))?;
 
     let write_expressions = FormWriteExpressions::from_script_list(raw_script_list)?;
     let request = parse_insert_or_update_form_request(raw_params)?;
@@ -210,7 +213,9 @@ fn parse_insert_or_update_form_request(
     let params: Vec<&str> = raw_params.split(';').map(str::trim).collect();
 
     if params.len() != 5 {
-        return Err(WeldsError::RowNowFound);
+        return Err(
+            WeldsError::InsertFailed(format!("Expected 5 parameters, found {}", params.len()))
+        );
     }
 
     let is_new = params[0]

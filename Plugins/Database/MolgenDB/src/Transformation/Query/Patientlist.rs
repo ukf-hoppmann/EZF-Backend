@@ -69,7 +69,10 @@ struct PatientListRequest {
 }
 
 fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListRequest, WeldsError> {
-    let raw = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+    let raw = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("No expression detected".into()))?;
 
     let options: Vec<&str> = raw.split(';').map(str::trim).collect();
 
@@ -77,14 +80,14 @@ fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListReque
         .first()
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?
+        .ok_or(WeldsError::InsertFailed("No user detected".into()))?
         .to_string();
 
     let query_name = options
         .get(1)
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No query name detected".into()))?;
 
     let Ok(query_type) = query_name.parse::<QueryType>() else {
         return Err(
@@ -221,7 +224,7 @@ pub(crate) async fn create_patient_list(
     ).await?;
 
     if patients.is_empty() {
-        return Err(WeldsError::RowNowFound);
+        return Err(WeldsError::InsertFailed("No patients detected".into()));
     }
 
     let identifier_map = load_identifiers_batch(&patients, connector).await?;
