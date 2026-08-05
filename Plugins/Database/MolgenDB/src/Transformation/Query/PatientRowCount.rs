@@ -60,7 +60,10 @@ pub(crate) async fn get_patient_row_count(
 ) -> Result<(), WeldsError> {
     static INSTANCE: OnceLock<SingletonReader<AggregatedPatientCountResultData>> = OnceLock::new();
 
-    let expression = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+    let expression = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("No expression detected".into()))?;
 
     let options: Vec<&str> = expression.split(';').map(str::trim).collect();
 
@@ -68,13 +71,13 @@ pub(crate) async fn get_patient_row_count(
         .first()
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No user detected".into()))?;
 
     let query_name = options
         .get(1)
         .copied()
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No query name detected".into()))?;
 
     let Ok(query_type) = query_name.parse::<QueryType>() else {
         return Err(
@@ -105,7 +108,7 @@ pub(crate) async fn get_patient_row_count(
     let total_count = patient_count_result
         .first()
         .map(|row| row.totalCount)
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No patient count detected".into()))?;
 
     repository.result = Some(
         Box::new(ResultData {

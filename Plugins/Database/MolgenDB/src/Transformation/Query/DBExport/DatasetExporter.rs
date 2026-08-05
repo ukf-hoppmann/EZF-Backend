@@ -543,7 +543,9 @@ async fn build_process(
         .iter()
         .find(|p| p.id == pv.processId)
         .ok_or_else(|| {
-            WeldsError::InsertFailed(format!("Missing process definition for id '{}'", pv.processId))
+            WeldsError::InsertFailed(
+                format!("Missing process definition for id '{}'", pv.processId)
+            )
         })?;
 
     let process = Process {
@@ -594,7 +596,7 @@ pub(crate) async fn dataset_export(
         .ok_or_else(|| WeldsError::InsertFailed("Invalid parameters".into()))?;
 
     let user = fetch_user_by_name(username, transaction).await?;
-    let user_id = &user.first().ok_or_else(|| WeldsError::RowNowFound)?.id;
+    let user_id = &user.first().ok_or_else(|| WeldsError::InsertFailed("No user found".into()))?.id;
 
     let elements = CreateUserGroupIds(transaction).await?;
     let patients = read_patient_table(CREATED_BY_COLUMN, &elements, transaction).await?;

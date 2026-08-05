@@ -98,11 +98,14 @@ pub(crate) async fn insert_or_update_recursive_form(
 ) -> Result<u64, WeldsError> {
     let user_id = load_user_id(username, transaction).await?;
 
-    let raw_expression = expressions.first().map(String::as_str).ok_or(WeldsError::RowNowFound)?;
+    let raw_expression = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("Wrong expression detected".into()))?;
 
     let (raw_params, raw_script_list) = raw_expression
         .split_once(':')
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("Expression splitting error detected".into()))?;
 
     let _value_write_expressions =
         RecursiveFormValueWriteExpressions::from_script_list(raw_script_list)?;
@@ -251,7 +254,9 @@ fn parse_recursive_form_request(raw_params: &str) -> Result<RecursiveFormRequest
     let params: Vec<&str> = raw_params.split(';').map(str::trim).collect();
 
     if params.len() != 5 {
-        return Err(WeldsError::RowNowFound);
+        return Err(
+            WeldsError::InsertFailed(format!("Expected 5 parameters, found {}", params.len()))
+        );
     }
 
     let process_value_id = required_param(params[1], "process_value_id")?.to_lowercase();
@@ -338,7 +343,11 @@ async fn load_parent_form_id_by_form_value_id(
 
     rows.first()
         .map(|row| row.formId.clone())
-        .ok_or(WeldsError::RowNowFound)
+        .ok_or(
+            WeldsError::InsertFailed(
+                format!("Parent form ID not found for form value ID '{}'", parent_form_value_id)
+            )
+        )
 }
 
 async fn load_form_value_id(
