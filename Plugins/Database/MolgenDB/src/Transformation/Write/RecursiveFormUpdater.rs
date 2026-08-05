@@ -306,12 +306,10 @@ async fn load_recursive_form_context(
         })?
         .clone();
 
-    let parent_form_id_result = load_parent_form_id_by_form_value_id(
+    let parent_form_id = load_parent_form_id_by_form_value_id(
         &parent_form_value_id,
         transaction
-    ).await;
-
-    let parent_form_id = parent_form_id_result.unwrap_or(form_id.clone());
+    ).await?;
 
     let resolved_parent_form_value_id = load_form_value_id(
         patient_id,
