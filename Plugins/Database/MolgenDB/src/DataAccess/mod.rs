@@ -19,8 +19,7 @@
 //! Returns an error if the script is missing or the type is unknown.
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
-
-pub mod SnvReader;
+pub(crate) mod SnvReader;
 
 pub(crate) mod SqlAssets {
     use Infrastructure::Datasource::{ QueryType, WriteToDBType };

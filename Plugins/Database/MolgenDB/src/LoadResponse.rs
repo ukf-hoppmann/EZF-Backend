@@ -186,14 +186,15 @@ async fn load_snv_data(
     repository: &mut ResultDataRepository,
     transaction: &dyn Client
 ) -> Result<(), WeldsError> {
-    let encoded_patient_ids = request
-        .queries
+    let encoded_patient_ids = request.queries
         .first()
         .ok_or_else(|| WeldsError::MigrationError("Missing SNV patient IDs".to_string()))?;
-    let patient_ids: Vec<Uuid> = serde_json::from_str(encoded_patient_ids)
+    let patient_ids: Vec<Uuid> = serde_json
+        ::from_str(encoded_patient_ids)
         .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
     let result = crate::DataAccess::SnvReader::read_snv_load(&patient_ids, transaction).await?;
-    let encoded_result = serde_json::to_string(&result)
+    let encoded_result = serde_json
+        ::to_string(&result)
         .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
     repository.result = Some(Box::new(ResultData::new(&encoded_result)));
     Ok(())
@@ -518,8 +519,7 @@ impl LoadResponse {
                     request,
                     ResultDataRepository,
                     "Error while loading SNV raw data",
-                    |repository, transaction|
-                        load_snv_data(request, &mut repository, &transaction)
+                    |repository, transaction| load_snv_data(request, &mut repository, &transaction)
                 ),
 
             KindOfUserFunction::DATASETEXPORTER =>
@@ -585,8 +585,7 @@ impl LoadResponse {
                     request,
                     ResultDataRepository,
                     "Error while loading SNV raw data",
-                    |repository, transaction|
-                        load_snv_data(request, &mut repository, &transaction)
+                    |repository, transaction| load_snv_data(request, &mut repository, &transaction)
                 ),
 
             KindOfUserFunction::DATASETEXPORTER =>

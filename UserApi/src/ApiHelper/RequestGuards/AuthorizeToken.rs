@@ -136,6 +136,7 @@ fn get_process_id_from_query(
         Ok(data) => data.process_id.map(|id| id.to_uppercase()),
         Err(_) => None,
     };
+
     result
 }
 

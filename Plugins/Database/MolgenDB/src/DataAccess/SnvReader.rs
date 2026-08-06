@@ -377,7 +377,7 @@ pub fn normalize_snv_payload(payload: &str) -> Result<SnvLoadReadResult, SnvLoad
     })
 }
 
-pub async fn read_snv_load(
+pub(crate) async fn read_snv_load(
     patient_ids: &[Uuid],
     connector: &dyn Client
 ) -> Result<SnvLoadReadResult, WeldsError> {
