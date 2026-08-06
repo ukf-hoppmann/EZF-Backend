@@ -234,15 +234,8 @@ pub(crate) async fn fetch_form_value_data(
     if is_new {
         let created_at = match initial_created_at_by_process {
             Some(Value::String(timestamp_str)) => {
-                let s = timestamp_str.trim_matches('\"');
-                NaiveDateTime::parse_from_str(
-                    s,
-                    Common::Database::DATABASE_TIMESTAMP_FORMAT
-                ).map_err(|err| {
-                    WeldsError::InsertFailed(
-                        format!("- failed to parse initial created_at for process: {}", err)
-                    )
-                })?
+                let timestamp = timestamp_str.trim_matches('\"');
+                Common::Database::convert_db_timestamp_to_str(timestamp)?
             }
             _ => current_utc_naive()?,
         };
@@ -308,15 +301,8 @@ pub(crate) async fn fetch_form_value_data(
     if form_value_results.is_empty() {
         let created_at = match initial_created_at_by_form {
             Some(Value::String(timestamp_str)) => {
-                let s = timestamp_str.trim_matches('\"');
-                NaiveDateTime::parse_from_str(
-                    s,
-                    Common::Database::DATABASE_TIMESTAMP_FORMAT
-                ).map_err(|err| {
-                    WeldsError::InsertFailed(
-                        format!("- failed to parse initial created_at for form: {}", err)
-                    )
-                })?
+                let timestamp = timestamp_str.trim_matches('\"');
+                Common::Database::convert_db_timestamp_to_str(timestamp)?
             }
             _ => current_utc_naive()?,
         };

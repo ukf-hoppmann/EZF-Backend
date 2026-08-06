@@ -24,9 +24,10 @@
 pub(crate) mod MsSqlConnection {
     extern crate odbc;
     use crate::Database::{
-        MsSql::Config::MsSqlConfig::Config,
         DATABASENAME,
         DBSERVER,
+        //DatabaseAuth,
+        MsSql::Config::MsSqlConfig::Config,
         PASSWORD,
         USERNAME,
     };
@@ -112,21 +113,50 @@ pub(crate) mod MsSqlConnection {
             }
 
             // Using the builder method to construct the options.
-            let mut config = tiberius::Config::new();
+            let mut tb_config = tiberius::Config::new();
 
-            config.host(db_server);
-            config.port(db_port.parse::<u16>().unwrap_or(1433));
-            config.database(db_database_name);
+            tb_config.host(db_server);
+            tb_config.port(db_port.parse::<u16>().unwrap_or(1433));
+            tb_config.database(db_database_name);
+
+            // tb_config.encryption(encryptionlevel);
+
+            // // // on production, it is not a good idea to do this
+            // tb_config.trust_cert();
+            // tb_config.instance_name(db_database_name);
 
             // // Using SQL Server authentication.
-            config.authentication(AuthMethod::sql_server(db_user.to_uppercase(), db_password));
-            config.encryption(encryptionlevel);
+            // let result = match &config.auth_type.to_uppercase().parse::<DatabaseAuth>() {
+            //     Ok(DatabaseAuth::AUTO) => {
+            //         tb_config.authentication(
+            //             AuthMethod::sql_server(db_user.to_uppercase(), db_password)
+            //         );
+
+            //         let result = welds::connections::mssql::MssqlClient::new(tb_config, poolsize);
+            //     }
+            //     Ok(DatabaseAuth::SERVER) => {
+            //         tb_config.authentication(
+            //             AuthMethod::sql_server(db_user.to_uppercase(), db_password)
+            //         );
+            //     }
+            //     Ok(DatabaseAuth::NTLM) => {
+            //         tb_config.authentication(AuthMethod::windows(db_user, db_password));
+            //     }
+            //     Err(_) => {
+            //         tb_config.authentication(
+            //             AuthMethod::sql_server(db_user.to_uppercase(), db_password)
+            //         );
+            //     }
+            // };
+            tb_config.authentication(AuthMethod::sql_server(db_user.to_uppercase(), db_password));
+            //tb_config.authentication(AuthMethod::windows(db_user, db_password));
+            tb_config.encryption(encryptionlevel);
 
             // // on production, it is not a good idea to do this
-            config.trust_cert();
-            config.instance_name(db_database_name);
+            tb_config.trust_cert();
+            tb_config.instance_name(db_database_name);
 
-            let result = welds::connections::mssql::MssqlClient::new(config, poolsize);
+            let result = welds::connections::mssql::MssqlClient::new(tb_config, poolsize);
             result
         }
     }

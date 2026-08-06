@@ -302,7 +302,8 @@ pub(crate) async fn login(
         .append_pair("response_type", "code")
         .append_pair("scope", "openid email profile")
         .append_pair("state", &state)
-        .append_pair("response_mode", "query");
+        .append_pair("response_mode", "query")
+        .append_pair("kc_idp_hint", &main_config.preferredidp);
 
     Ok(rocket::response::Redirect::to(auth_url.to_string()))
 }

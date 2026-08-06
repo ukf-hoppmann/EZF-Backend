@@ -81,7 +81,17 @@ pub(crate) const ENUM_VALUE: &'static str = "enumValue";
 pub(crate) const DATETIME_VALUE: &'static str = "dateValue";
 pub(crate) const FORMFORM_VALUE: &'static str = "formFormValue";
 
-pub const DATABASE_TIMESTAMP_FORMAT: &'static str = "%Y-%m-%d %H:%M:%S%.3f";
+pub const DATABASE_TIMESTAMP_FORMAT: &'static str = "%Y-%m-%d %H:%M:%S.%f";
+pub const DATABASE_TIMESTAMP_ISO_FORMAT: &'static str = "%Y-%m-%dT%H:%M:%S.%f";
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum DatabaseAuth {
+        AUTO = 0x1,
+        SERVER = 0x2,
+        NTLM = 0x3,
+    }
+}
 
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
@@ -243,6 +253,23 @@ pub fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
     Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
 }
 
+pub fn convert_db_timestamp_to_str(timestamp: &str) -> anyhow::Result<NaiveDateTime, WeldsError> {
+    let naive_datetime = NaiveDateTime::parse_from_str(
+        timestamp,
+        super::Database::DATABASE_TIMESTAMP_FORMAT
+    )
+        .or_else(|_| {
+            NaiveDateTime::parse_from_str(timestamp, super::Database::DATABASE_TIMESTAMP_ISO_FORMAT)
+        })
+        .map_err(|err| {
+            WeldsError::MigrationError(
+                format!("- failed to parse initial created_at for process: {:?}", err)
+            )
+        })?;
+
+    Ok(naive_datetime)
+}
+
 #[cfg(feature = "db_mssql")]
 pub mod MsSqlWorker {
     use crate::Database::Filter::FilterQuery::FilterRoot;
@@ -293,12 +320,7 @@ pub mod MsSqlWorker {
     }
 
     impl ColumnFilter {
-        pub fn build(
-            index: usize,
-            table: &str,
-            type_field: &str,
-            rules: &str
-        ) -> Option<Self> {
+        pub fn build(index: usize, table: &str, type_field: &str, rules: &str) -> Option<Self> {
             let mut parsed_rules = Vec::new();
             let parts: Vec<&str> = rules.split('+').collect();
             let mut cursor = 0usize;
@@ -451,8 +473,7 @@ pub mod MsSqlWorker {
                     }
                 }
 
-                *filterConjunctions = filtering
-                    .conjunctions
+                *filterConjunctions = filtering.conjunctions
                     .as_ref()
                     .filter(|conjunctions| !conjunctions.is_empty())
                     .cloned();
@@ -641,7 +662,9 @@ pub fn testConnection(path: &str, json: &str) -> bool {
     {
         let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
             Ok(builder) => builder.build(Some(path)),
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         match odbc::create_environment_v3() {
@@ -649,7 +672,9 @@ pub fn testConnection(path: &str, json: &str) -> bool {
                 let res = ODBClWorker::establishConnectorAutocommitOn(&env, &config);
                 result = result && res.is_ok();
             }
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         }
     }
 
@@ -657,7 +682,9 @@ pub fn testConnection(path: &str, json: &str) -> bool {
     {
         let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
             Ok(builder) => builder.build(Some(path)),
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         let res = MsSqlWorker::establishConnector(&config);
@@ -668,7 +695,9 @@ pub fn testConnection(path: &str, json: &str) -> bool {
     {
         let config = match MySql::Config::MySqlConfig::Config::builder().read_config(json) {
             Ok(builder) => builder.build(Some(path)),
-            Err(_) => return false,
+            Err(_) => {
+                return false;
+            }
         };
 
         let res = MySqlWorker::establishConnector(&config);
