@@ -1,9 +1,9 @@
 
-[patch.crates-io]
-tiberius = {
-    git = "https://github.com/Keeper-Security/tiberius.git",
-    rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
-}
+#[patch.crates-io]
+#tiberius = {
+#    git = "https://github.com/Keeper-Security/tiberius.git",
+#    rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
+#}
 
 [workspace]
 members = [
