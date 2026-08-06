@@ -1,6 +1,6 @@
 [package]
 name = "Entities"
-version = "3.0.11"
+version = "3.0.12"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
