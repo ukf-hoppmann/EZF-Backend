@@ -87,9 +87,9 @@ pub const DATABASE_TIMESTAMP_ISO_FORMAT: &'static str = "%Y-%m-%dT%H:%M:%S.%f";
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum DatabaseAuth {
-        AUTO = 0x1,
-        SERVER = 0x2,
-        NTLM = 0x3,
+        AUTO = 0x0,
+        SERVERAUTH = 0x1,
+        NTLM = 0x2,
     }
 }
 
