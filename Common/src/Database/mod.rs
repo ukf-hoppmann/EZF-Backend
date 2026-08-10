@@ -1,63 +1,51 @@
-//! # Database Module
-//!
-//! This module provides abstractions and utilities for interacting with various database backends,
-//! including MsSql, MySql, and ODBC. It defines common constants, enums, data structures, and
-//! builder patterns to facilitate database operations such as filtering, sorting, and query construction.
-//!
-//! ## Modules
-//! - `Filter`: Filtering utilities and types.
-//! - `MsSql`: Microsoft SQL Server specific implementations.
-//! - `MySql`: MySQL specific implementations.
-//! - `Odbc`: ODBC generic database support.
-//! - `Transactions`: Transaction management utilities.
-//!
-//! ## Constants
-//! - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`: Common database connection keys.
-//! - `TEXT_VALUE`, `BOOL_VALUE`, `NUMBER_VALUE`, `ENUM_VALUE`, `DATETIME_VALUE`, `FORMFORM_VALUE`: Value type keys for serialization and query building.
-//!
-//! ## Enums
-//! - `FilterTableKey`: Represents the type of filterable table columns.
-//! - `UriQueryKey`: Keys used in URI query parameters.
-//! - `PivotColumnType`: Types of pivot columns.
-//! - `SortRule`: Sorting rules (ascending, descending, unknown).
-//! - `LogicalConjunctionKey`: Logical conjunctions for filter expressions (AND, OR, unknown).
-//! - `FilterFunctionKey`: Supported filter functions (e.g., CONTAINS, EQUALS, etc.).
-//! - `ValueType`: Represents the type of value in a filter or query.
-//!
-//! ## Structs
-//! - `FilterStruct`: Represents a filter with a column label, logic, and conditions.
-//! - `Condition`: Represents a single filter condition.
-//! - `SqlBuilder`: Utility for building SQL queries with parameter substitution.
-//!
-//! ## MsSqlWorker (feature = "db_mssql")
-//! Provides MsSql-specific query building, connection management, and data fetching utilities.
-//! - `ColumnSort`: Represents sorting information for a column.
-//! - `ColumnFilter`: Represents filtering information for a column.
-//! - Functions for configuration, connection, data fetching (sync/async), and query execution.
-//!
-//! ## MySqlWorker (feature = "db_mysql")
-//! Provides MySql-specific query building, connection management, and data fetching utilities.
-//!
-//! ## ODBClWorker (feature = "db_odbc")
-//! Provides ODBC-specific connection management and data fetching utilities.
-//!
-//! ## Utility Functions
-//! - `testConnection`: Tests the database connection for the enabled backend(s).
-//!
-//! ## Features
-//! - `db_mssql`: Enables MsSql support.
-//! - `db_mysql`: Enables MySql support.
-//! - `db_odbc`: Enables ODBC support.
-//!
-//! ## Dependencies
-//! - `serde`: For serialization and deserialization.
-//! - `welds_connections`: For database connection abstractions.
-//! - `sqlx`: For MySql row mapping (when enabled).
-//! - `odbc`: For ODBC support (when enabled).
-//!
-//! ## Usage
-//! Import the desired worker module based on the enabled feature and use the provided functions to
-//! establish connections, build queries, and fetch data from the database.
+/// Database module for managing connections, queries, and operations across multiple database systems.
+///
+/// This module provides a comprehensive abstraction layer for database operations supporting
+/// MS SQL Server, MySQL, and ODBC connections. It includes:
+///
+/// # Submodules
+/// - `Filter`: Query filtering and conditions
+/// - `MsSql`: MS SQL Server specific implementations
+/// - `MySql`: MySQL specific implementations
+/// - `Odbc`: ODBC connection support
+/// - `TransactionMacros`: Transaction-related macro utilities
+///
+/// # Database Configuration
+/// Supports configuration via constants for connection parameters:
+/// - `USERNAME`, `PASSWORD`, `DBSERVER`, `DATABASENAME`
+///
+/// # Value Types
+/// Serialization constants for various data types:
+/// - `TEXT_VALUE`, `BOOL_VALUE`, `NUMBER_VALUE`, `ENUM_VALUE`, `DATETIME_VALUE`, `FORMFORM_VALUE`
+///
+/// # Timestamp Formats
+/// - `DATABASE_TIMESTAMP_FORMAT`: "%Y-%m-%d %H:%M:%S.%f"
+/// - `DATABASE_TIMESTAMP_ISO_FORMAT`: "%Y-%m-%dT%H:%M:%S.%f"
+///
+/// # Enums
+/// - `DatabaseAuth`: Authentication methods (AUTO, SERVERAUTH, NTLM)
+/// - `FilterTableKey`: Data type keys for filtering
+/// - `UriQueryKey`: URI query parameter keys
+/// - `UriExtensionQueryKey`: Extended URI query parameter keys
+/// - `PivotColumnType`: Pivot column types
+/// - `SortRule`: Sorting directions (ASC, DESC)
+/// - `LogicalConjunctionKey`: Logical operators (AND, OR)
+/// - `FilterFunctionKey`: Filter operations (CONTAINS, EQUALS, etc.)
+/// - `ValueType`: Internal value type representation
+///
+/// # Structs
+/// - `FilterStruct`: Structure for filter definitions with conditions
+/// - `Condition`: Individual filter condition
+/// - `SqlBuilder`: SQL query builder with parameterized query support
+///
+/// # Feature Gated Modules
+/// - `MsSqlWorker` (feature: "db_mssql"): MS SQL Server operations
+/// - `MySqlWorker` (feature: "db_mysql"): MySQL operations
+/// - `ODBClWorker` (feature: "db_odbc"): ODBC operations
+///
+/// # Connection Management
+/// Provides connection testing, health checks, and database-specific worker functions
+/// for fetching data, executing queries, and managing transactions.
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
@@ -66,7 +54,7 @@ pub mod TransactionMacros;
 
 use chrono::{ NaiveDateTime, Timelike };
 use serde::{ Deserialize, Serialize };
-use welds::WeldsError;
+use welds::{ Client, WeldsError };
 use welds_connections::{ Param };
 
 pub(crate) const USERNAME: &'static str = "USERNAME";
@@ -87,9 +75,9 @@ pub const DATABASE_TIMESTAMP_ISO_FORMAT: &'static str = "%Y-%m-%dT%H:%M:%S.%f";
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum DatabaseAuth {
-        AUTO = 0x1,
-        SERVER = 0x2,
-        NTLM = 0x3,
+        AUTO = 0x0,
+        SERVERAUTH = 0x1,
+        NTLM = 0x2,
     }
 }
 
@@ -240,6 +228,16 @@ impl SqlBuilder {
         let token = format!("{{{}}}", key);
         self.sql = self.sql.replace(&token, value);
     }
+}
+
+pub(crate) async fn check_connection<C>(client: &C) -> Result<(), welds_connections::Error>
+    where C: Client + ?Sized
+{
+    client.execute("SELECT 1;", &[]).await.map(|_| ())
+}
+
+pub async fn is_connection_healthy<C>(client: &C) -> bool where C: Client + ?Sized {
+    check_connection(client).await.is_ok()
 }
 
 pub fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
