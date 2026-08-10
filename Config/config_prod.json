@@ -50,6 +50,7 @@
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
   "baseUrlExtension": "/ezfBackend",
+  "preferredidp": "ukl-oidc",
   "oiidentitysource": "auto",
   "oiallowinsecuretls": false,
   "oisidkey": "sid",
