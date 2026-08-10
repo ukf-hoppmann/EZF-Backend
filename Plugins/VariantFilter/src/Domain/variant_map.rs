@@ -1,11 +1,8 @@
-//! Stable ID-based filter index derived from authoritative SNV records.
-
 use crate::Domain::raw_data::{ SnvModelError, SnvRawData };
 use serde::{ Deserialize, Serialize };
 use std::collections::{ BTreeSet, HashMap };
 use uuid::Uuid;
 
-/// Variant ID to patient ID to concrete occurrence IDs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VariantMap {
     pub by_variant: HashMap<Uuid, HashMap<Uuid, Vec<Uuid>>>,
@@ -18,7 +15,6 @@ pub struct SerializedFootprint {
     pub combined_bytes: usize,
 }
 
-/// One consistent load generation containing source records and its derived index.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SnvDataset {
     pub raw_data: SnvRawData,
@@ -26,7 +22,6 @@ pub struct SnvDataset {
 }
 
 impl SnvDataset {
-    /// Validates the raw records and builds the ID-only filter index.
     pub fn try_from_raw_data(raw_data: SnvRawData) -> Result<Self, SnvModelError> {
         raw_data.validate()?;
 
@@ -66,7 +61,6 @@ impl SnvDataset {
         })
     }
 
-    /// Measures the serialized cache payload without estimating allocator overhead.
     pub fn serialized_footprint(&self) -> Result<SerializedFootprint, serde_json::Error> {
         let raw_data_bytes = serde_json::to_vec(&self.raw_data)?.len();
         let variant_map_bytes = serde_json::to_vec(&self.variant_map)?.len();

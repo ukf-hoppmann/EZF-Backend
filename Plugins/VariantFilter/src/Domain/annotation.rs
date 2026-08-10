@@ -1,10 +1,35 @@
-//! Dynamic annotation interpretation without loss of database values.
-
+/// Module for handling annotation types and values in the variant filter domain.
+///
+/// This module defines the core data structures and utilities for working with annotations,
+/// including different annotation kinds (Zygosity, Integer, Boolean, String) and their
+/// interpreted values.
+///
+/// # Constants
+///
+/// - `ANNOTATION_TYPE_MAPPING_VERSION`: Version of the annotation type mapping (currently 1)
+///
+/// # Enums
+///
+/// - `AnnotationKind`: Represents the type category of an annotation
+/// - `Zygosity`: Represents zygosity states (Het, Hom, Loh, Unk)
+/// - `TypedAnnotationValue`: Tagged enum containing the interpreted value for an annotation
+///
+/// # Structs
+///
+/// - `AnnotationValue`: Complete annotation with ID, raw value, kind, and interpreted value
+///
+/// # Type Aliases
+///
+/// - `AnnotationValuesByName`: A map of annotation names to their values
+///
+/// # Functions
+///
+/// - `annotation_kind`: Determines the kind of annotation based on its name
+/// - `interpret_annotation`: Parses and interprets a raw annotation value into its typed form
 use serde::{ Deserialize, Serialize };
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Version of the explicitly known annotation-name mapping.
 pub const ANNOTATION_TYPE_MAPPING_VERSION: u16 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +59,6 @@ pub enum TypedAnnotationValue {
     String(String),
 }
 
-/// A typed view that always retains the exact database string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnnotationValue {
     pub annotation_id: Uuid,
@@ -45,7 +69,6 @@ pub struct AnnotationValue {
 
 pub type AnnotationValuesByName = HashMap<String, Vec<AnnotationValue>>;
 
-/// Returns the versioned interpretation kind for an annotation name.
 pub fn annotation_kind(name: &str) -> AnnotationKind {
     match name {
         "zygosity" => AnnotationKind::Zygosity,
@@ -56,7 +79,6 @@ pub fn annotation_kind(name: &str) -> AnnotationKind {
     }
 }
 
-/// Interprets a database value while preserving its exact representation.
 pub fn interpret_annotation(annotation_id: Uuid, name: &str, raw_value: &str) -> AnnotationValue {
     let kind = annotation_kind(name);
     let normalized = raw_value.trim();

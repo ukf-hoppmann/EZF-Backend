@@ -1,6 +1,11 @@
 use VariantFilter::Application::load::{
-    build_not_loaded_response, selection_warnings, AnalysisSelection, SnvLoadCommand,
-    SnvLoadStatus, SnvLoadTicket, SnvLoadWarningCode,
+    build_not_loaded_response,
+    selection_warnings,
+    AnalysisSelection,
+    SnvLoadCommand,
+    SnvLoadStatus,
+    SnvLoadTicket,
+    SnvLoadWarningCode,
 };
 use uuid::Uuid;
 
@@ -30,11 +35,7 @@ fn no_analysis_response_is_descriptive_and_does_not_claim_a_load() {
     assert_eq!(response.warnings.len(), 1);
     assert_eq!(response.warnings[0].code, SnvLoadWarningCode::NoAnalysisFound);
     assert!(response.warnings[0].message.contains(&patient_id.to_string()));
-    assert!(
-        response.warnings[0]
-            .message
-            .contains("bisherige Cache bleibt unverändert")
-    );
+    assert!(response.warnings[0].message.contains("bisherige Cache bleibt unverändert"));
 }
 
 #[test]
@@ -60,23 +61,35 @@ fn automatic_analysis_selection_is_visible_for_every_patient() {
             AnalysisSelection {
                 patient_id: patient_two,
                 analysis_id: Some(analysis_two),
-            },
+            }
         ],
     };
 
     let warnings = selection_warnings(&command);
 
     assert_eq!(warnings.len(), 2);
-    assert!(warnings.iter().all(|warning| {
-        warning.code == SnvLoadWarningCode::TemporaryAnalysisAutoSelection
-            && warning.message.contains("analyses[0]")
-    }));
-    assert!(warnings.iter().any(|warning| {
-        warning.patient_id == patient_one && warning.analysis_id == Some(analysis_one)
-    }));
-    assert!(warnings.iter().any(|warning| {
-        warning.patient_id == patient_two && warning.analysis_id == Some(analysis_two)
-    }));
+    assert!(
+        warnings
+            .iter()
+            .all(|warning| {
+                warning.code == SnvLoadWarningCode::TemporaryAnalysisAutoSelection &&
+                    warning.message.contains("analyses[0]")
+            })
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| {
+                warning.patient_id == patient_one && warning.analysis_id == Some(analysis_one)
+            })
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| {
+                warning.patient_id == patient_two && warning.analysis_id == Some(analysis_two)
+            })
+    );
 }
 
 #[test]

@@ -1,10 +1,30 @@
-//! Thin REST-to-plugin adapter for session-scoped SNV operations.
-//!
-//! In line with the ProcessTracker integration, this module only resolves the
-//! configured plugin, serializes the request, invokes the mapped function, and
-//! deserializes the result. The VariantFilter plugin owns the complete load and
-//! cache business logic.
-
+/// Provides API helper functions for variant filter operations with session caching support.
+///
+/// This module handles communication with the VariantFilter plugin, managing SNV (Single Nucleotide Variant)
+/// data loading and caching operations. It includes session-based cache management with key generation,
+/// error handling, and compatibility wrappers for REST API contracts.
+///
+/// # Key Functions
+///
+/// - `session_cache_key()`: Generates a SHA256-based cache key from a session token
+/// - `call_variant_filter()`: Generic plugin request handler with serialization/deserialization
+/// - `processLoadSnvData()`: Loads SNV data for specified patients
+/// - `processGetSnvCache()`: Retrieves cached SNV data for a session
+/// - `process_clear_session_cache()`: Clears SNV cache for a session
+/// - `load_snvs()`, `current_session_cache()`, `clear_session_cache()`: Compatibility wrappers
+///
+/// # Error Handling
+///
+/// All public functions return `Result` types with `ErrorData` containing user-facing and detailed messages.
+/// Internal errors are wrapped with context-specific error messages via `adapter_error()`.
+///
+/// # Features
+///
+/// - Base64 URL-safe encoding for cache keys
+/// - SHA256 hashing for session tokens
+/// - Plugin-based architecture integration
+/// - Configuration-driven function mapping
+/// - Session and user-scoped request handling
 use Entities::{
     Data::{
         ConfigMapper::findValue,

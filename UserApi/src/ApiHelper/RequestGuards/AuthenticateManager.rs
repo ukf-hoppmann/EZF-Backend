@@ -754,14 +754,15 @@ impl AuthenticateManager {
 
     fn purge_expired_sessions(&mut self) {
         let now = Utc::now().timestamp();
-        let expired: Vec<String> = self
-            .tokens
+        let expired: Vec<String> = self.tokens
             .iter()
             .filter(|(_, token)| token.session_expires_at <= now)
             .map(|(session_token, _)| session_token.clone())
             .collect();
         for session_token in expired {
-            let _ = crate::ApiHelper::SnvLoad::clear_session_cache_for_token(&session_token);
+            let _ = crate::ApiHelper::ApiCallsForVariantFilter::clear_session_cache_for_token(
+                &session_token
+            );
             self.tokens.remove(&session_token);
         }
     }
@@ -784,7 +785,10 @@ impl AuthenticateManager {
 
     fn removeToken(&mut self, session_token: &str) -> bool {
         if self.tokens.remove(session_token).is_some() {
-            let _ = crate::ApiHelper::SnvLoad::clear_session_cache_for_token(session_token);
+            let _ =
+                crate::ApiHelper::ApiCallsForVariantFilter::clear_session_cache_for_token(
+                    session_token
+                );
         }
 
         let result = !self.tokens.contains_key(session_token);

@@ -1,5 +1,35 @@
-//! Database-aligned records forming the authoritative SNV load.
-
+/// Represents raw genomic data for SNV (Single Nucleotide Variant) analysis.
+///
+/// This struct serves as a container for relational data organized in multiple hash maps,
+/// each mapping unique identifiers to their corresponding records. It maintains referential
+/// integrity between patients, samples, sequences, analyses, and variant information.
+///
+/// # Fields
+///
+/// * `patients` - Maps patient UUIDs to their demographic and medical records
+/// * `samples` - Maps sample UUIDs to tissue sample information linked to patients
+/// * `sequences` - Maps sequence UUIDs to sequencing data linked to samples
+/// * `seq_ana_maps` - Maps composite keys to relationships between sequences and analyses
+/// * `analyses` - Maps analysis UUIDs to variant analysis records and quality control data
+/// * `variants` - Maps variant UUIDs to base variant records
+/// * `simple_variants` - Maps simple variant UUIDs to detailed SNV information including alleles and positions
+/// * `analysis_specific_variants` - Maps analysis-specific variant UUIDs to occurrences of variants in specific analyses
+/// * `annotations` - Maps annotation UUIDs to metadata and interpretation data for variants
+/// * `annotation_maps` - Maps composite keys to relationships between annotations and analysis-specific variants
+///
+/// # Validation
+///
+/// Use the [`validate`](Self::validate) method to ensure referential integrity across all tables.
+/// This checks that all foreign key references point to existing records and that composite keys
+/// match their record contents.
+///
+/// # Example
+///
+/// ```ignore
+/// let raw_data = SnvRawData::default();
+/// raw_data.validate().expect("Data integrity check failed");
+/// let annotations = raw_data.annotations_for_occurrence(occurrence_id)?;
+/// ```
 use crate::Domain::annotation::{ AnnotationValuesByName, interpret_annotation };
 use chrono::{ NaiveDate, NaiveDateTime };
 use serde::{ Deserialize, Deserializer, Serialize, Serializer, de::Error as DeError };
@@ -224,7 +254,6 @@ pub struct AnnotationMapRecord {
     pub analysis_specific_variant_id: Uuid,
 }
 
-/// Authoritative table-like records for one fully loaded SNV dataset.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SnvRawData {
     pub patients: HashMap<Uuid, PatientRecord>,
@@ -300,7 +329,6 @@ impl fmt::Display for SnvModelError {
 impl Error for SnvModelError {}
 
 impl SnvRawData {
-    /// Verifies map identities and every relationship required by the SNV model.
     pub fn validate(&self) -> Result<(), SnvModelError> {
         macro_rules! validate_record_keys {
             ($records:expr, $table:literal) => {
@@ -446,7 +474,6 @@ impl SnvRawData {
         Ok(())
     }
 
-    /// Groups all mapped annotations by name for one concrete occurrence.
     pub fn annotations_for_occurrence(
         &self,
         occurrence_id: Uuid

@@ -31,6 +31,16 @@
 ///
 /// The module enforces mutually exclusive cache modes and requires exactly one to be enabled.
 /// If neither or both `support_cache` and `no_cache_support` features are enabled, compilation will fail.
+
+mod tests;
+mod EnumHelpers;
+mod LoadResponse;
+mod SaveResponse;
+pub(crate) mod DataAccess;
+pub(crate) mod Filtering;
+pub(crate) mod InternalData;
+pub(crate) mod Transformation;
+
 #[cfg(feature = "support_cache")]
 use crate::Filtering::CachedFilterManager::{
     cache_factory::SingletonReader,
@@ -80,15 +90,6 @@ compile_error!("Features `support_cache` and `no_cache_support` are mutually exc
 
 #[cfg(not(any(feature = "support_cache", feature = "no_cache_support")))]
 compile_error!("Enable exactly one cache mode: `support_cache` or `no_cache_support`.");
-
-mod EnumHelpers;
-mod DataAccess;
-pub(crate) mod Filtering;
-mod InternalData;
-mod LoadResponse;
-mod SaveResponse;
-// pub mod Test;
-pub(crate) mod Transformation;
 
 #[cfg(feature = "support_cache")]
 static CACHE_INSTANCE_1: OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>> =

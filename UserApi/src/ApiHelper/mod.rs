@@ -1,6 +1,6 @@
 pub mod ApiCalls;
-pub(crate) mod ApiFairings;
 pub mod ApiStartUp;
-pub mod SnvLoad;
+pub mod ApiCallsForVariantFilter;
+pub(crate) mod ApiFairings;
 pub(crate) mod EntityWrapper;
 pub(crate) mod RequestGuards;

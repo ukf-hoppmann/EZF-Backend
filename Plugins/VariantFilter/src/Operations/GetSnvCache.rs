@@ -1,5 +1,27 @@
-//! Operation for cache retrieval and internal session cleanup.
-
+/// Handles SNV (Single Nucleotide Variant) cache operations including retrieval and clearing.
+///
+/// This operation allows authenticated users to fetch cached SNV data or clear their cache entries.
+/// It implements the `IOperation` interface to integrate with the application's operation pipeline.
+///
+/// # Operations
+///
+/// - **Get**: Retrieves cached SNV data for a specific session, verifying that the requesting user
+///   matches the session owner.
+/// - **Clear**: Removes all cached SNV data associated with a session key.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - The request parameters cannot be deserialized into a valid `SnvCacheCommand` or `GetSnvCacheRequest`
+/// - The authenticated user does not match the session owner (for Get operations)
+/// - The cache retrieval or clearing operation fails
+///
+/// # Example
+///
+/// ```ignore
+/// let operation = GetSnvCacheOperation::new(&protocol);
+/// let response = operation.apply("user_id")?;
+/// ```
 use crate::{
     Application::cache::{ current_cache_response, shared_snv_cache, SnvCacheStore },
     Operations::result,

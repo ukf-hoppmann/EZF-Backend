@@ -19,7 +19,6 @@
 //! Returns an error if the script is missing or the type is unknown.
 pub(crate) mod PatientReader;
 pub(crate) mod ProcessReader;
-pub(crate) mod SnvReader;
 
 pub(crate) mod SqlAssets {
     use Infrastructure::Datasource::{ QueryType, WriteToDBType };
@@ -33,6 +32,10 @@ pub(crate) mod SqlAssets {
     #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/specials/"]
     struct QuerySpecialAssets;
+
+    #[derive(RustEmbed)]
+    #[folder = "sqlscripts/read/genetics/"]
+    struct GeneticAssets;
 
     #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/values/"]
@@ -104,6 +107,8 @@ pub(crate) mod SqlAssets {
         "initialCreatedAtByFormValueIdResultData.sql";
     const QUERY_INITIALCREATEDATBYPROCESSVALUEIDRESULTDATA: &str =
         "initialCreatedAtByProcessValueIdResultData.sql";
+
+    const QUERY_SNVLOADEDRESULTDATA: &str = "snvLoadedResultData.sql";
 
     // Insert or update ------------------
     const INSERT_USER: &str = "insertuser.sql";
@@ -259,6 +264,9 @@ pub(crate) mod SqlAssets {
             }
             QueryType::QueryUniqueValuesOptionResultData => {
                 read_asset::<QueryOptionValuesAssets>(QUERY_UNIQUEVALUESOPTIONRESULTDATA)
+            }
+            QueryType::QuerySnvLoadedResultData => {
+                read_asset::<GeneticAssets>(QUERY_SNVLOADEDRESULTDATA)
             }
         }
     }

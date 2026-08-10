@@ -4,8 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 
-import pytest
-
+import pytest # type: ignore
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIRECTORY = REPOSITORY_ROOT / "docs" / "TestCases" / "molgen"

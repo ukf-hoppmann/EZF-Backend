@@ -1,20 +1,26 @@
 use Entities::{
     Data::SnvLoad::{
-        AnalysisSelection, ClearSnvCacheRequest, GetSnvCacheRequest, LoadSnvDataRequest,
-        SnvCacheCommand, SnvCacheResponse, SnvLoadReadResult, SnvLoadStatus,
+        AnalysisSelection,
+        ClearSnvCacheRequest,
+        GetSnvCacheRequest,
+        LoadSnvDataRequest,
+        SnvCacheCommand,
+        SnvCacheResponse,
+        SnvLoadReadResult,
+        SnvLoadStatus,
         SnvLoadWarningCode,
     },
-    Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction},
+    Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{ AtomicUsize, Ordering };
 use UseCases::Operation::KindOfOperation;
 use uuid::Uuid;
 use VariantFilter::{
     Application::{
-        cache::{InMemorySnvCache, SnvCacheStore, current_cache_response, shared_snv_cache},
-        load::{SnvLoadSource, load_snvs_with},
+        cache::{ InMemorySnvCache, SnvCacheStore, current_cache_response, shared_snv_cache },
+        load::{ SnvLoadSource, load_snvs_with },
     },
-    Domain::{SnvDataset, SnvRawData},
+    Domain::{ SnvDataset, SnvRawData },
 };
 
 struct Source {
@@ -41,9 +47,7 @@ impl SnvLoadSource for Source {
 fn result_payload(response: &dyn UseCases::Interfaces::IResponse::IResponse) -> String {
     assert!(response.hasRepository());
     let json = response.getRepository().to_json(true).unwrap();
-    serde_json::from_str::<Entities::Data::Result::ResultData>(&json)
-        .unwrap()
-        .result
+    serde_json::from_str::<Entities::Data::Result::ResultData>(&json).unwrap().result
 }
 
 fn valid_read(patient_id: Uuid) -> SnvLoadReadResult {
@@ -60,17 +64,15 @@ fn publish_empty_dataset(
     cache: &dyn SnvCacheStore,
     session_key: &str,
     user_id: &str,
-    patient_id: Uuid,
+    patient_id: Uuid
 ) -> Uuid {
-    let ticket = cache
-        .begin_load(session_key, user_id, vec![patient_id])
-        .unwrap();
+    let ticket = cache.begin_load(session_key, user_id, vec![patient_id]).unwrap();
     let load_id = ticket.load_id;
     cache
         .publish(
             ticket,
             vec![patient_id],
-            SnvDataset::try_from_raw_data(SnvRawData::default()).unwrap(),
+            SnvDataset::try_from_raw_data(SnvRawData::default()).unwrap()
         )
         .unwrap();
     load_id
@@ -112,17 +114,15 @@ fn plugin_lifecycle_and_operation_cloning_match_process_tracker() {
         session_key: "process-tracker-operation-clone".to_owned(),
         user_id: "user-a".to_owned(),
     });
-    let protocol = plugin.buildProtocol(
-        "GetSnvCache",
-        &serde_json::to_string(&command).unwrap(),
-    );
+    let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&command).unwrap());
     plugin.domainSetup(None, &protocol);
 
     let mut operation = plugin.getDomain().getOperation().unwrap();
     assert!(operation.getDatasource().is_none());
     let response = operation.apply("user-a").unwrap();
-    let cache: Option<SnvCacheResponse> =
-        serde_json::from_str(&result_payload(response.as_ref())).unwrap();
+    let cache: Option<SnvCacheResponse> = serde_json
+        ::from_str(&result_payload(response.as_ref()))
+        .unwrap();
     assert!(cache.is_none());
 
     assert!(plugin.on_unload());
@@ -146,14 +146,8 @@ fn load_business_logic_runs_atomically_inside_one_variant_filter_operation() {
     assert_eq!(response.status, SnvLoadStatus::Loaded);
     assert_eq!(response.generation, Some(1));
     assert_eq!(response.patients[0].patient_id, patient_id);
-    assert_eq!(
-        response.warnings[0].code,
-        SnvLoadWarningCode::TemporaryAnalysisAutoSelection
-    );
-    assert_eq!(
-        cache.current("session-load").unwrap().unwrap().patient_ids,
-        vec![patient_id]
-    );
+    assert_eq!(response.warnings[0].code, SnvLoadWarningCode::TemporaryAnalysisAutoSelection);
+    assert_eq!(cache.current("session-load").unwrap().unwrap().patient_ids, vec![patient_id]);
 }
 
 #[test]
@@ -162,13 +156,15 @@ fn missing_analysis_aborts_the_attempt_and_preserves_the_previous_generation() {
     let old_patient = Uuid::from_u128(1);
     let new_patient = Uuid::from_u128(2);
     let old_load_id = publish_empty_dataset(&cache, "session-a", "user-a", old_patient);
-    let source = Source::returning(Ok(SnvLoadReadResult {
-        raw_data: None,
-        selections: vec![AnalysisSelection {
-            patient_id: new_patient,
-            analysis_id: None,
-        }],
-    }));
+    let source = Source::returning(
+        Ok(SnvLoadReadResult {
+            raw_data: None,
+            selections: vec![AnalysisSelection {
+                patient_id: new_patient,
+                analysis_id: None,
+            }],
+        })
+    );
     let request = LoadSnvDataRequest {
         session_key: "session-a".to_owned(),
         user_id: "user-a".to_owned(),
@@ -232,9 +228,7 @@ fn get_cache_enforces_the_owner_and_internal_clear_remains_available() {
     let cache = shared_snv_cache();
     publish_empty_dataset(cache, &session_key, "user-cache", patient_id);
 
-    let current = current_cache_response(cache, &session_key, "user-cache")
-        .unwrap()
-        .unwrap();
+    let current = current_cache_response(cache, &session_key, "user-cache").unwrap().unwrap();
     assert_eq!(current.patient_ids, vec![patient_id]);
     assert!(current_cache_response(cache, &session_key, "other-user").is_err());
 
@@ -248,8 +242,9 @@ fn get_cache_enforces_the_owner_and_internal_clear_remains_available() {
     let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&get).unwrap());
     plugin.domainSetup(None, &protocol);
     let response = plugin.getDomain().apply("user-cache").unwrap();
-    let response: Option<SnvCacheResponse> =
-        serde_json::from_str(&result_payload(response.as_ref())).unwrap();
+    let response: Option<SnvCacheResponse> = serde_json
+        ::from_str(&result_payload(response.as_ref()))
+        .unwrap();
     assert_eq!(response.unwrap().patient_ids, vec![patient_id]);
 
     let clear = SnvCacheCommand::Clear(ClearSnvCacheRequest {
@@ -257,12 +252,10 @@ fn get_cache_enforces_the_owner_and_internal_clear_remains_available() {
     });
     let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&clear).unwrap());
     plugin.domainSetup(None, &protocol);
-    let response = plugin
-        .getDomain()
-        .apply("session-cache-cleanup")
+    let response = plugin.getDomain().apply("session-cache-cleanup").unwrap();
+    let acknowledgement: serde_json::Value = serde_json
+        ::from_str(&result_payload(response.as_ref()))
         .unwrap();
-    let acknowledgement: serde_json::Value =
-        serde_json::from_str(&result_payload(response.as_ref())).unwrap();
     assert_eq!(acknowledgement["status"], "cleared");
     assert!(cache.current(&session_key).unwrap().is_none());
 }

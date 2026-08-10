@@ -1,9 +1,13 @@
 use Entities::Data::SnvLoad::{
-    ClearSnvCacheRequest, GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheCommand,
-    SnvCacheResponse, SnvLoadStatus,
+    ClearSnvCacheRequest,
+    GetSnvCacheRequest,
+    LoadSnvDataRequest,
+    SnvCacheCommand,
+    SnvCacheResponse,
+    SnvLoadStatus,
 };
 use UserApi::{
-    ApiHelper::SnvLoad::session_cache_key,
+    ApiHelper::ApiCallsForVariantFilter::session_cache_key,
     RestApi::SnvLoad::SnvLoadRequest,
 };
 use uuid::Uuid;
@@ -20,18 +24,18 @@ fn request_accepts_multiple_distinct_patients() {
 #[test]
 fn request_rejects_empty_and_duplicate_patient_lists() {
     assert!(
-        SnvLoadRequest {
-            patient_ids: vec![]
-        }
-        .validate()
-        .is_err()
+        (SnvLoadRequest {
+            patient_ids: vec![],
+        })
+            .validate()
+            .is_err()
     );
     assert!(
-        SnvLoadRequest {
+        (SnvLoadRequest {
             patient_ids: vec![Uuid::from_u128(1), Uuid::from_u128(1)],
-        }
-        .validate()
-        .is_err()
+        })
+            .validate()
+            .is_err()
     );
 }
 

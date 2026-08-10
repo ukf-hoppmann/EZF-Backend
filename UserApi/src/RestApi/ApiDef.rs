@@ -793,11 +793,13 @@ pub fn loadSnvData(
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
     let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
-    crate::ApiHelper::SnvLoad
+    crate::ApiHelper::ApiCallsForVariantFilter
         ::processLoadSnvData(&authorized.user.session_key, &authorized.user.user_id, &patient_ids)
         .map(Json)
         .map_err(|error| {
-            NetworkResponse::InternalServerError(crate::ApiHelper::SnvLoad::error_message(error))
+            NetworkResponse::InternalServerError(
+                crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
+            )
         })
 }
 
@@ -811,7 +813,7 @@ pub fn getSnvCache(
     let authorized = token.map_err(|e| e.clone())?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
     match
-        crate::ApiHelper::SnvLoad::processGetSnvCache(
+        crate::ApiHelper::ApiCallsForVariantFilter::processGetSnvCache(
             &authorized.user.session_key,
             &authorized.user.user_id
         )
@@ -824,7 +826,7 @@ pub fn getSnvCache(
         Err(error) =>
             Err(
                 NetworkResponse::InternalServerError(
-                    crate::ApiHelper::SnvLoad::error_message(error)
+                    crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
                 )
             ),
     }
@@ -837,13 +839,17 @@ pub fn loadSnvData(
     request: Json<SnvLoadRequest>
 ) -> Result<Json<SnvLoadResponse>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
-    let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
+    let session_key = crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(
+        &format!("no-login:{user_id}")
+    );
     let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
-    crate::ApiHelper::SnvLoad
+    crate::ApiHelper::ApiCallsForVariantFilter
         ::processLoadSnvData(&session_key, &user_id, &patient_ids)
         .map(Json)
         .map_err(|error| {
-            NetworkResponse::InternalServerError(crate::ApiHelper::SnvLoad::error_message(error))
+            NetworkResponse::InternalServerError(
+                crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
+            )
         })
 }
 
@@ -852,8 +858,10 @@ pub fn loadSnvData(
 #[get("/getSnvCache")]
 pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
     let user_id = crate::RestApi::auth::system_user_id();
-    let session_key = crate::ApiHelper::SnvLoad::session_cache_key(&format!("no-login:{user_id}"));
-    match crate::ApiHelper::SnvLoad::processGetSnvCache(&session_key, &user_id) {
+    let session_key = crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(
+        &format!("no-login:{user_id}")
+    );
+    match crate::ApiHelper::ApiCallsForVariantFilter::processGetSnvCache(&session_key, &user_id) {
         Ok(Some(cache)) => Ok(Json(cache)),
         Ok(None) =>
             Err(
@@ -864,7 +872,7 @@ pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
         Err(error) =>
             Err(
                 NetworkResponse::InternalServerError(
-                    crate::ApiHelper::SnvLoad::error_message(error)
+                    crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
                 )
             ),
     }

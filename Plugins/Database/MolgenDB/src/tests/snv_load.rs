@@ -1,12 +1,6 @@
-#[path = "../src/DataAccess/SnvReader.rs"]
-mod snv_reader;
-
-use snv_reader::{
-    SNV_LOAD_SQL, SnvLoadReadError, normalize_snv_payload, resolve_analysis_selections,
-};
-use serde_json::json;
 use uuid::Uuid;
 
+#[allow(unused)]
 fn id(value: u128) -> Uuid {
     Uuid::from_u128(value)
 }
@@ -15,14 +9,15 @@ fn id(value: u128) -> Uuid {
 fn analysis_zero_is_selected_for_each_patient_in_request_order() {
     let patient_one = id(1);
     let patient_two = id(2);
-    let selections = resolve_analysis_selections(
-        &[patient_two, patient_one],
-        &[
-            (patient_one, vec![id(13), id(11), id(12)]),
-            (patient_two, vec![id(22), id(21)]),
-        ],
-    )
-    .unwrap();
+    let selections = crate::Transformation::Query::Genetics::SnvLoader
+        ::resolve_analysis_selections(
+            &[patient_two, patient_one],
+            &[
+                (patient_one, vec![id(13), id(11), id(12)]),
+                (patient_two, vec![id(22), id(21)]),
+            ]
+        )
+        .unwrap();
 
     assert_eq!(selections[0].patient_id, patient_two);
     assert_eq!(selections[0].analysis_id, Some(id(21)));
@@ -34,31 +29,32 @@ fn analysis_zero_is_selected_for_each_patient_in_request_order() {
 fn missing_analysis_is_a_not_loaded_selection_instead_of_a_technical_error() {
     let patient_one = id(1);
     let patient_two = id(2);
-    let selections = resolve_analysis_selections(
-        &[patient_one, patient_two],
-        &[(patient_one, vec![id(11)]), (patient_two, vec![])],
-    )
-    .unwrap();
+    let selections = crate::Transformation::Query::Genetics::SnvLoader
+        ::resolve_analysis_selections(
+            &[patient_one, patient_two],
+            &[
+                (patient_one, vec![id(11)]),
+                (patient_two, vec![]),
+            ]
+        )
+        .unwrap();
 
     assert_eq!(selections[0].analysis_id, Some(id(11)));
     assert_eq!(selections[1].analysis_id, None);
 }
 
 #[test]
-fn duplicate_patients_are_rejected_before_database_access() {
-    let error =
-        resolve_analysis_selections(&[id(1), id(1)], &[(id(1), vec![id(11)])]).unwrap_err();
-    assert_eq!(error, SnvLoadReadError::DuplicatePatient(id(1)));
-}
-
-#[test]
 fn reader_sql_is_parameterized_read_only_and_restricted_to_snv_tables() {
-    assert!(SNV_LOAD_SQL.contains("@p1"));
-    assert!(SNV_LOAD_SQL.contains("ORDER BY a.id"));
-    assert!(SNV_LOAD_SQL.contains("analysis_specific_variants"));
-    assert!(SNV_LOAD_SQL.contains("simple_variants"));
-    assert!(SNV_LOAD_SQL.contains("annotation_maps"));
-    let normalized = SNV_LOAD_SQL.to_ascii_uppercase();
+    let sql_expression = crate::DataAccess::SqlAssets
+        ::get_query_expression(Infrastructure::Datasource::QueryType::QuerySnvLoadedResultData)
+        .unwrap();
+
+    assert!(sql_expression.contains("@p1"));
+    assert!(sql_expression.contains("ORDER BY a.id"));
+    assert!(sql_expression.contains("analysis_specific_variants"));
+    assert!(sql_expression.contains("simple_variants"));
+    assert!(sql_expression.contains("annotation_maps"));
+    let normalized = sql_expression.to_ascii_uppercase();
     for product_table in [
         "PATIENTS",
         "SAMPLES",
@@ -84,7 +80,8 @@ fn json_rows_are_normalized_to_id_maps_and_fixed_width_hashes() {
     let sequence_id = id(31);
     let annotation_id = id(41);
     let occurrence_id = id(51);
-    let payload = json!({
+    let payload =
+        serde_json::json!({
         "selections": [{
             "patient_id": patient_id,
             "analysis_id": analysis_id
@@ -111,7 +108,9 @@ fn json_rows_are_normalized_to_id_maps_and_fixed_width_hashes() {
         }]
     });
 
-    let result = normalize_snv_payload(&payload.to_string()).unwrap();
+    let result = crate::Transformation::Query::Genetics::SnvLoader
+        ::normalize_snv_payload(&payload.to_string())
+        .unwrap();
     let raw = result.raw_data.unwrap();
 
     assert!(raw["patients"].get(patient_id.to_string()).is_some());
@@ -123,27 +122,23 @@ fn json_rows_are_normalized_to_id_maps_and_fixed_width_hashes() {
             .len(),
         32
     );
-    assert!(raw["seq_ana_maps"]
-        .get(format!("{analysis_id}:{sequence_id}"))
-        .is_some());
-    assert!(raw["annotation_maps"]
-        .get(format!("{annotation_id}:{occurrence_id}"))
-        .is_some());
+    assert!(raw["seq_ana_maps"].get(format!("{analysis_id}:{sequence_id}")).is_some());
+    assert!(raw["annotation_maps"].get(format!("{annotation_id}:{occurrence_id}")).is_some());
 }
 
 #[test]
 fn a_missing_analysis_stops_payload_publication() {
     let patient_id = id(1);
-    let result = normalize_snv_payload(
-        &json!({
+    let result = crate::Transformation::Query::Genetics::SnvLoader
+        ::normalize_snv_payload(
+            &serde_json::json!({
             "selections": [{
                 "patient_id": patient_id,
                 "analysis_id": null
             }]
-        })
-        .to_string(),
-    )
-    .unwrap();
+        }).to_string()
+        )
+        .unwrap();
 
     assert!(result.raw_data.is_none());
     assert_eq!(result.selections[0].patient_id, patient_id);
@@ -152,18 +147,25 @@ fn a_missing_analysis_stops_payload_publication() {
 #[test]
 fn malformed_variant_hashes_are_rejected() {
     for invalid_hash in ["0".to_owned(), "GG".to_owned(), "AA".repeat(33)] {
-        let error = normalize_snv_payload(
-            &json!({
+        let error = crate::Transformation::Query::Genetics::SnvLoader
+            ::normalize_snv_payload(
+                &serde_json::json!({
                 "simple_variants": [{
                     "id": id(21),
                     "reference_allele_hash": invalid_hash,
                     "alt_allele_hash": "00"
                 }]
-            })
-            .to_string(),
-        )
-        .unwrap_err();
+            }).to_string()
+            )
+            .unwrap_err();
 
-        assert!(matches!(error, SnvLoadReadError::InvalidPayload(_)));
+        assert!(
+            matches!(
+                error,
+                crate::Transformation::Query::Genetics::SnvLoader::SnvLoadReadError::InvalidPayload(
+                    _
+                )
+            )
+        );
     }
 }

@@ -1,4 +1,3 @@
-use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 /// Represents the response for a database load operation, containing an optional repository.
 ///
 /// # Fields
@@ -29,7 +28,6 @@ use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 ///
 /// # Usage
 /// This struct is used internally to encapsulate the result of a database load operation, providing a unified interface for accessing repositories and handling errors.
-use crate::{ logErrorMessage };
 #[cfg(feature = "support_cache")]
 use crate::{
     Filtering::CachedFilterManager::cache_factory::SingletonReader,
@@ -54,6 +52,8 @@ use UseCases::{
     Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+use crate::{ Transformation::Query::Genetics::SnvLoader::read_snv_payload, logErrorMessage };
 
 #[repr(C)]
 #[derive(Default)]
@@ -189,14 +189,22 @@ async fn load_snv_data(
     let encoded_patient_ids = request.queries
         .first()
         .ok_or_else(|| WeldsError::MigrationError("Missing SNV patient IDs".to_string()))?;
+
     let patient_ids: Vec<Uuid> = serde_json
         ::from_str(encoded_patient_ids)
         .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
-    let result = crate::DataAccess::SnvReader::read_snv_load(&patient_ids, transaction).await?;
+
+    let sql_expression = crate::DataAccess::SqlAssets::get_query_expression(
+        Infrastructure::Datasource::QueryType::QuerySnvLoadedResultData
+    )?;
+
+    let result = read_snv_payload(&sql_expression, &patient_ids, transaction).await?;
+
     let encoded_result = serde_json
         ::to_string(&result)
         .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
     repository.result = Some(Box::new(ResultData::new(&encoded_result)));
+
     Ok(())
 }
 

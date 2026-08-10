@@ -149,7 +149,7 @@ fn build_authenticate_token(
 
     AuthenticateToken {
         user_id,
-        session_key: crate::ApiHelper::SnvLoad::session_cache_key(session_token),
+        session_key: crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(session_token),
         username,
         given_name,
         family_name,
@@ -184,13 +184,7 @@ async fn authenticate_user_from_request<'r>(
 
     match validation_result {
         Ok((jwt, token, groups)) => {
-            return Ok(build_authenticate_token(
-                jwt,
-                token,
-                groups,
-                &session_token,
-                main_config,
-            ));
+            return Ok(build_authenticate_token(jwt, token, groups, &session_token, main_config));
         }
         Err(AuthError::TokenExpired) => {
             // Continue with the server-side refresh flow.
@@ -211,13 +205,7 @@ async fn authenticate_user_from_request<'r>(
 
     match validate_session(&session_token, main_config) {
         Ok((jwt, token, groups)) => {
-            Ok(build_authenticate_token(
-                jwt,
-                token,
-                groups,
-                &session_token,
-                main_config,
-            ))
+            Ok(build_authenticate_token(jwt, token, groups, &session_token, main_config))
         }
         Err(error) => {
             AuthenticateTokenFactory::Logout(request.cookies());

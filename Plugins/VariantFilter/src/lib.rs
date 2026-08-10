@@ -1,28 +1,31 @@
-//! # VariantFilter Plugin
-//!
-//! The plugin follows the established `ProcessTracker` design:
-//!
-//! - a small `IPlugin`/`IDomain` shell owns the loaded state and current
-//!   request-scoped operation;
-//! - `Functions::FunctionFactory` maps configured function names to protocols;
-//! - `domainSetup` creates a cloneable `IOperation` through the local operation
-//!   builder;
-//! - the operation owns the complete business use case.
-//!
-//! Unlike the database-only ProcessTracker operations, `LoadSnvData` must keep
-//! cache reservation, database retrieval, validation, and publication in one
-//! local transaction. Its operation therefore delegates to MolgenDB internally
-//! instead of exposing the intermediate database protocol to the REST layer.
-//!
-//! Exactly two functions are visible to the backend configuration:
-//!
-//! - `LoadSnvData` executes the complete atomic SNV load, including MolgenDB
-//!   retrieval, validation, cache attempt handling, and publication.
-//! - `GetSnvCache` returns the current cache generation. The same typed cache
-//!   operation also supports internal session cleanup without adding a third
-//!   configured function.
 #![allow(non_snake_case)]
-
+/// A plugin implementation for variant filtering operations within the EZF-Backend system.
+///
+/// The `VariantFilter` struct serves as the main entry point for variant filtering functionality,
+/// implementing the `IPlugin` and `IDomain` interfaces. It manages the lifecycle of filtering
+/// operations and coordinates with the underlying database or operation handlers based on the
+/// configured access type.
+///
+/// # Fields
+///
+/// * `loaded` - Boolean flag indicating whether the plugin has been successfully loaded
+/// * `database` - String identifier for the database configuration used by this plugin
+/// * `operation` - Optional boxed operation handler that executes the actual filtering logic
+///
+/// # Features
+///
+/// * **Thread-safe**: Implements `Send` and `Sync` traits for concurrent usage
+/// * **Cloneable**: Provides custom `Clone` implementation that properly handles operation cloning
+/// * **Dynamic typing**: Supports downcasting via the `IDynamic` interface
+/// * **Protocol-driven**: Configures operations through `Protocol` definitions supporting both
+///   database and file-based access types
+///
+/// # Usage
+///
+/// The plugin is instantiated via the `CreatePlugin()` factory function, which initializes
+/// the startup infrastructure and returns a boxed `IPlugin` implementation. Configuration
+/// occurs through the `domainSetup()` method, which parses protocol definitions and either
+/// delegates to a database plugin or creates a local operation handler.
 pub mod Application;
 pub mod Domain;
 pub(crate) mod Functions;
@@ -55,7 +58,6 @@ pub struct VariantFilter {
     operation: Option<Box<dyn IOperation>>,
 }
 
-/// Compatibility alias for integrations that used the original plugin type.
 pub type VariantFilterPlugin = VariantFilter;
 
 unsafe impl Send for VariantFilter {}
