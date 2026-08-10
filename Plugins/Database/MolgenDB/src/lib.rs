@@ -286,9 +286,13 @@ impl IDataSource for MolgenDb {
         );
 
         let Some(request) = self.request.as_deref() else {
-            let error = welds::connections::Error::ColumnNotFound(
-                "MolgenDb request missing; domainSetup() was not called".to_string()
+            let x: &'static str = Box::leak(
+                "MolgenDb request missing; domainSetup() was not called"
+                    .to_string()
+                    .into_boxed_str()
             );
+
+            let error = welds::connections::Error::Bb8(x);
             return Ok(Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None)));
         };
 
@@ -309,7 +313,8 @@ impl IDataSource for MolgenDb {
         let runtime = match runtime() {
             Ok(runtime) => runtime,
             Err(err) => {
-                let error = welds::connections::Error::ColumnNotFound(err.to_string());
+                let x: &'static str = Box::leak(err.to_string().into_boxed_str());
+                let error = welds::connections::Error::Bb8(x);
                 return Ok(
                     Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
                 );
@@ -328,10 +333,7 @@ impl IDataSource for MolgenDb {
                     request.to_box(),
                     operation
                 ),
-            Err(err) => {
-                let error = welds::connections::Error::ColumnNotFound(err.to_string());
-                Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
-            }
+            Err(err) => { Box::new(ErrorResponse::build::<welds::connections::Error>(&err, None)) }
         };
 
         Ok(response)
