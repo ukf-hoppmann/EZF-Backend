@@ -43,6 +43,7 @@ This documentation describes the uploaded project state at workspace version **3
 - opaque browser session cookie with server-side token storage and refresh handling
 - authenticated group checks and fine-grained Keycloak UMA authorization
 - patient, process, form, recursive-form, field-extension, and view operations
+- session-scoped SNV loading and diagnostic cache access through the `VariantFilter` plugin
 - JSON import/export and database connection testing from the command line
 - dynamically loaded domain and database plugins for Linux, macOS, and Windows library formats
 - Microsoft SQL Server, MySQL/MariaDB, ODBC, and embedded ORM components
@@ -61,6 +62,7 @@ This documentation describes the uploaded project state at workspace version **3
 | `BackendSrv` API feature             | `swagger`        |
 | Main database profile                | `db_mssql`       |
 | Main mapped domain plugin            | `ProcessTracker` |
+| Optional mapped domain plugin        | `VariantFilter` in dev/prod/test templates |
 | Session cookie name                  | `sid_token`      |
 
 The build scripts edit Cargo manifests before compiling. The effective feature selection can therefore differ from the values shown in the checked-in manifests.
@@ -93,9 +95,14 @@ flowchart LR
         JWKS[OIDC discovery and JWKS]
     end
 
-    subgraph Plugins[Runtime plugins]
+    subgraph DomainPlugins[Domain plugins]
         PT[ProcessTracker]
+        VF[VariantFilter]
         Panels[Panels]
+        SnvCache[(Session-scoped\nSNV cache)]
+    end
+
+    subgraph DatabasePlugins[Database plugins]
         Molgen[MolgenDB\nMS SQL Server]
         Onkostar[Onkostar\nMySQL]
     end
@@ -116,9 +123,12 @@ flowchart LR
     Calls --> Infra
     UC --> PM
     PM --> PT
+    PM --> VF
     PM --> Panels
     PT --> Molgen
-    PT -. alternative protocol .-> Onkostar
+    VF --> Molgen
+    VF --> SnvCache
+    PM -. available database plugin .-> Onkostar
     Molgen --> MSSQL
     Onkostar --> MYSQL
     Infra --> Model
@@ -130,22 +140,26 @@ flowchart LR
 
 ### Workspace responsibilities
 
-| Crate or directory          | Responsibility                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `BackendSrv`                | executable entry point, CLI parsing, CLI secret authorization, startup, import/export, connection test, API launch |
-| `UserApi`                   | Rocket routes, request guards, OIDC, sessions, Keycloak UMA authorization, CORS, responses, OpenAPI                |
-| `UseCases`                  | protocols, `PatientManager`, plugin interfaces, dynamic plugin manager, operation dispatch                         |
-| `Infrastructure`            | main-configuration loading, data-source creation, concrete operation wiring                                        |
-| `Entities`                  | domain models, DTOs, repository objects, configuration schema, persistence wrappers, errors                        |
-| `Common`                    | logging, HTTP helpers, paths, database abstractions, ODBC/MSSQL/MySQL support                                      |
-| `Plugins/ProcessTracker`    | mapped process, form, view, persistence, import, and export operations                                             |
-| `Plugins/Panels`            | additional domain plugin; not mapped by the current `function_modules` configuration                               |
-| `Plugins/Database/MolgenDB` | Microsoft SQL Server database plugin used by the current ProcessTracker flow                                       |
-| `Plugins/Database/Onkostar` | MySQL database plugin available for alternative flows                                                              |
-| `welds*`                    | embedded/adapted ORM and database connection crates                                                                |
-| `odbc-rs`                   | embedded ODBC wrapper                                                                                              |
+| Crate or directory | Responsibility |
+| --- | --- |
+| `BackendSrv` | executable entry point, CLI parsing, CLI secret authorization, startup, import/export, connection test, API launch |
+| `UserApi` | Rocket routes, request guards, OIDC, sessions, Keycloak UMA authorization, CORS, responses, OpenAPI |
+| `UseCases` | protocols, `PatientManager`, plugin interfaces, dynamic plugin manager, operation dispatch |
+| `Infrastructure` | main-configuration loading, data-source creation, concrete operation wiring |
+| `Entities` | domain models, DTOs, repository objects, configuration schema, persistence wrappers, errors |
+| `Common` | logging, HTTP helpers, paths, database abstractions, ODBC/MSSQL/MySQL support |
+| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md) | primary domain router for process, form, view, persistence, import, and export operations |
+| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md) | SNV loading, validation, variant derivation, and session-scoped in-memory cache |
+| [`Plugins/Panels`](Plugins/Panels/README.md) | generic domain-operation wrapper; built and staged but not currently mapped |
+| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server database plugin used by ProcessTracker and VariantFilter |
+| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL-backed patient-identifier source; available but not selected by current ProcessTracker builders |
+| `welds*` | embedded/adapted ORM and database connection crates |
+| `odbc-rs` | embedded ODBC wrapper |
 
-`Plugins/VariantFilter` exists as an untracked/incomplete directory in the uploaded checkout. It is not a workspace member and is not documented as an operational plugin.
+All five plugin crates are workspace members. Runtime activation is nevertheless controlled separately by the staged library files and the selected configuration's `function_modules` entries. `VariantFilter` is mapped by `config_dev.json`, `config_prod.json`, and `config_test.json`, but not by `config.json`, `config_dev_swagger.json`, or the checked-in `deployment/config.json`.
+
+> [!NOTE]
+> `VariantFilter` currently declares package version `3.0.13`, while the workspace and the other plugin packages are at `3.0.14`. Align this before the next coordinated release.
 
 ### Domain request flow
 
@@ -177,7 +191,7 @@ sequenceDiagram
 
 ### Runtime layout
 
-The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`; plugins are selected by build profile.
+The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`; plugins are selected by build profile and activated through `function_modules`.
 
 ```text
 $EZFBACKEND_HOME/
@@ -187,6 +201,7 @@ $EZFBACKEND_HOME/
 │   ├── debug/
 │   │   └── plugins/
 │   │       ├── libProcessTracker.<ext>
+│   │       ├── libVariantFilter.<ext>
 │   │       ├── libPanels.<ext>
 │   │       └── database/
 │   │           ├── MolgenDB/
@@ -203,6 +218,8 @@ $EZFBACKEND_HOME/
     └── rocket.secret-key             # runtime secret; never commit or archive
 ```
 
+Each plugin directory contains its own English `README.md` and German `README_DE.md` with configuration, functions, build commands, tests, and plugin-specific limitations.
+
 ## Project structure
 
 ```text
@@ -214,11 +231,12 @@ EZF-Backend/
 ├── Entities/                  # models, repositories, configuration schema
 ├── Common/                    # shared networking, logging, and database code
 ├── Plugins/
-│   ├── ProcessTracker/
-│   ├── Panels/
+│   ├── ProcessTracker/        # domain router; README.md + README_DE.md
+│   ├── VariantFilter/         # SNV domain/cache; README.md + README_DE.md
+│   ├── Panels/                # generic domain wrapper; README.md + README_DE.md
 │   └── Database/
-│       ├── MolgenDB/
-│       └── Onkostar/
+│       ├── MolgenDB/          # MS SQL Server; README.md + README_DE.md
+│       └── Onkostar/          # MySQL; README.md + README_DE.md
 ├── Config/                    # environment-specific main-config templates
 ├── Docker/                    # current development/test/production Dockerfiles
 ├── Queries/                   # SQL maintenance and analysis scripts
@@ -229,11 +247,8 @@ EZF-Backend/
 ├── 02-ezf-backend.sh          # secret-aware command wrapper
 ├── run_make.sh                # release build and staging
 ├── run_make_dev.sh            # debug and release build and staging
-├── set_enviro.sh              # edits versions and feature selection in manifests
-├── make.sh                    # Cargo invocation and artifact staging
-├── Rocket.toml                # Rocket listener configuration
-├── Cargo.toml                 # workspace manifest
-└── Cargo.lock
+├── set_enviro.sh              # manifest and environment mutation
+└── make.sh                    # deployment artifact staging
 ```
 
 ## Requirements
@@ -828,6 +843,20 @@ Minimal patient wrapper:
 }
 ```
 
+### Genetic-variant routes
+
+These routes are implemented by [`VariantFilter`](Plugins/VariantFilter/README.md):
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/loadSnvData` | `{ "patient_ids": ["<uuid>", ...] }` | load, validate, normalize, and publish one SNV-cache generation for the current session |
+| `GET` | `/getSnvCache` | none | return the current session's diagnostic SNV cache |
+
+Successful dispatch requires both `LoadSnvData -> VariantFilter` and `GetSnvCache -> VariantFilter` in the active `function_modules` configuration. Those mappings exist in the checked-in dev, prod, and test templates, but not in the generic, Swagger-dev, or currently staged configuration.
+
+> [!WARNING]
+> In the current login-enabled source path, both routes access `authorized.user.session_key`, while `AuthenticateToken` does not define a `session_key` field. Resolve this contract mismatch before treating the authenticated SNV routes as build-ready. The no-login path derives a local cache key separately. See the [VariantFilter README](Plugins/VariantFilter/README.md#rest-routes) for the cache and publication semantics.
+
 ### Swagger and CORS
 
 With `swagger`, the current root prefix produces:
@@ -957,27 +986,43 @@ Do not invoke `cargo build -p BackendSrv --features swagger,login_required`; tho
 
 ## Plugin system
 
-Domain and database plugins are Rust `cdylib` libraries. The loader scans for the platform extension, resolves an `Instantiate` symbol, creates a boxed `IPlugin`, calls `on_load()`, and dispatches operations through `buildProtocol()`, `domainSetup()`, and `IDomain::apply()`.
+EZF-Backend separates domain orchestration from database access through dynamically loaded Rust libraries. Detailed, plugin-specific behavior now lives next to each plugin instead of being duplicated in this document.
 
-| Plugin           | Type     | Current status                                                                |
-| ---------------- | -------- | ----------------------------------------------------------------------------- |
-| `ProcessTracker` | domain   | mapped by all current `function_modules` entries                              |
-| `Panels`         | domain   | built/staged, but not mapped by the current main configuration                |
-| `MolgenDB`       | database | current Microsoft SQL Server path                                             |
-| `Onkostar`       | database | MySQL path available but not selected by the current ProcessTracker protocols |
+### Plugin documentation
+
+| Plugin | Type | Current role and activation | Documentation |
+| --- | --- | --- | --- |
+| `ProcessTracker` | domain/orchestration | primary router for process, form, view, persistence, import, and export; mapped in all checked-in main configurations | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md) |
+| `VariantFilter` | domain/cache | SNV loading and session-scoped cache; mapped only in dev/prod/test templates | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md) |
+| `Panels` | domain | built and staged, but not mapped; normal dispatch requires a `buildProtocol()` implementation first | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md) |
+| `MolgenDB` | database | Microsoft SQL Server implementation used by ProcessTracker and VariantFilter | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
+| `Onkostar` | database | MySQL patient-identifier source; built/staged but not selected by current ProcessTracker builders | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
+
+### Common loading and dispatch contract
+
+The loader scans the configured plugin directories for the platform-specific dynamic-library extension, resolves the exported `Instantiate` symbol, obtains a boxed `IPlugin`, and calls `on_load()`. A normal domain request then follows this contract:
+
+1. `function_modules` maps the configured function name to a domain plugin;
+2. the host calls `buildProtocol(function, params)`;
+3. `domainSetup(path, protocol)` creates or selects the operation;
+4. `IDomain::apply(user)` executes it;
+5. a domain plugin may resolve a database plugin and delegate a database protocol.
+
+A library being present on disk does not activate its functions. The library must be staged, load successfully, and be selected by the active mapping. Database plugins additionally need their own configuration and secret material in the expected runtime directory.
 
 ### Adding a plugin
 
-1. add a workspace crate with `[lib] crate-type = ["cdylib"]`;
+1. add a workspace crate with `[lib] crate-type = ["cdylib"]` (optionally also `"rlib"` for direct tests);
 2. implement `IPlugin` and the required domain/database interfaces;
 3. export `Instantiate` with the project macro;
-4. add the plugin to the workspace and staging scripts;
-5. map domain functions in `function_modules`;
-6. build host and plugins with a compatible toolchain and dependency graph;
-7. test load, execution, and unload in both debug and release layouts.
+4. add the library and any runtime files to the staging scripts;
+5. map domain functions in the selected `function_modules` configuration;
+6. document the plugin in its own `README.md` and `README_DE.md` and link it in the table above;
+7. build host and plugins with a compatible toolchain and dependency graph;
+8. test loading, dispatch, errors, concurrency, and both debug/release layouts.
 
 > [!WARNING]
-> The current `PluginManager::load_plugin` does not retain the `libloading::Library` handle after returning the plugin object. Dropping the handle can unload code still referenced by the Rust trait object. Fix the loader so the `Library` lives at least as long as the plugin before treating dynamic loading/unloading as production-safe. Rust trait objects also do not provide a stable cross-compiler ABI.
+> The current `PluginManager::load_plugin` does not retain the `libloading::Library` handle after returning the plugin object. Dropping the handle can unload code still referenced by the Rust trait object. Fix the loader so the `Library` lives at least as long as the plugin before treating dynamic loading/unloading as production-safe. Rust trait objects also do not provide a stable cross-compiler ABI. Plugin-specific concurrency and implementation risks are documented in the linked READMEs.
 
 ## Docker, CI, and reverse proxy
 
@@ -1022,6 +1067,8 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p VariantFilter
+cargo test -p MolgenDB
 bash -n 00-load_data.sh 01-deploy.sh 02-ezf-backend.sh \
   run_make.sh run_make_dev.sh set_enviro.sh make.sh
 ```
@@ -1036,7 +1083,8 @@ Integration testing should separately cover:
 - local and provider logout;
 - UMA allow/deny for every resource and scope;
 - database connection, import/export, and all persistence routes;
-- plugin loading on each supported platform;
+- plugin loading on every supported platform, plus the function, cache, and database behavior described in each plugin README;
+- VariantFilter mapping, session isolation, cache invalidation, and login/no-login route integration;
 - CORS and reverse-proxy behavior with the real public URLs.
 
 Tests requiring real databases or identity providers must use disposable environments and non-production credentials.
@@ -1070,6 +1118,8 @@ Tests requiring real databases or identity providers must use disposable environ
 - pin the Rust toolchain and dependencies and build with a maintained lockfile;
 - stop running `cargo update` inside image builds;
 - retain dynamic-library handles and define a safer plugin ABI;
+- remove the re-entrant ProcessTracker-to-MolgenDB plugin-manager lock path;
+- resolve the authenticated SNV route/`AuthenticateToken.session_key` mismatch and align the VariantFilter package version;
 - replace Docker `tail -f /dev/null` with an unprivileged application entrypoint;
 - add compiler/test/security checks to pull requests;
 - parameterize hard-coded container names and deployment paths;
