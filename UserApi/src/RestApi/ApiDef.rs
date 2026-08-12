@@ -272,7 +272,11 @@ pub(crate) async fn login(
         .append_pair("scope", "openid email profile")
         .append_pair("state", &state)
         .append_pair("response_mode", "query")
-        .append_pair("kc_idp_hint", &main_config.preferredidp);
+        .append_pair("prompt", "login");
+
+    if let Some(preferred_idp) = main_config.preferredidp.as_ref() {
+        auth_url.query_pairs_mut().append_pair("kc_idp_hint", preferred_idp);
+    }
 
     Ok(rocket::response::Redirect::to(auth_url.to_string()))
 }

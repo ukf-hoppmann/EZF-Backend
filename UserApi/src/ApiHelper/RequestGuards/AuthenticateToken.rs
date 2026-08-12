@@ -40,21 +40,26 @@ use crate::ApiHelper::RequestGuards::{
     Response,
     ResponseBody,
 };
-use Common::{ Helper::Functions::getHomeDir, User::SID_TOKEN };
+use Common::{
+    Helper::Functions::getHomeDir,
+    Net::{ AUTHORIZATION_BEARER_HEADER, JSON_HEADER },
+    User::SID_TOKEN,
+};
 use Entities::Data::ConfigCore::MainConfig;
 use Infrastructure::MainSetup::MainConfigFactory;
+use chrono::{ Duration, Utc };
+use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::{ errors::ErrorKind, TokenData };
-use rocket::http::Status;
+use rocket::{ http::{ Cookie, CookieJar, SameSite, Status }, time::OffsetDateTime };
 use rocket::request::{ FromRequest, Outcome };
 use rocket::Request;
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::Value;
-use std::collections::HashMap;
+use std::{ collections::HashMap, path::PathBuf };
 
 #[derive(Debug, Clone)]
 pub struct AuthenticateToken {
     pub user_id: String,
-    pub session_key: String,
     pub username: String,
     pub given_name: String,
     pub family_name: String,
@@ -86,7 +91,23 @@ fn map_jwt_error(error: ErrorKind) -> AuthError {
     }
 }
 
-fn validate_session(
+fn renew_session_cookie(main_config: &MainConfig, cookies: &CookieJar<'_>, session_token: &str) {
+    let expire = Utc::now() + Duration::seconds(main_config.cookieExpireSeconds);
+    let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
+    let cookie = Cookie::build((SID_TOKEN, session_token.to_owned()))
+        .path("/")
+        .domain(main_config.domain.clone().unwrap_or_default())
+        .secure(main_config.secureCookie)
+        .http_only(main_config.httpOnlyCookie)
+        .same_site(SameSite::Lax)
+        .expires(d_offset)
+        .build();
+
+    cookies.add(cookie);
+}
+
+async fn validate_session(
+    path: &PathBuf,
     session_token: &str,
     main_config: &MainConfig
 ) -> Result<(TokenData<HashMap<String, Value>>, String, Vec<String>), AuthError> {
@@ -108,6 +129,15 @@ fn validate_session(
         &main_config.oiclientid
     ).map_err(map_jwt_error)?;
 
+    super
+        ::get_oi_endpoint::<super::AuthenticateManager::UserInfo>(
+            path,
+            JSON_HEADER,
+            &AUTHORIZATION_BEARER_HEADER.format(&[&keycloak_access_token]),
+            super::AuthHelper::AuthHelper::userinfourl().as_str()
+        ).await
+        .or_else(|e| Err::<_, AuthError>(AuthError::OtherError(e)))?;
+
     if !AuthenticateTokenFactory::HasValidUserGroup(&keycloak_data, &main_config.oiusergroupkeys) {
         return Err(AuthError::Forbidden);
     }
@@ -127,7 +157,6 @@ fn build_authenticate_token(
     jwt: TokenData<HashMap<String, Value>>,
     token: String,
     groups: Vec<String>,
-    session_token: &str,
     main_config: &MainConfig
 ) -> AuthenticateToken {
     let user_id = AuthenticateTokenFactory::GetUserIdentifier(&jwt, &main_config.oiuserkeys);
@@ -149,7 +178,6 @@ fn build_authenticate_token(
 
     AuthenticateToken {
         user_id,
-        session_key: crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(session_token),
         username,
         given_name,
         family_name,
@@ -176,42 +204,48 @@ async fn authenticate_user_from_request<'r>(
             )
         })?;
 
+    let mut path: PathBuf = std::path::PathBuf::from(getHomeDir());
+    path.push(&main_config.deploymentlocation);
+
     let validation_result = if AuthenticateTokenFactory::ShouldRefreshAccessToken(&session_token) {
         Err(AuthError::TokenExpired)
     } else {
-        validate_session(&session_token, main_config)
+        validate_session(&path, &session_token, main_config).await
     };
 
-    match validation_result {
+    let auth_token_result = match validation_result {
         Ok((jwt, token, groups)) => {
-            return Ok(build_authenticate_token(jwt, token, groups, &session_token, main_config));
+            let authentication_token = build_authenticate_token(jwt, token, groups, main_config);
+            renew_session_cookie(main_config, request.cookies(), &session_token);
+            return Ok(authentication_token);
         }
         Err(AuthError::TokenExpired) => {
             // Continue with the server-side refresh flow.
+            match AuthenticateTokenFactory::Refresh(&path, &session_token).await {
+                Ok((_resource, _token)) => {
+                    renew_session_cookie(main_config, request.cookies(), &session_token);
+                    match validate_session(&path, &session_token, main_config).await {
+                        Ok((jwt, token, groups)) => {
+                            Ok(build_authenticate_token(jwt, token, groups, main_config))
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                Err(e) => Err(e),
+            }
         }
-        Err(error) => {
-            AuthenticateTokenFactory::Logout(request.cookies());
-            return Err(error);
-        }
-    }
+        Err(e) => Err(e),
+    };
 
-    let mut path = std::path::PathBuf::from(getHomeDir());
-    path.push(&main_config.deploymentlocation);
-
-    if let Err(error) = AuthenticateTokenFactory::Refresh(&path, &session_token).await {
-        AuthenticateTokenFactory::Logout(request.cookies());
-        return Err(error);
-    }
-
-    match validate_session(&session_token, main_config) {
-        Ok((jwt, token, groups)) => {
-            Ok(build_authenticate_token(jwt, token, groups, &session_token, main_config))
-        }
+    let result = match auth_token_result {
+        Ok(auth_token) => Ok(auth_token),
         Err(error) => {
             AuthenticateTokenFactory::Logout(request.cookies());
             Err(error)
         }
-    }
+    };
+
+    result
 }
 
 #[rocket::async_trait]

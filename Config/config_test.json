@@ -41,11 +41,7 @@
     ],
     [{ "key": "/getviewbyprocessid" }, "ResourceProcessRelatedBlackList"]
   ],
-  "allowedOrigins": [
-    "https://test.et-ibsm.uniklinik-freiburg.de",
-    "https://localhost",
-    "http://localhost:5173"
-  ],
+  "allowedOrigins": ["https://test.et-ibsm.uniklinik-freiburg.de"],
   "servicelocation": "/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
@@ -53,7 +49,7 @@
   "secureCookie": true,
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
-  "baseUrlExtension": "/ezfBackend",
+  "baseUrlExtension": "/",
   "preferredidp": "ukl-oidc",
   "oiidentitysource": "auto",
   "oiallowinsecuretls": true,
@@ -67,6 +63,7 @@
   "oiclientid": "ezf-backend",
   "oiclientsecret": "01epHEgE0KWpGHUg7RwW0WkEnQLmdbrQ",
   "oiredirectendpoint": "https://test.et-ibsm.uniklinik-freiburg.de/redirect",
+  "oiuserinfo": "{}/realms/{}/protocol/openid-connect/userinfo",
   "oilogoutendpoint": "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://test.et-ibsm.uniklinik-freiburg.de/",
   "oiauthendpoint": "{}/realms/{}/protocol/openid-connect/auth",
   "oikeycloaktokenendpoint": "{}/realms/{}/protocol/openid-connect/token",
