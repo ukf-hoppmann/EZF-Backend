@@ -37,7 +37,7 @@
     ],
     [{ "key": "/getviewbyprocessid" }, "ResourceProcessRelatedBlackList"]
   ],
-  "allowedOrigins": ["https://localhost", "http://localhost:5173"],
+  "allowedOrigins": ["https://et-ibsm.uniklinik-freiburg.de"],
   "servicelocation": "/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
@@ -45,7 +45,7 @@
   "secureCookie": true,
   "httpOnlyCookie": true,
   "cookieExpireSeconds": 28800,
-  "baseUrlExtension": "/ezfBackend",
+  "baseUrlExtension": "/",
   "preferredidp": "ukl-oidc",
   "oiidentitysource": "auto",
   "oiallowinsecuretls": false,

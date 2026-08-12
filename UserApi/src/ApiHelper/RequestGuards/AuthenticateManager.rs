@@ -676,8 +676,8 @@ impl AuthenticateManager {
         firstname: &mut String,
         lastname: &mut String
     ) -> Result<Cookie<'static>, NetworkResponse> {
-        let mainConfig = MainConfigFactory::get_config();
-        let identity_source = IdentitySource::from_configuration(&mainConfig);
+        let main_config = MainConfigFactory::get_config();
+        let identity_source = IdentitySource::from_configuration(&main_config);
 
         if !self.load_required_verifiers(path, identity_source).await {
             return Err(NetworkResponse::Unauthorized("Verifier could not loaded".to_string()));
