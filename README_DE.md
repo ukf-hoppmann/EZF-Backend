@@ -93,9 +93,13 @@ flowchart LR
         JWKS[OIDC Discovery und JWKS]
     end
 
-    subgraph Plugins[Laufzeit-Plugins]
+    subgraph DomainPlugins[Domain-Plugins]
         PT[ProcessTracker]
         Panels[Panels]
+        SnvCache[(Session-bezogener\nSNV-Cache)]
+    end
+
+    subgraph DatabasePlugins[Datenbank-Plugins]
         Molgen[MolgenDB\nMS SQL Server]
         Onkostar[Onkostar\nMySQL]
     end
@@ -116,9 +120,12 @@ flowchart LR
     Calls --> Infra
     UC --> PM
     PM --> PT
+    PM --> VF
     PM --> Panels
     PT --> Molgen
-    PT -. alternatives Protokoll .-> Onkostar
+    VF --> Molgen
+    VF --> SnvCache
+    PM -. verfügbares Datenbank-Plugin .-> Onkostar
     Molgen --> MSSQL
     Onkostar --> MYSQL
     Infra --> Model
@@ -130,22 +137,22 @@ flowchart LR
 
 ### Zuständigkeiten im Workspace
 
-| Crate oder Verzeichnis      | Zuständigkeit                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `BackendSrv`                | ausführbarer Einstiegspunkt, CLI-Parsing, CLI-Secret-Autorisierung, Startup, Import/Export, Verbindungstest, API-Start |
-| `UserApi`                   | Rocket-Routen, Request-Guards, OIDC, Sessions, Keycloak-UMA-Autorisierung, CORS, Responses, OpenAPI                    |
-| `UseCases`                  | Protokolle, `PatientManager`, Plugin-Schnittstellen, dynamischer Plugin-Manager, Operations-Dispatch                   |
-| `Infrastructure`            | Laden der Hauptkonfiguration, Erzeugung von Datenquellen, Verdrahtung konkreter Operationen                            |
-| `Entities`                  | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper, Fehler                             |
-| `Common`                    | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen, ODBC-/MSSQL-/MySQL-Unterstützung                                  |
-| `Plugins/ProcessTracker`    | gemappte Prozess-, Formular-, View-, Persistenz-, Import- und Exportoperationen                                        |
-| `Plugins/Panels`            | zusätzliches Domain-Plugin; aktuell nicht in `function_modules` gemappt                                                |
-| `Plugins/Database/MolgenDB` | Microsoft-SQL-Server-Plugin des aktuellen ProcessTracker-Flusses                                                       |
-| `Plugins/Database/Onkostar` | MySQL-Plugin für alternative Abläufe                                                                                   |
-| `welds*`                    | eingebettete beziehungsweise angepasste ORM- und Connection-Crates                                                     |
-| `odbc-rs`                   | eingebetteter ODBC-Wrapper                                                                                             |
+| Crate oder Verzeichnis                                                | Zuständigkeit                                                                                                          |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `BackendSrv`                                                          | ausführbarer Einstiegspunkt, CLI-Parsing, CLI-Secret-Autorisierung, Startup, Import/Export, Verbindungstest, API-Start |
+| `UserApi`                                                             | Rocket-Routen, Request-Guards, OIDC, Sessions, Keycloak-UMA-Autorisierung, CORS, Responses, OpenAPI                    |
+| `UseCases`                                                            | Protokolle, `PatientManager`, Plugin-Schnittstellen, dynamischer Plugin-Manager, Operations-Dispatch                   |
+| `Infrastructure`                                                      | Laden der Hauptkonfiguration, Erzeugung von Datenquellen, konkrete Operationsverdrahtung                               |
+| `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper, Fehler                             |
+| `Common`                                                              | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen, ODBC-/MSSQL-/MySQL-Unterstützung                                  |
+| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README_DE.md)       | primärer Domain-Router für Prozess-, Formular-, View-, Persistenz-, Import- und Exportoperationen                      |
+| [`Plugins/Panels`](Plugins/Panels/README_DE.md)                       | generischer Domain-Operations-Wrapper; gebaut und gestaged, aber derzeit nicht gemappt                                 |
+| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README_DE.md) | Microsoft-SQL-Server-Plugin für ProcessTracker                                                                         |
+| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README_DE.md) | MySQL-basierte Patienten-Identifier-Quelle; verfügbar, aber von aktuellen ProcessTracker-Buildern nicht ausgewählt     |
+| `welds*`                                                              | eingebettete/angepasste ORM- und Datenbankverbindungs-Crates                                                           |
+| `odbc-rs`                                                             | eingebetteter ODBC-Wrapper                                                                                             |
 
-`Plugins/VariantFilter` liegt im hochgeladenen Checkout als ungetracktes beziehungsweise unvollständiges Verzeichnis vor. Es ist kein Workspace-Mitglied und wird nicht als betriebsfähiges Plugin dokumentiert.
+Alle fünf Plugin-Crates sind Workspace-Mitglieder. Die Laufzeitaktivierung wird davon getrennt über die gestagten Bibliotheken und die `function_modules`-Einträge der ausgewählten Konfiguration gesteuert.
 
 ### Ablauf einer Domain-Anfrage
 
@@ -177,7 +184,7 @@ sequenceDiagram
 
 ### Laufzeitstruktur
 
-Der Dienst löst Pfade relativ zu `EZFBACKEND_HOME` auf. Die Hauptkonfiguration wird aus `deployment/config.json` geladen; das Plugin-Verzeichnis hängt vom Build-Profil ab.
+Der Dienst löst Pfade relativ zu `EZFBACKEND_HOME` auf. Die Hauptkonfiguration wird aus `deployment/config.json` geladen; Plugins werden nach Build-Profil ausgewählt und über `function_modules` aktiviert.
 
 ```text
 $EZFBACKEND_HOME/
@@ -200,8 +207,10 @@ $EZFBACKEND_HOME/
 │   └── release/
 │       └── plugins/                  # gleiche Struktur für Release
 └── .secrets/
-    └── rocket.secret-key             # Laufzeit-Secret; niemals committen/archivieren
+    └── rocket.secret-key             # Laufzeit-Secret; nie committen oder archivieren
 ```
+
+Jedes Plugin-Verzeichnis enthält eine englische `README.md` und eine deutsche `README_DE.md` mit Konfiguration, Funktionen, Build-Kommandos, Tests und Plugin-spezifischen Einschränkungen.
 
 ## Projektstruktur
 
@@ -214,13 +223,13 @@ EZF-Backend/
 ├── Entities/                  # Modelle, Repositories, Konfigurationsschema
 ├── Common/                    # gemeinsamer Netzwerk-, Logging- und DB-Code
 ├── Plugins/
-│   ├── ProcessTracker/
-│   ├── Panels/
+│   ├── ProcessTracker/        # Domain-Router; README.md + README_DE.md
+│   ├── Panels/                # generischer Domain-Wrapper; README.md + README_DE.md
 │   └── Database/
-│       ├── MolgenDB/
-│       └── Onkostar/
-├── Config/                    # umgebungsspezifische Hauptkonfigurationen
-├── Docker/                    # aktuelle Dev-/Test-/Prod-Dockerfiles
+│       ├── MolgenDB/          # MS SQL Server; README.md + README_DE.md
+│       └── Onkostar/          # MySQL; README.md + README_DE.md
+├── Config/                    # umgebungsspezifische Hauptkonfigurations-Templates
+├── Docker/                    # aktuelle Dev-/Test-/Produktions-Dockerfiles
 ├── Queries/                   # SQL-Wartungs- und Analyseskripte
 ├── TestData/                  # Beispieldaten
 ├── docs/                      # Diagramme, Beispiele, Testfälle, Keycloak-Hinweise
@@ -229,11 +238,8 @@ EZF-Backend/
 ├── 02-ezf-backend.sh          # Secret-bewusster Kommando-Wrapper
 ├── run_make.sh                # Release-Build und Staging
 ├── run_make_dev.sh            # Debug-/Release-Build und Staging
-├── set_enviro.sh              # verändert Versionen und Features in Manifesten
-├── make.sh                    # Cargo-Aufruf und Artefakt-Staging
-├── Rocket.toml                # Rocket-Listener-Konfiguration
-├── Cargo.toml                 # Workspace-Manifest
-└── Cargo.lock
+├── set_enviro.sh              # Manifest- und Umgebungsänderung
+└── make.sh                    # Staging der Deployment-Artefakte
 ```
 
 ## Voraussetzungen
@@ -957,27 +963,42 @@ Ein normaler Cargo-Build erzeugt nicht automatisch die vollständige Laufzeit-Pl
 
 ## Plugin-System
 
-Domain- und Datenbank-Plugins sind Rust-`cdylib`-Bibliotheken. Der Loader sucht nach der plattformspezifischen Erweiterung, löst ein Symbol `Instantiate` auf, erzeugt ein boxed `IPlugin`, ruft `on_load()` auf und leitet Operationen über `buildProtocol()`, `domainSetup()` und `IDomain::apply()` weiter.
+EZF-Backend trennt Domain-Orchestrierung und Datenbankzugriff über dynamisch geladene Rust-Bibliotheken. Plugin-spezifische Details stehen nun direkt beim jeweiligen Plugin, statt in dieser Hauptdokumentation dupliziert zu werden.
 
-| Plugin           | Typ       | Aktueller Status                                                                         |
-| ---------------- | --------- | ---------------------------------------------------------------------------------------- |
-| `ProcessTracker` | Domain    | wird von allen aktuellen `function_modules`-Einträgen verwendet                          |
-| `Panels`         | Domain    | wird gebaut/gestaged, ist aber in der aktuellen Hauptkonfiguration nicht gemappt         |
-| `MolgenDB`       | Datenbank | aktueller Microsoft-SQL-Server-Pfad                                                      |
-| `Onkostar`       | Datenbank | MySQL-Pfad vorhanden, aber von den aktuellen ProcessTracker-Protokollen nicht ausgewählt |
+### Plugin-Dokumentation
+
+| Plugin           | Typ                   | Aktuelle Rolle und Aktivierung                                                                                                  | Dokumentation                                                                                      |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `ProcessTracker` | Domain/Orchestrierung | primärer Router für Prozess, Formular, View, Persistenz, Import und Export; in allen eingecheckten Hauptkonfigurationen gemappt | [Deutsch](Plugins/ProcessTracker/README_DE.md) · [English](Plugins/ProcessTracker/README.md)       |
+| `Panels`         | Domain                | gebaut und gestaged, aber nicht gemappt; regulärer Dispatch benötigt zuerst eine `buildProtocol()`-Implementierung              | [Deutsch](Plugins/Panels/README_DE.md) · [English](Plugins/Panels/README.md)                       |
+| `MolgenDB`       | Datenbank             | Microsoft-SQL-Server-Implementierung für ProcessTracker                                                                         | [Deutsch](Plugins/Database/MolgenDB/README_DE.md) · [English](Plugins/Database/MolgenDB/README.md) |
+| `Onkostar`       | Datenbank             | MySQL-Patienten-Identifier-Quelle; gebaut/gestaged, aber von aktuellen ProcessTracker-Buildern nicht ausgewählt                 | [Deutsch](Plugins/Database/Onkostar/README_DE.md) · [English](Plugins/Database/Onkostar/README.md) |
+
+### Gemeinsamer Lade- und Dispatch-Vertrag
+
+Der Loader durchsucht die konfigurierten Plugin-Verzeichnisse nach der plattformspezifischen Dynamic-Library-Erweiterung, löst das exportierte Symbol `Instantiate` auf, übernimmt ein boxed `IPlugin` und ruft `on_load()` auf. Eine reguläre Domain-Anfrage folgt anschließend diesem Vertrag:
+
+1. `function_modules` ordnet den konfigurierten Funktionsnamen einem Domain-Plugin zu;
+2. der Host ruft `buildProtocol(function, params)` auf;
+3. `domainSetup(path, protocol)` erzeugt oder wählt die Operation;
+4. `IDomain::apply(user)` führt sie aus;
+5. ein Domain-Plugin kann ein Datenbank-Plugin auflösen und ein Datenbankprotokoll delegieren.
+
+Eine Bibliothek auf dem Dateisystem aktiviert ihre Funktionen noch nicht. Sie muss gestaged sein, erfolgreich laden und über das aktive Mapping ausgewählt werden. Datenbank-Plugins benötigen zusätzlich eigene Konfigurations- und Secret-Dateien im erwarteten Laufzeitverzeichnis.
 
 ### Plugin ergänzen
 
-1. Workspace-Crate mit `[lib] crate-type = ["cdylib"]` hinzufügen;
+1. Workspace-Crate mit `[lib] crate-type = ["cdylib"]` ergänzen, optional zusätzlich `"rlib"` für direkte Tests;
 2. `IPlugin` und die benötigten Domain-/Datenbank-Schnittstellen implementieren;
 3. `Instantiate` mit dem Projektmakro exportieren;
-4. Plugin zu Workspace und Staging-Skripten hinzufügen;
-5. Domain-Funktionen in `function_modules` mappen;
-6. Host und Plugins mit kompatibler Toolchain und Dependency-Auflösung bauen;
-7. Load, Ausführung und Unload in Debug- und Release-Struktur testen.
+4. Bibliothek und Laufzeitdateien in die Staging-Skripte aufnehmen;
+5. Domain-Funktionen in `function_modules` der ausgewählten Konfiguration mappen;
+6. das Plugin in eigener `README.md` und `README_DE.md` dokumentieren und in der Tabelle oben verlinken;
+7. Host und Plugins mit kompatibler Toolchain und Dependency-Auflösung bauen;
+8. Laden, Dispatch, Fehler, Nebenläufigkeit sowie Debug-/Release-Strukturen testen.
 
 > [!WARNING]
-> Die aktuelle Methode `PluginManager::load_plugin` hält den `libloading::Library`-Handle nach Rückgabe des Plugin-Objekts nicht fest. Das Verwerfen des Handles kann Code entladen, auf den das Rust-Trait-Objekt weiterhin verweist. Der Loader muss so geändert werden, dass die `Library` mindestens so lange lebt wie das Plugin, bevor dynamisches Laden/Entladen als produktionssicher betrachtet werden kann. Rust-Trait-Objekte besitzen außerdem keine stabile compilerübergreifende ABI.
+> Die aktuelle Methode `PluginManager::load_plugin` hält den `libloading::Library`-Handle nach Rückgabe des Plugin-Objekts nicht fest. Das Verwerfen des Handles kann Code entladen, auf den das Rust-Trait-Objekt weiterhin verweist. Der Loader muss die `Library` mindestens so lange wie das Plugin halten, bevor dynamisches Laden/Entladen als produktionssicher gilt. Rust-Trait-Objekte besitzen zudem keine stabile compilerübergreifende ABI. Plugin-spezifische Nebenläufigkeits- und Implementierungsrisiken sind in den verlinkten READMEs beschrieben.
 
 ## Docker, CI und Reverse Proxy
 
@@ -1022,6 +1043,7 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p MolgenDB
 bash -n 00-load_data.sh 01-deploy.sh 02-ezf-backend.sh \
   run_make.sh run_make_dev.sh set_enviro.sh make.sh
 ```
@@ -1036,7 +1058,7 @@ Integrationstests sollten getrennt abdecken:
 - lokalen und Provider-Logout;
 - UMA-Allow/Deny für jede Ressource und jeden Scope;
 - Datenbankverbindung, Import/Export und alle Persistenzrouten;
-- Plugin-Laden auf jeder unterstützten Plattform;
+- Plugin-Laden auf jeder unterstützten Plattform sowie Funktionen, Cache- und Datenbankverhalten aus den jeweiligen Plugin-READMEs;
 - CORS- und Reverse-Proxy-Verhalten mit den echten öffentlichen URLs.
 
 Tests mit realen Datenbanken oder Identity Providern müssen disposable Umgebungen und Nicht-Produktions-Zugangsdaten verwenden.
@@ -1070,6 +1092,7 @@ Tests mit realen Datenbanken oder Identity Providern müssen disposable Umgebung
 - Rust-Toolchain und Abhängigkeiten pinnen und mit gepflegter Lockdatei bauen;
 - `cargo update` aus Image-Builds entfernen;
 - Dynamic-Library-Handles festhalten und eine sicherere Plugin-ABI definieren;
+- den re-entranten ProcessTracker-zu-MolgenDB-Lock-Pfad im Plugin-Manager entfernen;
 - Docker-`tail -f /dev/null` durch einen unprivilegierten Anwendungs-Entrypoint ersetzen;
 - Compiler-, Test- und Security-Checks in Pull Requests ergänzen;
 - fest eingetragene Container-Namen und Deployment-Pfade parametrieren;
