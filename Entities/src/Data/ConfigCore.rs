@@ -95,6 +95,7 @@ pub struct MainConfig {
     pub oiclientid: String,
     pub oiclientsecret: String,
     pub oiredirectendpoint: String,
+    pub oiuserinfo: String,
     pub oilogoutendpoint: String,
     pub oiauthendpoint: String,
     pub oikeycloaktokenendpoint: String,

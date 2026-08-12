@@ -136,7 +136,8 @@ pub(crate) mod Urls {
             AuthUrl = 0x3,
             LDAPTokenUrl = 0x4,
             KCTokenUrl = 0x5,
-            ConfigUrl = 0x6,
+            UsrInfoUrl = 0x6,
+            ConfigUrl = 0x7,
         }
     }
 

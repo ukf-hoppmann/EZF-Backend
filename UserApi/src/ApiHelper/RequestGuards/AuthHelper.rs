@@ -80,6 +80,10 @@ pub(crate) mod AuthHelper {
         configured_url(OIUrlType::KCTokenUrl)
     }
 
+    pub(crate) fn userinfourl() -> Url {
+        configured_url(OIUrlType::UsrInfoUrl)
+    }
+
     pub(crate) fn _configurl() -> Url {
         configured_url(OIUrlType::ConfigUrl)
     }
@@ -205,6 +209,13 @@ pub(crate) mod AuthHelper {
                 }
                 OIUrlType::KCTokenUrl => {
                     let url = main_config.oikeycloaktokenendpoint.format(
+                        &[main_config.oikeycloakbase.trim_end_matches('/'), &main_config.oirealm]
+                    );
+
+                    return Some(url);
+                }
+                OIUrlType::UsrInfoUrl => {
+                    let url = main_config.oiuserinfo.format(
                         &[main_config.oikeycloakbase.trim_end_matches('/'), &main_config.oirealm]
                     );
 

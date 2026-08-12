@@ -58,6 +58,15 @@ use crate::ApiHelper::RequestGuards::{
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UserInfo {
+    pub sub: String,
+    pub name: Option<String>,
+    pub email: Option<String>,
+    pub email_verified: Option<bool>,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LdapToken {
     #[serde(rename = "access_token")]
     pub access_token: String,
@@ -735,19 +744,22 @@ impl AuthenticateManager {
             return false;
         };
 
+        let found_domain = cookie
+            .domain()
+            .map(|d| d.to_string())
+            .unwrap_or("localhost".to_string());
+
         let session_token = cookie.value().to_string();
         let removed = self.removeToken(&session_token);
         let main_config = MainConfigFactory::get_config();
-        let mut removal = Cookie::build(Cookie::new(SID_TOKEN, "")).path("/");
         if
-            let Some(domain) = main_config.domain
+            let Some(_e) = main_config.domain
                 .as_deref()
                 .map(str::trim)
-                .filter(|domain| !domain.is_empty() && !domain.eq_ignore_ascii_case("localhost"))
+                .filter(|domain| !domain.is_empty() && !domain.eq_ignore_ascii_case(&found_domain))
         {
-            removal = removal.domain(domain.to_string());
+            cookies.remove(cookie.clone());
         }
-        cookies.remove(removal.build());
 
         removed
     }
@@ -1008,7 +1020,7 @@ pub(crate) mod AuthenticateTokenFactory {
             return Err(AuthError::TokenExpired);
         }
 
-        match refresh_context.identity_source {
+        let result = match refresh_context.identity_source {
             super::IdentitySource::LdapBoundary =>
                 refresh_with_ldap_boundary(
                     path,
@@ -1023,10 +1035,43 @@ pub(crate) mod AuthenticateTokenFactory {
                     &refresh_context
                 ).await,
             super::IdentitySource::Auto => {
-                RemoveToken(session_token);
-                Err(AuthError::InvalidToken)
+                let refresh = match
+                    refresh_with_ldap_boundary(
+                        path,
+                        session_token,
+                        &token_response,
+                        &refresh_context
+                    ).await
+                {
+                    Ok(result) => Ok(result),
+                    Err(err) => {
+                        let refresh = match
+                            refresh_with_keycloak_identity(
+                                session_token,
+                                &token_response,
+                                &refresh_context
+                            ).await
+                        {
+                            Ok(result) => Ok(result),
+                            Err(e) =>
+                                Err(
+                                    AuthError::OtherError(
+                                        format!(
+                                            "LDAP refresh failed: {:?}, Keycloak refresh failed: {:?}",
+                                            err,
+                                            e
+                                        )
+                                    )
+                                ),
+                        };
+                        refresh
+                    }
+                };
+                refresh
             }
-        }
+        };
+
+        result
     }
 
     pub(crate) fn ShouldRefreshAccessToken(session_token: &str) -> bool {
@@ -1258,7 +1303,13 @@ pub(crate) mod AuthenticateTokenFactory {
         match identity_source {
             IdentitySource::LdapBoundary => jwt_manager.ldap_token_data(token, audience),
             IdentitySource::Keycloak => jwt_manager.keycloak_verifier.verify(token, audience),
-            IdentitySource::Auto => Err(ErrorKind::InvalidToken),
+            IdentitySource::Auto => {
+                let result = match jwt_manager.ldap_token_data(token, audience) {
+                    Ok(token_data) => Ok(token_data),
+                    Err(_) => jwt_manager.keycloak_verifier.verify(token, audience),
+                };
+                result
+            }
         }
     }
 
