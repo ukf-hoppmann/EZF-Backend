@@ -31,10 +31,6 @@ while getopts "b:v:h:m:dc" opt; do
         m)
             commitMessage="$OPTARG"
             ;;
-        # d)
-        #     deployOnly=true
-        #     versionUpdate="deploy"
-        #     ;;
         c)
             buildContainer=true
             ;;
@@ -377,24 +373,24 @@ then
 fi
 
 
-#### commit and push changes
-if ! run_commit
-then
-    echo -e "\n"
-    echo -e "#####################################"
-    echo -e "#### Commit failed. Check for errors"
-    # run_versionUpdate_rollback
-    exit 1
-fi
+# #### commit and push changes
+# if ! run_commit
+# then
+#     echo -e "\n"
+#     echo -e "#####################################"
+#     echo -e "#### Commit failed. Check for errors"
+#     # run_versionUpdate_rollback
+#     exit 1
+# fi
 
-if ! run_git_push
-then
-    echo -e "\n"
-    echo -e "#####################################"
-    echo -e "#### Git push failed. Check for errors"
-    run_versionUpdate_rollback
-    exit 1
-fi
+# if ! run_git_push
+# then
+#     echo -e "\n"
+#     echo -e "#####################################"
+#     echo -e "#### Git push failed. Check for errors"
+#     run_versionUpdate_rollback
+#     exit 1
+# fi
 
 
 
