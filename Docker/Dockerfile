@@ -2,14 +2,13 @@ FROM rust:latest
 EXPOSE 8081
 ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=1
-ENV EZFBACKEND_LOGIN_REQUIRED=0
+ENV EZFBACKEND_LOGIN_REQUIRED=1
 ENV EZFBACKEND_DOCKERIZED=1
 ENV EZFBACKEND_SHAREDLIBS=so
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install vim && apt -y install less
 RUN apt -y install unixodbc unixodbc-dev
-RUN bash 
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cp Config/config_dev.json Config/config.json
