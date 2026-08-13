@@ -80,7 +80,7 @@ build_image() {
     build \
     --platform linux/amd64 \
     . \
-    -f Docker/DOCKERFILE \
+    -f Docker/Dockerfile \
     -t ${IMAGE_NAME}:local
     return 0
 }
