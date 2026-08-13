@@ -1,265 +1,346 @@
-/// External crate `glob` is used for pattern matching on file paths,
-/// allowing for flexible file searching using Unix shell-style wildcards.
+/// A plugin manager that handles loading, unloading, and lifecycle management of dynamically loaded plugins.
 ///
-/// For more information, see: https://docs.rs/glob
+/// The `PluginManager` is responsible for:
+/// - Loading plugins from a specified directory using glob patterns
+/// - Tracking loaded plugins with unique identifiers
+/// - Managing plugin lifecycle (initialization and cleanup)
+/// - Providing access to loaded plugins by ID
+///
+/// # Plugin Loading
+///
+/// Plugins are loaded from dynamic libraries (.so on Linux, .dylib on macOS, .dll on Windows).
+/// Each plugin must export an `Instantiate` function that returns a boxed `IPlugin` implementation.
+///
+/// # ID Assignment
+///
+/// Plugin IDs start from `PLUGIN_AREA_ID` (0x00ff_ffff) and increment sequentially.
+///
+/// # Cleanup
+///
+/// When the `PluginManager` is dropped, all loaded plugins are automatically unloaded.
 extern crate glob;
-use crate::Interfaces::IPlugin::IPlugin;
+use crate::{ Interfaces::IPlugin::IPlugin, Plugin::Factory::PluginManagerError };
 use function_name::named;
-use glob::glob;
-use libloading::{Error, Library, Symbol};
+use glob::{ glob, GlobError };
+use libloading::{ Library, Symbol };
 use log::LevelFilter;
-use std::{
-    collections::HashMap,
-    ffi::OsStr,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{ collections::HashMap, path::{ Path, PathBuf } };
 
-/*
- * This constant represents the plugin area id
- */
-const PLUGIN_AREA_ID: i64 = 0x00ffffff;
-/*
- * This constant represents the plugin folder
- */
-// const PLUGINFOLDER: &'static str = "PLUGINFOLDER";
+const PLUGIN_AREA_ID: i64 = 0x00ff_ffff;
 
-/*
- * This struct represents the plugin item
- */
-#[derive(Default)]
 pub(crate) struct PluginItem {
-    /*
-     * This field represents the library
-     */
-    lib: Option<Arc<Library>>,
-    /*
-     * This field represents the plugin
-     */
-    pub(crate) plugin: Option<Arc<Box<dyn IPlugin>>>,
+    path: PathBuf,
+    plugin: Box<dyn IPlugin>,
 }
 
-/*
- * This struct represents the plugin manager
- */
-#[derive(Default)]
-pub(crate) struct PluginManager {
-    /*
-     * This field represents the plugins
-     */
-    pub(crate) plugins: HashMap<i64, Box<PluginItem>>,
-}
+impl PluginItem {
+    pub(crate) fn plugin(&self) -> &dyn IPlugin {
+        self.plugin.as_ref()
+    }
 
-/*
- * This implementation is used to implement the Drop trait
- */
-impl Drop for PluginManager {
-    /*
-     * This function is called when the plugin manager is dropped
-     */
-    fn drop(&mut self) {
-        self.UnloadPlugins();
+    pub(crate) fn plugin_mut(&mut self) -> &mut dyn IPlugin {
+        self.plugin.as_mut()
     }
 }
 
-/*
- * This implementation is used to implement the PluginManager
- */
+#[derive(Default)]
+pub(crate) struct PluginManager {
+    pub(crate) paths: HashMap<PathBuf, i64>,
+    pub(crate) plugins: HashMap<i64, PluginItem>,
+}
+#[derive(Debug, Default)]
+pub(crate) struct LoadPluginsReport {
+    pub(crate) loaded_ids: Vec<i64>,
+    pub(crate) skipped_already_loaded: Vec<(PathBuf, i64)>,
+    pub(crate) scan_errors: Vec<String>,
+    pub(crate) load_errors: Vec<String>,
+}
+
+impl LoadPluginsReport {
+    pub(crate) fn loaded_count(&self) -> usize {
+        self.loaded_ids.len()
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct UnloadPluginsReport {
+    pub(crate) unloaded_ids: Vec<i64>,
+    pub(crate) unload_errors: Vec<(i64, String)>,
+}
+
+//#[allow(unused)]
+impl UnloadPluginsReport {
+    pub(crate) fn unloaded_count(&self) -> usize {
+        self.unloaded_ids.len()
+    }
+}
+
+impl Drop for PluginManager {
+    fn drop(&mut self) {
+        let _ = self.unload_plugins();
+    }
+}
+
 impl PluginManager {
-    /*
-     * This function is used to create a new instance of the plugin manager
-     */
     pub(crate) fn new() -> Self {
         Self {
             plugins: HashMap::new(),
+            paths: HashMap::new(),
         }
     }
 
-    /*
-     * This function is used to load the plugins
-     */
+    pub(crate) fn plugin_count(&self) -> usize {
+        self.plugins.len()
+    }
+
+    pub(crate) fn get_plugin(&self, id: i64) -> Option<&dyn IPlugin> {
+        self.plugins.get(&id).map(|item| item.plugin())
+    }
+
+    pub(crate) fn get_plugin_mut(&mut self, id: i64) -> Option<&mut dyn IPlugin> {
+        self.plugins.get_mut(&id).map(|item| item.plugin_mut())
+    }
+
+    pub(crate) fn plugin_ids(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = self.plugins.keys().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
     #[named]
-    pub(crate) fn LoadPlugins(&mut self, pluginpath: &'static str) -> bool {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("PluginManager::".to_string() + function_name!())],
-        );
+    pub(crate) fn load_plugins(
+        &mut self,
+        plugin_path: &str
+    ) -> Result<LoadPluginsReport, PluginManagerError> {
+        Self::log_debug(&format!("PluginManager::{} invoked ...", function_name!()));
 
-        #[cfg(target_os = "linux")]
-        let libname: &str = "*.so";
-        #[cfg(target_os = "macos")]
-        let libname: &str = "*.dylib";
-        #[cfg(target_os = "windows")]
-        let libname: &str = "*.dll";
+        let pattern = Self::build_plugin_pattern(plugin_path);
+        let pattern_str = pattern
+            .to_str()
+            .ok_or_else(|| PluginManagerError::InvalidPluginPath(pattern.clone()))?;
 
-        let base = PathBuf::from(String::from(pluginpath));
-        let absolute_path = base.join(libname);
+        let entries = glob(pattern_str).map_err(|source| PluginManagerError::InvalidGlobPattern {
+            pattern: pattern_str.to_string(),
+            source,
+        })?;
 
-        let mut id = PLUGIN_AREA_ID;
+        let mut report = LoadPluginsReport::default();
 
-        let mut lowest = 0;
-        let maxId = self.plugins.iter().enumerate().find_map(|r| {
-            if *r.1 .0 > lowest {
-                lowest = *r.1 .0;
-            }
-            return Some(lowest);
-        });
+        for entry in entries {
+            match entry {
+                Ok(filename) => {
+                    let canonical_path = Self::normalize_path(&filename);
 
-        if maxId.is_some() {
-            id = maxId.unwrap() + 1;
-        }
+                    if let Some(existing_id) = self.paths.get(&canonical_path).copied() {
+                        report.skipped_already_loaded.push((canonical_path.clone(), existing_id));
 
-        let plugins = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
-        for file in plugins {
-            if file.is_ok() {
-                let filename = file.unwrap();
-
-                let loadResult = unsafe { self.LoadPlugin(filename.to_str().unwrap()) };
-
-                if let Ok(loadedPlugin) = loadResult {
-                    if !self.plugins.contains_key(&id) {
-                        self.plugins.insert(id, Box::new(loadedPlugin));
-                        id += 1;
-                    }
-                } else {
-                    let ref err = loadResult.err().unwrap();
-                    if !Error::DlOpenUnknown
-                        .to_string()
-                        .eq(err.to_string().as_str())
-                    {
-                        let path = Path::new(filename.as_os_str());
-                        let file = path.file_name().unwrap().to_str().unwrap();
-
-                        Common::Logging::Logger::Log::Dump(
-                            "Plugin '{}' loading with error(s): {}",
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Error,
-                            &[file, err.to_string().as_str()],
+                        Self::log_warn(
+                            &format!(
+                                "Plugin '{}' already loaded with id {}",
+                                canonical_path.display(),
+                                existing_id
+                            )
                         );
+                        continue;
+                    }
+
+                    match Self::load_plugin(&canonical_path) {
+                        Ok(plugin) => {
+                            let id = self.next_plugin_id();
+                            let item = PluginItem {
+                                path: canonical_path.clone(),
+                                plugin: plugin.plugin,
+                            };
+
+                            self.plugins.insert(id, item);
+                            self.paths.insert(canonical_path, id);
+                            report.loaded_ids.push(id);
+                        }
+                        Err(err) => {
+                            let msg = err.to_string();
+                            report.load_errors.push(msg.clone());
+
+                            Self::log_error(&format!("Plugin loading failed: {}", msg));
+                        }
                     }
                 }
-            } else {
-                Common::Logging::Logger::Log::Dump(
-                    "Anything was wrong with the plugin: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    LevelFilter::Error,
-                    &[file.err().unwrap().to_string().as_str()],
-                );
+                Err(err) => {
+                    let msg = format!("Plugin scan failed: {}", format_glob_error(&err));
+                    report.scan_errors.push(msg.clone());
+                    Self::log_error(&msg);
+                }
             }
         }
 
-        let result = !self.plugins.is_empty();
-        if !result {
-            Common::Logging::Logger::Log::Dump(
-                "No plugins has been loaded ...",
-                Common::Logging::LogConstants::LOGGERDEF,
-                LevelFilter::Warn,
-                &[],
-            );
+        if report.loaded_ids.is_empty() {
+            Self::log_warn("No plugins were loaded ...");
         }
 
-        result
+        Ok(report)
     }
 
-    /*
-     * This function is used to unload the plugins
-     */
     #[named]
-    pub(crate) fn UnloadPlugins(&mut self) -> bool {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("PluginManager::".to_string() + function_name!())],
-        );
+    pub(crate) fn unload_plugins(&mut self) -> Result<UnloadPluginsReport, PluginManagerError> {
+        Self::log_debug(&format!("PluginManager::{} invoked ...", function_name!()));
 
-        let mut vec = Vec::default();
-        for item in self.plugins.iter() {
-            vec.push(*item.0);
-        }
+        let ids = self.plugin_ids();
+        let mut report = UnloadPluginsReport::default();
 
-        for id in vec.iter() {
-            unsafe {
-                self.UnloadPlugin(*id);
+        for id in ids {
+            match self.unload_plugin(id) {
+                Ok(()) => {
+                    report.unloaded_ids.push(id);
+                }
+                Err(err) => {
+                    let msg = err.to_string();
+                    report.unload_errors.push((id, msg.clone()));
+                    Self::log_error(&format!("Failed to unload plugin {}: {}", id, msg));
+                }
             }
         }
 
-        self.plugins.is_empty()
+        Ok(report)
     }
 
-    /*
-     * This function is used to fetch the plugin
-     */
-    unsafe fn LoadPlugin<P: AsRef<OsStr>>(&mut self, filename: P) -> Result<PluginItem, Error> {
+    #[named]
+    pub(crate) fn unload_plugin(&mut self, id: i64) -> Result<(), PluginManagerError> {
+        Self::log_debug(&format!("PluginManager::{} invoked for id {}", function_name!(), id));
+
+        let mut item = self.plugins.remove(&id).ok_or(PluginManagerError::PluginNotFound { id })?;
+
+        if !item.plugin.on_unload() {
+            self.plugins.insert(id, item);
+            return Err(PluginManagerError::PluginUnloadFailed { id });
+        }
+
+        self.paths.remove(&item.path);
+        drop(item);
+
+        Ok(())
+    }
+
+    pub(crate) fn load_plugin_file(&mut self, path: &Path) -> Result<i64, PluginManagerError> {
+        let canonical_path = Self::normalize_path(path);
+
+        if let Some(existing_id) = self.paths.get(&canonical_path).copied() {
+            return Err(PluginManagerError::PluginAlreadyLoaded {
+                path: canonical_path,
+                id: existing_id,
+            });
+        }
+
+        let loaded = Self::load_plugin(&canonical_path)?;
+        let id = self.next_plugin_id();
+
+        let item = PluginItem {
+            path: canonical_path.clone(),
+            plugin: loaded.plugin,
+        };
+
+        self.plugins.insert(id, item);
+        self.paths.insert(canonical_path, id);
+
+        Ok(id)
+    }
+
+    fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
         type PluginCreate = fn() -> Box<dyn IPlugin>;
-        let libresult = Library::new(filename.as_ref());
-        let mut item = PluginItem::default();
 
-        let mut result = libresult.is_ok();
-        if result {
-            let lib = libresult.unwrap();
+        let lib = (unsafe { Library::new(path) }).map_err(|source| PluginManagerError::LibraryLoad {
+            path: path.to_path_buf(),
+            source,
+        })?;
 
-            let constructorResult: Result<Symbol<PluginCreate>, Error> =
-                lib.get("Instantiate".as_bytes());
-
-            result = constructorResult.is_ok();
-            if result {
-                let constructor = constructorResult.unwrap();
-                let boxed_raw = constructor();
-
-                let pluginReference = Arc::new(boxed_raw);
-                let reference =
-                    pluginReference.as_ref().as_ref() as *const dyn IPlugin as *mut dyn IPlugin;
-                if let Some(plugin) = reference.as_mut() {
-                    result = plugin.on_load();
+        let constructor: Symbol<PluginCreate> = (unsafe { lib.get(b"Instantiate") }).map_err(
+            |source| {
+                PluginManagerError::ConstructorLoad {
+                    path: path.to_path_buf(),
+                    symbol: "Instantiate",
+                    source,
                 }
-
-                if result {
-                    item.plugin = Some(pluginReference);
-                    item.lib = Some(Arc::new(lib));
-                } else {
-                    return Err(Error::IncompatibleSize);
-                }
-            } else {
-                let err = constructorResult.err().unwrap();
-                return Err(err);
             }
-        } else {
-            let err = libresult.err().unwrap();
-            return Err(err);
+        )?;
+
+        let mut plugin = constructor();
+
+        if !plugin.on_load() {
+            return Err(PluginManagerError::PluginInitializationFailed {
+                path: path.to_path_buf(),
+            });
         }
 
-        Ok(item)
+        Ok(LoadedPlugin { plugin })
     }
 
-    /*
-     * This function is used to unload the plugin
-     */
-    unsafe fn UnloadPlugin(&mut self, id: i64) -> bool {
-        let mut result = self.plugins.contains_key(&id);
-        if result {
-            let pluginOption = self.plugins.remove(&id);
-            result = pluginOption.is_some();
-            if result {
-                let item = pluginOption.unwrap();
-                if item.lib.is_some() {
-                    let reference = item.plugin.as_ref().unwrap().as_ref().as_ref()
-                        as *const dyn IPlugin
-                        as *mut dyn IPlugin;
-                    if let Some(plugin) = reference.as_mut() {
-                        result = plugin.on_unload();
-                    }
+    fn next_plugin_id(&self) -> i64 {
+        self.plugins
+            .keys()
+            .copied()
+            .max()
+            .map_or(PLUGIN_AREA_ID, |max_id| max_id + 1)
+    }
 
-                    if result {
-                        let lib = item.lib.unwrap();
-                        drop(lib);
-                    }
-                }
-            }
+    fn build_plugin_pattern(plugin_path: &str) -> PathBuf {
+        Path::new(plugin_path).join(Self::library_glob())
+    }
+
+    fn library_glob() -> &'static str {
+        #[cfg(target_os = "linux")]
+        {
+            "*.so"
         }
+        #[cfg(target_os = "macos")]
+        {
+            "*.dylib"
+        }
+        #[cfg(target_os = "windows")]
+        {
+            "*.dll"
+        }
+    }
 
-        result
+    fn normalize_path(path: &Path) -> PathBuf {
+        match path.canonicalize() {
+            Ok(p) => p,
+            Err(_) => path.to_path_buf(),
+        }
+    }
+
+    fn log_debug(message: &str) {
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            LevelFilter::Debug,
+            &[message]
+        );
+    }
+
+    fn log_warn(message: &str) {
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            LevelFilter::Warn,
+            &[message]
+        );
+    }
+
+    fn log_error(message: &str) {
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            LevelFilter::Error,
+            &[message]
+        );
+    }
+}
+
+struct LoadedPlugin {
+    plugin: Box<dyn IPlugin>,
+}
+
+fn format_glob_error(err: &GlobError) -> String {
+    match err.path().to_str() {
+        Some(path) => format!("{} ({})", path, err.error()),
+        None => err.error().to_string(),
     }
 }

@@ -19,12 +19,11 @@
 /// This script is intended to be used as a build script (`build.rs`) in a Rust project.
 use std::collections::HashMap;
 use std::env;
-use std::fs;
 
 macro_rules! p {
-    ($($tokens: tt)*) => {
+    ($($tokens:tt)*) => {
         println!("{}", format!($($tokens)*))
-    }
+    };
 }
 
 fn main() {
@@ -37,22 +36,10 @@ fn main() {
     p!("-- a onkostar database plugin was built");
 
     let mut vars: HashMap<String, String> = HashMap::new();
-    let cargo_vec = fs::read("Cargo_template.toml")
-        .expect("Konnte Cargo_template.toml nicht lesen")
-        .to_vec();
-    let mut cargo_str =
-        String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
 
     if feature_enabled_docker {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());
     } else {
-        vars.insert(
-            "DOCKER_PLACEHOLDER".to_string(),
-            "\"without_docker\"".to_string(),
-        );
+        vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"without_docker\"".to_string());
     }
-
-    cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
-
-    fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

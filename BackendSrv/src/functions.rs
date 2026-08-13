@@ -1,205 +1,215 @@
+//! Operational helper functions for CLI actions.
+
 use crate::args::Args;
-use glob::glob;
-use std::sync::Mutex;
 use Common::{
     Database::testConnection,
-    Helper::Functions::{readfiletostring, to_static_str},
+    Helper::Functions::readfiletostring,
+    Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
-use Entities::Data::{Error::ErrorData, UserCore::UserCore};
+use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
-use UserApi::ApiHelper::ApiCalls::{
-    processExporter, processImporter, processInitUsergroupsConfiguration, processSystemtUser,
-};
+use UserApi::ApiHelper::ApiCalls::{ processExporter, processImporter, processSystemtUser };
+use glob::glob;
+use std::path::Path;
 
-pub(crate) fn createSystemUser(username: &mut String) -> Result<(), String> {
-    let mainConfig = MainConfigFactory::getConfig();
-    let sysUser = Common::User::SYSSUSER.split_once('_').unwrap_or((
-        to_static_str("test".to_string()),
-        to_static_str("generator".to_string()),
-    ));
-    let userparams = mainConfig.systemuser.split_once('_').unwrap_or((
-        to_static_str(sysUser.0.to_string()),
-        to_static_str(sysUser.1.to_string()),
-    ));
+pub(crate) fn create_system_user() -> Result<String, String> {
+    let main_config = MainConfigFactory::get_config();
+    let fallback_user = Common::User::SYSSUSER.split_once('_').unwrap_or(("test", "generator"));
+    let (given_name, family_name) = main_config.systemuser.split_once('_').unwrap_or(fallback_user);
 
-    *username = format!("{}_{}", userparams.0.to_string(), userparams.1.to_string());
+    let username = format!("{}_{}", given_name, family_name);
     let user = UserCore {
         id: uuid::Uuid::new_v4().to_string(),
         user_id: String::default(),
         user_name: username.clone(),
-        first_name: userparams.0.to_string(),
-        last_name: userparams.1.to_string(),
+        first_name: given_name.to_string(),
+        last_name: family_name.to_string(),
         api_key: None,
     };
 
-    let userAsJson = serde_json::to_string(&user).unwrap();
-    let persistingResult = processSystemtUser(username, &userAsJson);
-    if persistingResult.is_err() {
-        return Err(persistingResult.err().unwrap());
+    let user_as_json = serde_json
+        ::to_string(&user)
+        .map_err(|error| format!("Failed to serialize system user: {error}"))?;
+
+    processSystemtUser(&username, &user_as_json).map_err(|error| error.userMessage)?;
+    Ok(username)
+}
+
+pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
+    let Some(path) = args.export_path.as_ref() else {
+        return Some(
+            make_error(
+                "Export path is missing.",
+                Some("Use --export <directory> to specify the target directory.")
+            )
+        );
+    };
+
+    processExporter(username, path, args.template).map(|error| {
+        make_error(
+            &format!("Failed to export file(s) from database on {}.", timestamp_utc()),
+            error.detailedMessage.as_deref()
+        )
+    })
+}
+
+pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), ErrorData> {
+    let files = import_file_list(args)?;
+
+    if files.is_empty() {
+        Log::Dump("No import files found.", LOGGERDEF, log::LevelFilter::Warn, &[]);
+        return Ok(());
     }
+
+    for (index, filename) in files.iter().enumerate() {
+        let result = import_one_file(filename, username, args.template);
+        log_import_result(index, filename, args.template, result.as_ref().err());
+        result?;
+    }
+
     Ok(())
 }
 
-pub(crate) fn initUserGroupsConfiguration(username: &str) -> Result<(), String> {
-    let initResult = processInitUsergroupsConfiguration(username);
-    if initResult.is_err() {
-        return Err(initResult.err().unwrap());
-    }
-    Ok(())
-}
-
-pub(crate) fn exportFiles(args: &Args, username: &str) -> Option<ErrorData> {
-    let path = args.exportPath.as_ref().unwrap().to_path_buf();
-    let result = match processExporter(username, &path, args.template) {
-        Some(error) => Some(ErrorData::new(
-            &format!(
-                "{} on {}.",
-                "Failed to export file(s) from database",
-                chrono::Utc::now()
-                    .format("%Y-%m-%dT%H:%M:%S UTC")
-                    .to_string()
-            ),
-            error.detailedMessage.as_ref(),
-        )),
-        None => None,
-    };
-
-    result
-}
-
-pub(crate) fn importFiles(args: &Args, username: &str) -> bool {
-    let mut importFiles = Vec::new();
-    let path = args.importPath.as_ref().unwrap().to_path_buf();
-    if args.dir {
-        let absolute_path = path.join("*.json");
-        let files = glob(absolute_path.as_path().as_os_str().to_str().unwrap()).unwrap();
-        for file in files {
-            if file.is_ok() {
-                importFiles.push(to_static_str(
-                    file.as_ref().unwrap().to_string_lossy().to_string(),
-                ));
-            }
-        }
-    } else {
-        importFiles = path
-            .as_os_str()
-            .to_str()
-            .unwrap()
-            .split(',')
-            .map(|s| to_static_str(s.to_string()))
-            .collect::<Vec<_>>();
-    }
-
-    struct InnerImportFiles {
-        files: Vec<&'static str>,
-    }
-    let innerImportFiles = InnerImportFiles {
-        files: importFiles.clone(),
-    };
-
-    let mut isOk = true;
-    let mut result;
-    let locker = Mutex::new(innerImportFiles);
-
-    for index in 0..importFiles.len() {
-        let innerImportFiles = locker.lock().unwrap();
-        let filename = innerImportFiles.files.get(index).unwrap();
-        let readResult = readfiletostring(filename);
-        result = match readResult {
-            Ok(_) => {
-                let valueResult = serde_json::from_str(readResult.as_ref().unwrap());
-                result = match valueResult {
-                    Ok(value) => processImporter(username, &value, args.template),
-                    Err(e) => Some(ErrorData::new(
-                        &format!(
-                            "Failed to parse import file '{}' on {}.",
-                            filename,
-                            chrono::Utc::now()
-                                .format("%Y-%m-%dT%H:%M:%S UTC")
-                                .to_string()
-                        ),
-                        Some(&e.to_string()),
-                    )),
-                };
-                result
-            }
-            Err(error) => Some(ErrorData::new(
-                &format!(
-                    "Failed to read file '{}' for import on {}.",
-                    filename,
-                    chrono::Utc::now()
-                        .format("%Y-%m-%dT%H:%M:%S UTC")
-                        .to_string()
-                ),
-                Some(&error.to_string()),
-            )),
-        };
-
-        let ref mut kind_of_file_string = String::default();
-        let kindOfFiles: (&str, &str) = if args.template {
-            (&kind_of_file_string, "template")
-        } else {
-            *kind_of_file_string = format!("{:>6}. ", index + 1);
-            (&kind_of_file_string, "file")
-        };
-
-        if result.is_none() {
-            let fmt = format!(
-                "{}Imported {} '{}' successfully.",
-                kindOfFiles.0, kindOfFiles.1, &filename
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Info,
-                &[&fmt],
-            );
-        } else {
-            isOk = false;
-            let fmt = format!(
-                "{}Import of {} '{}' has failed - error: {}.",
-                kindOfFiles.0,
-                kindOfFiles.1,
-                &filename,
-                result
-                    .as_ref()
-                    .unwrap()
-                    .detailedMessage
-                    .as_ref()
-                    .unwrap_or(&"".to_string())
-            );
-            Common::Logging::Logger::Log::Dump(
-                "{}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&fmt],
-            );
-        }
-        if !isOk {
-            break;
-        }
-    }
-
-    isOk
-}
-
-pub(crate) fn testDatabaseConnection() -> bool {
-    let mut result = false;
-    let path = UseCases::GetPluginDatabaseConfigPath(
-        &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string(),
+pub(crate) fn test_database_connection() -> bool {
+    let plugin_config_path = UseCases::GetPluginDatabaseConfigPath(
+        &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string()
     );
-    let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
-    let configfile = absolute_path.to_str().unwrap().to_string();
+    let absolute_path = plugin_config_path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE);
+    let config_file = absolute_path.to_string_lossy().into_owned();
 
-    let readResult = readfiletostring(&configfile);
-    if let Ok(json) = readResult.as_ref() {
-        let ref path = std::path::PathBuf::from(&configfile)
-            .parent()
-            .unwrap()
-            .to_string_lossy()
-            .to_string();
-        result = testConnection(path, json);
+    let json = match readfiletostring(&config_file) {
+        Ok(json) => json,
+        Err(error) => {
+            Log::Dump(
+                "Failed to read database plugin config '{}': {}",
+                LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&config_file, &error.to_string()]
+            );
+            return false;
+        }
+    };
+
+    let Some(parent) = absolute_path.parent() else {
+        Log::Dump(
+            "Database plugin config has no parent directory: {}",
+            LOGGERDEF,
+            log::LevelFilter::Error,
+            &[&config_file]
+        );
+        return false;
+    };
+
+    let plugin_dir = parent.to_string_lossy().into_owned();
+    testConnection(&plugin_dir, &json)
+}
+
+fn import_file_list(args: &Args) -> Result<Vec<String>, ErrorData> {
+    let Some(path) = args.import_path.as_ref() else {
+        return Err(
+            make_error(
+                "Import path is missing.",
+                Some("Use --import <directory-or-files> to specify import input.")
+            )
+        );
+    };
+
+    if args.dir {
+        return collect_json_files(path);
     }
 
-    result
+    Ok(
+        path
+            .to_string_lossy()
+            .split(',')
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+            .collect()
+    )
+}
+
+fn collect_json_files(path: &Path) -> Result<Vec<String>, ErrorData> {
+    let pattern = path.join("*.json").to_string_lossy().into_owned();
+    let entries = glob(&pattern).map_err(|error| {
+        make_error(&format!("Invalid import glob pattern '{}'.", pattern), Some(&error.to_string()))
+    })?;
+
+    let mut files = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(path) => files.push(path.to_string_lossy().into_owned()),
+            Err(error) => {
+                return Err(
+                    make_error(
+                        &format!("Failed to read import file matching '{}'.", pattern),
+                        Some(&error.to_string())
+                    )
+                );
+            }
+        }
+    }
+
+    files.sort();
+    Ok(files)
+}
+
+fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(), ErrorData> {
+    let json = readfiletostring(filename).map_err(|error| {
+        make_error(
+            &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
+            Some(&error.to_string())
+        )
+    })?;
+
+    let value = serde_json
+        ::from_str(&json)
+        .map_err(|error| {
+            make_error(
+                &format!("Failed to parse import file '{}' on {}.", filename, timestamp_utc()),
+                Some(&error.to_string())
+            )
+        })?;
+
+    match processImporter(username, &value, template) {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+fn log_import_result(index: usize, filename: &str, template: bool, error: Option<&ErrorData>) {
+    let (prefix, kind) = if template {
+        (String::new(), "template")
+    } else {
+        (format!("{:>6}. ", index + 1), "file")
+    };
+
+    match error {
+        None => {
+            let message = format!("{}Imported {} '{}' successfully.", prefix, kind, filename);
+            Log::Dump("{}", LOGGERDEF, log::LevelFilter::Info, &[&message]);
+        }
+        Some(error) => {
+            let details = error.detailedMessage.as_deref().unwrap_or_default();
+            let message = format!(
+                "{}Import of {} '{}' has failed - error: {}.",
+                prefix,
+                kind,
+                filename,
+                details
+            );
+            Log::Dump("{}", LOGGERDEF, log::LevelFilter::Error, &[&message]);
+        }
+    }
+}
+
+fn make_error(message: &str, details: Option<&str>) -> ErrorData {
+    ErrorData {
+        userMessage: message.to_string(),
+        detailedMessage: details.map(ToOwned::to_owned),
+    }
+}
+
+fn timestamp_utc() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC").to_string()
 }

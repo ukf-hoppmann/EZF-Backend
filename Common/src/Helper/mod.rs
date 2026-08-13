@@ -1,160 +1,110 @@
-//! Helper module providing utility functions and macros for the EZF-Backend.
+//! # Helper Module
 //!
-//! # Modules
-//! - `Environment`: Environment-specific helpers.
-//! - `vectorize`: Serialization and deserialization helpers for collections.
-//! - `Functions`: Common file and string manipulation utilities.
-//!
-//! # Macros
-//! - `do_loop!`: A macro for executing a block at least once and then looping while a condition is true.
-//! - `combine!`: A macro for concatenating two string constants at compile time.
-//!
-//! # Constants
-//! - `LF`: Line feed character (`\n`).
-//! - `CR`: Carriage return character (`\r`).
-//! - `CRLF`: Carriage return + line feed (`\r\n`).
-//! - `HOMEPATH`: Environment variable name for the backend home directory.
-//!
-//! # Functions (in `Functions` module)
-//! - `to_static_str`: Converts a `String` to a `'static str` by leaking memory.
-//! - `getHomeDir`: Returns the backend home directory as a static string.
-//! - `getPluginRootDir`: Returns the plugin root directory as a static string.
-//! - `readfiletobytes`: Reads a file and returns its contents as a `Vec<u8>`.
-//! - `readfiletostring`: Reads a file and returns its contents as a `String`.
-//! - `writefilefrombytes`: Writes a byte slice to a file.
-//! - `writefilefromstring`: Writes a string to a file.
-//! - `readinifile`: Reads an INI-like file and returns a `HashMap` of key-value pairs.
-//! - `getsubsituteplaceholder`: Substitutes a placeholder in a config string using values from an INI file.
-//! - `RegisterLogger`: Registers a logger with the provided configuration.
-//!
-//! # Notes
-//! - Some functions use `Box::leak` to convert owned strings to static references. This leaks memory intentionally for the lifetime of the program.
-//! - File operations use `Mutex` for thread safety, though this may be unnecessary for single-threaded usage.
-//! - The `combine!` macro uses unsafe code to transmute between `&[u8]` and `&str`.
-//! - Platform-specific line endings are handled via conditional compilation.
+//! General-purpose helper utilities used by the backend.
+
 pub mod Environment;
 pub mod EventHandling;
 
 #[macro_export]
-macro_rules! do_loop {(
-    $body:block while $cond:expr
-) => ({
-    let mut first = true;
-    while ::core::mem::replace(&mut first, false) || $cond
-        $body
-})}
-
-#[macro_export]
-macro_rules! combine {
-    ($A:expr, $B:expr) => {{
-        const A: &str = $A;
-        const B: &str = $B;
-        const LEN: usize = A.len() + B.len();
-        const fn combined() -> [u8; LEN] {
-            let mut out = [0u8; LEN];
-            out = copy_slice(A.as_bytes(), out, 0);
-            out = copy_slice(B.as_bytes(), out, A.len());
-            out
+macro_rules! do_loop {
+    ($body:block while $cond:expr) => {
+        {
+        let mut first = true;
+        while ::core::mem::replace(&mut first, false) || $cond $body
         }
-        const fn copy_slice(input: &[u8], mut output: [u8; LEN], offset: usize) -> [u8; LEN] {
-            let mut index = 0;
-            loop {
-                output[offset + index] = input[index];
-                index += 1;
-                if index == input.len() {
-                    break;
-                }
-            }
-            output
-        }
-        const RESULT: &[u8] = &combined();
-        // how bad is the assumption that `&str` and `&[u8]` have the same layout?
-        const RESULT_STR: &str = unsafe { std::mem::transmute(RESULT) };
-        RESULT_STR
-    }};
+    };
 }
 
-/// <summary>
-/// the linefeed constant.
-/// </summary>
-pub const LF: &'static str = "\n";
-/// <summary>
-/// the carriage return constant.
-/// </summary>
-pub const CR: &'static str = "\r";
-/// <summary>
-/// the carriage return linefeed constant.
-/// </summary>
-pub const CRLF: &'static str = combine!(CR, LF);
-/// <summary>
-/// home path variable
-/// </summary>
-const HOMEPATH: &'static str = "EZFBACKEND_HOME";
+/// Compile-time string concatenation for string literals.
+#[macro_export]
+macro_rules! combine {
+    ($a:literal, $b:literal) => {
+        concat!($a, $b)
+    };
+}
+
+/// Linefeed character.
+pub const LF: &str = "\n";
+/// Carriage return character.
+pub const CR: &str = "\r";
+/// Carriage return + linefeed.
+pub const CRLF: &str = "\r\n";
+
+/// Name of the environment variable for the backend home directory.
+const HOMEPATH: &str = "EZFBACKEND_HOME";
 
 pub mod vectorize {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::{ Deserialize, Deserializer, Serialize, Serializer };
     use std::iter::FromIterator;
 
     pub fn serialize<'a, T, K, V, S>(target: T, ser: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-        T: IntoIterator<Item = (&'a K, &'a V)>,
-        K: Serialize + 'a,
-        V: Serialize + 'a,
+        where
+            S: Serializer,
+            T: IntoIterator<Item = (&'a K, &'a V)>,
+            K: Serialize + 'a,
+            V: Serialize + 'a
     {
         let container: Vec<_> = target.into_iter().collect();
         serde::Serialize::serialize(&container, ser)
     }
 
     pub fn deserialize<'de, T, K, V, D>(des: D) -> Result<T, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: FromIterator<(K, V)>,
-        K: Deserialize<'de>,
-        V: Deserialize<'de>,
+        where
+            D: Deserializer<'de>,
+            T: FromIterator<(K, V)>,
+            K: Deserialize<'de>,
+            V: Deserialize<'de>
     {
         let container: Vec<_> = serde::Deserialize::deserialize(des)?;
-        Ok(T::from_iter(container.into_iter()))
+        Ok(T::from_iter(container))
     }
 }
 
-/*
- * This module is used to provide helper functions
- */
+#[allow(non_snake_case)]
 pub mod Functions {
-    use crate::Logging::{self, Logger::Log};
+    use crate::Logging::{ self, Logger::Log };
     use anyhow::Result;
-    use std::{
-        collections::HashMap,
-        env,
-        fs::File,
-        io::{self, Read, Write},
-        ops::Deref,
-        path::{Path, PathBuf},
-        sync::Mutex,
-    };
+    use base64::{ engine::general_purpose, DecodeError, Engine };
+    use std::{ collections::HashMap, env, fs, io, path::{ Path, PathBuf }, sync::OnceLock };
     use strfmt::strfmt;
 
-    /*
-     * This function is used to convert a string to a static string
-     */
-    pub fn to_static_str(s: String) -> &'static str {
-        Box::leak(s.into_boxed_str())
+    static HOME_DIR: OnceLock<String> = OnceLock::new();
+
+    pub fn create_recursive_pattern(combi: (bool, bool)) -> String {
+        let (full, step) = combi;
+        format!("{full},{step}")
     }
 
-    /*
-     * This function is used to get the backend home directory
-     */
-    pub fn getHomeDir() -> &'static str {
-        let envresult = env::var(super::HOMEPATH);
-        let path = PathBuf::from(envresult.unwrap());
-        to_static_str(path.to_str().unwrap().to_string())
+    pub fn stripslashes(s: &str) -> Option<String> {
+        let mut output = String::with_capacity(s.len());
+        let mut chars = s.chars();
+
+        while let Some(ch) = chars.next() {
+            match ch {
+                '\\' => output.push(chars.next()?),
+                other => output.push(other),
+            }
+        }
+
+        Some(output)
     }
 
-    /*
-     * This function is used to get the backend plugin root directory
-     */
-    pub fn getPluginRootDir() -> &'static str {
+    pub fn is_empty_json_value(v: &serde_json::Value) -> bool {
+        v.is_null() ||
+            v
+                .as_str()
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(false)
+    }
+
+    pub fn getHomeDir<'r>() -> &'r str {
+        HOME_DIR.get_or_init(|| {
+            let path = env::var(super::HOMEPATH).unwrap_or_default();
+            PathBuf::from(path).to_string_lossy().into_owned()
+        }).as_str()
+    }
+
+    pub fn getPluginRootDir() -> String {
         let mut path = PathBuf::from(getHomeDir());
         path.push("deployment");
         #[cfg(debug_assertions)]
@@ -162,120 +112,61 @@ pub mod Functions {
         #[cfg(not(debug_assertions))]
         path.push("release");
         path.push("plugins");
-        to_static_str(path.to_str().unwrap().to_string())
+        path.to_string_lossy().into_owned()
     }
 
-    /*
-     * This function is used to read a file to bytes
-     */
     pub fn readfiletobytes(path: impl AsRef<Path>) -> Result<Vec<u8>> {
-        let ref f = File::open(path)?;
-        let mutFile = Mutex::new(f);
-        let mut file = mutFile.lock().unwrap();
-
-        let mut buf = Vec::new();
-        file.read_to_end(&mut buf)?;
-        Ok(buf)
+        Ok(fs::read(path)?)
     }
 
-    /*
-     * This function is used to read a file to string
-     */
     pub fn readfiletostring(path: impl AsRef<Path>) -> Result<String> {
-        let ref f = File::open(path)?;
-        let mutFile = Mutex::new(f);
-        let mut file = mutFile.lock().unwrap();
-
-        let mut strData = String::new();
-        file.read_to_string(&mut strData)?;
-        Ok(strData)
+        Ok(fs::read_to_string(path)?)
     }
 
-    /*
-     * This function is used to write a file from bytes
-     */
-    pub fn writefilefrombytes(path: impl AsRef<Path>, data: &Vec<u8>) -> io::Result<usize> {
-        let ref f = File::create(path)?;
-        let mutFile = Mutex::new(f);
-        let mut file = mutFile.lock().unwrap();
-
-        let result = file.write(&mut data.to_vec())?;
-        Ok(result)
+    pub fn writefilefrombytes(path: impl AsRef<Path>, data: &[u8]) -> io::Result<usize> {
+        fs::write(path, data)?;
+        Ok(data.len())
     }
 
-    /*
-     * This function is used to write a file from string
-     */
-    pub fn writefilefromstring(path: impl AsRef<Path>, data: &String) -> io::Result<usize> {
-        writefilefrombytes(path, data.deref().as_bytes().to_vec().as_ref())
+    pub fn writefilefromstring(path: impl AsRef<Path>, data: &str) -> io::Result<usize> {
+        writefilefrombytes(path, data.as_bytes())
     }
 
     pub fn readinifile(inifile: PathBuf) -> anyhow::Result<HashMap<String, String>, ()> {
+        let content = readfiletostring(inifile).map_err(|_| ())?;
         let mut hashmap = HashMap::new();
 
-        let contentResult = readfiletostring(inifile);
-        if let Ok(content) = contentResult.as_ref() {
-            #[cfg(target_os = "linux")]
-            let lines: Vec<&str> = content.split(super::LF).collect::<Vec<&str>>();
-            #[cfg(target_os = "macos")]
-            let lines: Vec<&str> = content.split(super::LF).collect::<Vec<&str>>();
-            #[cfg(target_os = "windows")]
-            let lines: Vec<&str> = content.split(super::CRLF).collect::<Vec<&str>>();
-
-            for line in lines.iter() {
-                #[cfg(target_os = "linux")]
-                let lineTupleOption = line.trim_end_matches(super::LF).split_once('|');
-                #[cfg(target_os = "macos")]
-                let lineTupleOption = line.trim_end_matches(super::LF).split_once('|');
-                #[cfg(target_os = "windows")]
-                let lineTupleOption = line.trim_end_matches(super::CRLF).split_once('|');
-
-                if let Some(lineTuple) = lineTupleOption {
-                    hashmap.insert(lineTuple.0.to_string(), lineTuple.1.to_string());
-                }
+        for line in content.lines() {
+            let line = line.trim_end_matches('\r');
+            if let Some((key, value)) = line.split_once('|') {
+                hashmap.insert(key.to_string(), value.to_string());
             }
-
-            return Ok(hashmap.clone());
         }
 
-        Err(())
+        Ok(hashmap)
     }
 
     pub fn getsubsituteplaceholder(
         inifile: PathBuf,
         placeholdertoken: &'static str,
-        configStr: &str,
+        configStr: &str
     ) -> anyhow::Result<String, ()> {
-        let contentResult = readinifile(PathBuf::from(inifile));
-        let result = contentResult.is_ok();
-        if result {
-            let contentMap = contentResult.as_ref().unwrap();
-            if let Some(placeholdertemplate) = contentMap.get(placeholdertoken) {
-                let mut vars = HashMap::new();
-                vars.insert(placeholdertoken.to_string(), placeholdertemplate.as_str());
-                let substitutedPlaceholder = strfmt(&configStr, &vars).unwrap_or_default();
+        let content_map = readinifile(inifile)?;
+        let placeholdertemplate = content_map.get(placeholdertoken).ok_or(())?;
 
-                return Ok(substitutedPlaceholder);
-            }
-        }
+        let mut vars = HashMap::new();
+        vars.insert(placeholdertoken.to_string(), placeholdertemplate.as_str());
 
-        Err(())
+        strfmt(configStr, &vars).map_err(|_| ())
     }
 
-    /*
-     * This function is used to register the logger
-     */
     pub fn RegisterLogger(
         logfilename: &str,
         logconfig: &str,
         outputpath: &str,
-        level: &str,
+        level: &str
     ) -> bool {
-        let config = format!(
-            "{}={}",
-            Logging::LogConstants::PARAM_SERVER_LOGCONFIG,
-            logconfig
-        );
+        let config = format!("{}={}", Logging::LogConstants::PARAM_SERVER_LOGCONFIG, logconfig);
         let output = format!(
             "{}={}",
             Logging::LogConstants::PARAM_SERVER_LOGOUTPUTPATH,
@@ -290,5 +181,17 @@ pub mod Functions {
 
         let args: Vec<String> = vec![config, output, filename, level];
         Log::RegisterLogger(&args)
+    }
+
+    pub fn DecodeBase64(encoded: &str) -> Result<Vec<u8>, DecodeError> {
+        [
+            &general_purpose::URL_SAFE_NO_PAD,
+            &general_purpose::STANDARD_NO_PAD,
+            &general_purpose::URL_SAFE,
+            &general_purpose::STANDARD,
+        ]
+            .into_iter()
+            .find_map(|engine| engine.decode(encoded).ok())
+            .ok_or(DecodeError::InvalidPadding)
     }
 }

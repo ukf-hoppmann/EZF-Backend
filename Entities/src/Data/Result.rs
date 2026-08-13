@@ -1,17 +1,40 @@
-/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or type from the `Interfaces` module.
-/// These imports are used to provide data interface abstractions and data type categorization within this module.
-use crate::Interfaces::{IData::IData, KindOfDataType};
-use serde::{Deserialize, Serialize};
+/// Represents the result data of an operation.
+///
+/// # Fields
+///
+/// * `id` - A unique identifier for the result data. This field is skipped during serialization.
+/// * `result` - A string containing the result of the operation.
+///
+/// # Derives
+///
+/// * `Debug` - Enables debug formatting.
+/// * `Default` - Enables default value creation.
+/// * `Clone` - Enables cloning.
+/// * `Hash` - Enables hashing.
+/// * `Eq` - Enables equality comparison.
+/// * `PartialEq` - Enables partial equality comparison.
+/// * `Serialize` - Enables serialization.
+/// * `Deserialize` - Enables deserialization.
+///
+/// # Implementations
+///
+/// * [`IDynamic`] - Enables dynamic dispatch via [`Any`].
+/// * [`IData`] - Provides data type information and serialization methods.
+///
+/// # Examples
+///
+/// ```rust
+/// use Entities::Data::Result::ResultData;
+/// let result_data = ResultData::new("some result");
+/// assert_eq!(result_data.result, "some result");
+/// ```
+use crate::Interfaces::{ IData::IData, KindOfDataType };
+use Common::Interfaces::IDynamic::IDynamic;
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;
 use uuid::Uuid;
-use Common::Interfaces::IDynamic::IDynamic;
 
-/*
-    This struct is used to store the core information of a patient.
-    It will be used to identy a patient and to store the basic information of a patient.
-    Genetic data will be linked but stored in a different struct.
-*/
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ResultData {
@@ -20,26 +43,11 @@ pub struct ResultData {
     pub result: String,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for ResultData {}
-unsafe impl Sync for ResultData {}
-
-/*
- * This implementation is used to implement the IDynamic trait
- */
 impl IDynamic for ResultData {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -47,7 +55,7 @@ impl IDynamic for ResultData {
 
 #[typetag::serde]
 impl IData for ResultData {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::ResultData
     }
 
@@ -56,15 +64,16 @@ impl IData for ResultData {
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }
 
 impl ResultData {
-    pub fn new(error: &str) -> Self {
-        let mut this = ResultData::default();
-        this.result = error.to_string();
-        this
+    #[must_use]
+    pub fn new(result: &str) -> Self {
+        Self {
+            id: Uuid::default(),
+            result: result.to_owned(),
+        }
     }
 }

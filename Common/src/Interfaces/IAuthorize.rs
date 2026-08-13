@@ -9,7 +9,7 @@
 ///   `serde::Deserialize`.
 ///
 /// # Example
-/// ```rust
+///
 /// use jsonwebtoken::{decode, DecodingKey, Validation, TokenData};
 ///
 /// #[derive(Debug, serde::Deserialize)]
@@ -23,7 +23,7 @@
 /// let validation = Validation::default();
 /// let token_data: TokenData<Claims> = decode::<Claims>(token, &decoding_key, &validation).unwrap();
 /// println!("{:?}", token_data.claims);
-/// ```
+///
 use jsonwebtoken::TokenData;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -31,17 +31,10 @@ use std::collections::HashMap;
 pub trait IAuthorize {
     fn GetSid(&self, jwt: &TokenData<HashMap<String, Value>>, sidkey: &str) -> String;
     fn CreateUserObject(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
-    fn CreateIdentifier(
-        &self,
-        jwt: &TokenData<HashMap<String, Value>>,
-        usergroupSupport: bool,
-        userkeys: &str,
-        usergroupkeys: &str,
-    ) -> String;
-    fn saveOiPublicKey(&mut self, keys: (&str, &str)) -> bool;
+    fn CreateIdentifier(&self, jwt: &TokenData<HashMap<String, Value>>, userkeys: &str) -> String;
     fn HasValidUserGroup(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
-        usergroupkeys: &str,
+        usergroupkeys: &str
     ) -> bool;
 }

@@ -6,6 +6,7 @@ mkdir -p ${TRASH_DIR}
 
 mv ./* ${TRASH_DIR}/
 
+mv ${TRASH_DIR}/02-ezf-backend.sh 02-ezf-backend.sh
 mv ${TRASH_DIR}/DTERMINAL DTERMINAL
 mv ${TRASH_DIR}/DBACKEND_LAUNCHER DBACKEND_LAUNCHER
 mv ${TRASH_DIR}/deployment deployment

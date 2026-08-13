@@ -7,12 +7,9 @@
 /// # Returns
 ///
 /// * `Protocol` - The constructed protocol for loading template process lists.
-use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
 use Infrastructure::Datasource::KindOfDatabase;
-use UseCases::{
-    Operation::KindOfOperation,
-    Protocol::Builder::{Protocol, ProtocolBuilder},
-};
+use UseCases::{ Operation::KindOfOperation, Protocol::Builder::{ Protocol, ProtocolBuilder } };
 
 pub(crate) fn BuildTemplateProcessList(params: &str) -> Protocol {
     ProtocolBuilder::new(
@@ -20,9 +17,8 @@ pub(crate) fn BuildTemplateProcessList(params: &str) -> Protocol {
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildFormListByProcessId(params: &str) -> Protocol {
@@ -31,9 +27,8 @@ pub(crate) fn BuildFormListByProcessId(params: &str) -> Protocol {
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildFormFieldsByFormId(params: &str) -> Protocol {
@@ -42,9 +37,28 @@ pub(crate) fn BuildFormFieldsByFormId(params: &str) -> Protocol {
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
+}
+
+pub(crate) fn BuildRecursiveFormFieldsByFormId(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::RECURSIVEFORMFIELDSBYFORMID,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
+}
+
+pub(crate) fn BuildFieldExtension(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::FIELDEXTENSION,
+        KindOfRepoType::COREDATAREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Load,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
@@ -53,9 +67,8 @@ pub(crate) fn BuildProcessListByPatientId(params: &str) -> Protocol {
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildViewByProcessIdRowCount(params: &str) -> Protocol {
@@ -64,9 +77,8 @@ pub(crate) fn BuildViewByProcessIdRowCount(params: &str) -> Protocol {
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildViewByProcessId(params: &str) -> Protocol {
@@ -75,9 +87,8 @@ pub(crate) fn BuildViewByProcessId(params: &str) -> Protocol {
         KindOfRepoType::COREDATAREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildPersistProcessForm(params: &str) -> Protocol {
@@ -86,9 +97,18 @@ pub(crate) fn BuildPersistProcessForm(params: &str) -> Protocol {
         KindOfRepoType::PERSISTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
+}
+
+pub(crate) fn BuildPersistRecursiveProcessForm(params: &str) -> Protocol {
+    ProtocolBuilder::new(
+        KindOfUserFunction::RECURSIVEFORMBYPATIENTID,
+        KindOfRepoType::PERSISTREPO,
+        KindOfDataAccessType::DATABASE,
+        KindOfOperation::Save,
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildProcessTemplateImporter(params: &str) -> Protocol {
@@ -97,9 +117,8 @@ pub(crate) fn BuildProcessTemplateImporter(params: &str) -> Protocol {
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildDatasetImporter(params: &str) -> Protocol {
@@ -108,9 +127,8 @@ pub(crate) fn BuildDatasetImporter(params: &str) -> Protocol {
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildDatasetExporter(params: &str) -> Protocol {
@@ -119,9 +137,8 @@ pub(crate) fn BuildDatasetExporter(params: &str) -> Protocol {
         KindOfRepoType::RESULTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Load,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }
 
 pub(crate) fn BuildPersistAllPatientsForAnalysis(params: &str) -> Protocol {
@@ -130,7 +147,6 @@ pub(crate) fn BuildPersistAllPatientsForAnalysis(params: &str) -> Protocol {
         KindOfRepoType::PERSISTREPO,
         KindOfDataAccessType::DATABASE,
         KindOfOperation::Save,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params),
-    )
-    .build()
+        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
+    ).build()
 }

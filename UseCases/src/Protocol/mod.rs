@@ -29,10 +29,6 @@ custom_derive! {
     pub enum GeneralFuncton {
         #[default]
         GetMainConfig = 0x1,
-        ProcessInitUserGroups = 0x2,
-        GetConfigUserGroups = 0x3,
-        SetConfigUserGroups = 0x4,
-
         // reading data
         GetPatientListFromFiles = 0x10,
         GetPatientListFromDatabase = 0x11,
@@ -54,14 +50,17 @@ custom_derive! {
         GetTemplateProcessList = 0x1,
         GetFormListByProcessId = 0x2,
         GetFormFieldsByFormId = 0x3,
-        GetProcessListByPatientId = 0x4,
-        GetViewByProcessIdRowCount = 0x5,
-        GetViewByProcessId = 0x6,
-        DatasetExporter = 0x7,
+        GetRecursiveFormFieldsByFormId = 0x4,
+        GetFieldExtension = 0x5,
+        GetProcessListByPatientId = 0x6,
+        GetViewByProcessIdRowCount = 0x7,
+        GetViewByProcessId = 0x8,
+        DatasetExporter = 0x9,
         // writing to database
         PersistProcessForm = 0x100,
-        ProcessTemplateImporter = 0x110,
-        DatasetImporter = 0x120,
+        PersistRecursiveProcessForm = 0x110,
+        ProcessTemplateImporter = 0x120,
+        DatasetImporter = 0x130,
         // for analysis database and error debugging
         PersistAllPatientsForAnalysis = 0x200,
     }

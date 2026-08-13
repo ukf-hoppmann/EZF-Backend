@@ -1,1 +1,719 @@
-[{"process_id": "b42331c2-3dd1-457b-a482-c86954e1740d", "process_name": "Modellvorhaben", "active": true, "created_at": null, "forms": [{"form_id": "7259d931-75a2-4b87-bb72-e69f0ee8e79e", "form_name": "Koordination", "form_position": 0, "active": true, "form_fields": [{"field_id": "f31dcdd4-f1e6-495d-b9d8-97e5911c6693", "field_name": "Diagnose", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "f552ccac-35f2-4424-8dc9-a4bed2cefeec", "field_name": "Einbestellung & MTB Ambulanz", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 1}, {"field_id": "24177038-7c52-4b58-979b-cde3402e9812", "field_name": "Teilnahmeerkl\u00e4rung MV\u00a764e", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 2}, {"field_id": "2025433e-39df-4991-9212-22450dda2996", "field_name": "Aufkl\u00e4rung MTB Registerstudie", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 4}, {"field_id": "e1eb5850-f8d0-45fe-9a60-51f92e62af95", "field_name": "MII Broad Consent", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 5}, {"field_id": "e5c9a5d9-260c-4988-b2dc-99273cca4b43", "field_name": "Freeze-O", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 6}, {"field_id": "d453d74b-e03e-48c2-8609-b5ca0279db60", "field_name": "Vorstellung MTB", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 7}, {"field_id": "5a8cebcb-a5e1-4d7d-896a-b30d6a94356f", "field_name": "Einschluss MV\u00a764e im MTB", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 8}, {"field_id": "2af845b6-f376-40ac-bdf6-2ba6ecd862b5", "field_name": "Begr\u00fcndung bei Nicht-Teilnahme", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 9}, {"field_id": "186ca727-d2df-427f-8a20-94c288956b47", "field_name": "Nicht-Teilnahme MV", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 10, "enum_options": [{"id": "3C02510E-0A1E-4FC5-95CF-11814C202527", "option": "Therapie nicht ausgesch\u00f6pft", "position": 0}, {"id": "5AFEA789-EFBB-4E2A-A12F-1996471670CB", "option": "Dx in den letzten 2 Jahren", "position": 1}, {"id": "8D1A0313-FFED-40B1-9337-B4F5F807C2ED", "option": "Einwilligung verweigert", "position": 3}, {"id": "4B458E16-3BA6-43B0-BBC7-576334F5C492", "option": "Einwilligungsdokumente nicht zur\u00fcckerhalten", "position": 4}, {"id": "2FDDA91A-B5C5-4D82-BDDD-535F4165441B", "option": "Andere patientenbezogene Gr\u00fcnde", "position": 5}]}, {"field_id": "be7434c4-c534-4b46-b80d-0d47067c3d56", "field_name": "Sequenzierungsempfehlung", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 11, "enum_options": [{"id": "DAB3AFD8-87A4-4A1E-90EF-454493E27DE0", "option": "TSO500", "position": 0}, {"id": "4B59B290-9FBE-4377-BCB4-4B642F650BF6", "option": "WES", "position": 1}, {"id": "2301AD7E-60C0-40E8-96DC-7F11279F6F9C", "option": "WGS", "position": 2}]}, {"field_id": "bc5d96ec-e3df-4252-a783-bb310d23855a", "field_name": "Wieder-Vorstellung MTB", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 12}, {"field_id": "97e2a185-e9d2-4eef-8271-a78f99af491c", "field_name": "KDK dokumentiert", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 13}, {"field_id": "8fcc4ffb-9ec8-439d-a2d4-97aa78c1bcb4", "field_name": "Kommentar Allgemein", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 13}]}, {"form_id": "e452fcb3-e421-4fae-9c20-b42f4078ef45", "form_name": "Pathologie", "form_position": 1, "active": true, "form_fields": [{"field_id": "3bee7db9-e542-43d5-be80-afbd552d66cd", "field_name": "Probeneingang Tumor", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "29851c29-b388-4427-9ba1-8caa9e770613", "field_name": "Typ Tumor-Probe", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 1, "enum_options": [{"id": "BD188270-37B0-41EF-8F25-86BEEC46DB9C", "option": "Interne Biopsie", "position": 0}, {"id": "97AF2E97-9D79-488E-866F-0D6B1184D307", "option": "Internes Resektat", "position": 1}, {"id": "AC2A6221-9C48-452C-903B-D1BD46656B05", "option": "Externe Biopsie", "position": 2}, {"id": "54E0FF00-601F-439A-B3D3-E9C1AB9BC006", "option": "Externes Resektat", "position": 3}, {"id": "4CDA7EFD-6F15-4DD8-AA76-30B056C22168", "option": "Sonstiges (Liquid biopsy, Zytologie)", "position": 4}, {"id": "AF3F35F1-0A29-4CF4-BDFC-493C98026AFD", "option": "Blut HemTumor", "position": 5}]}, {"field_id": "1ac33f2f-072e-48d5-be10-83f789c4067a", "field_name": "Probeneingang Keimbahn (falls WGS/WES)", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 2}, {"field_id": "553b63a8-effa-461d-bb6f-998759cbb418", "field_name": "Typ Keimbahn-Probe", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 3, "enum_options": [{"id": "AB577FB9-6DD2-4B00-B672-F9F2DD46DE3A", "option": "Blut", "position": 0}, {"id": "AEE7AD7D-4788-4556-B1FE-CF8D72045677", "option": "Hautstanze", "position": 1}, {"id": "F0884CCF-2F5B-466B-892F-4C8B0A248FD1", "option": "Haare", "position": 2}, {"id": "3AD8F713-E4C2-4CC2-A402-30108712D3F2", "option": "Entf\u00e4llt, da Panel", "position": 3}]}, {"field_id": "0a78b25e-f87a-4d01-b355-d45133763f70", "field_name": "Sequenzierung (WGS/WES/Panel, inkl. Pr\u00e4-Analytik/Library)", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 4, "enum_options": [{"id": "09B7D497-42DC-4F35-B9C2-373514C120A1", "option": "TSO500", "position": 0}, {"id": "64DF7D4C-03CA-49A6-9BD3-7DDE8F367715", "option": "WES", "position": 1}, {"id": "ECF7EFF6-41EA-4C67-8038-E147889CA6E2", "option": "WGS", "position": 2}]}, {"field_id": "f4ddcc37-2a12-4a4b-a3cd-b83fbb782362", "field_name": "Befund (inkl. Auswertung, Plausibilit\u00e4tspr\u00fcfung)", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 5}, {"field_id": "1129c5f5-266c-47bf-ad9e-927e968ce0f1", "field_name": "Sequenzierungsdaten\u00fcbergabe mit Metadaten", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 6}, {"field_id": "8ee528c8-2e2b-44b3-813d-307467a16d0b", "field_name": "Durchf\u00fchrung m\u00f6glich?", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 7}, {"field_id": "da7692de-5196-4e05-9bad-b4f0e2465c78", "field_name": "MV Nummer", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 8}, {"field_id": "6637ca1e-24cb-4df8-8f98-f73a412b2ed3", "field_name": "QC erfolgreich", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 9}]}, {"form_id": "1bda84f8-1005-45b6-bea9-0df3c6b4bbdd", "form_name": "DIZ", "form_position": 2, "active": true, "form_fields": [{"field_id": "9b852c16-c6f9-4f6a-9e80-2329f5a5662d", "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "399fb9c9-2897-4799-8f55-55d103237cd3", "field_name": "Daten an KDK", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 1}]}, {"form_id": "b05d91e8-516b-4364-ab18-94d900b15600", "form_name": "IBSM", "form_position": 3, "active": true, "form_fields": [{"field_id": "dea6fb7d-d1e0-4e03-9656-e6569a2456b1", "field_name": "Vollst\u00e4ndigkeit Genetischer Datensatz (fastq, vcf und Metadaten)", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "5d102ba3-18af-487f-a557-c6a3b7a6a7e5", "field_name": "Daten an GRZ", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 1}]}, {"form_id": "1ad6ae0a-341b-466d-bb13-c9999da84185", "form_name": "G2", "form_position": 4, "active": true, "form_fields": [{"field_id": "73acd9b3-88fb-4faa-962c-817e80afafea", "field_name": "Abrechnungssignal", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "fb4115d8-49db-4d86-af1d-3d933a730c41", "field_name": "abgerechnet", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 1}]}]}, {"process_id": "e87d17e1-797a-4339-a6fd-1357f811e173", "process_name": "Modellvorhaben HumGen", "active": true, "created_at": null, "forms": [{"form_id": "05fd43a5-3561-45ff-8748-88db369e2733", "form_name": "HumGen Koordination", "form_position": 0, "active": true, "form_fields": [{"field_id": "1b3276fc-9dcc-4bd0-ae8b-6d170cd2ba05", "field_name": "Indikation HumGen", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "d4727470-bbd8-4b2c-9229-63a7de50a2ea", "field_name": "Kommentar Allgemein HumGen", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 1}, {"field_id": "d422c244-6013-426a-94a7-fa377b08ac2e", "field_name": "Analyseart HumGen", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 2, "enum_options": [{"id": "D56B8E71-E89C-4E34-84F9-ECB197EF8D02", "option": "Single", "position": 0}, {"id": "DC0ACF7E-AEA2-4135-A4DE-E3B0C9D110F6", "option": "Duo", "position": 1}, {"id": "8E0DA30C-1378-4F10-933D-E5D2200AC38B", "option": "Trio", "position": 2}, {"id": "93510E48-F2F1-4B83-9D80-0973D4A42B60", "option": "anderes", "position": 3}]}, {"field_id": "86491dd0-6251-4b03-90bf-f598e0f60e6e", "field_name": "Versicherungsverh\u00e4ltnis HumGen", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 3, "enum_options": [{"id": "3EAE1CA6-14E0-4724-836A-37C3F46C5B24", "option": "gesetzlich", "position": 0}, {"id": "04E71905-0C6A-4189-BE42-DCB6EADC257F", "option": "privat", "position": 1}, {"id": "29D8F5C9-ED8D-4014-9A43-2FAC1B737648", "option": "beihilfeberechtigt", "position": 2}, {"id": "1D03EAA7-527C-48D1-B661-1B29B00BE4C0", "option": "anderes", "position": 3}]}, {"field_id": "f1bfa7b0-a024-4db5-a3ea-68b7b6a98b65", "field_name": "Ambulanz/Einsender HumGen", "field_type": "enum", "field_value": null, "field_mandatory": false, "field_order": 4, "enum_options": [{"id": "1588DC87-10EC-4ECE-A643-19CACC882584", "option": "HG", "position": 0}, {"id": "B25396B0-8BE2-4B41-AEB9-5174D2FE77DE", "option": "HG-FBREK", "position": 1}, {"id": "BFD474B1-3FAD-4610-9AE9-5E5EA1723FF4", "option": "HG-Genodermatose", "position": 2}, {"id": "3B07DC51-BFA9-4E73-AB4D-0202F988DDB6", "option": "HG-Privatambulanz", "position": 3}, {"id": "5316D6AD-D0A7-479C-BDD4-BA148AFDF720", "option": "FZSE", "position": 4}, {"id": "B2C5E34A-7E9B-4D10-8D4A-1ABCD020AB29", "option": "Psychiatrie", "position": 5}, {"id": "32309B93-8ECD-440C-A340-C974FB7E2679", "option": "Kinderklinik", "position": 6}, {"id": "DA7C254F-6D21-4849-A13C-8CFC0C7DA161", "option": "Neurozentrum", "position": 7}, {"id": "3538903B-BA8B-4208-A1FB-0F67861C9656", "option": "Augenklinik", "position": 8}, {"id": "F58AB955-4B14-4B84-BA59-33CC2C521B38", "option": "Pneumologie", "position": 9}, {"id": "7FF72B52-AC44-4527-9DC7-555D024FBE60", "option": "Rheumatologie", "position": 10}, {"id": "2A814723-2182-4E43-9140-99FFFFF1F767", "option": "Neurologie", "position": 11}]}, {"field_id": "b9e2445d-f871-43dd-9f16-56e17daf940d", "field_name": "Verantwortlicher Arzt HumGen", "field_type": "str", "field_value": null, "field_mandatory": false, "field_order": 5}, {"field_id": "447481bc-47f6-417a-b130-6bfe2d5ca0a4", "field_name": "Teilnahmeerkl\u00e4rung HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 6}, {"field_id": "7843b13b-a496-418f-b9dc-33a441b3d6be", "field_name": "Broad Consent HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 7}, {"field_id": "1af335c0-5745-4241-a2ed-cdddfb105c1f", "field_name": "EW nach GenDG HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 8}, {"field_id": "90df3876-9680-43dc-b566-4af4a0ecb50d", "field_name": "Anforderung Labor HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 9}, {"field_id": "4c074714-0f38-4dcc-a48a-58f8927b601f", "field_name": "Klinischer Datenkranz - Kliniker  HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 10}, {"field_id": "841d0a49-c61c-4e43-b083-54612acf91e6", "field_name": "Freeze-O HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 11}, {"field_id": "4f897d53-e6ac-4be5-8f76-204c4c37bba5", "field_name": "Unterlagen vollst\u00e4ndig und dokumentiert HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 12}]}, {"form_id": "dcadbf75-7585-4d5e-88cf-39361d98dfae", "form_name": "HumGen Labor", "form_position": 1, "active": true, "form_fields": [{"field_id": "59b5b4ff-f176-4938-b1fc-0710a351cbb6", "field_name": "Genom-Board 1 HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "fd96563c-feb2-4e35-bf58-6b17656c63c3", "field_name": "Einschluss MV\u00a764e WGS HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 1}, {"field_id": "f67f6c2a-3eaf-48a5-82bf-0bd086507cd9", "field_name": "Ende Sequenzierung HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 2}, {"field_id": "e46b486e-ee07-44d9-84e6-9c9ad5be91c3", "field_name": "Auswertungsabschluss HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 3}, {"field_id": "9a8b9d20-54b9-4d01-ba8e-1243c1671a43", "field_name": "Genom-Board 2 HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 4}, {"field_id": "bb324932-ec57-45cf-9de1-af50b99def13", "field_name": "Klinischer Datensatz Humangenetik fertig HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 5}, {"field_id": "3135170e-bc35-4baa-a501-e2dc35a47815", "field_name": "Genetischer Datensatz Humangenetik fertig HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 6}, {"field_id": "045501b2-57cc-4e2a-b85d-b646b9b18c81", "field_name": "Befunddatum HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 7}]}, {"form_id": "980abef3-8251-4b1a-b56b-7cec486780ec", "form_name": "DIZ HumGen", "form_position": 2, "active": true, "form_fields": [{"field_id": "e8ec19bb-4265-4194-825b-adb3106f9af4", "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "95891ec8-3f46-496c-af2c-10fece1b48e0", "field_name": "Daten an KDK HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 1}]}, {"form_id": "16c659a7-6528-4317-8cd6-76d6b0752988", "form_name": "IBSM HumGen", "form_position": 3, "active": true, "form_fields": [{"field_id": "8b0bf8ad-3c30-4631-93d8-37c97469b721", "field_name": "Vollst\u00e4ndigkeit Genomischer Datenkranz HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "0c04c965-250b-49a7-a025-11adc73c3f91", "field_name": "Daten an GRZ HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 1}]}, {"form_id": "41d89da1-2f57-4cfe-883d-021ad5a9ec08", "form_name": "G2 HumGen", "form_position": 4, "active": true, "form_fields": [{"field_id": "3e4f1274-f52c-4669-90bf-d30c4d90fe34", "field_name": "Abrechnungssignal HumGen", "field_type": "date", "field_value": null, "field_mandatory": false, "field_order": 0}, {"field_id": "7df2e25c-b1ec-4fe7-8164-3d9527e45dda", "field_name": "abgerechnet HumGen", "field_type": "bool", "field_value": null, "field_mandatory": false, "field_order": 1}]}]}]
+[
+  {
+    "process_id": "b42331c2-3dd1-457b-a482-c86954e1740d",
+    "process_name": "Modellvorhaben",
+    "active": true,
+    "created_at": null,
+    "forms": [
+      {
+        "form_id": "7259d931-75a2-4b87-bb72-e69f0ee8e79e",
+        "form_name": "Koordination",
+        "form_position": 0,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "f31dcdd4-f1e6-495d-b9d8-97e5911c6693",
+            "field_name": "Diagnose",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "f552ccac-35f2-4424-8dc9-a4bed2cefeec",
+            "field_name": "Einbestellung & MTB Ambulanz",
+            "field_type": "str",
+            "field_value": null,
+
+            "field_order": 1
+          },
+          {
+            "field_id": "24177038-7c52-4b58-979b-cde3402e9812",
+            "field_name": "Teilnahmeerkl\u00e4rung MV\u00a764e",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 2
+          },
+          {
+            "field_id": "2025433e-39df-4991-9212-22450dda2996",
+            "field_name": "Aufkl\u00e4rung MTB Registerstudie",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 4
+          },
+          {
+            "field_id": "e1eb5850-f8d0-45fe-9a60-51f92e62af95",
+            "field_name": "MII Broad Consent",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 5
+          },
+          {
+            "field_id": "e5c9a5d9-260c-4988-b2dc-99273cca4b43",
+            "field_name": "Freeze-O",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 6
+          },
+          {
+            "field_id": "d453d74b-e03e-48c2-8609-b5ca0279db60",
+            "field_name": "Vorstellung MTB",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 7
+          },
+          {
+            "field_id": "5a8cebcb-a5e1-4d7d-896a-b30d6a94356f",
+            "field_name": "Einschluss MV\u00a764e im MTB",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 8
+          },
+          {
+            "field_id": "2af845b6-f376-40ac-bdf6-2ba6ecd862b5",
+            "field_name": "Begr\u00fcndung bei Nicht-Teilnahme",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 9
+          },
+          {
+            "field_id": "186ca727-d2df-427f-8a20-94c288956b47",
+            "field_name": "Nicht-Teilnahme MV",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 10,
+            "enum_options": [
+              {
+                "id": "3C02510E-0A1E-4FC5-95CF-11814C202527",
+                "option": "Therapie nicht ausgesch\u00f6pft",
+                "position": 0
+              },
+              {
+                "id": "5AFEA789-EFBB-4E2A-A12F-1996471670CB",
+                "option": "Dx in den letzten 2 Jahren",
+                "position": 1
+              },
+              {
+                "id": "8D1A0313-FFED-40B1-9337-B4F5F807C2ED",
+                "option": "Einwilligung verweigert",
+                "position": 3
+              },
+              {
+                "id": "4B458E16-3BA6-43B0-BBC7-576334F5C492",
+                "option": "Einwilligungsdokumente nicht zur\u00fcckerhalten",
+                "position": 4
+              },
+              {
+                "id": "2FDDA91A-B5C5-4D82-BDDD-535F4165441B",
+                "option": "Andere patientenbezogene Gr\u00fcnde",
+                "position": 5
+              }
+            ]
+          },
+          {
+            "field_id": "be7434c4-c534-4b46-b80d-0d47067c3d56",
+            "field_name": "Sequenzierungsempfehlung",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 11,
+            "enum_options": [
+              {
+                "id": "DAB3AFD8-87A4-4A1E-90EF-454493E27DE0",
+                "option": "TSO500",
+                "position": 0
+              },
+              {
+                "id": "4B59B290-9FBE-4377-BCB4-4B642F650BF6",
+                "option": "WES",
+                "position": 1
+              },
+              {
+                "id": "2301AD7E-60C0-40E8-96DC-7F11279F6F9C",
+                "option": "WGS",
+                "position": 2
+              }
+            ]
+          },
+          {
+            "field_id": "bc5d96ec-e3df-4252-a783-bb310d23855a",
+            "field_name": "Wieder-Vorstellung MTB",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 12
+          },
+          {
+            "field_id": "97e2a185-e9d2-4eef-8271-a78f99af491c",
+            "field_name": "KDK dokumentiert",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 13
+          },
+          {
+            "field_id": "8fcc4ffb-9ec8-439d-a2d4-97aa78c1bcb4",
+            "field_name": "Kommentar Allgemein",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 13
+          }
+        ]
+      },
+      {
+        "form_id": "e452fcb3-e421-4fae-9c20-b42f4078ef45",
+        "form_name": "Pathologie",
+        "form_position": 1,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "3bee7db9-e542-43d5-be80-afbd552d66cd",
+            "field_name": "Probeneingang Tumor",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "29851c29-b388-4427-9ba1-8caa9e770613",
+            "field_name": "Typ Tumor-Probe",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 1,
+            "enum_options": [
+              {
+                "id": "BD188270-37B0-41EF-8F25-86BEEC46DB9C",
+                "option": "Interne Biopsie",
+                "position": 0
+              },
+              {
+                "id": "97AF2E97-9D79-488E-866F-0D6B1184D307",
+                "option": "Internes Resektat",
+                "position": 1
+              },
+              {
+                "id": "AC2A6221-9C48-452C-903B-D1BD46656B05",
+                "option": "Externe Biopsie",
+                "position": 2
+              },
+              {
+                "id": "54E0FF00-601F-439A-B3D3-E9C1AB9BC006",
+                "option": "Externes Resektat",
+                "position": 3
+              },
+              {
+                "id": "4CDA7EFD-6F15-4DD8-AA76-30B056C22168",
+                "option": "Sonstiges (Liquid biopsy, Zytologie)",
+                "position": 4
+              },
+              {
+                "id": "AF3F35F1-0A29-4CF4-BDFC-493C98026AFD",
+                "option": "Blut HemTumor",
+                "position": 5
+              }
+            ]
+          },
+          {
+            "field_id": "1ac33f2f-072e-48d5-be10-83f789c4067a",
+            "field_name": "Probeneingang Keimbahn (falls WGS/WES)",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 2
+          },
+          {
+            "field_id": "553b63a8-effa-461d-bb6f-998759cbb418",
+            "field_name": "Typ Keimbahn-Probe",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 3,
+            "enum_options": [
+              {
+                "id": "AB577FB9-6DD2-4B00-B672-F9F2DD46DE3A",
+                "option": "Blut",
+                "position": 0
+              },
+              {
+                "id": "AEE7AD7D-4788-4556-B1FE-CF8D72045677",
+                "option": "Hautstanze",
+                "position": 1
+              },
+              {
+                "id": "F0884CCF-2F5B-466B-892F-4C8B0A248FD1",
+                "option": "Haare",
+                "position": 2
+              },
+              {
+                "id": "3AD8F713-E4C2-4CC2-A402-30108712D3F2",
+                "option": "Entf\u00e4llt, da Panel",
+                "position": 3
+              }
+            ]
+          },
+          {
+            "field_id": "0a78b25e-f87a-4d01-b355-d45133763f70",
+            "field_name": "Sequenzierung (WGS/WES/Panel, inkl. Pr\u00e4-Analytik/Library)",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 4,
+            "enum_options": [
+              {
+                "id": "09B7D497-42DC-4F35-B9C2-373514C120A1",
+                "option": "TSO500",
+                "position": 0
+              },
+              {
+                "id": "64DF7D4C-03CA-49A6-9BD3-7DDE8F367715",
+                "option": "WES",
+                "position": 1
+              },
+              {
+                "id": "ECF7EFF6-41EA-4C67-8038-E147889CA6E2",
+                "option": "WGS",
+                "position": 2
+              }
+            ]
+          },
+          {
+            "field_id": "f4ddcc37-2a12-4a4b-a3cd-b83fbb782362",
+            "field_name": "Befund (inkl. Auswertung, Plausibilit\u00e4tspr\u00fcfung)",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 5
+          },
+          {
+            "field_id": "1129c5f5-266c-47bf-ad9e-927e968ce0f1",
+            "field_name": "Sequenzierungsdaten\u00fcbergabe mit Metadaten",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 6
+          },
+          {
+            "field_id": "8ee528c8-2e2b-44b3-813d-307467a16d0b",
+            "field_name": "Durchf\u00fchrung m\u00f6glich?",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 7
+          },
+          {
+            "field_id": "da7692de-5196-4e05-9bad-b4f0e2465c78",
+            "field_name": "MV Nummer",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 8
+          },
+          {
+            "field_id": "6637ca1e-24cb-4df8-8f98-f73a412b2ed3",
+            "field_name": "QC erfolgreich",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 9
+          }
+        ]
+      },
+      {
+        "form_id": "1bda84f8-1005-45b6-bea9-0df3c6b4bbdd",
+        "form_name": "DIZ",
+        "form_position": 2,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "9b852c16-c6f9-4f6a-9e80-2329f5a5662d",
+            "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "399fb9c9-2897-4799-8f55-55d103237cd3",
+            "field_name": "Daten an KDK",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      },
+      {
+        "form_id": "b05d91e8-516b-4364-ab18-94d900b15600",
+        "form_name": "IBSM",
+        "form_position": 3,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "dea6fb7d-d1e0-4e03-9656-e6569a2456b1",
+            "field_name": "Vollst\u00e4ndigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "5d102ba3-18af-487f-a557-c6a3b7a6a7e5",
+            "field_name": "Daten an GRZ",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      },
+      {
+        "form_id": "1ad6ae0a-341b-466d-bb13-c9999da84185",
+        "form_name": "G2",
+        "form_position": 4,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "73acd9b3-88fb-4faa-962c-817e80afafea",
+            "field_name": "Abrechnungssignal",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "fb4115d8-49db-4d86-af1d-3d933a730c41",
+            "field_name": "abgerechnet",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "process_id": "e87d17e1-797a-4339-a6fd-1357f811e173",
+    "process_name": "Modellvorhaben HumGen",
+    "active": true,
+    "created_at": null,
+    "forms": [
+      {
+        "form_id": "05fd43a5-3561-45ff-8748-88db369e2733",
+        "form_name": "HumGen Koordination",
+        "form_position": 0,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "1b3276fc-9dcc-4bd0-ae8b-6d170cd2ba05",
+            "field_name": "Indikation HumGen",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "d4727470-bbd8-4b2c-9229-63a7de50a2ea",
+            "field_name": "Kommentar Allgemein HumGen",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 1
+          },
+          {
+            "field_id": "d422c244-6013-426a-94a7-fa377b08ac2e",
+            "field_name": "Analyseart HumGen",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 2,
+            "enum_options": [
+              {
+                "id": "D56B8E71-E89C-4E34-84F9-ECB197EF8D02",
+                "option": "Single",
+                "position": 0
+              },
+              {
+                "id": "DC0ACF7E-AEA2-4135-A4DE-E3B0C9D110F6",
+                "option": "Duo",
+                "position": 1
+              },
+              {
+                "id": "8E0DA30C-1378-4F10-933D-E5D2200AC38B",
+                "option": "Trio",
+                "position": 2
+              },
+              {
+                "id": "93510E48-F2F1-4B83-9D80-0973D4A42B60",
+                "option": "anderes",
+                "position": 3
+              }
+            ]
+          },
+          {
+            "field_id": "86491dd0-6251-4b03-90bf-f598e0f60e6e",
+            "field_name": "Versicherungsverh\u00e4ltnis HumGen",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 3,
+            "enum_options": [
+              {
+                "id": "3EAE1CA6-14E0-4724-836A-37C3F46C5B24",
+                "option": "gesetzlich",
+                "position": 0
+              },
+              {
+                "id": "04E71905-0C6A-4189-BE42-DCB6EADC257F",
+                "option": "privat",
+                "position": 1
+              },
+              {
+                "id": "29D8F5C9-ED8D-4014-9A43-2FAC1B737648",
+                "option": "beihilfeberechtigt",
+                "position": 2
+              },
+              {
+                "id": "1D03EAA7-527C-48D1-B661-1B29B00BE4C0",
+                "option": "anderes",
+                "position": 3
+              }
+            ]
+          },
+          {
+            "field_id": "f1bfa7b0-a024-4db5-a3ea-68b7b6a98b65",
+            "field_name": "Ambulanz/Einsender HumGen",
+            "field_type": "enum",
+            "field_value": null,
+            "field_order": 4,
+            "enum_options": [
+              {
+                "id": "1588DC87-10EC-4ECE-A643-19CACC882584",
+                "option": "HG",
+                "position": 0
+              },
+              {
+                "id": "B25396B0-8BE2-4B41-AEB9-5174D2FE77DE",
+                "option": "HG-FBREK",
+                "position": 1
+              },
+              {
+                "id": "BFD474B1-3FAD-4610-9AE9-5E5EA1723FF4",
+                "option": "HG-Genodermatose",
+                "position": 2
+              },
+              {
+                "id": "3B07DC51-BFA9-4E73-AB4D-0202F988DDB6",
+                "option": "HG-Privatambulanz",
+                "position": 3
+              },
+              {
+                "id": "5316D6AD-D0A7-479C-BDD4-BA148AFDF720",
+                "option": "FZSE",
+                "position": 4
+              },
+              {
+                "id": "B2C5E34A-7E9B-4D10-8D4A-1ABCD020AB29",
+                "option": "Psychiatrie",
+                "position": 5
+              },
+              {
+                "id": "32309B93-8ECD-440C-A340-C974FB7E2679",
+                "option": "Kinderklinik",
+                "position": 6
+              },
+              {
+                "id": "DA7C254F-6D21-4849-A13C-8CFC0C7DA161",
+                "option": "Neurozentrum",
+                "position": 7
+              },
+              {
+                "id": "3538903B-BA8B-4208-A1FB-0F67861C9656",
+                "option": "Augenklinik",
+                "position": 8
+              },
+              {
+                "id": "F58AB955-4B14-4B84-BA59-33CC2C521B38",
+                "option": "Pneumologie",
+                "position": 9
+              },
+              {
+                "id": "7FF72B52-AC44-4527-9DC7-555D024FBE60",
+                "option": "Rheumatologie",
+                "position": 10
+              },
+              {
+                "id": "2A814723-2182-4E43-9140-99FFFFF1F767",
+                "option": "Neurologie",
+                "position": 11
+              }
+            ]
+          },
+          {
+            "field_id": "b9e2445d-f871-43dd-9f16-56e17daf940d",
+            "field_name": "Verantwortlicher Arzt HumGen",
+            "field_type": "str",
+            "field_value": null,
+            "field_order": 5
+          },
+          {
+            "field_id": "447481bc-47f6-417a-b130-6bfe2d5ca0a4",
+            "field_name": "Teilnahmeerkl\u00e4rung HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 6
+          },
+          {
+            "field_id": "7843b13b-a496-418f-b9dc-33a441b3d6be",
+            "field_name": "Broad Consent HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 7
+          },
+          {
+            "field_id": "1af335c0-5745-4241-a2ed-cdddfb105c1f",
+            "field_name": "EW nach GenDG HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 8
+          },
+          {
+            "field_id": "90df3876-9680-43dc-b566-4af4a0ecb50d",
+            "field_name": "Anforderung Labor HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 9
+          },
+          {
+            "field_id": "4c074714-0f38-4dcc-a48a-58f8927b601f",
+            "field_name": "Klinischer Datenkranz - Kliniker  HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 10
+          },
+          {
+            "field_id": "841d0a49-c61c-4e43-b083-54612acf91e6",
+            "field_name": "Freeze-O HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 11
+          },
+          {
+            "field_id": "4f897d53-e6ac-4be5-8f76-204c4c37bba5",
+            "field_name": "Unterlagen vollst\u00e4ndig und dokumentiert HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 12
+          }
+        ]
+      },
+      {
+        "form_id": "dcadbf75-7585-4d5e-88cf-39361d98dfae",
+        "form_name": "HumGen Labor",
+        "form_position": 1,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "59b5b4ff-f176-4938-b1fc-0710a351cbb6",
+            "field_name": "Genom-Board 1 HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "fd96563c-feb2-4e35-bf58-6b17656c63c3",
+            "field_name": "Einschluss MV\u00a764e WGS HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 1
+          },
+          {
+            "field_id": "f67f6c2a-3eaf-48a5-82bf-0bd086507cd9",
+            "field_name": "Ende Sequenzierung HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 2
+          },
+          {
+            "field_id": "e46b486e-ee07-44d9-84e6-9c9ad5be91c3",
+            "field_name": "Auswertungsabschluss HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 3
+          },
+          {
+            "field_id": "9a8b9d20-54b9-4d01-ba8e-1243c1671a43",
+            "field_name": "Genom-Board 2 HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 4
+          },
+          {
+            "field_id": "bb324932-ec57-45cf-9de1-af50b99def13",
+            "field_name": "Klinischer Datensatz Humangenetik fertig HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 5
+          },
+          {
+            "field_id": "3135170e-bc35-4baa-a501-e2dc35a47815",
+            "field_name": "Genetischer Datensatz Humangenetik fertig HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 6
+          },
+          {
+            "field_id": "045501b2-57cc-4e2a-b85d-b646b9b18c81",
+            "field_name": "Befunddatum HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 7
+          }
+        ]
+      },
+      {
+        "form_id": "980abef3-8251-4b1a-b56b-7cec486780ec",
+        "form_name": "DIZ HumGen",
+        "form_position": 2,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "e8ec19bb-4265-4194-825b-adb3106f9af4",
+            "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "95891ec8-3f46-496c-af2c-10fece1b48e0",
+            "field_name": "Daten an KDK HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      },
+      {
+        "form_id": "16c659a7-6528-4317-8cd6-76d6b0752988",
+        "form_name": "IBSM HumGen",
+        "form_position": 3,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "8b0bf8ad-3c30-4631-93d8-37c97469b721",
+            "field_name": "Vollst\u00e4ndigkeit Genomischer Datenkranz HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "0c04c965-250b-49a7-a025-11adc73c3f91",
+            "field_name": "Daten an GRZ HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      },
+      {
+        "form_id": "41d89da1-2f57-4cfe-883d-021ad5a9ec08",
+        "form_name": "G2 HumGen",
+        "form_position": 4,
+        "active": true,
+        "form_fields": [
+          {
+            "field_id": "3e4f1274-f52c-4669-90bf-d30c4d90fe34",
+            "field_name": "Abrechnungssignal HumGen",
+            "field_type": "date",
+            "field_value": null,
+            "field_order": 0
+          },
+          {
+            "field_id": "7df2e25c-b1ec-4fe7-8164-3d9527e45dda",
+            "field_name": "abgerechnet HumGen",
+            "field_type": "bool",
+            "field_value": null,
+            "field_order": 1
+          }
+        ]
+      }
+    ]
+  }
+]

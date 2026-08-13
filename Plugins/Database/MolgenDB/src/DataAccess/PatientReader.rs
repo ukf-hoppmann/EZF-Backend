@@ -1,76 +1,53 @@
-/// Reads patient data from the database table for the specified column and elements.
-///
-/// This asynchronous function constructs and executes a SQL query to retrieve patient records
-/// from the database, using the provided column and elements as part of the query. It utilizes
-/// predefined SQL template parts and formats them with the necessary parameters. The function
-/// returns a vector of `DbState<DBPatient>` representing the patient records.
+/// Reads patient data from the database table based on the specified column and elements.
 ///
 /// # Arguments
 ///
-/// * `column` - The name of the column to select from the patient table.
-/// * `elements` - The elements or conditions to include in the selection.
-/// * `connector` - A reference to the database client used to execute the query.
+/// * `column` - The name of the column to filter by.
+/// * `elements` - The elements or values to filter for in the specified column.
+/// * `connector` - A reference to the database client used for executing the query.
 ///
 /// # Returns
 ///
-/// * `Result<Vec<DbState<DBPatient>>, WeldsError>` - On success, returns a vector of patient records;
-///   on failure, returns a `WeldsError`.
+/// Returns a `Result` containing a vector of `DbState<DBPatient>` on success, or a `WeldsError` on failure.
 ///
 /// # Errors
 ///
-/// Returns a `WeldsError` if the database query fails or if there is an error formatting the SQL.
+/// Returns an error if the database query fails or if there is an issue retrieving the patient data.
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// let patients = _readPatientTable("id", "1,2,3", &db_client).await?;
+/// ```ignore
+/// let patients = read_patient_table("id", "123", &connector).await?;
 /// ```
 pub(crate) mod PatientReader {
     use crate::{
-        Filtering::CachedFilterManager::{
-            SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
-        },
+        Filtering::CachedFilterManager::SELECT_TABLE_PART,
         InternalData::patient::DBPatient,
     };
-    use dyn_fmt::AsStrFormatExt;
-    use std::collections::HashMap;
-    use strfmt::strfmt;
-    use welds::{state::DbState, Client, WeldsError};
     use Common::Database::MsSqlWorker::ReadAllTableDataForUserGroup;
+    use dyn_fmt::AsStrFormatExt;
     use Infrastructure::Datasource::VerifiedTables;
+    use welds::{ state::DbState, Client, WeldsError };
 
-    /// Function that get the data for each attribute
-    ///
-    /// # Return
-    ///
-    /// * `Self`- as type Patientidentifier
-    pub(crate) async fn readPatientTable(
+    const SELECT_WITH_TABLE_PART: &str = "WITH foundItems AS ({})";
+    const SELECT_EXTENSION_TABLE_PART: &str = "SELECT DISTINCT * FROM foundItems";
+
+    fn build_patient_query(column: &str, elements: &str) -> String {
+        let table_name = VerifiedTables::PATIENTS.to_string().to_lowercase();
+
+        let sql_table_part = SELECT_TABLE_PART.format(&[&table_name, column, elements]);
+        let sql_expression = SELECT_WITH_TABLE_PART.format(&[&sql_table_part]);
+
+        format!("{sql_expression}\n{SELECT_EXTENSION_TABLE_PART}")
+    }
+
+    pub(crate) async fn read_patient_table(
         column: &str,
         elements: &str,
-        connector: &dyn Client,
+        connector: &dyn Client
     ) -> Result<Vec<DbState<DBPatient>>, WeldsError> {
-        let sqlTablePart = SELECT_TABLE_PART.format(&[
-            &VerifiedTables::PATIENTS.to_string().to_lowercase(),
-            column,
-            elements,
-        ]);
-        let mut sqlExpression = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
-        let mut sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
+        let query = build_patient_query(column, elements);
 
-        let mut vars: HashMap<String, String> = HashMap::new();
-        vars.insert("filtered_table_conditions".to_string(), String::default());
-        sqlExpression = strfmt(&sqlExpression, &vars).unwrap_or_default();
-
-        let mut vars: HashMap<String, String> = HashMap::new();
-        vars.insert("where_command".to_string(), String::default());
-        vars.insert("filteredwhereclause".to_string(), String::default());
-        sqlExtension = strfmt(&sqlExtension, &vars).unwrap_or_default();
-
-        let patients = ReadAllTableDataForUserGroup::<DBPatient>(
-            &format!("{}\n{}", sqlExpression, sqlExtension),
-            connector,
-        )
-        .await?;
-        Ok(patients)
+        ReadAllTableDataForUserGroup::<DBPatient>(&query, connector).await
     }
 }

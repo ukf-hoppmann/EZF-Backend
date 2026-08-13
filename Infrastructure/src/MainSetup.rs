@@ -1,281 +1,143 @@
-/// # MainSetup Module
+#[allow(non_snake_case)]
+/// Prepares the application startup sequence by loading the main configuration,
+/// validating required settings, initializing the global main configuration instance,
+/// and registering the logger.
 ///
-/// This module provides core setup and configuration logic for the EZF-Backend infrastructure.
-/// It handles reading, writing, and managing configuration and user group data, as well as initializing
-/// application state at startup.
+/// # Returns
 ///
-/// ## Functions
+/// Returns `Ok(())` when configuration loading and logger registration succeed.
 ///
-/// - `writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error>`  
-///   Writes the user groups configuration to the deployment file. Returns `Ok(())` on success, or an error if the operation fails.
+/// # Errors
 ///
-/// - `reorganizeUserGroups(write: bool) -> Result<(), std::io::Error>`  
-///   Reads the user groups configuration, rebuilds the user groups, and optionally writes the changes. Returns `Ok(())` on success.
+/// Returns an [`std::io::Error`] if:
+/// - the main configuration cannot be found,
+/// - no function modules are configured,
+/// - or logger registration fails.
+
+/// Backward-compatible alias for [`prepare_startup`].
 ///
-/// - `prepareStartup() -> Result<(), std::io::Error>`  
-///   Prepares the application for startup by loading main configuration, initializing singletons, reorganizing user groups, and registering the logger. Returns `Ok(())` if successful.
+/// # Returns
 ///
-/// ## Submodules
+/// Returns the same result as [`prepare_startup`].
+
+/// Searches the repository for a [`ConfigCore`] entry.
 ///
-/// ### MainConfigFactory
-/// Singleton factory for the main configuration (`MainConfig`).  
-/// - `createInstance(config: &MainConfig)`  
-///   Initializes the singleton instance with the provided configuration.
-/// - `getConfig() -> MainConfig`  
-///   Retrieves a clone of the current main configuration.
+/// # Parameters
 ///
-/// ### ConfigUsergroupFactory
-/// Singleton factory for user groups configuration (`UserGroupsConfig`).  
-/// - `createInstance(config: &UserGroupsConfig)`  
-///   Initializes the singleton instance with the provided user groups configuration.
-/// - `rebuildUserGroups(usergroups: &UserGroupsConfig, write: bool) -> bool`  
-///   Updates the singleton with new user group data and optionally writes changes to disk.
-/// - `CreateUsernameListFromUserGroups(workingUser: &str) -> String`  
-///   Generates a username list from the user groups for the specified user.
-/// - `getConfigUserGroups() -> UserGroupsConfig`  
-///   Retrieves a clone of the current user groups configuration.
+/// - `repository`: The configuration repository to inspect.
 ///
-/// ## Dependencies
-/// - Uses various entities, repositories, and helper functions from the EZF-Backend infrastructure.
-/// - Relies on singleton patterns for configuration management.
-/// - Utilizes base64 encoding and JSON serialization for user group data persistence.
+/// # Returns
 ///
-/// ## Error Handling
-/// Functions return `Result` types and propagate I/O errors where appropriate.
-/// Imports the `getHomeDir` and `to_static_str` functions from the `Common::Helper::Functions` module.
+/// Returns `Some(&ConfigCore)` if a matching configuration entry is present,
+/// otherwise returns `None`.
+
+/// Utilities for storing and retrieving the process-wide main configuration instance.
 ///
-/// - `getHomeDir`: Retrieves the path to the user's home directory.
-/// - `to_static_str`: Converts a value to a static string slice.
-use Common::Helper::Functions::{getHomeDir, to_static_str};
+/// This module keeps a single global [`MainConfig`] using [`std::sync::OnceLock`],
+/// allowing configuration to be initialized once and accessed later.
+
+/// Initializes the global main configuration instance.
+///
+/// If an instance has already been created, subsequent calls are ignored.
+///
+/// # Parameters
+///
+/// - `config`: The main configuration to store globally.
+
+/// Attempts to retrieve the global main configuration instance.
+///
+/// # Returns
+///
+/// Returns `Some(MainConfig)` if the configuration has been initialized,
+/// otherwise returns `None`.
+
+/// Retrieves the global main configuration instance.
+///
+/// # Returns
+///
+/// Returns the stored configuration if it has been initialized.
+/// If not, returns a default [`MainConfig`] value.
+
+/// Backward-compatible alias for [`create_instance`].
+
+/// Backward-compatible alias for [`get_config`].
+use Common::Helper::Functions::getHomeDir;
 use Entities::{
-    Data::{
-        ConfigCore::ConfigCore,
-        Result::ResultData,
-        UserGroupsConfigCore::{UserGroupsConfig, UserGroupsConfigCore},
-    },
+    Data::ConfigCore::ConfigCore,
     Interfaces::KindOfDataType,
-    Repositories::{
-        ConfigRepository::ConfigRepository, ConfigUserGroupRepository::ConfigUserGroupRepository,
-        ResultDataRepository::ResultDataRepository,
-    },
+    Repositories::ConfigRepository::ConfigRepository,
 };
+use std::io::{ self, ErrorKind };
 
-fn writeUserGroups(userGroupsContent: &str) -> Result<(), std::io::Error> {
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::SetConfigUserGroups.to_string(),
-        &format!(
-            "deployment/{};{}",
-            crate::Datasource::PLUGIN_CONFIGUSERGROUPFILE,
-            userGroupsContent
-        ),
-    );
-
-    let response = UseCases::ApplyPatientManager(
-        "",
-        Some(getHomeDir()),
-        &protocol,
-        crate::BuildOperationHandler,
-    )?;
-    if response.hasRepository() {
-        let repositoryRef = response.getRepository();
-        if let Some(repository) = repositoryRef.downcast_ref::<ResultDataRepository>() {
-            if let Some(data) = repository.result.as_ref() {
-                if let Some(result) = data.downcast_ref::<ResultData>() {
-                    if result.result.parse::<usize>().unwrap() > 0 {
-                        return Ok(());
-                    }
-                }
-            }
-        }
-    }
-
-    Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())
-}
-
-pub fn reorganizeUserGroups(write: bool) -> Result<(), std::io::Error> {
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::GetConfigUserGroups.to_string(),
-        &format!(
-            "deployment/{}",
-            crate::Datasource::PLUGIN_CONFIGUSERGROUPFILE
-        ),
-    );
-
-    let response = UseCases::ApplyPatientManager(
-        "",
-        Some(getHomeDir()),
-        &protocol,
-        crate::BuildOperationHandler,
-    )?;
-    if response.hasRepository() {
-        let repositoryRef = response.getRepository();
-        if let Some(repository) = repositoryRef.downcast_ref::<ConfigUserGroupRepository>() {
-            for setting in repository.settingsMap.iter() {
-                match setting.0 {
-                    KindOfDataType::UserGroupsConfigCore => {
-                        if let Some(configCore) = setting.1.downcast_ref::<UserGroupsConfigCore>() {
-                            ConfigUsergroupFactory::rebuildUserGroups(
-                                &configCore.userGroupsConfig,
-                                write,
-                            );
-                            return Ok(());
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-            }
-        }
-    }
-
-    Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())
-}
-
-pub fn prepareStartup() -> Result<(), std::io::Error> {
-    let mut result = false;
-    let mut usergroupSupport = false;
-
-    let mut loglevel = Common::Logging::LogConstants::VALUE_DEF_LOGLEVEL.to_string();
+pub fn prepare_startup() -> Result<(), io::Error> {
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetMainConfig.to_string(),
-        &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE),
+        &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE)
     );
 
     let response = UseCases::ApplyPatientManager(
         "",
+        "",
         Some(getHomeDir()),
         &protocol,
-        crate::BuildOperationHandler,
+        crate::BuildOperationHandler
     )?;
-    if response.hasRepository() {
-        let repositoryRef = response.getRepository();
-        if let Some(repository) = repositoryRef.downcast_ref::<ConfigRepository>() {
-            for setting in repository.settingsMap.iter() {
-                match setting.0 {
-                    KindOfDataType::ConfigCore => {
-                        if let Some(configCore) = setting.1.downcast_ref::<ConfigCore>() {
-                            result = !configCore.mainConfig.function_modules.is_empty();
-                            if result {
-                                loglevel = configCore.mainConfig.loglevel.clone();
-                                usergroupSupport = configCore.mainConfig.usergroupsupport;
-                                MainConfigFactory::createInstance(&configCore.mainConfig);
-                            }
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-            }
-        }
+
+    let config_core = response
+        .hasRepository()
+        .then(|| response.getRepository())
+        .and_then(|repository| repository.downcast_ref::<ConfigRepository>())
+        .and_then(find_config_core)
+        .ok_or_else(||
+            io::Error::new(ErrorKind::InvalidData, "correct main configuration is missing")
+        )?;
+
+    if config_core.mainConfig.function_modules.is_empty() {
+        return Err(io::Error::new(ErrorKind::InvalidData, "no function modules configured"));
     }
 
-    if usergroupSupport {
-        ConfigUsergroupFactory::createInstance(&UserGroupsConfig::default());
-        result = result && reorganizeUserGroups(true).is_ok();
-    }
+    let loglevel = config_core.mainConfig.loglevel.clone();
+    MainConfigFactory::create_instance(&config_core.mainConfig);
 
-    result = result && Entities::registerLogger(to_static_str(loglevel));
-
-    if result {
+    if Entities::registerLogger(&loglevel) {
         Ok(())
     } else {
-        Err(std::io::Error::from(std::io::ErrorKind::Other).into())
+        Err(io::Error::new(ErrorKind::Other, "logger registration failed"))
     }
+}
+
+pub fn prepareStartup() -> Result<(), io::Error> {
+    prepare_startup()
+}
+
+fn find_config_core(repository: &ConfigRepository) -> Option<&ConfigCore> {
+    repository.settingsMap.iter().find_map(|(kind, value)| {
+        match kind {
+            KindOfDataType::ConfigCore => value.downcast_ref::<ConfigCore>(),
+            _ => None,
+        }
+    })
 }
 
 pub mod MainConfigFactory {
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::OnceLock;
     use Entities::Data::ConfigCore::MainConfig;
 
-    struct SingletonReader {
-        inner: Mutex<MainConfig>,
+    static INSTANCE: OnceLock<MainConfig> = OnceLock::new();
+
+    pub fn create_instance(config: &MainConfig) {
+        let _ = INSTANCE.set(config.clone());
     }
 
-    ///Function to create the singelton for the configuration
-    ///
-    /// # Arguemnts
-    ///
-    /// * `contents` - as `String` that is the content of the configuration-file
-    ///
-    /// # Return
-    ///
-    /// * `SingletonReader`
-    fn getInstance(config: Option<&MainConfig>) -> &'static SingletonReader {
-        static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
-        INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(config.unwrap().clone()),
-        })
+    pub fn try_get_config() -> Option<MainConfig> {
+        INSTANCE.get().cloned()
+    }
+
+    pub fn get_config() -> MainConfig {
+        try_get_config().unwrap_or_default()
     }
 
     pub fn createInstance(config: &MainConfig) {
-        getInstance(Some(config));
-    }
-
-    pub fn getConfig() -> MainConfig {
-        let s = getInstance(None);
-        let data = s.inner.lock().unwrap();
-
-        data.clone()
-    }
-}
-
-pub mod ConfigUsergroupFactory {
-    use base64::{engine::general_purpose, Engine};
-    use std::sync::{Mutex, OnceLock};
-    use Entities::Data::UserGroupsConfigCore::UserGroupsConfig;
-
-    struct SingletonReader {
-        inner: Mutex<UserGroupsConfig>,
-    }
-
-    ///Function to create the singelton for the configuration
-    ///
-    /// # Arguemnts
-    ///
-    /// * `contents` - as `String` that is the content of the configuration-file
-    ///
-    /// # Return
-    ///
-    /// * `SingletonReader`
-    fn getInstance(config: Option<&UserGroupsConfig>) -> &'static SingletonReader {
-        static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
-        INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(config.unwrap().clone()),
-        })
-    }
-
-    pub fn createInstance(config: &UserGroupsConfig) {
-        getInstance(Some(config));
-    }
-
-    pub fn rebuildUserGroups(usergroups: &UserGroupsConfig, write: bool) -> bool {
-        let s = getInstance(None);
-        let mut data = s.inner.lock().unwrap();
-        data.onco_users = usergroups.onco_users.clone();
-        data.humgen_users = usergroups.humgen_users.clone();
-
-        let mut result = false;
-
-        if write {
-            let usergroupData = serde_json::to_string_pretty(usergroups);
-            if let Ok(data) = usergroupData {
-                let encodedStr = general_purpose::STANDARD.encode(data);
-                result = super::writeUserGroups(&encodedStr).is_ok();
-            }
-        } else {
-            result = true;
-        }
-
-        result
-    }
-
-    pub fn CreateUsernameListFromUserGroups(user: &str) -> String {
-        let s = getInstance(None);
-        let data = s.inner.lock().unwrap();
-        data.CreateUsernameListFromUserGroups(user)
-    }
-
-    pub fn getConfigUserGroups() -> UserGroupsConfig {
-        let s = getInstance(None);
-        let data = s.inner.lock().unwrap();
-        data.clone()
+        create_instance(config);
     }
 }

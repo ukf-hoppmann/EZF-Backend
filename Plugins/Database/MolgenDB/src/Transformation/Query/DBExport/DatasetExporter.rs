@@ -1,71 +1,74 @@
-/// Exports patient datasets to JSON files based on the provided user and query expressions.
+/// Exports datasets for patients accessible by the given user, writing each dataset as a JSON file.
 ///
-/// This asynchronous function retrieves patient data, associated processes, and forms from the database,
-/// then serializes each patient's dataset (including process and form data) into a JSON file. The export
-/// is performed for each patient matching the user group criteria, and the resulting files are written
-/// to the specified file path. The function also logs the outcome of each file export operation.
+/// This function performs the following steps:
+/// 1. Parses the export file path from the provided `expressions`.
+/// 2. Fetches the user by `username` and retrieves their user ID.
+/// 3. Determines the user group IDs for the user.
+/// 4. Reads all patients created by users in the determined user groups.
+/// 5. Reads all processes from the database.
+/// 6. For each patient:
+///     - Builds a `Dataset` struct with patient and creator information.
+///     - Fetches all process values associated with the patient.
+///     - For each process value:
+///         - Builds a `Process` struct and attaches it to the dataset.
+///         - Fetches all forms associated with the process.
+///         - For each form:
+///             - Maps the form data and attaches it to the process.
+///         - Writes the dataset as a pretty-printed JSON file to the specified path.
+/// 7. Updates the `repository` with the total number of exported datasets.
+/// 8. Returns the total count of exported datasets.
 ///
 /// # Arguments
-///
-/// * `username` - The name of the user requesting the export. Used to determine access and ownership.
-/// * `expressions` - A vector of string expressions containing export parameters (e.g., file path).
-/// * `repository` - A mutable reference to a `ResultDataRepository` for storing the export result.
-/// * `transaction` - A reference to the database client/transaction context.
+/// * `username` - The name of the user performing the export.
+/// * `expressions` - A slice of strings containing export parameters (including the file path).
+/// * `repository` - A mutable reference to a `ResultDataRepository` for storing the result.
+/// * `transaction` - The database transaction context.
 ///
 /// # Returns
-///
-/// Returns a `Result` containing the number of exported datasets (`u64`) on success, or a `WeldsError` on failure.
+/// Returns the total number of exported datasets as a `Result<u64, WeldsError>`.
 ///
 /// # Errors
-///
-/// Returns an error if:
-/// - The user is not found in the database.
-/// - The export parameters are invalid.
-/// - Any database operation fails.
-/// - Writing the JSON file fails (error is logged, but the function continues).
-///
-/// # Side Effects
-///
-/// - Writes JSON files to the filesystem for each exported patient dataset.
-/// - Logs success or failure for each file export.
-/// - Updates the provided `repository` with the export result.
+/// Returns an error if any database operation fails, if parameters are invalid, or if required data is missing.
 ///
 /// # Example
-///
 /// ```ignore
-/// let count = DatasetExport("alice", &vec!["false:/tmp/export".to_string()], &mut repo, &transaction).await?;
+/// let count = dataset_export("user1", &["export:/tmp"], &mut repo, &transaction).await?;
 /// println!("Exported {} datasets", count);
 /// ```
-use crate::Transformation::Write::DBImport::DatasetImporter::Creator;
+use crate::DataAccess::PatientReader::PatientReader::read_patient_table;
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+use crate::DataAccess::SqlAssets::get_query_expression;
+use crate::Filtering::CachedFilterManager::CREATED_BY_COLUMN;
+use crate::InternalData::Scheme::FormValueIdResultData;
+use crate::InternalData::patient::DBPatient;
+use crate::InternalData::process::DBProcess;
+use crate::Transformation::Query::FormFieldsByFormId::create_form_fields_by_form_id;
+use crate::Transformation::Query::get_initial_created_timestamp;
+use crate::Transformation::Write::DBImport::Creator;
 use crate::{
-    DataAccess::{
-        PatientReader::PatientReader::readPatientTable,
-        ProcessReader::ProcessReader::readProcessTable, SqlScripts::GetQueryExpression,
-    },
-    Filtering::CachedFilterManager::CREATEDBY_COLUMN,
     InternalData::{
         users::DBUser,
-        Scheme::{FormListResultData, ProcessValueIdByPatientIdResultData},
+        Scheme::{ FormListByProcessIdResultData, ProcessValueIdByPatientIdResultData },
     },
-    Transformation::Query::{
-        FormFieldsByFormId::CreateFormFieldsByFormId, UserGroups::CreateUserGroupIds,
-    },
+    Transformation::Query::{ UserGroups::CreateUserGroupIds },
 };
-use chrono::NaiveDateTime;
-use serde_derive::Deserialize;
-use serde_derive::Serialize;
+use Common::Helper::Functions::create_recursive_pattern;
+use Entities::Data::FieldCore::Field;
+use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use uuid::Uuid;
-use welds::{Client, WeldsError};
+use welds::state::DbState;
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FormCore::Form, Result::ResultData},
+    Data::{ FormCore::Form, Result::ResultData },
     Interfaces::IDataRepository::IDataRepository,
     Repositories::{
-        CoreDataRepository::CoreDataRepository, ResultDataRepository::ResultDataRepository,
+        CoreDataRepository::CoreDataRepository,
+        ResultDataRepository::ResultDataRepository,
     },
 };
-use Infrastructure::Datasource::QueryType;
+use Infrastructure::Datasource::{ QueryType, RECURSIVE_VALUE, STEP_NEXT_RECURSIVE_VALUE };
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,8 +100,12 @@ struct Process {
     pub process_name: String,
     #[serde(rename = "process_value_id")]
     pub process_value_id: String,
+    #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
     #[serde(rename = "created_at")]
-    pub created_at: NaiveDateTime,
+    pub initial_created_at: Value,
+    #[serde(rename = "forms")]
     pub forms: Vec<FormData>,
 }
 
@@ -112,10 +119,22 @@ struct FormData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "form_label")]
     pub form_label: Option<String>,
+    #[serde(rename = "parent_form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_form_value_id: Option<String>,
+    #[serde(rename = "form_value_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_form_value_id: Option<String>,
     #[serde(rename = "form_position")]
     pub form_position: i32,
+    #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    #[serde(rename = "created_at")]
+    pub initial_created_at: Value,
     #[serde(rename = "form_fields")]
-    pub form_fields: Vec<FormField>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form_fields: Option<Vec<FormField>>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -132,13 +151,20 @@ struct FormField {
     pub field_type: String,
     #[serde(rename = "field_value")]
     pub field_value: Value,
-    #[serde(rename = "field_mandatory")]
-    pub field_mandatory: bool,
     #[serde(rename = "field_order")]
     pub field_order: i32,
+    #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
     #[serde(rename = "enum_options")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enum_options: Option<Vec<EnumOption>>,
+    #[serde(rename = "field_options")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_options: Option<Vec<FieldOption>>,
+    #[serde(rename = "child_forms")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child_forms: Option<Vec<FormData>>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,246 +174,481 @@ struct EnumOption {
     pub id: Option<String>,
     pub option: String,
     pub position: i32,
+    pub active: Option<bool>,
 }
 
-pub(crate) async fn DatasetExport(
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct OptionValues {
+    #[serde(rename = "active")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<Vec<String>>,
+    #[serde(rename = "inactive")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<String>>,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FieldOption {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub option: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<OptionValues>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+}
+
+async fn fetch_process_values(
+    patient_id: &str,
+    transaction: &dyn Client
+) -> Result<Vec<DbState<ProcessValueIdByPatientIdResultData>>, WeldsError> {
+    let query = get_query_expression(QueryType::QueryProcessValueIdByPatientIdResultData)?;
+
+    fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
+        &query,
+        &[&patient_id.to_string()],
+        transaction
+    ).await
+}
+
+async fn fetch_forms(
+    process_id: &str,
+    transaction: &dyn Client
+) -> Result<Vec<DbState<FormListByProcessIdResultData>>, WeldsError> {
+    let query = get_query_expression(QueryType::QueryFormListByProcessIdResultData)?;
+
+    fetchDataAsync::<FormListByProcessIdResultData>(
+        &query,
+        &[&false, &process_id.to_string()],
+        transaction
+    ).await
+}
+
+async fn map_form(
     username: &str,
-    expressions: &Vec<String>,
-    repository: &mut Box<ResultDataRepository>,
-    transaction: &dyn Client,
-) -> anyhow::Result<u64, WeldsError> {
-    let userByNameExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userByNameExpression, &[&username.to_string()], transaction)
-            .await?;
+    recursion_pattern: &str,
+    pv: &ProcessValueIdByPatientIdResultData,
+    form_result: &FormListByProcessIdResultData,
+    processes: &Vec<DbState<DBProcess>>,
+    transaction: &dyn Client
+) -> Result<Option<FormData>, WeldsError> {
+    let params = format!(
+        "{};{};*;{}:{}:{}:{}",
+        recursion_pattern,
+        pv.id,
+        form_result.form_id,
+        false,
+        QueryType::QueryFormListByProcessIdResultData,
+        QueryType::QueryFieldListResultData
+    );
 
-    if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
-    }
+    let expressions = vec![params];
+    let mut repo = Box::new(CoreDataRepository::default());
 
-    let ref userId = user.first().unwrap().id;
-    let parameters = expressions[0].split_once(":");
-    if parameters.is_none() {
-        return Err(WeldsError::InsertFailed(
-            "- Invalid parameters for Dataset Exporter".to_string(),
-        ));
-    }
+    let export = true;
+    create_form_fields_by_form_id(
+        export,
+        username,
+        processes,
+        &expressions,
+        &mut repo,
+        transaction
+    ).await?;
 
-    let ref mut datasetResult = 0;
-    let ref filePath = parameters.as_ref().unwrap().1.to_string();
-    let isTemplate = false; //parameters.as_ref().unwrap().0.parse::<bool>().unwrap();
+    let json = repo.to_json(true).ok();
+    let forms: Vec<Form> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    let mut form = forms.into_iter().find(|f| f.form_id.as_ref() == Some(&form_result.form_id));
 
-    let ref elements = CreateUserGroupIds(false, username, transaction).await?;
-    let result = readPatientTable(CREATEDBY_COLUMN, elements, transaction).await?;
-    let ref processes = readProcessTable(transaction).await?;
+    let form_value_expression = get_query_expression(QueryType::QueryFormValueIdResultData)?;
 
-    for patient in result.iter() {
-        let ref patientId = patient.id.clone();
-        let piz = patient.primary_hospital_id.as_ref().unwrap();
-        let ref mut processId = "<NOT_ASSIGNED>".to_string();
-        let ref mut processValueId = "<NOT_ASSIGNED>".to_string();
-        let ref mut filename = format!("{}/PATIENT<{}>_{}.json", filePath, piz, processValueId);
+    let form_value_results = fetchDataAsync::<FormValueIdResultData>(
+        &form_value_expression,
+        &[&pv.patientId, &pv.id, form.as_ref().unwrap().form_id.as_ref().unwrap()],
+        transaction
+    ).await?;
 
-        let userByIdExpression = GetQueryExpression(&QueryType::QueryUserById.to_string()).unwrap();
-        let userResult =
-            fetchDataAsync::<DBUser>(&userByIdExpression, &[&patient.created_by], transaction)
-                .await?;
-
-        let haveSystemUser = patient.created_by.eq(userId);
-
-        let creator = userResult.first().unwrap();
-        let assignedCreator = match haveSystemUser {
-            true => None,
-            false => Some(Creator {
-                id: creator.id.to_string(),
-                username: creator.username.clone().unwrap(),
-                first_name: creator.first_name.clone().unwrap(),
-                last_name: creator.last_name.clone().unwrap(),
-                api_key: creator.api_key.clone(),
-                created_by: userId.clone(),
-                created_at: creator.created_at,
-                changed_at: creator.changed_at,
-            }),
-        };
-
-        let mut dataset = Dataset {
-            id: patient.id.to_string(),
-            first_name: patient.first_name.as_ref().unwrap().clone(),
-            last_name: patient.last_name.as_ref().unwrap().clone(),
-            primary_hospital_id: piz.clone(),
-            sex: patient.sex.as_ref().unwrap().clone(),
-            date_of_birth: patient.date_of_birth.as_ref().unwrap().to_string(),
-            createdBy: assignedCreator.clone(),
-            process: None,
-        };
-
-        let expression =
-            GetQueryExpression(&QueryType::QueryProcessValueIdByPatientIdResultData.to_string())
-                .unwrap();
-        let processValues = fetchDataAsync::<ProcessValueIdByPatientIdResultData>(
-            &expression,
-            &[patientId],
-            transaction,
-        )
-        .await?;
-
-        for processValue in processValues.iter() {
-            *processId = processValue.processId.clone();
-            *processValueId = processValue.id.clone();
-            *filename = format!("{}/PATIENT<{}>_{}.json", filePath, piz, processValueId);
-
-            let dbProcessData = processes.iter().find(|p| p.id.eq(processId)).unwrap();
-
-            let assignedProcessId = match isTemplate {
-                true => None,
-                false => Some(dbProcessData.id.to_string()),
-            };
-
-            let processData = Process {
-                process_id: assignedProcessId,
-                process_name: dbProcessData.process_name.as_ref().unwrap().to_string(),
-                process_value_id: processValueId.to_string(),
-                created_at: dbProcessData.created_at,
-                forms: Vec::new(),
-            };
-
-            dataset.process = Some(processData);
-
-            let formlistExpression =
-                GetQueryExpression(&QueryType::QueryFormListResultData.to_string()).unwrap();
-            let formListResult = fetchDataAsync::<FormListResultData>(
-                &formlistExpression,
-                &[processId],
-                transaction,
-            )
-            .await?;
-
-            for formResult in formListResult.iter() {
-                let ref formId = formResult.form_id;
-
-                let params = format!(
-                    "{};*;{}:{}:{}",
-                    processValueId,
-                    formId,
-                    QueryType::QueryFormListResultData.to_string(),
-                    QueryType::QueryFieldListResultData.to_string(),
-                );
-
-                let ref expressions = vec![params];
-
-                let mut formRepository = Box::new(CoreDataRepository::default());
-                CreateFormFieldsByFormId(processes, expressions, &mut formRepository, transaction)
-                    .await?;
-
-                if let Ok(json) = formRepository.to_json(true) {
-                    let formsResult = serde_json::from_str::<Vec<Form>>(&json);
-                    if let Ok(forms) = formsResult.as_ref() {
-                        let foundFormOption = forms
-                            .iter()
-                            .find(|f| f.form_id.as_ref().unwrap().eq(formId));
-
-                        if let Some(foundForm) = foundFormOption {
-                            let assignedFormId = match isTemplate {
-                                true => None,
-                                false => foundForm.form_id.clone(),
-                            };
-                            let formData = FormData {
-                                form_id: assignedFormId,
-                                form_name: foundForm.form_name.clone(),
-                                form_label: foundForm.form_label.clone(),
-                                form_position: foundForm.form_position,
-                                form_fields: foundForm
-                                    .form_fields
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .map(|field| {
-                                        let newFieldValue = field.field_value.clone();
-                                        let assignedFieldId = match isTemplate {
-                                            true => None,
-                                            false => field.field_id.clone(),
-                                        };
-                                        let formField = FormField {
-                                            field_id: assignedFieldId,
-                                            field_name: field.field_name.clone(),
-                                            field_label: field.field_label.clone(),
-                                            field_type: field.field_type.clone(),
-                                            field_value: newFieldValue.clone(),
-                                            field_mandatory: field.field_mandatory.unwrap(),
-                                            field_order: field.field_order.unwrap(),
-                                            enum_options: field.enum_options.as_ref().map(
-                                                |options| {
-                                                    options
-                                                        .iter()
-                                                        .map(|opt| {
-                                                            let assignedOptionId = match isTemplate
-                                                            {
-                                                                true => None,
-                                                                false => opt.id.clone(),
-                                                            };
-                                                            EnumOption {
-                                                                id: assignedOptionId,
-                                                                option: opt.option.clone(),
-                                                                position: opt.position.unwrap(),
-                                                            }
-                                                        })
-                                                        .collect()
-                                                },
-                                            ),
-                                        };
-                                        formField
-                                    })
-                                    .collect(),
-                            };
-
-                            dataset.process.as_mut().unwrap().forms.push(formData);
-                        }
-                    }
+    if !form_value_results.is_empty() {
+        let form_value_result = form_value_results.first().unwrap();
+        if let Some(f) = form.as_mut() {
+            f.initial_created_at = if !form_value_result.id.is_empty() {
+                let ref value_id = form_value_result.id;
+                match
+                    get_initial_created_timestamp(
+                        &get_query_expression(
+                            QueryType::QueryInitialCreatedAtByFormValueIdResultData
+                        )?,
+                        value_id,
+                        transaction
+                    ).await
+                {
+                    Ok(ts) => ts,
+                    Err(_) => None,
                 }
-            }
-        }
-
-        *datasetResult += 1;
-        let serializedDataset = serde_json::to_string_pretty(&dataset).unwrap();
-        match std::fs::write(&filename, serializedDataset) {
-            Err(e) => {
-                let fmt = format!(
-                    "{:>6}. Export to file '{}' has failed - error: {}.",
-                    *datasetResult,
-                    &filename,
-                    &e.raw_os_error().unwrap().to_string()
-                );
-                Common::Logging::Logger::Log::Dump(
-                    "{}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&fmt],
-                );
-            }
-            Ok(_) => {
-                let fmt = format!(
-                    "{:>6}. Exported file '{}' successfully.",
-                    *datasetResult, &filename
-                );
-                Common::Logging::Logger::Log::Dump(
-                    "{}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Info,
-                    &[&fmt],
-                );
-            }
+            } else {
+                None
+            };
         }
     }
 
-    let resultData = Box::new(ResultData {
-        id: Uuid::default(),
-        result: datasetResult.to_string(),
+    Ok(form.map(|f| map_form_data(&f)))
+}
+
+async fn fetch_creator(
+    creator_id: &str,
+    transaction: &dyn Client
+) -> Result<Vec<DbState<DBUser>>, WeldsError> {
+    let query = get_query_expression(QueryType::QueryUserById)?;
+
+    let result = fetchDataAsync::<DBUser>(&query, &[&creator_id.to_string()], transaction).await?;
+    Ok(result)
+}
+
+async fn fetch_user_by_name(
+    username: &str,
+    transaction: &dyn Client
+) -> Result<Vec<DbState<DBUser>>, WeldsError> {
+    let query = get_query_expression(QueryType::QueryUserByName)?;
+
+    let result = fetchDataAsync::<DBUser>(&query, &[&username.to_string()], transaction).await?;
+    Ok(result)
+}
+
+async fn build_dataset(
+    patient: &DbState<DBPatient>,
+    user_id: &str,
+    transaction: &dyn Client
+) -> Result<Dataset, WeldsError> {
+    let creator = fetch_creator(&patient.created_by, transaction).await?;
+
+    let assigned_creator = if patient.created_by == *user_id {
+        None
+    } else {
+        creator.first().map(|creator| map_creator(creator, user_id))
+    };
+
+    Ok(Dataset {
+        id: patient.id.to_string(),
+        first_name: patient.first_name.clone().unwrap_or_default(),
+        last_name: patient.last_name.clone().unwrap_or_default(),
+        primary_hospital_id: patient.primary_hospital_id.clone().unwrap_or_default(),
+        sex: patient.sex.clone().unwrap_or_default(),
+        date_of_birth: patient.date_of_birth.map(|date| date.to_string()).unwrap_or_default(),
+        createdBy: assigned_creator,
+        process: None,
+    })
+}
+
+fn CreateMappedChildFieldData(
+    isTemplate: bool,
+    exportStarted: bool,
+    form_fields: &Option<Vec<Field>>
+) -> Vec<FormField> {
+    let result = form_fields.as_ref().map(|fields| {
+        fields
+            .iter()
+            .map(|field| {
+                let newFieldValue = field.field_value.clone();
+                let assignedFieldId = match isTemplate {
+                    true => None,
+                    false => field.field_id.clone(),
+                };
+                let formField = FormField {
+                    field_id: assignedFieldId,
+                    field_name: field.field_name.clone(),
+                    field_label: field.field_label.clone(),
+                    field_type: field.field_type.clone(),
+                    field_value: newFieldValue.clone(),
+                    field_order: field.field_order.unwrap(),
+                    active: field.active,
+                    child_forms: CreateRecursiveMappedChildFormData(
+                        isTemplate,
+                        exportStarted,
+                        &field.field_child_forms
+                    ),
+                    enum_options: field.enum_options.as_ref().map(|options| {
+                        options
+                            .iter()
+                            .map(|opt| {
+                                let assignedOptionId = match isTemplate {
+                                    true => None,
+                                    false => opt.id.clone(),
+                                };
+                                EnumOption {
+                                    id: assignedOptionId,
+                                    option: opt.option.clone(),
+                                    position: opt.position.unwrap(),
+                                    active: opt.active,
+                                }
+                            })
+                            .collect()
+                    }),
+                    field_options: field.field_options.as_ref().map(|options| {
+                        options
+                            .iter()
+                            .map(|opt| {
+                                let assignedOptionId = match isTemplate {
+                                    true => None,
+                                    false => opt.id.clone(),
+                                };
+                                FieldOption {
+                                    id: assignedOptionId,
+                                    option: opt.option.clone(),
+                                    value: match opt.value.as_ref() {
+                                        Some(v) => {
+                                            Some(OptionValues {
+                                                on: v.on.clone(),
+                                                off: v.off.clone(),
+                                            })
+                                        }
+                                        None => None,
+                                    },
+                                    active: opt.active,
+                                }
+                            })
+                            .collect()
+                    }),
+                    ..Default::default()
+                };
+                formField
+            })
+            .collect()
     });
 
-    repository.result = Some(resultData);
+    result.unwrap_or_default()
+}
 
-    Ok(*datasetResult)
+fn CreateRecursiveMappedChildFormData(
+    isTemplate: bool,
+    exportStarted: bool,
+    child_forms: &Option<Vec<Form>>
+) -> Option<Vec<FormData>> {
+    if child_forms.is_none() {
+        return None;
+    }
+
+    let result = child_forms.as_ref().map(|form| {
+        form.iter()
+            .map(|f| {
+                let assignedFormId = match isTemplate {
+                    true => None,
+                    false => f.form_id.clone(),
+                };
+
+                let childFormValueId = f.child_form_value_id.clone();
+                let exportStarted = match exportStarted {
+                    true => (false, None),
+                    false => (exportStarted, f.parent_form_value_id.clone()),
+                    // We only want to set the exportStarted flag for the first level of child forms, which is determined by the parent form's exportStarted value. Once we have processed the first level of child forms, we set exportStarted to false for any further nested child forms. This way, we can ensure that the exportStarted flag is only true for the first level of child forms and not for any deeper nested forms.
+                };
+
+                FormData {
+                    form_id: assignedFormId,
+                    form_name: f.form_name.clone(),
+                    form_label: f.form_label.clone(),
+                    form_position: f.form_position,
+                    active: f.active,
+                    parent_form_value_id: exportStarted.1,
+                    child_form_value_id: childFormValueId,
+                    initial_created_at: f.initial_created_at
+                        .as_ref()
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    form_fields: Some(
+                        CreateMappedChildFieldData(isTemplate, exportStarted.0, &f.form_fields)
+                    ),
+                }
+                // We create a new FormData instance for each child form, mapping the properties from the original Form. The form_id is set to None if we are creating a template, otherwise it retains the original form_id. The parent_form_value_id is set based on the exportStarted flag, ensuring that only the first level of child forms has this value set, while deeper nested forms will have it set to None. The child_form_value_id is retained from the original form. The form_fields are created by calling CreateMappedChildFieldData, which handles the mapping of fields and their nested child forms recursively.
+            })
+            .collect()
+    });
+    result
+}
+
+fn map_form_data(form: &Form) -> FormData {
+    FormData {
+        form_id: form.form_id.clone(),
+        form_name: form.form_name.clone(),
+        form_label: form.form_label.clone(),
+        form_position: form.form_position,
+        active: form.active,
+        parent_form_value_id: form.parent_form_value_id.clone(),
+        child_form_value_id: form.child_form_value_id.clone(),
+        initial_created_at: form.initial_created_at.as_ref().cloned().unwrap_or(Value::Null),
+        form_fields: Some(form.form_fields.as_ref().unwrap().iter().map(map_field).collect()),
+    }
+}
+
+fn map_field(field: &Field) -> FormField {
+    FormField {
+        field_id: field.field_id.clone(),
+        field_name: field.field_name.clone(),
+        field_label: field.field_label.clone(),
+        field_type: field.field_type.clone(),
+        field_value: field.field_value.clone(),
+        field_order: field.field_order.unwrap(),
+        active: field.active,
+        child_forms: CreateRecursiveMappedChildFormData(false, true, &field.field_child_forms),
+        enum_options: field.enum_options.as_ref().map(|opts| {
+            opts.iter()
+                .map(|o| EnumOption {
+                    id: o.id.clone(),
+                    option: o.option.clone(),
+                    position: o.position.unwrap(),
+                    active: o.active,
+                })
+                .collect()
+        }),
+        field_options: field.field_options.as_ref().map(|opts| {
+            opts.iter()
+                .map(|o| FieldOption {
+                    id: o.id.clone(),
+                    option: o.option.clone(),
+                    value: match o.value.as_ref() {
+                        Some(v) => {
+                            Some(OptionValues {
+                                on: v.on.clone(),
+                                off: v.off.clone(),
+                            })
+                        }
+                        None => None,
+                    },
+                    active: o.active,
+                })
+                .collect()
+        }),
+        ..Default::default()
+    }
+}
+
+fn map_creator(creator: &DbState<DBUser>, user_id: &str) -> Creator {
+    Creator {
+        id: creator.id.to_string(),
+        username: creator.username.clone().unwrap_or_default(),
+        first_name: creator.first_name.clone().unwrap_or_default(),
+        last_name: creator.last_name.clone().unwrap_or_default(),
+        api_key: creator.api_key.clone(),
+        created_by: user_id.to_string(),
+        created_at: creator.created_at,
+        changed_at: creator.changed_at,
+    }
+}
+
+async fn build_process(
+    pv: &ProcessValueIdByPatientIdResultData,
+    processes: &Vec<DbState<DBProcess>>,
+    transaction: &dyn Client
+) -> anyhow::Result<Process, WeldsError> {
+    let db_process = processes
+        .iter()
+        .find(|p| p.id == pv.processId)
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(
+                format!("Missing process definition for id '{}'", pv.processId)
+            )
+        })?;
+
+    let process = Process {
+        process_id: Some(db_process.id.to_string()),
+        process_name: db_process.process_name.clone(),
+        active: Some(db_process.active),
+        process_value_id: pv.id.clone(),
+        initial_created_at: if !pv.id.is_empty() {
+            let ref value_id = pv.id;
+            get_initial_created_timestamp(
+                &get_query_expression(QueryType::QueryInitialCreatedAtByProcessValueIdResultData)?,
+                value_id,
+                transaction
+            ).await?.unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        },
+        ..Default::default()
+    };
+
+    Ok(process)
+}
+
+fn write_dataset_file(filename: &str, dataset: &Dataset, count: u64) {
+    let json = match serde_json::to_string_pretty(dataset) {
+        Ok(json) => json,
+        Err(error) => {
+            log::error!("{:>6}. Failed to serialize '{}': {}", count, filename, error);
+            return;
+        }
+    };
+
+    match std::fs::write(filename, json) {
+        Ok(_) => log::info!("{:>6}. Exported '{}'", count, filename),
+        Err(e) => log::error!("{:>6}. Failed '{}': {}", count, filename, e),
+    }
+}
+
+pub(crate) async fn dataset_export(
+    username: &str,
+    expressions: &[String],
+    repository: &mut Box<ResultDataRepository>,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let (_, file_path) = expressions
+        .get(0)
+        .and_then(|e| e.split_once(":"))
+        .ok_or_else(|| WeldsError::InsertFailed("Invalid parameters".into()))?;
+
+    let user = fetch_user_by_name(username, transaction).await?;
+    let user_id = &user.first().ok_or_else(|| WeldsError::InsertFailed("No user found".into()))?.id;
+
+    let elements = CreateUserGroupIds(transaction).await?;
+    let patients = read_patient_table(CREATED_BY_COLUMN, &elements, transaction).await?;
+    let processes = read_process_table(transaction).await?;
+
+    let mut dataset_count = 0;
+    let recursion_pattern = create_recursive_pattern((RECURSIVE_VALUE, STEP_NEXT_RECURSIVE_VALUE));
+
+    for patient in patients {
+        let mut dataset = build_dataset(&patient, user_id, transaction).await?;
+
+        let process_values = fetch_process_values(&patient.id, transaction).await?;
+
+        for pv in process_values {
+            let process_data = build_process(&pv, &processes, transaction).await?;
+            dataset.process = Some(process_data);
+
+            let forms = fetch_forms(&pv.processId, transaction).await?;
+
+            for form_result in forms {
+                if
+                    let Some(form) = map_form(
+                        username,
+                        &recursion_pattern,
+                        &pv,
+                        &form_result,
+                        &processes,
+                        transaction
+                    ).await?
+                {
+                    dataset.process.as_mut().unwrap().forms.push(form);
+                }
+            }
+
+            let filename = format!(
+                "{}/PATIENT<{}>_{}.json",
+                file_path,
+                patient.primary_hospital_id.as_deref().unwrap_or("unknown"),
+                pv.id
+            );
+
+            dataset_count += 1;
+            write_dataset_file(&filename, &dataset, dataset_count);
+        }
+    }
+
+    repository.result = Some(
+        Box::new(ResultData {
+            id: Uuid::default(),
+            result: dataset_count.to_string(),
+        })
+    );
+
+    Ok(dataset_count)
 }

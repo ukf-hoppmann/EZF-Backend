@@ -1,0 +1,87 @@
+[
+  {
+    "process_id": "f20db850-32d8-463f-a808-e19623d5d959",
+    "process_name": "New Process",
+    "changed_at": "Thu Apr 23 2026 00:00:00 GMT+0200 (Mitteleuropäische Sommerzeit)",
+    "created_at": "Thu Apr 23 2026 00:00:00 GMT+0200 (Mitteleuropäische Sommerzeit)",
+    "current_step": 0,
+    "forms": [
+      {
+        "form_id": "781cbbb9-9195-4336-94c2-5a3f3ea089c7",
+        "form_label": "Recursive Template Form",
+        "form_name": "New Process|$|Recursive Template Form",
+        "form_position": 0,
+        "active": null,
+        "form_fields": [
+          {
+            "field_id": "07f4fa72-7769-43a6-b4e6-0eb173010a2a",
+            "field_label": "1a",
+            "field_name": "New Process|$|Recursive Template Form|$|1a",
+            "field_order": 0,
+            "field_type": "form",
+            "field_value": null,
+            "active": null,
+            "child_forms": [
+              {
+                "form_id": "edea7bc2-3114-4943-9e15-5a762725f590",
+                "form_label": "1a_child_form",
+                "form_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form",
+                "form_position": -1,
+                "active": null,
+                "form_fields": [
+                  {
+                    "field_id": "d45eb2bb-cd24-4ec8-8258-39e53ad41474",
+                    "field_label": "1b",
+                    "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|1b",
+                    "field_order": 0,
+                    "field_type": "str",
+                    "field_value": null,
+                    "active": null
+                  },
+                  {
+                    "field_id": "54655e28-7af5-47cf-bf70-d10c632fdd3b",
+                    "field_label": "2b",
+                    "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|2b",
+                    "field_order": 1,
+                    "field_type": "bool",
+                    "field_value": null,
+                    "active": null
+                  },
+                  {
+                    "field_id": "91615332-baf4-4222-9862-dcfda8aed3bb",
+                    "field_label": "3b",
+                    "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b",
+                    "field_order": 2,
+                    "field_type": "form",
+                    "field_value": null,
+                    "active": null,
+                    "child_forms": [
+                      {
+                        "form_id": "19c8bd70-9695-427f-ba61-9fc8d6abda46",
+                        "form_label": "3b_child_form",
+                        "form_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form",
+                        "form_position": -1,
+                        "active": null,
+                        "form_fields": [
+                          {
+                            "field_id": "25a22282-5fc9-480d-953a-b07d59b0e015",
+                            "field_label": "1c",
+                            "field_name": "New Process|$|Recursive Template Form|$|1a|$|1a_child_form|$|3b|$|3b_child_form|$|1c",
+                            "field_order": 0,
+                            "field_type": "date",
+                            "field_value": null,
+                            "active": null
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

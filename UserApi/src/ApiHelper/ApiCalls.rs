@@ -1,72 +1,92 @@
-/// Helper functions for API calls related to user, patient, process, and form management.
+/// API helper module for processing data operations and interactions with plugins and database.
 ///
-/// This module provides functions to interact with plugins and database operations,
-/// including loading datasets, templates, persisting users and patients, retrieving lists,
-/// and handling process and form data.
+/// This module provides functions to handle various data import/export operations, user management,
+/// patient data retrieval and persistence, process template management, and form operations.
 ///
 /// # Functions
 ///
-/// - `processDatasetLoader`: Loads a dataset for a user and returns an optional error.
-/// - `processProcessesTemplateLoader`: Loads a process template for a user and returns an optional error.
-/// - `processLoader`: Loads either a dataset or a template based on the `isTemplate` flag.
-/// - `processSystemtUser`: Persists a system user to the database.
-/// - `processInitUsergroupsConfiguration`: Initializes user group configuration in the database.
-/// - `processPersistUser`: Persists a user to the database, with support for system users.
-/// - `processGetTableCount`: Retrieves the row count for a specified table.
-/// - `processGetPatientList`: Retrieves a list of patients for a user.
-/// - `getProcessListByTemplate`: Retrieves a list of template processes.
-/// - `processGetTemplateProcess`: Retrieves a template process by its ID.
-/// - `processGetTemplateForm`: Retrieves a template form by process and form ID.
-/// - `processGetFormByFormId`: Retrieves a form by process value and form ID.
-/// - `processGetProcessById`: Retrieves a process by its value ID.
-/// - `processGetProcessListByPatientId`: Retrieves a list of processes for a patient ID.
-/// - `processGetViewByProcessIdRowCount`: Retrieves the row count for a view by process ID.
-/// - `processGetViewByProcessId`: Retrieves a view by process ID, returning a list of patients.
-/// - `processPersistProcessForm`: Persists a process form for a user, patient, and process.
-/// - `processPersistPatient`: Persists a patient for a user.
+/// ## Import/Export Operationss
+/// - `processImporter`: Routes dataset or template import requests to the appropriate processor
+/// - `processDatasetImporter`: Imports dataset with all related entities (patients, processes, forms, fields)
+/// - `processDatasetExporter`: Exports dataset to a specified file path with optional templating
+/// - `processProcessesTemplateImporter`: Imports process templates with their associated forms and fields
+/// - `processExporter`: Exports process data to a file (currently delegates to dataset exporter)
 ///
-/// # Errors
+/// ## User Management
+/// - `processSystemtUser`: Creates or updates a system user in the database
+/// - `processPersistUser`: Persists user data with system user flag and write operation types
 ///
-/// Many functions return `Result` or `Option<ErrorData>` to indicate possible errors during
-/// serialization, plugin application, or database operations.
+/// ## Patient Operations
+/// - `processGetPatientCount`: Retrieves the total count of patients, optionally filtered
+/// - `processGetPatientList`: Retrieves a list of all patients with optional filtering
+/// - `processPersistPatient`: Persists a patient entity (insert or update) to the database
 ///
-/// # Dependencies
+/// ## Process/Template Operations
+/// - `getProcessListByTemplate`: Retrieves all process templates from configured plugin
+/// - `processGetTemplateProcess`: Retrieves a specific process template by ID with associated forms
+/// - `processGetProcessById`: Retrieves a process instance by ID with form list
+/// - `processGetProcessListByPatientId`: Retrieves all processes associated with a patient
 ///
-/// Relies on entities, infrastructure, and use case modules for data structures and operations.
-/// Uses `serde_json` for serialization and `base64` for encoding data.
+/// ## Form Operations
+/// - `processGetTemplateForm`: Retrieves a template form with its fields and optional recursive pattern
+/// - `processGetFormByFormId`: Retrieves a form instance with fields by form ID
+/// - `processGetRecursiveFormByFormId`: Retrieves recursive forms (child forms) for a given form
+/// - `processPersistProcessForm`: Persists a form instance with all field values
+/// - `processPersistRecursiveProcessForm`: Persists a form with recursive child forms and values
+///
+/// ## Field Extensions
+/// - `processGetFieldExtension`: Retrieves field extensions (unique values/options) for dynamic field rendering
+///
+/// ## View/Reporting Operations
+/// - `processGetViewByProcessIdRowCount`: Gets the row count for a process view with optional filtering
+/// - `processGetViewByProcessId`: Retrieves patient data organized by process using pivot table structure
+///
+/// # Parameters
+/// - `username`: The authenticated user performing the operation
+/// - `userIdent`: User identifier for authorization and audit purposes
+/// - `dbData`: JSON data to be persisted or imported
+/// - `path`: File path for import/export operations
+/// - `template`: Boolean flag indicating template mode
+/// - `includeInactives`: Boolean flag to include inactive records
+/// - `recursion_pattern`: Pattern defining recursive form traversal
+/// - `query`: Optional query filter for result filtering
+///
+/// # Returns
+/// Most functions return `Result` types containing either success data or `ErrorData` with user and detailed messages.
 use anyhow::Result;
-use base64::{engine::general_purpose, Engine};
+use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
-use std::{io::ErrorKind, path::PathBuf};
+use std::path::PathBuf;
 use Entities::{
     Data::{
         ConfigMapper::findValue,
         Error::ErrorData,
+        FieldExtensions::FieldExtensions,
         FormCore::Form,
         PatientCore::PatientCore,
         PersistCore::PersistData,
         ProcessCore::Process,
         Result::ResultData,
-        ViewByProcessCore::{ViewByPatient, ViewByProcess},
+        ViewByProcessCore::{ ViewByPatient, ViewByProcess },
     },
     Interfaces::IData::IData,
 };
 use Infrastructure::{
     BuildOperationHandler,
-    Datasource::{KindOfDatabase, QueryType, WriteToDBType},
+    Datasource::{ KindOfDatabase, QueryType, WriteToDBType },
     MainSetup::MainConfigFactory,
 };
 use UseCases::Interfaces::IResponse::IResponse;
 
 fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertPatient.to_string(),
@@ -77,23 +97,34 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
             WriteToDBType::InsertForm.to_string(),
             WriteToDBType::InsertField.to_string(),
             WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFieldOption.to_string(),
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
+            WriteToDBType::InsertFormFormFields.to_string(),
+            WriteToDBType::UpdateFormFormFields.to_string(),
             WriteToDBType::InsertProcessValues.to_string(),
             WriteToDBType::UpdateProcessValues.to_string(),
             WriteToDBType::InsertFormValues.to_string(),
             WriteToDBType::UpdateFormValues.to_string(),
+            WriteToDBType::InsertFormFormValues.to_string(),
+            WriteToDBType::UpdateFormFormValues.to_string()
         );
 
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            username,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
                     let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
                     if result.is_err() {
-                        if let Ok(error) =
-                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        if
+                            let Ok(error) =
+                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                         {
                             return Some(error);
                         }
@@ -101,6 +132,11 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
                 }
             }
         }
+    } else {
+        return Some(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     result
@@ -108,27 +144,28 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
 
 fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetExporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
-        let params = format!(
-            "{};{}:{}",
-            username,
-            template,
-            path.to_string_lossy().to_string()
-        );
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
+        let params = format!("{};{}:{}", username, template, path.to_string_lossy().to_string());
 
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            username,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
                     let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
                     if result.is_err() {
-                        if let Ok(error) =
-                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        if
+                            let Ok(error) =
+                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                         {
                             return Some(error);
                         }
@@ -136,6 +173,11 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
                 }
             }
         }
+    } else {
+        return Some(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     result
@@ -143,32 +185,41 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
 
 fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
     let result = None;
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}",
+            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
             username,
             general_purpose::STANDARD.encode(dbData.to_string()),
             WriteToDBType::InsertProcess.to_string(),
             WriteToDBType::InsertForm.to_string(),
             WriteToDBType::InsertField.to_string(),
             WriteToDBType::InsertEnumOption.to_string(),
+            WriteToDBType::InsertFieldOption.to_string(),
             WriteToDBType::InsertFormField.to_string(),
             WriteToDBType::InsertProcessForms.to_string(),
+            WriteToDBType::InsertFormFormFields.to_string(),
+            WriteToDBType::UpdateFormFormFields.to_string()
         );
 
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(username, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            username,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
                     let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
                     if result.is_err() {
-                        if let Ok(error) =
-                            serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+                        if
+                            let Ok(error) =
+                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
                         {
                             return Some(error);
                         }
@@ -176,6 +227,11 @@ fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<Er
                 }
             }
         }
+    } else {
+        return Some(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     result
@@ -195,71 +251,52 @@ pub fn processExporter(username: &str, path: &PathBuf, template: bool) -> Option
 
 pub fn processSystemtUser(
     username: &str,
-    userAsJson: &str,
-) -> anyhow::Result<Box<dyn IResponse>, String> {
+    userAsJson: &str
+) -> Result<Box<dyn IResponse>, ErrorData> {
     let isSystemUser = true;
     processPersistUser(username, userAsJson, isSystemUser)
-}
-
-pub fn processInitUsergroupsConfiguration(
-    username: &str,
-) -> anyhow::Result<Box<dyn IResponse>, String> {
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::ProcessInitUserGroups.to_string(),
-        &format!(
-            "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            QueryType::QueryUserByName.to_string()
-        ),
-    );
-
-    let responseResult =
-        UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
-    let response = match responseResult {
-        Ok(response) => response,
-        Err(_) => {
-            return Err(format!(
-                "Database -> {}",
-                responseResult.err().unwrap().to_string()
-            ));
-        }
-    };
-
-    Ok(response)
 }
 
 pub(crate) fn processPersistUser(
     username: &str,
     userAsJson: &str,
-    isSystemUser: bool,
-) -> anyhow::Result<Box<dyn IResponse>, String> {
-    let mainConfig = MainConfigFactory::getConfig();
+    isSystemUser: bool
+) -> Result<Box<dyn IResponse>, ErrorData> {
+    let mainConfig = MainConfigFactory::get_config();
+    let database = KindOfDatabase::MolgenDB.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
         &format!(
             "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
+            database,
             format!(
                 "{};{}:{}:{}",
                 format!("{}|{}|{}", isSystemUser, mainConfig.systemuser, username),
                 general_purpose::STANDARD.encode(userAsJson),
                 WriteToDBType::InsertUser.to_string(),
-                WriteToDBType::UpdateUser.to_string(),
+                WriteToDBType::UpdateUser.to_string()
             )
-        ),
+        )
     );
 
-    let responseResult =
-        UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
-    let response = match responseResult {
-        Ok(response) => response,
-        Err(_) => {
-            return Err(format!(
-                "Database -> {}",
-                responseResult.err().unwrap().to_string()
-            ));
+    let responseResult = UseCases::ApplyPatientManager(
+        username,
+        &database,
+        None,
+        &protocol,
+        BuildOperationHandler
+    );
+
+    let response = (match responseResult {
+        Ok(response) => Ok(response),
+        Err(e) => {
+            let err = Err(Entities::Data::Error::ErrorData {
+                userMessage: format!("Database -> {}", e.to_string()),
+                detailedMessage: None,
+            });
+            err
         }
-    };
+    })?;
 
     if response.hasRepository() {
         if let Ok(json) = response.getRepository().to_json(true) {
@@ -267,7 +304,10 @@ pub(crate) fn processPersistUser(
             if conversion.is_err() {
                 let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
                 if conversion.is_ok() {
-                    return Err(format!("Database -> {}", conversion.unwrap().userMessage));
+                    return Err(Entities::Data::Error::ErrorData {
+                        userMessage: format!("Database -> {}", conversion.unwrap().userMessage),
+                        detailedMessage: None,
+                    });
                 }
             }
         }
@@ -276,33 +316,57 @@ pub(crate) fn processPersistUser(
     Ok(response)
 }
 
-pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> Result<u32> {
+pub(crate) fn processGetPatientCount(
+    userIdent: &str,
+    query: Option<&String>
+) -> Result<u32, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
     };
 
+    let database = KindOfDatabase::MolgenDB.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
         &format!(
             "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
+            database,
             format!(
                 "{};{}{}",
                 userIdent,
-                QueryType::QueryTableRowCountResultData.to_string(),
+                QueryType::QueryPatientRowCountResultData.to_string(),
                 filter
             )
-        ),
+        )
     );
 
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-    let responseResult =
-        UseCases::ApplyPatientManager(userIdent, None, &protocol, BuildOperationHandler);
+    let responseResult = UseCases::ApplyPatientManager(
+        userIdent,
+        &database,
+        None,
+        &protocol,
+        BuildOperationHandler
+    );
+
     if let Ok(response) = responseResult.as_ref() {
         if response.hasRepository() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let resultData = serde_json::from_str::<ResultData>(&json)?;
+                let resultData = (match serde_json::from_str::<ResultData>(&json) {
+                    Ok(resultData) => Ok(resultData),
+                    Err(e) => {
+                        let resultData = Err(Entities::Data::Error::ErrorData {
+                            userMessage: "Failed to parse patient row count result.".to_string(),
+                            detailedMessage: Some(e.to_string()),
+                        });
+                        resultData
+                    }
+                })?;
+
                 returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
             }
         }
@@ -313,35 +377,50 @@ pub(crate) fn processGetTableCount(userIdent: &str, query: Option<&String>) -> R
 
 pub(crate) fn processGetPatientList(
     userIdent: &str,
-    query: Option<&String>,
-) -> Result<Vec<PatientCore>> {
+    query: Option<&String>
+) -> Result<Vec<PatientCore>, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
     };
 
+    let database = KindOfDatabase::MolgenDB.to_string();
     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
         &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
         &format!(
             "{}|{}",
-            KindOfDatabase::MolgenDB.to_string(),
-            format!(
-                "{};{}{}",
-                userIdent,
-                QueryType::QueryPatientIdentifierListResultData.to_string(),
-                filter,
-            )
-        ),
+            database,
+            format!("{};{}{}", userIdent, QueryType::QueryPatientRowResultData.to_string(), filter)
+        )
     );
 
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-    let responseResult =
-        UseCases::ApplyPatientManager(userIdent, None, &protocol, BuildOperationHandler);
+    let responseResult = UseCases::ApplyPatientManager(
+        userIdent,
+        &database,
+        None,
+        &protocol,
+        BuildOperationHandler
+    );
     if let Ok(response) = responseResult.as_ref() {
         if response.hasRepository() {
             if let Ok(json) = response.getRepository().to_json(true) {
-                let patientsResult = serde_json::from_str::<Vec<PatientCore>>(&json)?;
-                returnValue = Ok(patientsResult);
+                let resultData = (match serde_json::from_str::<Vec<PatientCore>>(&json) {
+                    Ok(resultData) => Ok(resultData),
+                    Err(e) => {
+                        let resultData = Err(Entities::Data::Error::ErrorData {
+                            userMessage: "Failed to parse patient row count result.".to_string(),
+                            detailedMessage: Some(e.to_string()),
+                        });
+                        resultData
+                    }
+                })?;
+
+                returnValue = Ok(resultData);
             }
         }
     }
@@ -349,18 +428,28 @@ pub(crate) fn processGetPatientList(
     returnValue
 }
 
-pub(crate) fn getProcessListByTemplate(userIdent: &str) -> Result<Vec<Process>> {
-    let mut returnValue: Result<Vec<Process>> =
-        Err(std::io::Error::from(ErrorKind::NotFound).into());
+pub(crate) fn getProcessListByTemplate(
+    userIdent: &str,
+    includeInactives: bool
+) -> Result<Vec<Process>, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetTemplateProcessList.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
-        let params = "*".to_string();
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
+        let params = format!("*;{}", includeInactives);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -371,26 +460,44 @@ pub(crate) fn getProcessListByTemplate(userIdent: &str) -> Result<Vec<Process>> 
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
 }
 
-pub(crate) fn processGetTemplateProcess(userIdent: &str, processId: &str) -> Result<Process> {
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+pub(crate) fn processGetTemplateProcess(
+    userIdent: &str,
+    processId: &str,
+    includeInactives: bool
+) -> Result<Process, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "*;{}:{}",
+            "*;{}:{}:{}",
             processId,
-            QueryType::QueryFormListResultData.to_string(),
+            includeInactives,
+            QueryType::QueryFormListByProcessIdResultData.to_string()
         );
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -404,6 +511,11 @@ pub(crate) fn processGetTemplateProcess(userIdent: &str, processId: &str) -> Res
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -413,24 +525,37 @@ pub(crate) fn processGetTemplateForm(
     userIdent: &str,
     processId: &str,
     formId: &str,
-) -> Result<Form> {
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    includeInactives: bool,
+    recursion_pattern: &str
+) -> Result<Form, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "*;{};{}:{}:{}",
+            "{};{};*;{};{}:{}:{}:{}",
+            userIdent,
+            recursion_pattern,
             processId,
             formId,
-            QueryType::QueryFormListResultData.to_string(),
-            QueryType::QueryFieldListResultData.to_string(),
+            includeInactives,
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -444,6 +569,135 @@ pub(crate) fn processGetTemplateForm(
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetFieldExtension(
+    userIdent: &str,
+    form_id: &str,
+    field_id: &str,
+    option_names: &str,
+    form_value_id: Option<&String>
+) -> Result<FieldExtensions, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
+    let form_value_id_part = match form_value_id {
+        Some(id) => id,
+        None => &"*".to_string(),
+    };
+
+    let mainConfig = MainConfigFactory::get_config();
+    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFieldExtension.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
+        let params = format!(
+            "{};{};{};{};{}:{}",
+            userIdent,
+            form_id,
+            field_id,
+            option_names,
+            form_value_id_part,
+            QueryType::QueryUniqueValuesOptionResultData.to_string()
+        );
+
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
+
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let extensionResult = serde_json::from_str::<Vec<FieldExtensions>>(&json);
+                    if let Ok(extensions) = extensionResult.as_ref() {
+                        if !extensions.is_empty() {
+                            returnValue = Ok(extensions.first().unwrap().clone());
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
+    }
+
+    returnValue
+}
+
+pub(crate) fn processGetRecursiveFormByFormId(
+    userIdent: &str,
+    processValueId: &str,
+    formId: &str,
+    parentFormValueId: &str,
+    childFormValueId: &str,
+    includeInactives: bool,
+    recursion_pattern: &str
+) -> Result<Vec<Form>, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
+    let mainConfig = MainConfigFactory::get_config();
+    let function =
+        UseCases::Protocol::ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId.to_string();
+
+    let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
+        let params = format!(
+            "{};{};{};*;{}:{}:{}:{}:{}:{}",
+            userIdent,
+            recursion_pattern,
+            processValueId,
+            formId,
+            parentFormValueId,
+            childFormValueId,
+            includeInactives,
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string()
+        );
+
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
+        if let Ok(response) = response.as_ref() {
+            if response.hasRepository() {
+                if let Ok(json) = response.getRepository().to_json(true) {
+                    let formResult = serde_json::from_str::<Vec<Form>>(&json);
+                    if let Ok(forms) = formResult.as_ref() {
+                        if !forms.is_empty() {
+                            returnValue = Ok(forms.clone());
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -453,24 +707,37 @@ pub(crate) fn processGetFormByFormId(
     userIdent: &str,
     processValueId: &str,
     formId: &str,
-) -> Result<Form> {
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+    includeInactives: bool,
+    recursion_pattern: &str
+) -> Result<Form, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormFieldsByFormId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "{};*;{}:{}:{}",
+            "{};{};{};*;{}:{}:{}:{}",
+            userIdent,
+            recursion_pattern,
             processValueId,
             formId,
-            QueryType::QueryFormListResultData.to_string(),
-            QueryType::QueryFieldListResultData.to_string(),
+            includeInactives,
+            QueryType::QueryFormListByProcessIdResultData.to_string(),
+            QueryType::QueryFieldListResultData.to_string()
         );
 
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
@@ -483,26 +750,44 @@ pub(crate) fn processGetFormByFormId(
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
 }
 
-pub(crate) fn processGetProcessById(userIdent: &str, processValueId: &str) -> Result<Process> {
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
+pub(crate) fn processGetProcessById(
+    userIdent: &str,
+    processValueId: &str,
+    includeInactives: bool
+) -> Result<Process, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
-            "{};*:{}",
+            "{};*:{}:{}",
             processValueId,
-            QueryType::QueryFormListResultData.to_string(),
+            includeInactives,
+            QueryType::QueryFormListByProcessIdResultData.to_string()
         );
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -516,6 +801,11 @@ pub(crate) fn processGetProcessById(userIdent: &str, processValueId: &str) -> Re
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -523,19 +813,26 @@ pub(crate) fn processGetProcessById(userIdent: &str, processValueId: &str) -> Re
 
 pub(crate) fn processGetProcessListByPatientId(
     userIdent: &str,
-    patientId: &str,
-) -> Result<Vec<Process>> {
-    let mut returnValue: Result<Vec<Process>> =
-        Err(std::io::Error::from(ErrorKind::NotFound).into());
+    patientId: &str
+) -> Result<Vec<Process>, ErrorData> {
+    let mut returnValue: Result<Vec<Process>, ErrorData> = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Function not configured - contact system administrator please".to_string(),
+        detailedMessage: None,
+    });
 
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetProcessListByPatientId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = patientId;
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
@@ -547,6 +844,11 @@ pub(crate) fn processGetProcessListByPatientId(
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -554,38 +856,61 @@ pub(crate) fn processGetProcessListByPatientId(
 
 pub(crate) fn processGetViewByProcessIdRowCount(
     userIdent: &str,
-    query: Option<&String>,
-) -> Result<u32> {
+    query: Option<&String>
+) -> Result<u32, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
     };
 
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function =
         UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessIdRowCount.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{}{}",
             userIdent,
             QueryType::QueryProcessViewPivotTableCount.to_string(),
             filter
         );
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    let resultData = serde_json::from_str::<ResultData>(&json)?;
+                    let resultData = (match serde_json::from_str::<ResultData>(&json) {
+                        Ok(resultData) => Ok(resultData),
+                        Err(e) => {
+                            let resultData = Err(Entities::Data::Error::ErrorData {
+                                userMessage: "Failed to parse view row count result.".to_string(),
+                                detailedMessage: Some(e.to_string()),
+                            });
+                            resultData
+                        }
+                    })?;
+
                     returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -593,21 +918,23 @@ pub(crate) fn processGetViewByProcessIdRowCount(
 
 pub(crate) fn processGetViewByProcessId(
     userIdent: &str,
-    query: Option<&String>,
-) -> Result<Vec<ViewByPatient>> {
-    //) -> Result<Vec<ViewByProcess>> { GKO
+    query: Option<&String>
+) -> Result<Vec<ViewByPatient>, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Not found".to_string(),
+        detailedMessage: None,
+    });
+
     let filter = match query {
         Some(x) => format!(";{}", x),
         None => String::default(),
     };
 
-    let mut returnValue = Err(std::io::Error::from(ErrorKind::NotFound).into());
-
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     let function = UseCases::Protocol::ProcessTrackerFuncton::GetViewByProcessId.to_string();
 
     let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-    if let Some(pluginname) = pluginnameOption {
+    if let Some(plugin_name) = pluginnameOption.as_ref() {
         let params = format!(
             "{};{};{}{}",
             userIdent,
@@ -615,21 +942,35 @@ pub(crate) fn processGetViewByProcessId(
             QueryType::QueryProcessViewPivotTable.to_string(),
             filter
         );
-        let response =
-            UseCases::Plugin::Factory::ApplyPlugin(userIdent, pluginname, None, &function, &params);
+        let response = UseCases::Plugin::Factory::apply_plugin(
+            userIdent,
+            plugin_name,
+            None,
+            &function,
+            &params
+        );
 
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    let resultValue = serde_json::from_str::<Vec<ViewByProcess>>(&json);
-                    returnValue = match resultValue {
-                        Ok(value) => Ok(value.first().unwrap().patientsByProcess.clone()),
-                        //Ok(value) => Ok(value),  GKO
-                        Err(e) => Err(std::io::Error::new(ErrorKind::Other, e.to_string()).into()),
-                    };
+                    let resultValue = (match serde_json::from_str::<Vec<ViewByProcess>>(&json) {
+                        Ok(resultData) => Ok(resultData),
+                        Err(e) =>
+                            Err(Entities::Data::Error::ErrorData {
+                                userMessage: "Failed to parse view by process data.".to_string(),
+                                detailedMessage: Some(e.to_string()),
+                            }),
+                    })?;
+
+                    returnValue = Ok(resultValue.first().unwrap().patientsByProcess.clone());
                 }
             }
         }
+    } else {
+        returnValue = Err(Entities::Data::Error::ErrorData {
+            userMessage: "Function not configured - contact system administrator please".to_string(),
+            detailedMessage: Some(format!("Related function is '{}'", function)),
+        });
     }
 
     returnValue
@@ -641,16 +982,23 @@ pub(crate) fn processPersistProcessForm(
     processValueId: &str,
     patientId: &str,
     processId: &str,
-    form: Form,
-) -> anyhow::Result<PersistData, ErrorData> {
+    form: &Form
+) -> Result<PersistData, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Failed to persist process form.".to_string(),
+        detailedMessage: Some(
+            "An unknown error occurred while persisting the process form.".to_string()
+        ),
+    });
+
     if let Ok(formAsJson) = form.to_json() {
-        let mainConfig = MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::get_config();
         let function = UseCases::Protocol::ProcessTrackerFuncton::PersistProcessForm.to_string();
 
         let pluginnameOption = findValue(&function, &mainConfig.function_modules);
-        if let Some(pluginname) = pluginnameOption {
+        if let Some(plugin_name) = pluginnameOption.as_ref() {
             let params = format!(
-                "{};{};{};{};{};{}:{}:{}:{}:{}",
+                "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
                 username,
                 isNew,
                 processValueId,
@@ -661,50 +1009,135 @@ pub(crate) fn processPersistProcessForm(
                 WriteToDBType::UpdateProcessValues.to_string(),
                 WriteToDBType::InsertFormValues.to_string(),
                 WriteToDBType::UpdateFormValues.to_string(),
+                WriteToDBType::InsertFormFormValues.to_string(),
+                WriteToDBType::UpdateFormFormValues.to_string()
             );
-            let response = UseCases::Plugin::Factory::ApplyPlugin(
-                username, pluginname, None, &function, &params,
+            let response = UseCases::Plugin::Factory::apply_plugin(
+                username,
+                plugin_name,
+                None,
+                &function,
+                &params
             );
 
             if let Ok(response) = response.as_ref() {
                 if response.hasRepository() {
                     if let Ok(json) = response.getRepository().to_json(true) {
-                        let persistResult = serde_json::from_str::<PersistData>(&json);
-                        if let Ok(persistData) = persistResult {
-                            return Ok(persistData);
-                        } else {
-                            if persistResult.is_err() {
-                                return Err(Entities::Data::Error::ErrorData {
-                                    userMessage: "Failed to parse persisted data.".to_string(),
-                                    detailedMessage: Some(persistResult.err().unwrap().to_string()),
-                                });
-                            }
-                        }
+                        let resultValue = (match serde_json::from_str::<PersistData>(&json) {
+                            Ok(resultData) => Ok(resultData),
+                            Err(e) =>
+                                Err(Entities::Data::Error::ErrorData {
+                                    userMessage: "Failed to parse persisted process form data.".to_string(),
+                                    detailedMessage: Some(e.to_string()),
+                                }),
+                        })?;
+
+                        returnValue = Ok(resultValue);
                     }
                 }
             }
+        } else {
+            returnValue = Err(Entities::Data::Error::ErrorData {
+                userMessage: "Function not configured - contact system administrator please".to_string(),
+                detailedMessage: Some(format!("Related function is '{}'", function)),
+            });
         }
     }
 
-    Err(Entities::Data::Error::ErrorData {
+    returnValue
+}
+
+pub(crate) fn processPersistRecursiveProcessForm(
+    username: &str,
+    isNew: bool,
+    processValueId: &str,
+    patientId: &str,
+    processId: &str,
+    form: &Form
+) -> Result<PersistData, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
         userMessage: "Failed to persist process form.".to_string(),
         detailedMessage: Some(
-            "An unknown error occurred while persisting the process form.".to_string(),
+            "An unknown error occurred while persisting the process form.".to_string()
         ),
-    })
+    });
+
+    if let Ok(formAsJson) = form.to_json() {
+        let mainConfig = MainConfigFactory::get_config();
+        let function =
+            UseCases::Protocol::ProcessTrackerFuncton::PersistRecursiveProcessForm.to_string();
+
+        let pluginnameOption = findValue(&function, &mainConfig.function_modules);
+        if let Some(plugin_name) = pluginnameOption.as_ref() {
+            let params = format!(
+                "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
+                username,
+                isNew,
+                processValueId,
+                patientId,
+                processId,
+                general_purpose::STANDARD.encode(formAsJson),
+                WriteToDBType::InsertProcessValues.to_string(),
+                WriteToDBType::UpdateProcessValues.to_string(),
+                WriteToDBType::InsertFormValues.to_string(),
+                WriteToDBType::UpdateFormValues.to_string(),
+                WriteToDBType::InsertFormFormValues.to_string(),
+                WriteToDBType::UpdateFormFormValues.to_string()
+            );
+            let response = UseCases::Plugin::Factory::apply_plugin(
+                username,
+                plugin_name,
+                None,
+                &function,
+                &params
+            );
+
+            if let Ok(response) = response.as_ref() {
+                if response.hasRepository() {
+                    if let Ok(json) = response.getRepository().to_json(true) {
+                        let resultValue = (match serde_json::from_str::<PersistData>(&json) {
+                            Ok(resultData) => Ok(resultData),
+                            Err(e) =>
+                                Err(Entities::Data::Error::ErrorData {
+                                    userMessage: "Failed to parse persisted recursive process form data.".to_string(),
+                                    detailedMessage: Some(e.to_string()),
+                                }),
+                        })?;
+
+                        returnValue = Ok(resultValue);
+                    }
+                }
+            }
+        } else {
+            returnValue = Err(Entities::Data::Error::ErrorData {
+                userMessage: "Function not configured - contact system administrator please".to_string(),
+                detailedMessage: Some(format!("Related function is '{}'", function)),
+            });
+        }
+    }
+
+    returnValue
 }
 
 pub(crate) fn processPersistPatient(
     username: &str,
     isNew: bool,
-    patient: PatientCore,
-) -> anyhow::Result<PersistData, ErrorData> {
+    patient: PatientCore
+) -> Result<PersistData, ErrorData> {
+    let mut returnValue = Err(Entities::Data::Error::ErrorData {
+        userMessage: "Failed to persist patient.".to_string(),
+        detailedMessage: Some(
+            "An unknown error occurred while persisting the patient.".to_string()
+        ),
+    });
+
     if let Ok(patientAsJson) = patient.to_json() {
+        let database = KindOfDatabase::MolgenDB.to_string();
         let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
             &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
             &format!(
                 "{}|{}",
-                KindOfDatabase::MolgenDB.to_string(),
+                database,
                 format!(
                     "{};{};{}:{}:{}:{}:{}",
                     username,
@@ -713,36 +1146,35 @@ pub(crate) fn processPersistPatient(
                     WriteToDBType::InsertPatient.to_string(),
                     WriteToDBType::UpdatePatient.to_string(),
                     WriteToDBType::InsertPatientIdentifier.to_string(),
-                    WriteToDBType::UpdatePatientIdentifier.to_string(),
+                    WriteToDBType::UpdatePatientIdentifier.to_string()
                 )
-            ),
+            )
         );
 
-        let response =
-            UseCases::ApplyPatientManager(username, None, &protocol, BuildOperationHandler);
+        let response = UseCases::ApplyPatientManager(
+            username,
+            &database,
+            None,
+            &protocol,
+            BuildOperationHandler
+        );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {
                 if let Ok(json) = response.getRepository().to_json(true) {
-                    let persistResult = serde_json::from_str::<PersistData>(&json);
-                    if let Ok(persistData) = persistResult {
-                        return Ok(persistData);
-                    } else {
-                        if persistResult.is_err() {
-                            return Err(Entities::Data::Error::ErrorData {
-                                userMessage: "Failed to parse persisted data.".to_string(),
-                                detailedMessage: Some(persistResult.err().unwrap().to_string()),
-                            });
-                        }
-                    }
+                    let resultValue = (match serde_json::from_str::<PersistData>(&json) {
+                        Ok(resultData) => Ok(resultData),
+                        Err(e) =>
+                            Err(Entities::Data::Error::ErrorData {
+                                userMessage: "Failed to parse persisted recursive process form data.".to_string(),
+                                detailedMessage: Some(e.to_string()),
+                            }),
+                    })?;
+
+                    returnValue = Ok(resultValue);
                 }
             }
         }
     }
 
-    Err(Entities::Data::Error::ErrorData {
-        userMessage: "Failed to persist patient.".to_string(),
-        detailedMessage: Some(
-            "An unknown error occurred while persisting the patient.".to_string(),
-        ),
-    })
+    returnValue
 }

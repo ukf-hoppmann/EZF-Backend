@@ -71,7 +71,11 @@ run_and_check() {
 
 
 build_image() {
-    run_and_check docker build . -f Docker/dockerfile_${BUILD_ENV} -t ${IMAGE_NAME}:local
+    run_and_check docker build \
+    --platform linux/amd64 \
+    . \
+    -f Docker/dockerfile_${BUILD_ENV} \
+    -t ${IMAGE_NAME}:local
     return 0
 }
 

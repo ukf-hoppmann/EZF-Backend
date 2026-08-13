@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #TODO adapt BACKEND_VERSION
-BACKEND_VERSION=1.11.141
+BACKEND_VERSION="3.0.14"
 
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
@@ -36,13 +36,9 @@ fi
 rm -rf $DEPLOYMENT_DIR
 
 $BASE_DIR/set_enviro.sh $BACKEND_VERSION $LOGIN_REQUIRED $DOCKERIZATION $SWAGGER
+$BASE_DIR/02-ezf-backend.sh init
 $BASE_DIR/make.sh build
 $BASE_DIR/make.sh build --release
-
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-echo "++               Initializing usergroups...            ++"
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-cargo run --release -q -- -g    # create initial user groups from database
 
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 #echo "++               Creating system user...               ++"

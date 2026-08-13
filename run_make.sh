@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #TODO adapt BACKEND_VERSION
-BACKEND_VERSION=1.11.141
+BACKEND_VERSION="3.0.14"
 
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
@@ -10,7 +10,7 @@ BASE_DIR=${EZFBACKEND_HOME}
 DEPLOYMENT_DIR=$BASE_DIR/deployment
 
 #TODO adapt LOGIN_REQUIRED
-LOGIN_REQUIRED_ENV=${EZFBACKEND_LOGIN_REQUIRED}
+#LOGIN_REQUIRED_ENV=${EZFBACKEND_LOGIN_REQUIRED}
 LOGIN_REQUIRED=login_required
 
 #TODO adapt DOCKERIZATION
@@ -21,9 +21,9 @@ DOCKERIZATION=docker
 SWAGGER_ENV=${EZFBACKEND_SWAGGERUI}
 SWAGGER=swagger
 
-if [[ $LOGIN_REQUIRED_ENV == 0 ]]; then
-    LOGIN_REQUIRED=no_login_required
-fi
+# if [[ $LOGIN_REQUIRED_ENV == 0 ]]; then
+#     LOGIN_REQUIRED=no_login_required
+# fi
 
 if [[ $DOCKERIZATION_ENV == 0 ]]; then
     DOCKERIZATION=without_docker
@@ -36,6 +36,7 @@ fi
 rm -rf $DEPLOYMENT_DIR
 
 $BASE_DIR/set_enviro.sh $BACKEND_VERSION $LOGIN_REQUIRED $DOCKERIZATION $SWAGGER
+$BASE_DIR/02-ezf-backend.sh init
 $BASE_DIR/make.sh build --release
 
 rm -rf $BASE_DIR/target/debug
@@ -43,11 +44,6 @@ rm -rf $BASE_DIR/target/release/deps
 rm -rf $BASE_DIR/target/release/build
 rm -rf $BASE_DIR/target/release/examples
 rm -rf $BASE_DIR/target/release/incremental
-
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-echo "++               Initializing usergroups...            ++"
-echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-cargo run --release -q -- -g    # create initial user groups from database
 
 #echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 #echo "++               Creating system user...               ++"

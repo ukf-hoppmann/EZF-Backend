@@ -1,254 +1,115 @@
-/// `UserAuthManager` is responsible for decoding and validating JWT tokens within the authentication flow.
+/// UserAuthManager is responsible for decoding and validating JWT tokens.
 ///
-/// # Safety
-///
-/// This struct is marked as `Send` and `Sync` via unsafe implementations, allowing it to be safely shared and sent across threads.
-///
-/// # Trait Implementations
-///
-/// Implements the `IDynamic` trait, providing dynamic casting capabilities for plugin management.
-///
-/// # Methods
-///
-/// ## `decoder`
-///
-/// Decodes and validates a JWT token. It extracts the signature, parses the token header, and validates claims such as audience and key identifiers.
-/// Supports RSA-based JWTs and integrates with JWK sets for key discovery.
-///
-/// - `jwt`: The JWT token as a string.
-/// - `audienceId`: The expected audience claim.
-/// - `publickey`: The public key in PEM format for signature verification.
-///
-/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
-///
-/// ## `validator`
-///
-/// Validates the JWT token using the provided audience, signature, and public key.
-///
-/// - `token`: The JWT token as a string.
-/// - `audienceId`: The expected audience claim.
-/// - `signature`: The extracted signature from the token.
-/// - `publickey`: The public key in PEM format for signature verification.
-///
-/// Returns a `Result` containing the decoded token data as a `HashMap` or a `jsonwebtoken::errors::ErrorKind` on failure.
-///
-/// # Error Handling
-///
-/// Errors during decoding, validation, or key extraction are mapped to custom error kinds from the `jsonwebtoken` crate.
-///
-/// # Logging
-///
-/// Uses the application's logging system to output debug and error information during the validation process.
+/// Security notes:
+/// - The token algorithm is pinned to RS256 and is not taken from the token header.
+/// - The token signature is validated using the configured RSA public key.
+/// - `exp` and `nbf` are validated.
+/// - Audience validation is enabled when a client id is provided.
+/// - Issuer validation is available through `decoder_with_issuer`.
 use crate::Interfaces::IDynamic::IDynamic;
-use base64::{ engine::general_purpose::{ self }, Engine as _ };
 use jsonwebtoken::{
     decode,
     decode_header,
     errors::ErrorKind,
-    jwk::{ AlgorithmParameters, JwkSet },
+    Algorithm,
     DecodingKey,
     TokenData,
     Validation,
 };
-use serde_json::{ json, Value };
-use std::{ any::Any, collections::HashMap };
+use serde_json::Value;
+use std::{any::Any, collections::HashMap};
 
 #[derive(Default)]
 pub struct UserAuthManager {}
 
 /*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for UserAuthManager {}
-unsafe impl Sync for UserAuthManager {}
-
-/*
  * This implementation is used to implement the IDynamic trait
  */
 impl IDynamic for UserAuthManager {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 }
 
-/// `UserAuthManager` provides functionality for decoding and validating JWT tokens
-/// within the authentication flow. It extracts and verifies the JWT signature,
-/// parses token headers, and validates claims such as audience and key identifiers.
-/// The manager supports RSA-based JWTs and integrates with JWK sets for key discovery.
-/// Errors during decoding, validation, or key extraction are mapped to custom error kinds.
 impl UserAuthManager {
+    /// Backwards-compatible JWT decoder.
+    ///
+    /// Prefer `decoder_with_issuer` when the expected issuer is known.
     pub fn decoder(
         jwt: &str,
-        audienceId: &str,
-        publickey: &str
+        clientid: &str,
+        publickey: &str,
     ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
-        let splitter = jwt.split_once('=');
-        let mut signature = None;
-        if splitter.is_some() {
-            let TOKEN = splitter.unwrap().1;
-            match decode_header(TOKEN) {
-                Ok(_header) => {
-                    // Die Signatur ist im dritten Teil des Tokens
-                    let parts: Vec<&str> = jwt.split('.').collect();
-                    if parts.len() == 3 {
-                        let signature_b64 = parts[2];
-                        // Base64 decode der Signatur
-                        match general_purpose::URL_SAFE_NO_PAD.decode(signature_b64) {
-                            Ok(signature_bytes) => {
-                                // Optional: Signatur in hex anzeigen
-                                let signature_hex_str: String = signature_bytes
-                                    .iter()
-                                    .map(|byte| format!("{:02x}", byte))
-                                    .collect();
-                                signature = Some(signature_hex_str);
-                            }
-                            Err(e) => {
-                                return Err(ErrorKind::Base64(e));
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    return Err(e.into_kind());
-                }
-            }
+        Self::decoder_internal(jwt, clientid, publickey, None)
+    }
 
-            return UserAuthManager::validator(TOKEN, audienceId, signature.as_ref(), publickey);
+    /// JWT decoder with issuer validation.
+    pub fn decoder_with_issuer(
+        jwt: &str,
+        clientid: &str,
+        publickey: &str,
+        issuer: &str,
+    ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
+        Self::decoder_internal(jwt, clientid, publickey, Some(issuer))
+    }
+
+    fn decoder_internal(
+        jwt: &str,
+        clientid: &str,
+        publickey: &str,
+        issuer: Option<&str>,
+    ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
+        let header = decode_header(jwt).map_err(|e| e.into_kind())?;
+
+        if header.alg != Algorithm::RS256 {
+            return Err(ErrorKind::InvalidAlgorithm);
         }
 
-        Err(ErrorKind::InvalidToken)
-    }
-
-    fn validator(
-        token: &str,
-        audienceId: &str,
-        signature: Option<&String>,
-        publickey: &str
-    ) -> Result<TokenData<HashMap<String, Value>>, ErrorKind> {
-        crate::Logging::Logger::Log::Dump(
-            "JWT signature: {}",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&format!("\x1b[34m{}\x1b[0m", signature.unwrap())]
-        );
-
-        let header = match decode_header(token) {
-            Ok(hdr) => hdr,
-            Err(e) => {
-                return Err(e.into_kind());
-            }
-        };
-
-        let Some(kid) = header.kid else {
+        if header.kid.is_none() {
             return Err(ErrorKind::InvalidKeyFormat);
-        };
+        }
 
-        let Some(x5t) = header.x5t else {
-            return Err(ErrorKind::InvalidKeyFormat);
-        };
+        let mut validation = Validation::new(Algorithm::RS256);
+        validation.validate_exp = true;
+        validation.validate_nbf = true;
 
-        let jwks: JwkSet = match
-            serde_json::from_value(
-                json!({
-            "keys": [{ "kty": "RSA", "alg": "RS256", "kid": kid, "e" : "AQAB", "n" : x5t}]
+        if !clientid.trim().is_empty() {
+            validation.set_audience(&[clientid]);
+        }
+
+        if let Some(issuer) = issuer.filter(|value| !value.trim().is_empty()) {
+            validation.set_issuer(&[issuer]);
+        }
+
+        let pem = normalize_rsa_public_key(publickey);
+        let decoding_key = DecodingKey::from_rsa_pem(pem.as_bytes())
+            .map_err(|e| e.into_kind())?;
+
+        decode::<HashMap<String, Value>>(jwt, &decoding_key, &validation).map_err(|e| {
+            crate::Logging::Logger::Log::Dump(
+                "Error validating JWT: {}",
+                crate::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&format!("\x1b[31m{}\x1b[0m", e)],
+            );
+            e.into_kind()
         })
-            )
-        {
-            Ok(jwks) => jwks,
-            Err(e) => {
-                crate::Logging::Logger::Log::Dump(
-                    "Error parsing JWK set: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&format!("\x1b[31m{}\x1b[0m", e)]
-                );
-                return Err(ErrorKind::InvalidAlgorithm);
-            }
-        };
-
-        let Some(jwk) = jwks.find(&kid) else {
-            return Err(ErrorKind::ExpiredSignature);
-        };
-
-        let mut validation = Validation::new(header.alg);
-        validation.set_audience(&[audienceId]);
-        validation.validate_exp = false;
-
-        let pem = format!("-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----", publickey);
-
-        let token_data;
-        let decodingkey = DecodingKey::from_rsa_pem(pem.as_bytes()).map_err(|e| e.into_kind())?;
-        let _ = match
-            decode::<HashMap<String, serde_json::Value>>(token, &decodingkey, &validation)
-        {
-            Ok(data) => {
-                token_data = data;
-                crate::Logging::Logger::Log::Dump(
-                    "Token data result: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Debug,
-                    &[&format!("{:?}", token_data)]
-                );
-                token_data
-            }
-            Err(e) => {
-                crate::Logging::Logger::Log::Dump(
-                    "Error decoding JWT: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&format!("\x1b[31m{}\x1b[0m", e)]
-                );
-                return Err(e.into_kind());
-            }
-        };
-
-        //        if decode::<HashMap<String, serde_json::Value>>(token, &decodingkey, &validation).is_ok() {
-        let decoding_key_result = match &jwk.algorithm {
-            AlgorithmParameters::RSA(rsa) => DecodingKey::from_rsa_components(&rsa.n, &rsa.e),
-            _ => unreachable!("algorithm should be a RSA"),
-        };
-
-        let decoding_key = match decoding_key_result {
-            Ok(key) => key,
-            Err(e) => {
-                crate::Logging::Logger::Log::Dump(
-                    "Error creating decoding key: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&format!("\x1b[31m{}\x1b[0m", e)]
-                );
-                return Err(e.into_kind());
-            }
-        };
-
-        //        if let Ok(decoding_key) = decoding_key_result {
-        validation.insecure_disable_signature_validation();
-
-        let parsedToken = match
-            decode::<HashMap<String, serde_json::Value>>(token, &decoding_key, &validation)
-        {
-            Ok(data) => data,
-            Err(e) => {
-                crate::Logging::Logger::Log::Dump(
-                    "Error validating JWT: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&format!("\x1b[31m{}\x1b[0m", e)]
-                );
-                return Err(e.into_kind());
-            }
-        };
-
-        Ok(parsedToken)
     }
+}
+
+fn normalize_rsa_public_key(publickey: &str) -> String {
+    let trimmed = publickey.trim();
+
+    if trimmed.contains("-----BEGIN PUBLIC KEY-----") {
+        return trimmed.to_string();
+    }
+
+    format!(
+        "-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----",
+        trimmed,
+    )
 }

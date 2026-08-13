@@ -9,7 +9,7 @@ extern crate serde;
 extern crate serde_derive;
 extern crate serde_json;
 
-use crate::InternalData::{Clinical::Stammdaten, Scheme::MetaData};
+use crate::InternalData::{ Clinical::Stammdaten, Scheme::MetaData };
 use anyhow::Result;
 use chrono::NaiveDateTime;
 use log::LevelFilter;
@@ -29,13 +29,13 @@ pub fn get_piz_list(
     connectionResult: &mut MysqlClient,
     limitation: u16,
     timestampfileResult: &anyhow::Result<String, ()>,
-    calculatedTimestamp: NaiveDateTime,
+    calculatedTimestamp: NaiveDateTime
 ) -> Result<Vec<String>, String> {
     Log::Dump(
         "Begin function {}",
         Common::Logging::LogConstants::LOGGERDEF,
         LevelFilter::Debug,
-        &["get_piz_list"],
+        &["get_piz_list"]
     );
 
     let mut vector: Vec<String> = Vec::new();
@@ -45,15 +45,14 @@ pub fn get_piz_list(
         connectionResult,
         limitation,
         timestampfileResult,
-        calculatedTimestamp,
+        calculatedTimestamp
     );
     let result = pizlist_result.is_ok();
 
     if result {
         vector = pizlist_result
             .unwrap()
-            .pizlist
-            .into_iter()
+            .pizlist.into_iter()
             .map(|item| item.unwrap())
             .collect::<Vec<String>>();
 
@@ -61,9 +60,9 @@ pub fn get_piz_list(
             "Read patient id of {} patient(s).",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Info,
-            &[vector.len().to_string().as_str()],
+            &[vector.len().to_string().as_str()]
         );
-    //                , HelperFunctions::iterable_to_str(vector.iter()).as_str()]);
+        //                , HelperFunctions::iterable_to_str(vector.iter()).as_str()]);
     } else {
         error = pizlist_result.as_ref().err().unwrap().to_string();
     }
@@ -72,7 +71,7 @@ pub fn get_piz_list(
         "End function {}",
         Common::Logging::LogConstants::LOGGERDEF,
         LevelFilter::Debug,
-        &["get_piz_list"],
+        &["get_piz_list"]
     );
 
     if result {
@@ -91,7 +90,7 @@ pub fn get_piz_list(
 pub fn get_meta_data(
     connectionResult: &mut MysqlClient,
     limitation: u16,
-    timestampfileResult: &anyhow::Result<String, ()>,
+    timestampfileResult: &anyhow::Result<String, ()>
 ) -> Result<String, String> {
     let metadata = MetaData::load_meta_data(connectionResult, limitation, timestampfileResult);
     if metadata.is_ok() {
@@ -280,7 +279,7 @@ impl DataPerPatient {
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["validate_data"],
+            &["validate_data"]
         );
 
         let validationtext: &str;
@@ -311,14 +310,14 @@ impl DataPerPatient {
                 "Data validation for id ({}) {}.",
                 Common::Logging::LogConstants::LOGGERDEF,
                 levelfilter,
-                &[piz.unwrap().as_str(), validationtext],
+                &[piz.unwrap().as_str(), validationtext]
             );
         } else {
             Log::Dump(
                 "Data validation {}.",
                 Common::Logging::LogConstants::LOGGERDEF,
                 levelfilter,
-                &[validationtext],
+                &[validationtext]
             );
         }
 
@@ -326,7 +325,7 @@ impl DataPerPatient {
             "End function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["validate_data"],
+            &["validate_data"]
         );
 
         if validationresult {
@@ -437,7 +436,7 @@ pub mod JsonSchemaFactory {
     use crate::InternalData::DataSchemes;
     use log::LevelFilter;
     use serde_json::Value;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{ Mutex, OnceLock };
     use Common::Logging::Logger::Log;
 
     struct SingletonReader {
@@ -475,7 +474,7 @@ pub mod JsonSchemaFactory {
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["init_json_schema"],
+            &["init_json_schema"]
         );
 
         let resourcefile = DataSchemes::ClinicalDataAsset::get(DataSchemes::CLINICALDATA).unwrap();
@@ -488,7 +487,7 @@ pub mod JsonSchemaFactory {
                 "End function {} with return {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Debug,
-                &["init_json_schema", "Schema as value"],
+                &["init_json_schema", "Schema as value"]
             );
             return Ok(singelton_for_schema);
         } else {
@@ -496,7 +495,7 @@ pub mod JsonSchemaFactory {
                 "Failed function {}",
                 Common::Logging::LogConstants::LOGGERDEF,
                 LevelFilter::Error,
-                &["init_json_schema"],
+                &["init_json_schema"]
             );
             return Err("Failed to initialize json schema".to_string());
         }

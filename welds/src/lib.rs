@@ -175,7 +175,7 @@ pub mod migrations;
 pub use welds_connections as connections;
 
 /// Re-export welds_connections
-pub use welds_connections::{Client, Row, Syntax, TransactStart};
+pub use welds_connections::{ Client, Row, Syntax, TransactStart };
 
 /// Re-export the Macro used to make models
 pub use welds_macros::WeldsModel;

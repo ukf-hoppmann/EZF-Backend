@@ -1,328 +1,488 @@
-/// Retrieves and processes patient data associated with a specific process ID, applying optional filtering and caching mechanisms.
+/// Retrieves and processes patient view data for a given process ID, applying filters, user group permissions,
+/// and mapping the results into the appropriate view models for further use.
 ///
-/// # Parameters
-/// - `INSTANCE`: (Feature-dependent) A static or provided instance of `OnceLock<SingletonReader<AggregatedPatientsResultData>>` used for caching.
-/// - `expressions`: A vector of strings containing query parameters:
-///     - User identifier
-///     - SQL expression for pivot columns
-///     - SQL expression for the main table
-///     - Optional filter URI
-/// - `repository`: A mutable reference to a boxed `CoreDataRepository` where the resulting data will be stored.
-/// - `connector`: A reference to a database client implementing the `Client` trait.
+/// # Arguments
+/// * `INSTANCE` - A static reference to the cache instance for patient rows (enabled with `support_cache` feature).
+/// * `expressions` - A slice of strings containing the request parameters (user, pivot columns key, table key, filter URI).
+/// * `repository` - Mutable reference to the core data repository where the result will be stored.
+/// * `connector` - Reference to the database client for executing queries.
 ///
 /// # Returns
-/// - `Ok(())` if the operation is successful and data is stored in the repository.
-/// - `Err(WeldsError)` if any error occurs during the process, such as missing process ID, SQL errors, or data parsing issues.
+/// * `Ok(())` if the operation is successful and data is pushed to the repository.
+/// * `Err(WeldsError)` if any step fails, such as missing parameters, failed queries, or no data found.
 ///
-/// # Behavior
-/// 1. Parses the input expressions to extract user, SQL queries, and filter information.
-/// 2. Handles user group support and reorganizes user groups if enabled.
-/// 3. Applies filter management and attempts to retrieve cached data if available.
-/// 4. If no cache is found, fetches pivot columns and patient data from the database.
-/// 5. Processes and transforms the patient data, including parsing fields and identifiers.
-/// 6. Organizes the data into forms and fields, sorts them, and stores the result in the repository.
-/// 7. Returns an error if no data is found or if any step fails.
-///
-/// # Features
-/// - Supports optional caching and filtering based on compile-time features.
-/// - Handles user group logic and dynamic SQL query formatting.
-/// - Robust error handling and data transformation.
+/// # Workflow
+/// 1. Parses request parameters from the input expressions.
+/// 2. Builds the request context, including user group IDs and process ID extraction.
+/// 3. Loads patient data, using cache if available, otherwise querying the database.
+/// 4. Loads patient identifiers in batch for all found patients.
+/// 5. Maps the raw patient and identifier data into the `ViewByProcess` model.
+/// 6. Pushes the result into the repository.
 ///
 /// # Errors
-/// - Returns `WeldsError::Other` for various data and parsing errors.
-/// - Returns `WeldsError::RowNowFound` if no relevant data is found.
+/// Returns `WeldsError` in cases such as:
+/// - Missing or malformed input expressions.
+/// - No patients found for the given process/filter.
+/// - Database query failures.
+/// - Missing required query expressions.
+///
+/// # Features
+/// - Supports optional caching of patient data if the `support_cache` feature is enabled.
+/// - Handles user group permissions if enabled in the main configuration.
+///
+/// # Related Types
+/// - `ComplexPatientRow`: Represents a raw patient row from the database.
+/// - `ViewByProcess`: Aggregated view model for patients by process.
+/// - `CoreDataRepository`: Repository for storing the result.
+/// - `Client`: Trait for database connectivity.
 ///
 /// # Example
 /// ```ignore
-/// let result = GetViewProcessValuesByProcessId(&INSTANCE, &expressions, &mut repository, &connector).await;
+/// let result = GetViewProcessValuesByProcessId(
+///     &INSTANCE,
+///     &expressions,
+///     &mut repository,
+///     &connector
+/// ).await;
 /// ```
+use crate::DataAccess::SqlAssets::get_query_expression;
+use crate::Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader;
+use crate::Transformation::Query::STATIC_COLUMN_LABEL;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedViewFilterManager::{
-        ViewCacheFactory::{
-            createFilterManager, getCachedData, getTableFilterResults, SingletonReader,
-        },
-        STATIC_COLUMN_LABEL,
+    Filtering::CachedFilterManager::raw_cache_factory::{
+        create_filter_manager,
+        get_cached_data,
+        get_table_filter_raw_results,
     },
     InternalData::Scheme::{
         PatientIdentifierListResultData,
-        ProcessViewModels::{
-            stripslashes, AggregatedPatientsResultData, AggregatedPivotColumns, FieldValue,
-            PatientRow,
-        },
+        ProcessViewModels::{ AggregatedPivotColumns, ComplexPatientRow, FieldValue },
     },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Common::Net::get_url_query_value_by_key;
+use Infrastructure::Datasource::QueryType;
+use anyhow::anyhow;
 use dyn_fmt::AsStrFormatExt;
+use function_name::named;
 use ordermap::OrderMap;
+use std::collections::{ BTreeMap, BTreeSet };
 use std::sync::OnceLock;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::{
-    Database::{FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey},
-    Helper::Functions::to_static_str,
-    Net::getUrlQueryValueByKey,
+    Database::{ FilterTableKey, MsSqlWorker::fetchDataAsync, UriQueryKey },
+    Helper::Functions::stripslashes,
 };
 use Entities::{
     Data::{
         FieldCore::Field,
-        PatientCore::{Identifier, PatientCore, Sex},
+        PatientCore::{ Identifier, PatientCore, Sex },
+        ViewByProcessCore::{ ViewByForm, ViewByPatient, ViewByProcess },
     },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::Datasource::QueryType;
 
+type FormKey = String;
+type FormPosition = String;
+type FormBucket = (FormPosition, Vec<Field>);
+type IdentifierMap = BTreeMap<String, Vec<Identifier>>;
+
+#[derive(Debug)]
+struct RequestParams {
+    user: String,
+    sql_pivot_columns_expression: String,
+    sql_table_expression: String,
+    filter_uri: String,
+}
+
+#[derive(Debug)]
+struct RequestContext {
+    user: String,
+    filter_uri: String,
+    process_id: String,
+    user_group_ids: String,
+    sql_pivot_columns_expression: String,
+    sql_table_expression: String,
+}
+
+#[named]
 pub(crate) async fn GetViewProcessValuesByProcessId(
-    #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
-        SingletonReader<AggregatedPatientsResultData>,
-    >,
-    expressions: &Vec<String>,
-    repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
+    #[cfg(
+        feature = "support_cache"
+    )] INSTANCE: &'static OnceLock<SingletonRawReader<ComplexPatientRow>>,
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
 ) -> anyhow::Result<(), WeldsError> {
-    let mut runFilters = false;
     #[cfg(feature = "no_cache_support")]
-    static INSTANCE: OnceLock<SingletonReader<AggregatedPatientsResultData>> = OnceLock::new();
+    static INSTANCE: OnceLock<SingletonRawReader<ComplexPatientRow>> = OnceLock::new();
 
-    let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref user = options.iter().nth(0).unwrap().to_string();
-    let ref sqlPivotColumnsExpression =
-        GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let ref sqlTableExpression =
-        GetQueryExpression(*options.iter().nth(2).as_ref().unwrap()).unwrap();
-    let filter = options.into_iter().nth(3);
+    let params = parse_request_params(expressions)?;
+    let ctx = build_request_context(params, connector).await?;
 
-    let usergroupSupport =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
-
-    if usergroupSupport {
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    let patients = load_patients(&INSTANCE, &ctx, function_name!(), connector).await?;
+    if patients.is_empty() {
+        return Err(
+            WeldsError::InsertFailed(
+                "No patients found for the given process and filter.".to_string()
+            )
+        );
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, user, connector).await?;
-    let ref systemuser = Infrastructure::MainSetup::MainConfigFactory::getConfig().systemuser;
 
-    let filterUri = match filter {
-        Some(uri) => to_static_str(uri.to_string()),
-        None => "",
+    let identifier_map = load_identifiers_batch(&patients, connector).await?;
+    let view_by_process = map_view_by_process(&patients, &identifier_map);
+
+    if view_by_process.patientsByProcess.is_empty() {
+        return Err(
+            WeldsError::InsertFailed(
+                "No patients found after mapping for the given process and filter.".to_string()
+            )
+        );
+    }
+
+    repository.molgenDbData.push(Box::new(view_by_process));
+    Ok(())
+}
+
+fn parse_request_params(expressions: &[String]) -> anyhow::Result<RequestParams, WeldsError> {
+    let raw = expressions
+        .first()
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing expressions input.")))?;
+
+    let options: Vec<&str> = raw.split(';').collect();
+
+    let user = options
+        .first()
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing user in expressions.")))?
+        .to_string();
+
+    let query_name = options
+        .get(1)
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+    let sql_pivot_columns_expression = get_query_expression(query_type)?;
+
+    let query_name = options
+        .get(2)
+        .ok_or_else(|| WeldsError::Other(anyhow!("Missing pivot-column query key.")))?;
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+    let sql_table_expression = get_query_expression(query_type)?;
+
+    let filter_uri = options
+        .get(3)
+        .map(|v| v.to_string())
+        .unwrap_or_default();
+
+    Ok(RequestParams {
+        user,
+        sql_pivot_columns_expression,
+        sql_table_expression,
+        filter_uri,
+    })
+}
+
+async fn build_request_context(
+    params: RequestParams,
+    connector: &dyn Client
+) -> anyhow::Result<RequestContext, WeldsError> {
+    let user_group_ids = CreateUserGroupIds(connector).await?;
+    let process_id = extract_process_id(&params.filter_uri)?;
+
+    Ok(RequestContext {
+        user: params.user,
+        filter_uri: params.filter_uri,
+        process_id,
+        user_group_ids,
+        sql_pivot_columns_expression: params.sql_pivot_columns_expression,
+        sql_table_expression: params.sql_table_expression,
+    })
+}
+
+fn extract_process_id(filter_uri: &str) -> anyhow::Result<String, WeldsError> {
+    get_url_query_value_by_key(filter_uri, &UriQueryKey::PId.to_string()).ok_or_else(||
+        WeldsError::Other(anyhow!("No correct process id found in the query."))
+    )
+}
+
+async fn load_patients(
+    instance: &'static OnceLock<SingletonRawReader<ComplexPatientRow>>,
+    ctx: &RequestContext,
+    function_name: &str,
+    connector: &dyn Client
+) -> anyhow::Result<Vec<ComplexPatientRow>, WeldsError> {
+    if let Some(cached) = get_cached_data(instance, &ctx.user, function_name, &ctx.filter_uri) {
+        return Ok(cached);
+    }
+
+    let run_filters = if ctx.filter_uri.is_empty() {
+        false
+    } else {
+        create_filter_manager(instance, &ctx.filter_uri)
     };
 
-    if !filterUri.is_empty() {
-        runFilters = createFilterManager(&INSTANCE, filterUri);
+    let pivot_columns = load_pivot_columns(
+        &ctx.sql_pivot_columns_expression,
+        &ctx.process_id,
+        connector
+    ).await?;
+
+    let sql_query = ctx.sql_table_expression.format(
+        &[&format!("'{}'", ctx.process_id), &ctx.user_group_ids, &pivot_columns]
+    );
+
+    get_table_filter_raw_results::<ComplexPatientRow>(
+        instance,
+        #[cfg(feature = "support_cache")] &ctx.user,
+        #[cfg(feature = "support_cache")] function_name,
+        &mut sql_query.to_string(),
+        run_filters,
+        &ctx.filter_uri,
+        connector
+    ).await
+}
+
+async fn load_pivot_columns(
+    sql_expression: &str,
+    process_id: &str,
+    connector: &dyn Client
+) -> anyhow::Result<String, WeldsError> {
+    let rows = fetchDataAsync::<AggregatedPivotColumns>(
+        sql_expression,
+        &[&process_id.to_string()],
+        connector
+    ).await?;
+
+    rows.first()
+        .map(|row| row.pivotColumns.clone())
+        .ok_or_else(|| {
+            WeldsError::Other(anyhow!("No correct pivot columns found for the process view."))
+        })
+}
+
+async fn load_identifiers_batch(
+    patients: &[ComplexPatientRow],
+    connector: &dyn Client
+) -> anyhow::Result<IdentifierMap, WeldsError> {
+    let patient_ids: BTreeSet<String> = patients
+        .iter()
+        .map(|p| p.patient_id.to_string())
+        .collect();
+
+    if patient_ids.is_empty() {
+        return Ok(BTreeMap::new());
     }
 
-    let patientResult;
-    let cachedData = getCachedData(&INSTANCE, systemuser, filterUri);
-    if let Some(cache) = cachedData {
-        patientResult = cache;
-    } else {
-        let ref processId = getUrlQueryValueByKey(filterUri, &UriQueryKey::PId.to_string())
-            .ok_or_else(|| {
-                WeldsError::Other(anyhow::anyhow!("No correct process id found in the query."))
-            })?;
+    let sql_identifier_query = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
 
-        let processViewPivotColumns = fetchDataAsync::<AggregatedPivotColumns>(
-            sqlPivotColumnsExpression,
-            &[processId],
-            connector,
-        )
-        .await?;
+    let joined_ids = patient_ids
+        .iter()
+        .map(|x| format!("'{}'", x.to_string()))
+        .collect::<Vec<_>>()
+        .join(",");
 
-        let ref mut pivotColumns = String::default();
-        if !processViewPivotColumns.is_empty() {
-            *pivotColumns = processViewPivotColumns
-                .first()
-                .unwrap()
-                .pivotColumns
-                .clone();
-        } else {
-            Err(WeldsError::Other(anyhow::anyhow!(
-                "No correct pivot columns found for the process view."
-            )))?;
+    let query = sql_identifier_query.format(&[&joined_ids]);
+    let rows = fetchDataAsync::<PatientIdentifierListResultData>(
+        &query,
+        &[&joined_ids],
+        connector
+    ).await?;
+
+    let mut map: IdentifierMap = BTreeMap::new();
+
+    for row in rows {
+        let patient_id = row.id.clone();
+
+        let identifier_type = match row.identifier_type.as_ref() {
+            Some(v) => v,
+            None => {
+                continue;
+            }
         };
 
-        let ref mut sqlQuery =
-            sqlTableExpression.format(&[&format!("'{}'", processId), pivotColumns, elements]);
-
-        patientResult = getTableFilterResults::<AggregatedPatientsResultData>(
-            &INSTANCE, systemuser, sqlQuery, runFilters, filterUri, connector,
-        )
-        .await?;
-    }
-
-    if !patientResult.is_empty() {
-        let mut viewByProcess = Entities::Data::ViewByProcessCore::ViewByProcess::default();
-        let patientsResult = serde_json::from_str::<Vec<PatientRow>>(
-            &patientResult.first().as_ref().unwrap().resultJson,
-        );
-        if let Ok(patients) = patientsResult.as_ref() {
-            for patient in patients.iter() {
-                let mut viewByPatient = Entities::Data::ViewByProcessCore::ViewByPatient::default();
-                let mut patientCore = PatientCore::default();
-                patientCore.id = Some(patient.patient_id.to_string());
-                patientCore.first_name = patient.first_name.clone();
-                patientCore.last_name = patient.last_name.clone();
-                patientCore.primary_hospital_id = patient.primary_hospital_id.clone();
-                patientCore.date_of_birth = serde_json::Value::from(patient.date_of_birth.clone());
-                match patient.sex.as_str() {
-                    "f" => patientCore.sex = Sex::Female,
-                    "m" => patientCore.sex = Sex::Male,
-                    _ => patientCore.sex = Sex::Unknown,
-                }
-                let mut identifiers = Vec::new();
-                let ref expression = GetQueryExpression(
-                    &QueryType::QueryPatientIdentifierListResultData.to_string(),
-                )
-                .unwrap();
-                let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-                    expression,
-                    &[&patientCore.id], // is patient id
-                    connector,
-                )
-                .await?;
-                for patientIdentifier in patientIdentifiers.iter() {
-                    identifiers.push(Identifier {
-                        identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                        value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-                    });
-                }
-
-                if !identifiers.is_empty() {
-                    patientCore.identifiers = Some(identifiers.clone());
-                }
-
-                let mut parseOk = true;
-                let mut viewByFormHash = OrderMap::new();
-                for field in patient.fields.iter() {
-                    if field.0.eq(STATIC_COLUMN_LABEL) {
-                        continue;
-                    }
-
-                    let s = stripslashes(&field.1.to_string().trim_matches(&['\"']))
-                        .unwrap_or_default();
-                    let ref fieldParseResult = serde_json::from_str::<FieldValue>(&s);
-                    parseOk = parseOk && fieldParseResult.is_ok();
-                    if !parseOk {
-                        continue;
-                    }
-
-                    let fieldResult = fieldParseResult.as_ref().unwrap();
-                    let formId = fieldResult.formId.to_lowercase();
-                    let formPos = fieldResult.formPos.as_ref().unwrap().clone();
-                    if !viewByFormHash.contains_key(&formId) {
-                        viewByFormHash.insert(formId.clone(), (formPos, Vec::default()));
-                    }
-
-                    let mut field = Field {
-                        field_id: Some(fieldResult.fieldId.to_lowercase()),
-                        field_name: fieldResult.fieldName.as_ref().unwrap().clone(),
-                        field_abbreviation: fieldResult.fieldAbbreviation.clone(),
-                        field_label: fieldResult.fieldLabel.clone(),
-                        field_type: fieldResult.fieldType.as_ref().unwrap().clone(),
-                        field_mandatory: fieldResult.fieldMandatory,
-                        field_value: serde_json::Value::Null,
-                        field_order: fieldResult.fieldPos,
-                        active: fieldResult.fieldActive,
-                        enum_options: None,
-                        enum_values: None,
-                    };
-
-                    let tableCode = field.field_type.to_uppercase().parse::<FilterTableKey>();
-                    let fieldValue = match tableCode {
-                        Ok(FilterTableKey::STR) => {
-                            if fieldResult.textvalue.is_some() {
-                                serde_json::Value::String(
-                                    fieldResult.textvalue.as_ref().unwrap().clone(),
-                                )
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::BOOL) => {
-                            if fieldResult.boolvalue.is_some() {
-                                serde_json::Value::Bool(fieldResult.boolvalue.unwrap())
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::DATE) => {
-                            if fieldResult.datevalue.is_some() {
-                                let ref dateStr =
-                                    fieldResult.datevalue.as_ref().unwrap().to_string();
-                                let date = match chrono::NaiveDateTime::parse_from_str(
-                                    dateStr,
-                                    "%Y-%m-%dT%H:%M:%S",
-                                ) {
-                                    Ok(date) => date.date(),
-                                    Err(_) => {
-                                        chrono::NaiveDate::parse_from_str(dateStr, "%Y-%m-%d")
-                                            .unwrap_or_default()
-                                    }
-                                };
-
-                                serde_json::Value::from(date.to_string())
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::FLOAT) | Ok(FilterTableKey::INTEGER) => {
-                            if fieldResult.numbervalue.is_some() {
-                                serde_json::Value::from(
-                                    fieldResult.numbervalue.as_ref().unwrap().clone(),
-                                )
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        Ok(FilterTableKey::ENUM) => {
-                            if fieldResult.enumvalue.is_some() {
-                                serde_json::Value::from(
-                                    fieldResult.enumvalue.as_ref().unwrap().clone(),
-                                )
-                            } else {
-                                serde_json::Value::Null
-                            }
-                        }
-                        _ => serde_json::Value::Null,
-                    };
-
-                    field.field_value = fieldValue;
-                    viewByFormHash.get_mut(&formId).unwrap().1.push(field);
-                }
-
-                // Convert to Vec, sort by form position, then build the result
-                let mut form_vec: Vec<_> = viewByFormHash.into_iter().collect();
-                form_vec.sort_by_key(|f| f.1 .0.clone());
-
-                let viewByForms = form_vec
-                    .iter_mut()
-                    .map(|fv| {
-                        fv.1 .1.sort_by_key(|f| f.field_order);
-                        Entities::Data::ViewByProcessCore::ViewByForm {
-                            form_id: fv.0.clone(),
-                            fields: fv.1 .1.clone(),
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                viewByPatient.fieldsByForms = viewByForms.clone();
-                viewByPatient.patient = patientCore.clone();
-                viewByProcess.patientsByProcess.push(viewByPatient);
+        let identifier_value = match row.identifier_value.as_ref() {
+            Some(v) => v,
+            None => {
+                continue;
             }
-        } else {
-            println!("{}", patientsResult.as_ref().err().unwrap().to_string());
-            return Err(WeldsError::Other(anyhow::anyhow!(patientsResult
-                .as_ref()
-                .err()
-                .unwrap()
-                .to_string())));
-        }
+        };
 
-        if !viewByProcess.patientsByProcess.is_empty() {
-            repository
-                .molgenDbData
-                .push(Box::new(viewByProcess.clone()));
+        map.entry(patient_id)
+            .or_default()
+            .push(Identifier {
+                identifierType: identifier_type.clone(),
+                value: Some(identifier_value.clone()),
+            });
+    }
 
-            return Ok(());
+    Ok(map)
+}
+
+fn map_view_by_process(
+    patients: &[ComplexPatientRow],
+    identifier_map: &IdentifierMap
+) -> ViewByProcess {
+    let patients_by_process = patients
+        .iter()
+        .map(|patient| map_view_by_patient(patient, identifier_map))
+        .collect();
+
+    ViewByProcess {
+        patientsByProcess: patients_by_process,
+        ..Default::default()
+    }
+}
+
+fn map_view_by_patient(
+    patient: &ComplexPatientRow,
+    identifier_map: &IdentifierMap
+) -> ViewByPatient {
+    let patient_id = patient.patient_id.to_string();
+
+    let mut patient_core = map_patient_core(patient);
+    if let Some(identifiers) = identifier_map.get(&patient_id) {
+        if !identifiers.is_empty() {
+            patient_core.identifiers = Some(identifiers.clone());
         }
     }
 
-    Err(WeldsError::RowNowFound)
+    ViewByPatient {
+        patient: patient_core,
+        fieldsByForms: map_forms(patient),
+        ..Default::default()
+    }
+}
+
+fn map_patient_core(patient: &ComplexPatientRow) -> PatientCore {
+    PatientCore {
+        id: Some(patient.patient_id.to_string()),
+        first_name: patient.first_name.clone(),
+        last_name: patient.last_name.clone(),
+        primary_hospital_id: patient.primary_hospital_id.clone(),
+        date_of_birth: serde_json::Value::from(patient.date_of_birth.clone()),
+        sex: map_sex(&patient.sex),
+        ..Default::default()
+    }
+}
+
+fn map_sex(value: &str) -> Sex {
+    match value {
+        "f" => Sex::Female,
+        "m" => Sex::Male,
+        _ => Sex::Unknown,
+    }
+}
+
+fn map_forms(patient: &ComplexPatientRow) -> Vec<ViewByForm> {
+    let mut grouped: OrderMap<FormKey, FormBucket> = OrderMap::new();
+
+    for (column_name, raw_value) in &patient.fields {
+        if column_name == STATIC_COLUMN_LABEL {
+            continue;
+        }
+
+        let Some(field_value) = parse_field_value(raw_value) else {
+            continue;
+        };
+
+        let Some(form_id) = field_value.formId.as_ref().map(|v| v.to_lowercase()) else {
+            continue;
+        };
+
+        let Some(form_pos) = field_value.formPos.clone() else {
+            continue;
+        };
+
+        grouped
+            .entry(form_id)
+            .or_insert_with(|| (form_pos.to_string(), Vec::default()))
+            .1.push(map_field(&field_value));
+    }
+
+    let mut forms: Vec<(String, FormBucket)> = grouped.into_iter().collect();
+    forms.sort_by_key(|(_, (form_pos, _))| form_pos.clone());
+
+    forms
+        .into_iter()
+        .map(|(form_id, (_, mut fields))| {
+            fields.sort_by_key(|f| f.field_order);
+            ViewByForm { form_id, fields }
+        })
+        .collect()
+}
+
+fn parse_field_value(raw_value: &serde_json::Value) -> Option<FieldValue> {
+    let normalized = stripslashes(&raw_value.to_string().trim_matches(&['"'])).unwrap_or_default();
+
+    serde_json::from_str::<FieldValue>(&normalized).ok()
+}
+
+fn map_field(field_value: &FieldValue) -> Field {
+    let field_type = field_value.fieldType.clone().unwrap_or_default();
+
+    Field {
+        field_id: field_value.fieldId.as_ref().map(|v| v.to_lowercase()),
+        field_name: field_value.fieldName.as_ref().unwrap_or(&String::default()).clone(),
+        field_abbreviation: field_value.fieldAbbreviation.clone(),
+        field_label: field_value.fieldLabel.clone(),
+        field_type: field_type.clone(),
+        field_value: map_field_json_value(field_value, &field_type),
+        field_order: field_value.fieldPos,
+        active: field_value.fieldActive,
+        ..Default::default()
+    }
+}
+
+fn map_field_json_value(field_value: &FieldValue, field_type: &str) -> serde_json::Value {
+    match field_type.to_uppercase().parse::<FilterTableKey>() {
+        Ok(FilterTableKey::STR) =>
+            field_value.textvalue
+                .as_ref()
+                .map(|v| serde_json::Value::String(v.clone()))
+                .unwrap_or(serde_json::Value::Null),
+
+        Ok(FilterTableKey::BOOL) =>
+            field_value.boolvalue.map(serde_json::Value::Bool).unwrap_or(serde_json::Value::Null),
+
+        Ok(FilterTableKey::DATE) =>
+            field_value.datevalue
+                .as_deref()
+                .map(parse_date_to_json)
+                .unwrap_or(serde_json::Value::Null),
+
+        Ok(FilterTableKey::FLOAT) | Ok(FilterTableKey::INTEGER) =>
+            field_value.numbervalue
+                .as_ref()
+                .map(|v| serde_json::Value::from(v.clone()))
+                .unwrap_or(serde_json::Value::Null),
+
+        Ok(FilterTableKey::ENUM) =>
+            field_value.enumvalue
+                .as_ref()
+                .map(|v| serde_json::Value::from(v.clone()))
+                .unwrap_or(serde_json::Value::Null),
+
+        _ => serde_json::Value::Null,
+    }
+}
+
+fn parse_date_to_json(value: &str) -> serde_json::Value {
+    if let Ok(date_time) = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S") {
+        return serde_json::Value::from(date_time.date().to_string());
+    }
+
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+        return serde_json::Value::from(date.to_string());
+    }
+
+    serde_json::Value::Null
 }

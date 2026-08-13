@@ -28,56 +28,40 @@
 /// let result = GetEnumValueAsId(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionResultData,
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::EnumOptionResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetEnumValueAsId(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
+    let expression = get_query_expression(QueryType::QueryEnumOptionResultData)?;
     let enumOptions = fetchDataAsync::<EnumOptionResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
+        connector
+    ).await?;
     if !enumOptions.is_empty() {
-        if let Some(option) = enumOptions.first() {
+        let current_form_value_id = formValueId.as_deref();
+        let foundFormValueId = enumOptions
+            .into_iter()
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
+        if let Some(option) = foundFormValueId.as_ref() {
             *formValueId = Some(option.formValueId.clone());
-            return Ok(serde_json::Value::from(option.id.clone()));
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetEnumValueAsId(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryEnumOptionResultData.to_string()).unwrap();
-    let enumOptions = fetchDataAsync::<EnumOptionResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !enumOptions.is_empty() {
-        if let Some(option) = enumOptions.first() {
             return Ok(serde_json::Value::from(option.id.clone()));
         }
     }

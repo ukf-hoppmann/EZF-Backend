@@ -1,65 +1,65 @@
-//! This module provides functionality for importing and transforming process datasets into the database.
+//! This module provides functionality for importing and upserting process datasets into the database,
+//! including forms, fields, and their values. It handles the insertion and update logic for processes,
+//! forms, fields, enum options, field options, and their associated values, supporting nested forms
+//! and various field types. The module ensures data consistency by checking for existing records and
+//! updating or inserting as necessary, and it supports transactional operations for atomicity.
 //!
-//! # Overview
+//! # Main Functions
 //!
-//! The main entry point is [`ImportProcessDataset`], which takes a JSON string representing a dataset,
-//! deserializes it, and inserts or updates the corresponding process, forms, fields, and values in the database.
-//! The module supports both analysis and non-analysis database features via conditional compilation.
+//! - `import_process_dataset`: Entry point for importing a process dataset from JSON, handling the
+//!   entire process, including forms and fields, and updating the affected rows count.
+//! - `insert_dataset`: Orchestrates the insertion of a process and its associated forms.
+//! - `insert_or_update_process`: Ensures a process exists in the database, inserting or updating as needed.
+//! - `insert_forms`: Handles the insertion of forms for a process, including their fields and values.
+//! - `insert_fields`: Inserts fields for a form, including enum and field options, and handles nested forms.
+//! - `insert_child_forms`: Recursively inserts child forms for fields of type FORM.
+//! - `insert_values`: Inserts or updates values for fields in a form, supporting all field types.
+//! - `apply_value_change`: Generic helper for conditionally applying value changes based on existence and loading state.
 //!
-//! # Key Functions
+//! # Helper Functions
 //!
-//! - [`ImportProcessDataset`]: Orchestrates the import of a process dataset from JSON, handling all related entities.
-//! - [`InsertDataset`]: Inserts or updates a process and its associated forms and fields.
-//! - [`InsertOrUpdateProcess`]: Ensures the process exists in the database, inserting or updating as needed.
-//! - [`InsertForms`]: Handles insertion of forms, their mapping to processes, and their fields.
-//! - [`InsertFields`]: Inserts fields and their enum options, if applicable, and maps them to forms.
-//! - [`InsertValues`]: Inserts or updates field values for a form, supporting multiple field types and validation.
-//! - [`FetchFormValueData`]: Retrieves or creates the mapping between a form, process, and patient, returning metadata.
+//! - `should_set`: Determines if a value should be set based on loading and existence.
+//! - `_is_empty_value`: Checks if a serde_json value is empty or null.
+//! - `get_query_expression`: Retrieves the SQL query expression for a given query type.
+//! - `required_form_id` / `required_process_id`: Ensures that a form or process has an ID, returning an error if missing.
 //!
-//! # Data Structures
+//! # Types
 //!
-//! - [`Dataset`]: Represents the top-level structure for import, containing a process.
+//! - `Dataset`: Represents the top-level structure for importing, containing a process.
 //!
-//! # Features
+//! # Error Handling
 //!
-//! - Conditional compilation for analysis database support (`analysis_db` feature).
-//! - Comprehensive error handling and logging for failed insertions or updates.
-//! - Support for all field types: enum, string, date, datetime, boolean, integer, and float.
+//! All database operations return `Result` types, propagating errors using `WeldsError` for database-related issues
+//! and `anyhow::Result` for broader error handling.
 //!
 //! # Usage
 //!
-//! Call [`ImportProcessDataset`] with the appropriate parameters to import a dataset. The function will
-//! handle all necessary database operations within a transaction context.
-//!
-//! # Errors
-//!
-//! Functions return [`WeldsError`] on failure, with detailed messages for insert or update issues.
+//! This module is intended to be used as part of a larger ETL or data import pipeline, where process definitions
+//! and their associated forms and fields are imported from structured JSON into a relational database.
 //!
 //! # Dependencies
 //!
-//! - `chrono` for date and time handling.
-//! - `serde` and `serde_json` for (de)serialization.
-//! - `uuid` for unique identifier generation.
-//! - `welds` for database abstraction.
-//! - Project-specific modules for data access, entities, and logging.
-//!
-//! # Safety
-//!
-//! All database operations are performed asynchronously and within the provided transaction context.
-//! Error handling ensures that partial failures are logged and reported.
+//! - Relies on the `welds` crate for database client and error types.
+//! - Uses `serde` for JSON deserialization.
+//! - Integrates with custom modules for data access, internal data structures, and transformation logic.
+use std::future::Future;
+use crate::DataAccess::SqlAssets::get_query_expression;
+use crate::InternalData::Scheme::{ FieldIdResultData, FormIdResultData };
+use crate::Transformation::Query::Entities::BooleanValue::GetBoolValue;
+use crate::Transformation::Query::Entities::DatetimeValue::{ GetDateValue, GetDatetimeValue };
+use crate::Transformation::Query::Entities::EnumValue::GetEnumValueAsId;
+use crate::Transformation::Query::Entities::NumberValue::{ GetFloatValue, GetIntValue };
+use crate::Transformation::Query::Entities::TextValue::GetTextValue;
+use crate::Transformation::Write::DBImport::{ ValueContext, insert_form_form_fields };
+use crate::Transformation::Write::Entities::BooleanValue::InvalidateBooleanValue;
+use crate::Transformation::Write::Entities::DatetimeValue::InvalidateDateTimeValue;
+use crate::Transformation::Write::Entities::EnumValue::InvalidateEnumValue;
+use crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue;
+use crate::Transformation::Write::Entities::TextValue::InvalidateTextValue;
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
     InternalData::{
         KindOfFieldType,
-        Scheme::{
-            EnumOptionsResultData,
-            FieldIdByFieldNameResultData,
-            FormIdByFormNameResultData,
-            FormValueIdResultData,
-            ProcessIdByProcessNameResultData,
-            ProcessValueIdByPatientIdAndProcessIdResultData,
-            ProcessformByIdResultData,
-        },
+        Scheme::{ ProcessIdByProcessNameResultData, ProcessformByIdResultData },
     },
     Transformation::Write::Entities::{
         BooleanValue::SetBoolValue,
@@ -69,14 +69,16 @@ use crate::{
         TextValue::SetTextValue,
     },
 };
-use chrono::{ NaiveDateTime, Timelike };
 use serde::{ Deserialize, Serialize };
-#[cfg(feature = "analysis_db")]
-use serde_json::Value;
 use uuid::Uuid;
-use welds::{ state::DbState, Client, WeldsError };
+use welds::{ Client, WeldsError };
+
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
-use Entities::Data::{ FieldCore::EnumOption, FormCore::Form, ProcessCore::Process };
+use Entities::Data::{
+    FieldCore::{ EnumOption, FieldOption },
+    FormCore::Form,
+    ProcessCore::Process,
+};
 use Infrastructure::Datasource::QueryType;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,1424 +88,893 @@ struct Dataset {
     pub process: Process,
 }
 
-fn CreateFormValueTuples(
-    data: &DbState<FormValueIdResultData>
-) -> (String, (String, (NaiveDateTime, NaiveDateTime))) {
-    (data.id.clone(), (data.createdBy.clone(), (data.createdAt, data.changedAt)))
+fn _is_empty_value(v: &serde_json::Value) -> bool {
+    v.is_null() ||
+        v
+            .as_str()
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(false)
 }
 
-pub(crate) fn FetchFormValueId(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
-) -> String {
-    data.0.clone()
+fn required_process_id(process: &Process) -> Result<&String, WeldsError> {
+    process.process_id
+        .as_ref()
+        .ok_or_else(||
+            WeldsError::InsertFailed(format!("- missing process_id for '{}'", process.process_name))
+        )
 }
 
-#[cfg(feature = "analysis_db")]
-pub(crate) fn FetchFormValueCreatedBy(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
-) -> String {
-    data.1.0.clone()
+async fn upsert_form(
+    form: &mut Form,
+    user_id: &str,
+    affected_rows: &mut u64,
+    insert_form_expression: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<String, WeldsError> {
+    let form_name = form.form_name.clone();
+    let form_label = form.form_label.get_or_insert_with(|| form_name.clone()).clone();
+    let active = *form.active.get_or_insert(true);
+
+    let expression = get_query_expression(QueryType::QueryFormIdByFormNameResultData)?;
+    let existing_forms = fetchDataAsync::<FormIdResultData>(
+        &expression,
+        &[&form_name],
+        transaction
+    ).await?;
+
+    let form_id = if let Some(existing) = existing_forms.first() {
+        existing.formId.clone()
+    } else {
+        form.form_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string())
+    };
+
+    form.form_id = Some(form_id.clone());
+
+    let user_id_string = user_id.to_string();
+    let result = executeAsync(
+        insert_form_expression,
+        &[&form_id, &form_name, &form_label, &active, &user_id_string],
+        transaction
+    ).await?;
+    *affected_rows += result.rows_affected();
+
+    Ok(form_id)
 }
 
-#[cfg(feature = "analysis_db")]
-pub(crate) fn FetchFormValueCreatedAt(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
-) -> NaiveDateTime {
-    data.1.1.0
-}
-
-#[cfg(feature = "analysis_db")]
-pub(crate) fn FetchFormValueChangedAt(
-    data: &(String, (String, (NaiveDateTime, NaiveDateTime)))
-) -> NaiveDateTime {
-    data.1.1.1
-}
-
-pub(crate) async fn FetchFormValueData(
-    new: bool,
+async fn insert_dataset(
     loading: bool,
-    affectedRows: &mut u64,
-    formId: &String,
-    formPosition: i32,
-    userId: &String,
-    processId: &mut String,
-    patientId: &mut String,
-    processValueId: &mut String,
-    insertFormvaluesExpression: &str,
-    insertProcessValuesExpression: &str,
-    updateProcessValuesExpression: &str,
-    transaction: &dyn Client
-) -> anyhow::Result<(String, (String, (NaiveDateTime, NaiveDateTime))), WeldsError> {
-    let expression = GetQueryExpression(
-        &QueryType::QueryProcessValueIdByPatientIdAndProcessIdResultData.to_string()
-    ).unwrap();
-    let processValueIdResults = fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-        &expression,
-        &[patientId, processId],
-        transaction
-    ).await?;
-
-    let foundProcessValueIdOption = processValueIdResults
-        .iter()
-        .enumerate()
-        .find(|s| s.1.id.eq(processValueId));
-    if let Some(foundProcessValueId) = foundProcessValueIdOption {
-        *processValueId = foundProcessValueId.1.id.clone();
-    }
-
-    let ref mut created_at = None;
-    let isNew = new || foundProcessValueIdOption.is_none();
-    if isNew {
-        let utc = chrono::Utc::now();
-        let t = chrono::NaiveTime
-            ::from_hms_milli_opt(
-                utc.hour(),
-                utc.minute(),
-                utc.second(),
-                utc.nanosecond() / 1_000_000
-            )
-            .unwrap();
-        *created_at = Some(chrono::NaiveDateTime::new(utc.date_naive(), t));
-        let transactionResult = executeAsync(
-            insertProcessValuesExpression,
-            &[
-                processValueId,
-                patientId,
-                processId,
-                &1, // current step
-                userId,
-                &created_at.unwrap(),
-            ],
-            transaction
-        ).await?;
-        *affectedRows = transactionResult.rows_affected();
-        let processValueIdResults =
-            fetchDataAsync::<ProcessValueIdByPatientIdAndProcessIdResultData>(
-                &expression,
-                &[patientId, processId],
-                transaction
-            ).await?;
-        let foundProcessValueIdOption = processValueIdResults
-            .iter()
-            .enumerate()
-            .find(|s| s.1.id.eq(processValueId));
-        if let Some(foundProcessValueId) = foundProcessValueIdOption {
-            *processValueId = foundProcessValueId.1.id.clone();
-        }
-    } else {
-        let foundProcessValueIdOption = processValueIdResults
-            .iter()
-            .enumerate()
-            .find(|s| s.1.id.eq(processValueId));
-        if let Some(foundProcessValueId) = foundProcessValueIdOption {
-            *processValueId = foundProcessValueId.1.id.clone();
-            *patientId = foundProcessValueId.1.patientId.clone();
-            *processId = foundProcessValueId.1.processId.clone();
-            *created_at = Some(foundProcessValueId.1.createdAt);
-            if loading {
-                let currentStep = foundProcessValueId.1.currentStep;
-                let transactionResult = executeAsync(
-                    &updateProcessValuesExpression,
-                    &[processValueId, patientId, processId, &currentStep],
-                    transaction
-                ).await?;
-                *affectedRows = transactionResult.rows_affected();
-            } else {
-                let currentStep = formPosition + 1;
-
-                let transactionResult = executeAsync(
-                    &updateProcessValuesExpression,
-                    &[processValueId, patientId, processId, &currentStep],
-                    transaction
-                ).await?;
-                *affectedRows = transactionResult.rows_affected();
-
-                let transactionResult = executeAsync(
-                    &insertProcessValuesExpression,
-                    &[
-                        processValueId,
-                        patientId,
-                        processId,
-                        &currentStep,
-                        userId,
-                        &created_at.unwrap(),
-                    ],
-                    transaction
-                ).await?;
-                *affectedRows += transactionResult.rows_affected();
-            }
-        }
-    }
-
-    let expression = GetQueryExpression(
-        &QueryType::QueryFormValueIdResultData.to_string()
-    ).unwrap();
-    let mut formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
-        &expression,
-        &[patientId, processValueId, formId],
-        transaction
-    ).await?;
-
-    if formValueIdResult.is_empty() {
-        let transactionResult = executeAsync(
-            insertFormvaluesExpression,
-            &[processValueId, formId, patientId, userId],
-            transaction
-        ).await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        formValueIdResult = fetchDataAsync::<FormValueIdResultData>(
-            &expression,
-            &[patientId, processValueId, formId],
-            transaction
-        ).await?;
-    }
-
-    let resultData = formValueIdResult.first().unwrap();
-    Ok(CreateFormValueTuples(resultData))
-}
-
-pub(crate) async fn InsertOrUpdateProcess(
     process: &mut Process,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertProcessExpression: &str,
-    transaction: &dyn Client
-) -> anyhow::Result<(), WeldsError> {
-    let processId = process.process_id.as_ref();
-    let processName = &process.process_name;
-
-    let expression = GetQueryExpression(
-        &QueryType::QueryProcessIdByProcessNameResultData.to_string()
-    ).unwrap();
-
-    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-        &expression,
-        &[processName],
-        transaction
-    ).await?;
-
-    if
-        !processes.is_empty() &&
-        processId.is_some() &&
-        processes.first().unwrap().id != processId.unwrap().to_lowercase()
-    {
-        return Err(
-            WeldsError::InsertFailed(
-                format!("- Process name '{}' already exists with a different ID", processName)
-            )
-        );
-    } else {
-        if processes.is_empty() {
-            if processId.is_none() {
-                process.process_id = Some(uuid::Uuid::new_v4().to_string());
-            }
-
-            let transactionResult = executeAsync(
-                insertProcessExpression,
-                &[process.process_id.as_ref().unwrap(), processName, userId],
-                transaction
-            ).await?;
-            *affectedRows += transactionResult.rows_affected();
-
-            processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
-                &expression,
-                &[processName],
-                transaction
-            ).await?;
-        }
-
-        if !processes.is_empty() {
-            process.process_id = Some(processes.first().unwrap().id.clone());
-            return Ok(());
-        }
-    }
-
-    Err(WeldsError::InsertFailed(format!("- Process '{}' not found after insertion", processName)))
-}
-
-async fn InsertDataset(
-    process: &mut Process,
-    userId: &String,
-    affectedRows: &mut u64,
-    patientId: &mut String,
-    insertProcessExpression: &str,
-    insertFormExpression: &str,
-    insertProcessFormsExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    insertFormValuesExpression: &str,
-    insertProcessValuesExpression: &str,
-    updateProcessValuesExpression: &str,
+    user_id: &str,
+    affected_rows: &mut u64,
+    patient_id: &str,
+    insert_process_expression: &str,
+    insert_form_expression: &str,
+    insert_process_forms_expression: &str,
+    insert_field_expression: &str,
+    insert_enum_option_expression: &str,
+    insert_field_option_expression: &str,
+    insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
+    insert_form_values_expression: &str,
+    insert_process_values_expression: &str,
+    update_process_values_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    InsertOrUpdateProcess(
+    insert_or_update_process(
         process,
-        userId,
-        affectedRows,
-        insertProcessExpression,
+        user_id,
+        affected_rows,
+        insert_process_expression,
         transaction
     ).await?;
 
-    InsertForms(
+    insert_forms(
+        loading,
         process,
-        userId,
-        affectedRows,
-        patientId,
-        insertFormExpression,
-        insertProcessFormsExpression,
-        insertFieldExpression,
-        insertEnumOptionExpression,
-        insertFormFieldExpression,
-        insertFormValuesExpression,
-        insertProcessValuesExpression,
-        updateProcessValuesExpression,
+        user_id,
+        affected_rows,
+        patient_id,
+        insert_form_expression,
+        insert_process_forms_expression,
+        insert_field_expression,
+        insert_enum_option_expression,
+        insert_field_option_expression,
+        insert_form_field_expression,
+        insert_form_form_fields_expression,
+        update_form_form_fields_expression,
+        insert_form_values_expression,
+        insert_process_values_expression,
+        update_process_values_expression,
         transaction
     ).await?;
 
-    Ok(*affectedRows)
+    Ok(*affected_rows)
 }
 
-async fn InsertForms(
+async fn insert_child_forms(
+    loading: bool,
+    forms: &mut Vec<Form>,
+    parent_form_id: Option<&String>,
+    pivot_field_id: &str,
+    user_id: &str,
+    affected_rows: &mut u64,
+    patient_id: &str,
+    process_value_id: &str,
+    form_value_id: &str,
+    insert_form_expression: &str,
+    insert_field_expression: &str,
+    insert_enum_option_expression: &str,
+    insert_field_option_expression: &str,
+    insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    for form in forms.iter_mut() {
+        upsert_form(form, user_id, affected_rows, insert_form_expression, transaction).await?;
+
+        if let Some(form_id) = form.form_id.as_ref() {
+            insert_form_form_fields(
+                pivot_field_id,
+                form_id,
+                user_id,
+                affected_rows,
+                insert_form_form_fields_expression,
+                transaction
+            ).await?;
+        }
+
+        insert_fields(
+            loading,
+            form,
+            user_id,
+            affected_rows,
+            patient_id,
+            process_value_id,
+            form_value_id,
+            insert_form_expression,
+            insert_field_expression,
+            insert_enum_option_expression,
+            insert_field_option_expression,
+            insert_form_field_expression,
+            insert_form_form_fields_expression,
+            update_form_form_fields_expression,
+            transaction
+        ).await?;
+
+        let form_value_id_string = form_value_id.to_string();
+        let effective_form_value_id = form.parent_form_value_id
+            .as_ref()
+            .unwrap_or(&form_value_id_string);
+        let child_form_value_id = form.child_form_value_id.as_ref();
+
+        let mut value_ctx = ValueContext {
+            user_id,
+            patient_id,
+            process_value_id,
+            form_value_id: effective_form_value_id,
+            child_form_value_id,
+            affected_rows,
+            transaction,
+        };
+
+        let pivot_field_id = Some(pivot_field_id.to_string());
+        insert_values(
+            loading,
+            form,
+            parent_form_id,
+            pivot_field_id.as_ref(),
+            &mut value_ctx
+        ).await?;
+    }
+
+    Ok(*affected_rows)
+}
+
+async fn insert_forms(
+    loading: bool,
     process: &mut Process,
-    userId: &String,
-    affectedRows: &mut u64,
-    patientId: &mut String,
-    insertFormExpression: &str,
-    insertProcessFormsExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    insertFormValuesExpression: &str,
-    insertProcessValuesExpression: &str,
-    updateProcessValuesExpression: &str,
+    user_id: &str,
+    affected_rows: &mut u64,
+    patient_id: &str,
+    insert_form_expression: &str,
+    insert_process_forms_expression: &str,
+    insert_field_expression: &str,
+    insert_enum_option_expression: &str,
+    insert_field_option_expression: &str,
+    insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
+    insert_form_values_expression: &str,
+    insert_process_values_expression: &str,
+    update_process_values_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let new = false;
-    let loading = true;
-    let mut hasErrors = false;
-    let processId = process.process_id.as_mut().unwrap();
-    let mut tmpProcessValueId = Uuid::new_v4().to_string();
+    let mut process_id = required_process_id(process)?.clone();
+    let mut tmp_process_value_id = Uuid::new_v4().to_string();
+    let initial_created_at_by_process = process.initial_created_at.clone();
+    let process_value_id = process.process_value_id.as_mut().unwrap_or(&mut tmp_process_value_id);
 
-    let processValueId = process.process_value_id.as_mut().unwrap_or(&mut tmpProcessValueId);
+    let forms = process.forms
+        .as_mut()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(format!("- process '{}' has no forms", process.process_name))
+        })?;
 
-    for form in process.forms.as_mut().unwrap().iter_mut() {
-        let ref formName = form.form_name;
-        if form.form_label.is_none() {
-            form.form_label = Some(formName.clone());
-        }
+    let user_id_string = user_id.to_string();
 
-        let active = (form.active.is_none() || form.active.unwrap()) as i32;
-
-        let expression = GetQueryExpression(
-            &QueryType::QueryFormIdByFormNameResultData.to_string()
-        ).unwrap();
-        let forms = fetchDataAsync::<FormIdByFormNameResultData>(
-            &expression,
-            &[formName],
+    for form in forms.iter_mut() {
+        let form_id = upsert_form(
+            form,
+            user_id,
+            affected_rows,
+            insert_form_expression,
             transaction
         ).await?;
 
-        if forms.is_empty() {
-            if form.form_id.is_none() {
-                form.form_id = Some(uuid::Uuid::new_v4().to_string());
-            }
-        } else {
-            form.form_id = Some(forms.first().unwrap().id.clone());
-        }
+        let form_position = form.form_position;
+        let initial_created_at_by_form = form.initial_created_at.clone();
 
-        let formId = form.form_id.as_ref().unwrap();
-        let formPosition = form.form_position;
-
-        let transactionResult = executeAsync(
-            insertFormExpression,
-            &[formId, formName, form.form_label.as_ref().unwrap(), userId, &active],
-            transaction
-        ).await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        let ref formValueData = FetchFormValueData(
+        let form_value_data = super::fetch_form_value_data(
             new,
             loading,
-            affectedRows,
-            formId,
-            formPosition,
-            userId,
-            processId,
-            patientId,
-            processValueId,
-            insertFormValuesExpression,
-            insertProcessValuesExpression,
-            updateProcessValuesExpression,
+            affected_rows,
+            &form_id,
+            form_position,
+            &user_id_string,
+            &mut process_id,
+            patient_id,
+            process_value_id,
+            initial_created_at_by_process.as_ref(),
+            initial_created_at_by_form.as_ref(),
+            insert_form_values_expression,
+            insert_process_values_expression,
+            update_process_values_expression,
             transaction
         ).await?;
 
-        let ref formValueId = FetchFormValueId(formValueData);
+        let form_value_id = super::fetch_form_value_id(&form_value_data);
 
-        let processformexpression = GetQueryExpression(
-            &QueryType::QueryProcessFormByIdResultData.to_string()
-        ).unwrap();
-        let processform = fetchDataAsync::<ProcessformByIdResultData>(
-            &processformexpression,
-            &[processId, formId, &formPosition],
+        let process_form_expression = get_query_expression(
+            QueryType::QueryProcessFormByIdResultData
+        )?;
+        let process_form = fetchDataAsync::<ProcessformByIdResultData>(
+            &process_form_expression,
+            &[&process_id, &form_id, &form_position],
             transaction
         ).await?;
 
-        if processform.is_empty() {
-            let transactionResult = executeAsync(
-                insertProcessFormsExpression,
-                &[processId, formId, &formPosition, userId],
+        let active = *form.active.get_or_insert(true);
+
+        if process_form.is_empty() {
+            let result = executeAsync(
+                insert_process_forms_expression,
+                &[&process_id, &form_id, &form_position, &active, &user_id_string],
                 transaction
             ).await?;
-            *affectedRows += transactionResult.rows_affected();
+            *affected_rows += result.rows_affected();
         }
 
-        InsertFields(
+        insert_fields(
+            loading,
             form,
-            userId,
-            affectedRows,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFormFieldExpression,
+            user_id,
+            affected_rows,
+            patient_id,
+            process_value_id,
+            &form_value_id,
+            insert_form_expression,
+            insert_field_expression,
+            insert_enum_option_expression,
+            insert_field_option_expression,
+            insert_form_field_expression,
+            insert_form_form_fields_expression,
+            update_form_form_fields_expression,
             transaction
         ).await?;
 
-        InsertValues(
-            loading, // Indicates if value inserting based on loader
-            &mut hasErrors,
-            form,
-            userId,
-            patientId,
-            processValueId,
-            formValueId,
-            affectedRows,
-            transaction
-        ).await?;
+        let parent_form_id = Some(&form_id);
+        let child_form_value_id = form.child_form_value_id.as_ref();
+
+        let mut value_ctx = ValueContext {
+            user_id,
+            patient_id,
+            process_value_id,
+            form_value_id: &form_value_id,
+            child_form_value_id,
+            affected_rows,
+            transaction,
+        };
+
+        insert_values(loading, form, parent_form_id, None, &mut value_ctx).await?;
     }
 
-    if hasErrors {
-        return Err(
-            WeldsError::InsertFailed(
-                "- One or more field values could not be set due loading data".to_string()
-            )
-        );
-    }
-
-    Ok(*affectedRows)
+    Ok(*affected_rows)
 }
 
-async fn InsertFields(
-    form: &mut Form,
-    userId: &String,
-    affectedRows: &mut u64,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    transaction: &dyn Client
-) -> anyhow::Result<u64, WeldsError> {
-    let mut fieldPosition = 0;
-    let mut fieldMandatory: bool = false;
-    let mut enumOptions: Option<Vec<EnumOption>> = None;
-    let formId = form.form_id.as_ref().unwrap();
+#[allow(unused)]
+async fn apply_value_change_without_invalidation<GetFut, SetFut, GetFn, SetFn>(
+    loading: bool,
+    affected_rows: &mut u64,
+    getter: GetFn,
+    setter: SetFn,
+    treat_as_empty: bool
+)
+    -> Result<(), WeldsError>
+    where
+        GetFn: FnOnce() -> GetFut,
+        SetFn: FnOnce() -> SetFut,
+        GetFut: Future<Output = Result<serde_json::Value, WeldsError>>,
+        SetFut: Future<Output = Result<u64, WeldsError>>
+{
+    let exists = getter().await?;
 
-    for field in form.form_fields.as_mut().unwrap().iter_mut() {
-        let fieldId;
-        let fieldName = field.field_name.clone();
-
-        let mut fieldLabel = field.field_label.clone();
-        if fieldLabel.is_none() {
-            fieldLabel = Some(fieldName.clone());
+    if super::should_set(loading, !exists.is_null()) {
+        if !treat_as_empty {
+            *affected_rows += setter().await?;
         }
+    }
 
-        let fieldType = field.field_type.clone();
-        let mut fieldAbbreviation = uuid::Uuid::new_v4().to_string();
+    Ok(())
+}
 
-        if field.field_abbreviation.is_some() {
-            fieldAbbreviation = field.field_abbreviation.as_ref().unwrap().clone();
-        }
-        if field.enum_options.is_some() {
-            enumOptions = field.enum_options.clone();
-            // GKO for compatbility fill enum_values as well
-            field.enum_values = Some(
-                enumOptions
-                    .as_ref()
-                    .unwrap()
-                    .iter()
-                    .enumerate()
-                    .map(|s| s.1.option.clone())
-                    .collect::<Vec<String>>()
-            );
-        }
-        if field.field_mandatory.is_some() {
-            fieldMandatory = field.field_mandatory.unwrap();
-        }
+async fn apply_value_change<GetFut, SetFut, InvalidateFut, GetFn, SetFn, InvalidateFn>(
+    loading: bool,
+    affected_rows: &mut u64,
+    getter: GetFn,
+    setter: SetFn,
+    invalidator: InvalidateFn,
+    treat_as_empty: bool
+)
+    -> Result<(), WeldsError>
+    where
+        GetFn: FnOnce() -> GetFut,
+        SetFn: FnOnce() -> SetFut,
+        InvalidateFn: FnOnce() -> InvalidateFut,
+        GetFut: Future<Output = Result<serde_json::Value, WeldsError>>,
+        SetFut: Future<Output = Result<u64, WeldsError>>,
+        InvalidateFut: Future<Output = Result<u64, WeldsError>>
+{
+    let exists = getter().await?;
 
-        let active = (field.active.is_none() || field.active.unwrap()) as i32;
-
-        let expression = GetQueryExpression(
-            &QueryType::QueryFieldIdByFieldNameResultData.to_string()
-        ).unwrap();
-        let fields = fetchDataAsync::<FieldIdByFieldNameResultData>(
-            &expression,
-            &[&fieldName, &fieldType],
-            transaction
-        ).await?;
-
-        if fields.is_empty() {
-            if field.field_id.is_none() {
-                field.field_id = Some(uuid::Uuid::new_v4().to_string());
-            }
+    if super::should_set(loading, !exists.is_null()) {
+        if !treat_as_empty {
+            *affected_rows += setter().await?;
         } else {
-            field.field_id = Some(fields.first().unwrap().id.clone());
-        }
-
-        fieldId = field.field_id.as_ref().unwrap();
-        let transactionResult = executeAsync(
-            insertFieldExpression,
-            &[
-                fieldId,
-                &fieldName,
-                fieldLabel.as_ref().unwrap(),
-                &fieldAbbreviation,
-                &fieldType,
-                userId,
-                &active,
-            ],
-            transaction
-        ).await?;
-        *affectedRows += transactionResult.rows_affected();
-
-        let fieldEnumTypeResult = fieldType.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
-            match fieldEnumType {
-                KindOfFieldType::ENUM => {
-                    if let Some(enums) = enumOptions.as_ref() {
-                        let expression = GetQueryExpression(
-                            &QueryType::QueryEnumOptionsResultData.to_string()
-                        ).unwrap();
-                        let optionResult = fetchDataAsync::<EnumOptionsResultData>(
-                            &expression,
-                            &[fieldId, formId],
-                            transaction
-                        ).await?;
-                        for enumOption in enums.iter() {
-                            let enumOptionId;
-                            let foundEnumOptionId = optionResult
-                                .iter()
-                                .find(|s| s.enum_option.eq(&enumOption.option));
-                            if foundEnumOptionId.is_none() {
-                                if enumOption.id.is_none() {
-                                    enumOptionId = Some(uuid::Uuid::new_v4().to_string());
-                                } else {
-                                    enumOptionId = enumOption.id.clone();
-                                }
-                            } else {
-                                enumOptionId = Some(foundEnumOptionId.unwrap().id.clone());
-                            }
-
-                            let transactionResult = executeAsync(
-                                insertEnumOptionExpression,
-                                &[
-                                    enumOptionId.as_ref().unwrap(),
-                                    fieldId,
-                                    &enumOption.option,
-                                    enumOption.position.as_ref().unwrap(),
-                                    userId,
-                                ],
-                                transaction
-                            ).await?;
-                            *affectedRows += transactionResult.rows_affected();
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        let transactionResult = executeAsync(
-            insertFormFieldExpression,
-            &[formId, fieldId, &fieldMandatory, &fieldPosition, userId],
-            transaction
-        ).await?;
-        *affectedRows += transactionResult.rows_affected();
-        fieldPosition += 1;
-    }
-
-    Ok(*affectedRows)
-}
-
-#[cfg(feature = "analysis_db")]
-pub(crate) async fn InsertValues(
-    loading: bool,
-    hasErrors: &mut bool,
-    form: &Form,
-    userId: &String,
-    patientId: &mut String,
-    processValueId: &String,
-    formValueId: &String,
-    affectedRows: &mut u64,
-    transaction: &dyn Client
-) -> anyhow::Result<Vec<((String, String), (Option<String>, (String, Value)))>, WeldsError> {
-    // get the form value id of the form values mapping table
-    let formId = form.form_id.as_ref().unwrap();
-
-    let mut formIds = Vec::new();
-    let fields = form.form_fields.as_ref().unwrap();
-    for field in fields.iter() {
-        let fieldId = field.field_id.as_ref().unwrap();
-        let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
-            let mut readFormValueId = None;
-            let mut shouldSetupValue = !loading;
-            match fieldEnumType {
-                KindOfFieldType::ENUM => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::EnumValue
-                            ::GetEnumValueAsId(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetEnumValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::EnumValue
-                                    ::GetEnumValueAsId(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Enum id {} invalid and enum value was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("enum_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::STR => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::TextValue
-                            ::GetTextValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetTextValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::TextValue
-                                    ::GetTextValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Text value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("text_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::DATE => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::DatetimeValue
-                            ::GetDateValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetDateValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::DatetimeValue
-                                    ::GetDateValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Date value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("datetime_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::DATETIME => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::DatetimeValue
-                            ::GetDatetimeValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetDatetimeValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::DatetimeValue
-                                    ::GetDatetimeValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Datetime value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("datetime_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::BOOL => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::BooleanValue
-                            ::GetBoolValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetBoolValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::BooleanValue
-                                    ::GetBoolValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Boolean value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("boolean_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::INTEGER => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::NumberValue
-                            ::GetIntValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetIntValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::NumberValue
-                                    ::GetIntValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Integer value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("number_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::FLOAT => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::NumberValue
-                            ::GetFloatValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                &mut readFormValueId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
-
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetFloatValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::NumberValue
-                                    ::GetFloatValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        &mut readFormValueId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Float value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            } else {
-                                formIds.push((
-                                    (fieldId.clone(), field.field_name.clone()),
-                                    (
-                                        readFormValueId.clone(),
-                                        ("number_values".to_string(), field.field_value.clone()),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-                KindOfFieldType::Unknown => unreachable!(),
-            }
+            *affected_rows += invalidator().await?;
         }
     }
 
-    Ok(formIds)
+    Ok(())
 }
 
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn InsertValues(
-    loading: bool,
-    hasErrors: &mut bool,
-    form: &Form,
-    userId: &String,
-    patientId: &mut String,
-    processValueId: &String,
-    formValueId: &String,
-    affectedRows: &mut u64,
+pub(crate) async fn insert_or_update_process(
+    process: &mut Process,
+    user_id: &str,
+    affected_rows: &mut u64,
+    insert_process_expression: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<(), WeldsError> {
-    // get the form value id of the form values mapping table
-    let formId = form.form_id.as_ref().unwrap();
+    let process_name = &process.process_name;
+    let input_process_id = process.process_id.clone();
 
-    let fields = form.form_fields.as_ref().unwrap();
-    for field in fields.iter() {
-        let fieldId = field.field_id.as_ref().unwrap();
-        let fieldEnumTypeResult = field.field_type.to_uppercase().parse::<KindOfFieldType>();
-        if let Ok(fieldEnumType) = fieldEnumTypeResult {
-            let mut shouldSetupValue = !loading;
-            match fieldEnumType {
-                KindOfFieldType::ENUM => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::EnumValue
-                            ::GetEnumValueAsId(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
+    let expression = get_query_expression(QueryType::QueryProcessIdByProcessNameResultData)?;
+
+    let mut processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+        &expression,
+        &[process_name],
+        transaction
+    ).await?;
+
+    if let (Some(input_id), Some(existing)) = (input_process_id.as_ref(), processes.first()) {
+        if existing.id != input_id.to_lowercase() {
+            return Err(
+                WeldsError::InsertFailed(
+                    format!("- Process name '{}' already exists with a different ID", process_name)
+                )
+            );
+        }
+    }
+
+    if processes.is_empty() {
+        let process_id = process.process_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
+
+        process.process_id = Some(process_id.clone());
+
+        let user_id_string = user_id.to_string();
+        let result = executeAsync(
+            insert_process_expression,
+            &[&process_id, process_name, &user_id_string],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
+
+        processes = fetchDataAsync::<ProcessIdByProcessNameResultData>(
+            &expression,
+            &[process_name],
+            transaction
+        ).await?;
+    }
+
+    let persisted = processes
+        .first()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(
+                format!("- Process '{}' not found after insertion", process_name)
+            )
+        })?;
+
+    process.process_id = Some(persisted.id.clone());
+    Ok(())
+}
+
+pub(crate) async fn insert_fields(
+    loading: bool,
+    form: &mut Form,
+    user_id: &str,
+    affected_rows: &mut u64,
+    patient_id: &str,
+    process_value_id: &str,
+    form_value_id: &str,
+    insert_form_expression: &str,
+    insert_field_expression: &str,
+    insert_enum_option_expression: &str,
+    insert_field_option_expression: &str,
+    insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let form_id = super::required_form_id(form)?.clone();
+
+    if let Some(form_fields) = form.form_fields.as_mut() {
+        let user_id_string = user_id.to_string();
+
+        for (field_position, field) in form_fields.iter_mut().enumerate() {
+            let field_name = field.field_name.clone();
+            let field_label = field.field_label.clone().unwrap_or_else(|| field_name.clone());
+            let field_type = field.field_type.clone();
+            let field_abbreviation = field.field_abbreviation
+                .clone()
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
+            let active = *field.active.get_or_insert(true);
+
+            let expression = get_query_expression(QueryType::QueryFieldIdByFieldNameResultData)?;
+            let existing_fields = fetchDataAsync::<FieldIdResultData>(
+                &expression,
+                &[&field_name, &field_type],
+                transaction
+            ).await?;
+
+            let field_id = if let Some(existing) = existing_fields.first() {
+                existing.fieldId.clone()
+            } else {
+                field.field_id.clone().unwrap_or_else(|| Uuid::new_v4().to_string())
+            };
+
+            field.field_id = Some(field_id.clone());
+            let ref mut enum_options: Option<Vec<EnumOption>> = field.enum_options;
+            let ref mut field_options: Option<Vec<FieldOption>> = field.field_options;
+
+            let result = executeAsync(
+                insert_field_expression,
+                &[
+                    &field_id,
+                    &field_name,
+                    &field_label,
+                    &field_abbreviation,
+                    &field_type,
+                    &active,
+                    &user_id_string,
+                ],
+                transaction
+            ).await?;
+            *affected_rows += result.rows_affected();
+
+            *affected_rows += super::import_field_options_and_values(
+                insert_field_option_expression,
+                &field_id,
+                &user_id_string,
+                field_options.as_mut(),
+                transaction
+            ).await?;
+
+            if let Ok(field_kind) = field_type.to_uppercase().parse::<KindOfFieldType>() {
+                match field_kind {
+                    KindOfFieldType::ENUM => {
+                        *affected_rows += super::import_enum_options(
+                            insert_enum_option_expression,
+                            &field_id,
+                            &form_id,
+                            &user_id_string,
+                            enum_options.as_mut(),
+                            transaction
+                        ).await?;
                     }
+                    KindOfFieldType::FORM => {
+                        if let Some(forms) = field.field_child_forms.as_mut() {
+                            let parent_form_id = Some(&form_id);
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetEnumValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::EnumValue
-                                    ::GetEnumValueAsId(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Enum id {} invalid and enum value was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::EnumValue::InvalidateEnumValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
+                            Box::pin(
+                                insert_child_forms(
+                                    loading,
+                                    forms,
+                                    parent_form_id,
+                                    &field_id,
+                                    user_id,
+                                    affected_rows,
+                                    patient_id,
+                                    process_value_id,
+                                    form_value_id,
+                                    insert_form_expression,
+                                    insert_field_expression,
+                                    insert_enum_option_expression,
+                                    insert_field_option_expression,
+                                    insert_form_field_expression,
+                                    insert_form_form_fields_expression,
+                                    update_form_form_fields_expression,
                                     transaction
-                                ).await?;
+                                )
+                            ).await?;
                         }
                     }
-
-                    // GKO for compatbility fill enum_values as well
+                    _ => {}
                 }
-                KindOfFieldType::STR => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::TextValue
-                            ::GetTextValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+            }
 
-                    if shouldSetupValue {
-                        if
-                            !field.field_value.is_null() &&
-                            !field.field_value.as_str().unwrap().is_empty()
-                        {
-                            *affectedRows += SetTextValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::TextValue
-                                    ::GetTextValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Text value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::TextValue::InvalidateTextValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::DATE => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::DatetimeValue
-                            ::GetDateValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+            let field_position = field_position as i32;
+            let result = executeAsync(
+                insert_form_field_expression,
+                &[&form_id, &field_id, &field_position, &active, &user_id_string],
+                transaction
+            ).await?;
+            *affected_rows += result.rows_affected();
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetDateValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::DatetimeValue
-                                    ::GetDateValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Date value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::DatetimeValue::InvalidateDatetimeValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::DATETIME => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::DatetimeValue
-                            ::GetDatetimeValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+            super::apply_form_field_options(
+                loading,
+                field,
+                &form_id,
+                user_id,
+                affected_rows,
+                transaction
+            ).await?;
+        }
+    }
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetDatetimeValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::DatetimeValue
-                                    ::GetDatetimeValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Datetime value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::DatetimeValue::InvalidateDatetimeValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::BOOL => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::BooleanValue
-                            ::GetBoolValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+    Ok(*affected_rows)
+}
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetBoolValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::BooleanValue
-                                    ::GetBoolValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Boolean value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::BooleanValue::InvalidateBooleanValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::INTEGER => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::NumberValue
-                            ::GetIntValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+pub(crate) async fn insert_values(
+    loading: bool,
+    form: &Form,
+    parent_form_id: Option<&String>,
+    pivot_field_id: Option<&String>,
+    ctx: &mut ValueContext<'_>
+) -> Result<(), WeldsError> {
+    let form_id = form.form_id
+        .as_ref()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(format!("Form ID missing for '{}'", form.form_name))
+        })?;
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetIntValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::NumberValue
-                                    ::GetIntValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Integer value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::FLOAT => {
-                    if loading {
-                        shouldSetupValue = crate::Transformation::Query::Entities::NumberValue
-                            ::GetFloatValue(
-                                fieldId,
-                                &patientId,
-                                &processValueId,
-                                &formId,
-                                transaction
-                            ).await?
-                            .is_null();
-                    }
+    let user_id_string = ctx.user_id.to_string();
+    let process_value_id_string = ctx.process_value_id.to_string();
 
-                    if shouldSetupValue {
-                        if !field.field_value.is_null() {
-                            *affectedRows += SetFloatValue(
-                                &formValueId,
-                                fieldId,
-                                userId,
-                                &field.field_value,
-                                transaction
-                            ).await?;
-                            if
-                                crate::Transformation::Query::Entities::NumberValue
-                                    ::GetFloatValue(
-                                        fieldId,
-                                        &patientId,
-                                        &processValueId,
-                                        &formId,
-                                        transaction
-                                    ).await?
-                                    .is_null()
-                            {
-                                *hasErrors = true;
-                                let msg = format!(
-                                    "Float value {} was not set for field ID: {}",
-                                    field.field_value.to_string(),
-                                    fieldId
-                                );
-                                Common::Logging::Logger::Log::Dump(
-                                    "{}",
-                                    Common::Logging::LogConstants::LOGGERDEF,
-                                    log::LevelFilter::Warn,
-                                    &[&msg]
-                                );
-                            }
-                        } else {
-                            *affectedRows +=
-                                crate::Transformation::Write::Entities::NumberValue::InvalidateNumberValue(
-                                    &formValueId,
-                                    fieldId,
-                                    userId,
-                                    transaction
-                                ).await?;
-                        }
-                    }
-                }
-                KindOfFieldType::Unknown => unreachable!(),
+    if let Some(child_form_value_id) = ctx.child_form_value_id {
+        let field_id = pivot_field_id.ok_or_else(||
+            WeldsError::InsertFailed("Missing pivot field ID".to_string())
+        )?;
+        let field_id_string = field_id;
+
+        *ctx.affected_rows += crate::Transformation::Write::DBImport::insert_form_form_values(
+            ctx.patient_id,
+            &process_value_id_string,
+            form_id,
+            parent_form_id,
+            &field_id_string,
+            ctx.form_value_id,
+            child_form_value_id,
+            &user_id_string,
+            ctx.transaction
+        ).await?;
+    }
+
+    let form_fields = match form.form_fields.as_ref() {
+        Some(fields) => fields,
+        None => {
+            return Ok(());
+        }
+    };
+
+    let form_value_id_string = ctx.form_value_id.to_string();
+    let active_form_value_id = ctx.child_form_value_id.unwrap_or(&form_value_id_string);
+
+    for field in form_fields {
+        let field_id = match field.field_id.as_ref() {
+            Some(id) => id,
+            None => {
+                continue;
+            }
+        };
+
+        let field_type = match field.field_type.to_uppercase().parse::<KindOfFieldType>() {
+            Ok(kind) => kind,
+            Err(_) => {
+                continue;
+            }
+        };
+
+        let value = &field.field_value;
+        let is_null = value.is_null();
+        let is_empty = value
+            .as_str()
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(false);
+
+        let unique_values_option = crate::Transformation::Query::load_unique_field_values(
+            form_id,
+            field_id,
+            field.field_options.as_ref(),
+            ctx.transaction
+        ).await?;
+
+        match field_type {
+            KindOfFieldType::ENUM => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetEnumValueAsId(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetEnumValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateEnumValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::STR => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetTextValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetTextValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateTextValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null || is_empty
+                ).await?;
+            }
+
+            KindOfFieldType::DATE => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetDateValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetDateValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateDateTimeValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::DATETIME => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetDatetimeValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetDatetimeValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateDateTimeValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::BOOL => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetBoolValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetBoolValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateBooleanValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::INTEGER => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetIntValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetIntValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateNumberValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::FLOAT => {
+                apply_value_change(
+                    loading,
+                    ctx.affected_rows,
+                    || async {
+                        GetFloatValue(
+                            field_id,
+                            ctx.patient_id,
+                            &process_value_id_string,
+                            form_id,
+                            &mut Some(active_form_value_id.clone()),
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        SetFloatValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            value,
+                            unique_values_option,
+                            ctx.transaction
+                        ).await
+                    },
+                    || async {
+                        InvalidateNumberValue(
+                            active_form_value_id,
+                            field_id,
+                            &user_id_string,
+                            ctx.transaction
+                        ).await
+                    },
+                    is_null
+                ).await?;
+            }
+
+            KindOfFieldType::FORM | KindOfFieldType::Unknown => {
+                // optional: loggen statt ignorieren
             }
         }
     }
@@ -1511,42 +982,52 @@ pub(crate) async fn InsertValues(
     Ok(())
 }
 
-pub(crate) async fn ImportProcessDataset(
+pub(crate) async fn import_process_dataset(
     json: &str,
-    patientId: &mut String,
-    userId: &String,
-    insertProcessExpression: &str,
-    insertFormExpression: &str,
-    insertProcessFormsExpression: &str,
-    insertFieldExpression: &str,
-    insertEnumOptionExpression: &str,
-    insertFormFieldExpression: &str,
-    insertFormValuesExpression: &str,
-    insertprocessValuesExpression: &str,
-    updateprocessValuesExpression: &str,
-    affectedRows: &mut u64,
+    loading: bool,
+    patient_id: &str,
+    user_id: &str,
+    insert_process_expression: &str,
+    insert_form_expression: &str,
+    insert_process_forms_expression: &str,
+    insert_field_expression: &str,
+    insert_enum_option_expression: &str,
+    insert_field_option_expression: &str,
+    insert_form_field_expression: &str,
+    insert_form_form_fields_expression: &str,
+    update_form_form_fields_expression: &str,
+    insert_form_values_expression: &str,
+    insert_process_values_expression: &str,
+    update_process_values_expression: &str,
+    affected_rows: &mut u64,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
-    let mut datasetResult = serde_json::from_str::<Dataset>(&json);
-    if let Ok(dataset) = datasetResult.as_mut() {
-        let ref mut process = dataset.process;
-        InsertDataset(
-            process,
-            userId,
-            affectedRows,
-            patientId,
-            insertProcessExpression,
-            insertFormExpression,
-            insertProcessFormsExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFormFieldExpression,
-            insertFormValuesExpression,
-            insertprocessValuesExpression,
-            updateprocessValuesExpression,
-            transaction
-        ).await?;
-    }
+    let result = match serde_json::from_str::<Dataset>(json).as_mut() {
+        Ok(dataset) => {
+            insert_dataset(
+                loading,
+                &mut dataset.process,
+                user_id,
+                affected_rows,
+                patient_id,
+                insert_process_expression,
+                insert_form_expression,
+                insert_process_forms_expression,
+                insert_field_expression,
+                insert_enum_option_expression,
+                insert_field_option_expression,
+                insert_form_field_expression,
+                insert_form_form_fields_expression,
+                update_form_form_fields_expression,
+                insert_form_values_expression,
+                insert_process_values_expression,
+                update_process_values_expression,
+                transaction
+            ).await?;
+            *affected_rows
+        }
+        Err(_) => 0,
+    };
 
-    return Ok(*affectedRows);
+    Ok(result)
 }

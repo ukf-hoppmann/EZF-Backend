@@ -1,42 +1,55 @@
-/// Represents the response for loading data from the database, encapsulating a repository instance.
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+/// Represents the response for a database load operation, containing an optional repository.
 ///
 /// # Fields
-/// - `repository`: An optional boxed trait object implementing `IDataRepository`, which holds the result of the database operation.
+/// - `repository`: An optional boxed trait object implementing `IDataRepository`.
 ///
-/// # Implementation Details
-/// - Implements the `IResponse` trait, providing methods to check for and retrieve the repository.
-/// - The `build` function constructs a `LoadResponse` based on the provided request and database connection.
-///   - Handles different repository types (`CONFIGUSERGROUPREPO`, `COREDATAREPO`, `RESULTREPO`) and user functions.
-///   - Executes database operations within transactions, committing on success and rolling back on failure.
-///   - On error, logs the error and returns an `ErrorRepository`.
-///   - Uses async operations internally, blocking on their completion.
-///   - Supports conditional cache usage via feature flags (`support_cache`, `no_cache_support`).
+/// # Features
+/// - Conditional compilation is used to support cache and non-cache modes.
+///
+/// # Main Responsibilities
+/// - Provides access to the loaded repository via the `IResponse` trait.
+/// - Handles repository creation and error handling for various user functions and repository types.
+/// - Supports transactional operations for repository initialization and data loading.
+///
+/// # Key Methods
+/// - `build`: Constructs a `LoadResponse` based on the request and repository type, optionally using a cache.
+/// - `build_config_user_group_repo`: Initializes a `ConfigUserGroupRepository` in a transaction.
+/// - `build_core_data_repo`: Initializes a `CoreDataRepository` in a transaction, with or without cache support.
+/// - `build_result_repo`: Initializes a `ResultDataRepository` in a transaction.
+///
+/// # Helper Functions
+/// - `make_error_repo`: Creates an error repository and logs the error.
+/// - `make_simple_error_repo`: Creates a simple error repository without logging.
+/// - `parse_user_query`: Parses a user query string into username and queries.
+/// - Various async functions for loading specific data (e.g., forms, fields, datasets).
+///
+/// # Macros
+/// - `run_repo_transaction!`: Macro to execute repository operations within a transaction, handling commit/rollback and error mapping.
 ///
 /// # Usage
-/// Typically used as a response object in use cases that require loading data from the database and returning a repository abstraction.
-#[cfg(feature = "no_cache_support")]
-use crate::{logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable};
+/// This struct is used internally to encapsulate the result of a database load operation, providing a unified interface for accessing repositories and handling errors.
+use crate::{ logErrorMessage };
 #[cfg(feature = "support_cache")]
 use crate::{
-    logErrorMessage, DataAccess::ProcessReader::ProcessReader::readProcessTable,
-    Filtering::CachedViewFilterManager::ViewCacheFactory::SingletonReader,
-    InternalData::Scheme::ProcessViewModels::AggregatedPatientsResultData,
+    Filtering::CachedFilterManager::cache_factory::SingletonReader,
+    Filtering::CachedFilterManager::raw_cache_factory::SingletonRawReader,
 };
-use function_name::named;
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
-use welds::{connections::mssql::MssqlClient, TransactStart};
+use function_name::named;
+use welds::{ connections::mssql::MssqlClient, Client, TransactStart, WeldsError };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction},
+    Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction },
     Repositories::{
-        ConfigUserGroupRepository::ConfigUserGroupRepository,
-        CoreDataRepository::CoreDataRepository, ErrorRepository::ErrorRepository,
+        CoreDataRepository::CoreDataRepository,
+        ErrorRepository::ErrorRepository,
         ResultDataRepository::ResultDataRepository,
     },
 };
 use UseCases::{
-    Interfaces::{IRequest::IRequest, IResponse::IResponse},
+    Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
 
@@ -52,403 +65,533 @@ impl IResponse for LoadResponse {
     }
 
     fn getRepository(&self) -> &dyn IDataRepository {
-        let response = self.repository.as_ref().unwrap();
-        response.as_ref()
+        self.repository.as_deref().expect("LoadResponse does not contain a repository")
     }
+}
+
+fn make_error_repo(
+    fn_name: &str,
+    user_function: &KindOfUserFunction,
+    message: &'static str,
+    err: impl std::fmt::Display
+) -> Box<dyn IDataRepository> {
+    let repo = Box::new(ErrorRepository::new(message, Some(&err.to_string())));
+    logErrorMessage(fn_name, user_function, &repo);
+    repo
+}
+
+fn make_simple_error_repo(message: &'static str) -> Box<dyn IDataRepository> {
+    Box::new(ErrorRepository::new(message, None))
+}
+
+fn parse_user_query(queries: &[String]) -> Result<(String, Vec<String>), WeldsError> {
+    let first = queries
+        .first()
+        .ok_or_else(|| WeldsError::MigrationError("Missing query".to_string()))?;
+
+    let (username, query) = first
+        .split_once(';')
+        .ok_or_else(||
+            WeldsError::MigrationError("Expected query format 'username;query'".to_string())
+        )?;
+
+    Ok((username.to_string(), vec![query.to_string()]))
+}
+
+async fn load_form_list_by_process_id(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<CoreDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let processes = read_process_table(transaction).await?;
+    crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
+        &processes,
+        &request.queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
+}
+
+async fn load_form_fields_by_form_id(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<CoreDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let processes = read_process_table(transaction).await?;
+    let (username, queries) = parse_user_query(&request.queries)?;
+    crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
+        &username,
+        &processes,
+        &queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
+}
+
+async fn load_recursive_form_fields_by_form_id(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<CoreDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let processes = read_process_table(transaction).await?;
+    let (username, queries) = parse_user_query(&request.queries)?;
+
+    crate::Transformation::Query::RecursiveFormFieldsByFormId::create_recursive_form_fields_by_form_id(
+        &username,
+        &processes,
+        &queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
+}
+
+async fn load_field_extensions(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<CoreDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let (_, queries) = parse_user_query(&request.queries)?;
+
+    crate::Transformation::Query::FieldExtensionByIds::create_field_extensions(
+        &queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
+}
+
+async fn export_dataset(
+    request: &LoadDatabaseRequest,
+    repository: &mut Box<ResultDataRepository>,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let (username, queries) = parse_user_query(&request.queries)?;
+
+    crate::Transformation::Query::DBExport::DatasetExporter::dataset_export(
+        &username,
+        &queries,
+        repository,
+        transaction
+    ).await?;
+    Ok(())
 }
 
 impl LoadResponse {
     #[named]
     pub(crate) fn build(
-        #[cfg(feature = "support_cache")] INSTANCE: &'static OnceLock<
-            SingletonReader<AggregatedPatientsResultData>,
-        >,
+        #[cfg(
+            feature = "support_cache"
+        )] instance1: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        #[cfg(
+            feature = "support_cache"
+        )] instance2: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
         connector: &mut MssqlClient,
         _config: &Config,
-        requestRef: Box<dyn IRequest>,
+        request_ref: Box<dyn IRequest>
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("LoadResponse::".to_string() + function_name!())],
+            &[&("LoadResponse::".to_string() + function_name!())]
         );
 
-        let mut this = LoadResponse::default();
-        let requestOption = requestRef
-            .as_ref()
-            .convert()
-            .downcast_ref::<LoadDatabaseRequest>();
-        if let Some(request) = requestOption {
-            match request.repository {
-                KindOfRepoType::CONFIGUSERGROUPREPO => {
-                    let transActionResult;
-                    let mut repository = Box::new(ConfigUserGroupRepository::default());
-                    match request.userFunction {
-                        KindOfUserFunction::CONFIGURATION => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result = crate::Transformation::Query::UserGroups::InitUserGroupsConfiguration(
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while initialize user groups from database",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
+        let repository = match request_ref.as_ref().convert().downcast_ref::<LoadDatabaseRequest>() {
+            Some(request) =>
+                match request.repository {
+                    KindOfRepoType::COREDATAREPO => {
+                        #[cfg(feature = "support_cache")]
+                        {
+                            Self::build_core_data_repo(
+                                function_name!(),
+                                instance2,
+                                connector,
+                                request
+                            )
                         }
-                        _ => unimplemented!(),
+                        #[cfg(feature = "no_cache_support")]
+                        {
+                            Self::build_core_data_repo(function_name!(), connector, request)
+                        }
                     }
-                }
-                KindOfRepoType::COREDATAREPO => {
-                    let transActionResult;
-                    let mut repository = Box::new(CoreDataRepository::default());
-                    match request.userFunction {
-                        KindOfUserFunction::PATIENTLIST => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result =
-                                        crate::Transformation::Query::Patientlist::CreatePatientlist(
-                                            &request.queries,
-                                            &mut repository,
-                                            &transaction,
-                                        ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading patient list",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
+                    KindOfRepoType::RESULTREPO => {
+                        #[cfg(feature = "support_cache")]
+                        {
+                            Self::build_result_repo(function_name!(), instance1, connector, request)
                         }
-                        KindOfUserFunction::PROCESSLISTTEMPLATES => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result =
-                                    crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
-                                        &mut repository,
-                                        &transaction,
-                                    ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading process list templates",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
+                        #[cfg(feature = "no_cache_support")]
+                        {
+                            Self::build_result_repo(function_name!(), connector, request)
                         }
-                        KindOfUserFunction::PROCESSLISTBYPATIENTID => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result =
-                                    crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading process list by patient id",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        KindOfUserFunction::FORMLISTBYPROCESSID => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let processesResult = readProcessTable(connector).await;
-                                    if let Ok(processes) = processesResult.as_ref() {
-                                        let result =
-                                        crate::Transformation::Query::FormListByProcessId::CreateFormlistByProcessId(
-                                            processes,
-                                            &request.queries,
-                                            &mut repository,
-                                            &transaction,
-                                        ).await;
-                                        if result.is_ok() {
-                                            let _ = transaction.commit().await;
-                                            this.repository = Some(repository);
-                                        } else {
-                                            let _ = transaction.rollback().await;
-                                            let errorRepo = Box::new(ErrorRepository::new(
-                                                "Error while loading form list by process id",
-                                                Some(result.err().unwrap().to_string()).as_ref(),
-                                            ));
-                                            logErrorMessage(
-                                                function_name!(),
-                                                &request.userFunction,
-                                                &errorRepo,
-                                            );
-
-                                            this.repository = Some(errorRepo);
-                                        }
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        KindOfUserFunction::FORMFIELDSBYFORMID => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let processesResult = readProcessTable(connector).await;
-                                    if let Ok(processes) = processesResult.as_ref() {
-                                        let result =
-                                        crate::Transformation::Query::FormFieldsByFormId::CreateFormFieldsByFormId(
-                                            processes,
-                                            &request.queries,
-                                            &mut repository,
-                                            &transaction,
-                                        ).await;
-                                        if result.is_ok() {
-                                            let _ = transaction.commit().await;
-                                            this.repository = Some(repository);
-                                        } else {
-                                            let _ = transaction.rollback().await;
-                                            let errorRepo = Box::new(ErrorRepository::new(
-                                                "Error while loading form fields by form id",
-                                                Some(result.err().unwrap().to_string()).as_ref(),
-                                            ));
-                                            logErrorMessage(
-                                                function_name!(),
-                                                &request.userFunction,
-                                                &errorRepo,
-                                            );
-
-                                            this.repository = Some(errorRepo);
-                                        }
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        KindOfUserFunction::VIEWBYPROCESSID => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    #[cfg(feature = "support_cache")]
-                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
-                                        INSTANCE,
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
-                                    #[cfg(feature = "no_cache_support")]
-                                     let result = crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
-                                        &request.queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading view by process id",
-                                            Some(result.as_ref().err().unwrap().to_string())
-                                                .as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
-
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-
-                        _ => unimplemented!(),
                     }
+                    _ => Some(make_simple_error_repo("Repository type not implemented")),
                 }
-                KindOfRepoType::RESULTREPO => {
-                    let transActionResult;
-                    let mut repository = Box::new(ResultDataRepository::default());
-                    match request.userFunction {
-                        KindOfUserFunction::DATASETEXPORTER => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let params = request.queries[0].split_once(';').unwrap();
-                                    let username = params.0.to_string();
-                                    let queries = vec![params.1.to_string()];
+            None => Some(make_simple_error_repo("Invalid request type for LoadResponse")),
+        };
 
-                                    let result = crate::Transformation::Query::DBExport::DatasetExporter::DatasetExport(
-                                        &username,
-                                        &queries,
-                                        &mut repository,
-                                        &transaction,
-                                    )
-                                    .await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while exporting dataset",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
+        LoadResponse { repository }
+    }
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        KindOfUserFunction::TABLEROWCOUNT => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result =
-                                        crate::Transformation::Query::TableRowCount::GetTableRowCount(
-                                            &request.queries,
-                                            &mut repository,
-                                            &transaction,
-                                        ).await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading patient list",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
+    #[cfg(feature = "no_cache_support")]
+    #[named]
+    fn build_core_data_repo(
+        _fn_name: &str,
+        connector: &mut MssqlClient,
+        request: &LoadDatabaseRequest
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::PATIENTLIST =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::Patientlist::CreatePatientlist(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT => {
-                            transActionResult = async_std::task::block_on(async {
-                                let transactionResult = connector.begin().await;
-                                if let Ok(transaction) = transactionResult {
-                                    let result = crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
-                                           &request.queries,
-                                            &mut repository,
-                                            &transaction,
-                                        )
-                                        .await;
-                                    if result.is_ok() {
-                                        let _ = transaction.commit().await;
-                                        this.repository = Some(repository);
-                                    } else {
-                                        let _ = transaction.rollback().await;
-                                        let errorRepo = Box::new(ErrorRepository::new(
-                                            "Error while loading patient list",
-                                            Some(result.err().unwrap().to_string()).as_ref(),
-                                        ));
-                                        logErrorMessage(
-                                            function_name!(),
-                                            &request.userFunction,
-                                            &errorRepo,
-                                        );
+            KindOfUserFunction::PROCESSLISTTEMPLATES =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading process list templates",
+                    |repository, transaction|
+                        crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
 
-                                        this.repository = Some(errorRepo);
-                                    }
-                                }
-                                this.repository
-                            });
-                            this.repository = transActionResult;
-                        }
-                        _ => unimplemented!(),
-                    }
-                }
-                _ => unimplemented!(),
-            }
+            KindOfUserFunction::PROCESSLISTBYPATIENTID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading process list by patient id",
+                    |repository, transaction|
+                        crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::FORMLISTBYPROCESSID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading form list by process id",
+                    |repository, transaction|
+                        load_form_list_by_process_id(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::FORMFIELDSBYFORMID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading form fields by form id",
+                    |repository, transaction|
+                        load_form_fields_by_form_id(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::RECURSIVEFORMFIELDSBYFORMID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading recursive form fields by form id",
+                    |repository, transaction|
+                        load_recursive_form_fields_by_form_id(
+                            request,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::FIELDEXTENSION =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading field extension",
+                    |repository, transaction|
+                        load_field_extension(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::VIEWBYPROCESSID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading view by process id",
+                    |repository, transaction|
+                        crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for CoreDataRepository")
+                ),
         }
+    }
 
-        this
+    #[cfg(feature = "support_cache")]
+    #[named]
+    fn build_core_data_repo(
+        _fn_name: &str,
+        instance: &'static OnceLock<SingletonRawReader<crate::InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
+        connector: &mut MssqlClient,
+        request: &LoadDatabaseRequest
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::PATIENTLIST =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::Patientlist::CreatePatientlist(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::PROCESSLISTTEMPLATES =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading process list templates",
+                    |repository, transaction|
+                        crate::Transformation::Query::ProcessListTemplate::CreateTemplateProcessList(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::PROCESSLISTBYPATIENTID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading process list by patient id",
+                    |repository, transaction|
+                        crate::Transformation::Query::ProcessListByPatientId::CreateProcessListByPatientId(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::FORMLISTBYPROCESSID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading form list by process id",
+                    |repository, transaction|
+                        load_form_list_by_process_id(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::FORMFIELDSBYFORMID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading form fields by form id",
+                    |repository, transaction|
+                        load_form_fields_by_form_id(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::RECURSIVEFORMFIELDSBYFORMID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading recursive form fields by form id",
+                    |repository, transaction|
+                        load_recursive_form_fields_by_form_id(
+                            request,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::FIELDEXTENSION =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading field extension",
+                    |repository, transaction|
+                        load_field_extensions(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::VIEWBYPROCESSID =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    CoreDataRepository,
+                    "Error while loading view by process id",
+                    |repository, transaction|
+                        crate::Transformation::Query::ViewProcessValuesByProcessId::GetViewProcessValuesByProcessId(
+                            instance,
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for CoreDataRepository")
+                ),
+        }
+    }
+
+    #[cfg(feature = "no_cache_support")]
+    #[named]
+    fn build_result_repo(
+        _fn_name: &str,
+        connector: &mut MssqlClient,
+        request: &LoadDatabaseRequest
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::DATASETEXPORTER =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while exporting dataset",
+                    |repository, transaction| export_dataset(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::TABLEROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::PatientRowCount::GetPatientRowCount(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for ResultDataRepository")
+                ),
+        }
+    }
+
+    #[cfg(feature = "support_cache")]
+    #[named]
+    fn build_result_repo(
+        _fn_name: &str,
+        instance: &'static OnceLock<SingletonReader<crate::InternalData::Scheme::AggregatedPatientCountResultData>>,
+        connector: &mut MssqlClient,
+        request: &LoadDatabaseRequest
+    ) -> Option<Box<dyn IDataRepository>> {
+        match request.userFunction {
+            KindOfUserFunction::DATASETEXPORTER =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while exporting dataset",
+                    |repository, transaction| export_dataset(request, &mut repository, &transaction)
+                ),
+
+            KindOfUserFunction::TABLEROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::PatientRowCount::GetPatientRowCount(
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading patient list",
+                    |repository, transaction|
+                        crate::Transformation::Query::ViewProcessValuesByProcessIdRowCount::GetViewProcessValuesByProcessIdRowCount(
+                            instance,
+                            &request.queries,
+                            &mut repository,
+                            &transaction
+                        )
+                ),
+
+            _ =>
+                Some(
+                    make_simple_error_repo("User function not implemented for ResultDataRepository")
+                ),
+        }
     }
 }

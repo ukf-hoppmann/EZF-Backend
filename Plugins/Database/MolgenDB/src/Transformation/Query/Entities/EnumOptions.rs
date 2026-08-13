@@ -25,35 +25,40 @@
 /// }
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::EnumOptionsResultData,
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::EnumOptionsResultData,
 };
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::Data::FieldCore::EnumOption;
 use Infrastructure::Datasource::QueryType;
 
 pub(crate) async fn GetEnumOptions(
-    fieldId: &String,
-    formId: &String,
-    connector: &dyn Client,
+    fieldId: &str,
+    formId: &str,
+    includeInactives: bool,
+    connector: &dyn Client
 ) -> anyhow::Result<Option<Vec<EnumOption>>, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryEnumOptionsResultData.to_string()).unwrap();
-    let valueVec =
-        fetchDataAsync::<EnumOptionsResultData>(&expression, &[fieldId, formId], connector).await?;
+    let expression = get_query_expression(QueryType::QueryEnumOptionsResultData)?;
+    let valueVec = fetchDataAsync::<EnumOptionsResultData>(
+        &expression,
+        &[&includeInactives, &fieldId.to_string(), &formId.to_string()],
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        return Ok(Some(
-            valueVec
-                .iter()
-                .enumerate()
-                .map(|s| EnumOption {
-                    id: Some(s.1.id.clone()),
-                    option: s.1.enum_option.clone(),
-                    position: Some(s.1.position),
-                    active: Some(s.1.active),
-                })
-                .collect::<Vec<EnumOption>>(),
-        ));
+        return Ok(
+            Some(
+                valueVec
+                    .iter()
+                    .map(|s| EnumOption {
+                        id: Some(s.id.clone()),
+                        option: s.enum_option.clone(),
+                        position: Some(s.position),
+                        active: Some(s.active),
+                    })
+                    .collect::<Vec<EnumOption>>()
+            )
+        );
     }
 
     Ok(None)

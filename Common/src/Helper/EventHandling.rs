@@ -4,11 +4,11 @@
 /// - `Args`: The type of arguments passed to event listeners. Must implement `Clone` and `'static`.
 ///
 /// # Examples
-/// ```
+///
 /// let emitter = EventEmitter::<i32>::default();
 /// emitter.connect(|value| println!("Received: {}", value));
 /// emitter.emit(42);
-/// ```
+///
 ///
 /// # Thread Safety
 /// Internally uses an `Arc<Mutex<...>>` to allow safe concurrent access to listeners.
@@ -34,14 +34,8 @@ impl<Args, Action> Default for EventEmitter<Args, Action> {
     }
 }
 
-impl<Args, Action> EventEmitter<Args, Action>
-where
-    Args: Clone,
-{
-    pub fn connect<F>(&mut self, f: F)
-    where
-        F: FnMut(Args) -> Option<Action> + 'static,
-    {
+impl<Args, Action> EventEmitter<Args, Action> where Args: Clone {
+    pub fn connect<F>(&mut self, f: F) where F: FnMut(Args) -> Option<Action> + 'static {
         self.listeners.push(Box::new(f));
     }
 

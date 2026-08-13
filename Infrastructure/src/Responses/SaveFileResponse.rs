@@ -1,87 +1,57 @@
-/// Represents the response for saving a file operation.
+/// Represents the response structure for a file save operation.
+///
+/// This struct implements the [`IResponse`] trait and is used to encapsulate
+/// the result of a file save request. It holds an optional data repository
+/// and a flag indicating whether a valid repository is present.
 ///
 /// # Fields
 ///
-/// * `repository` - An optional boxed trait object implementing `IDataRepository`, used to store the repository associated with the response.
+/// * `repository` - A boxed dynamic reference to an [`IDataRepository`] implementation.
+///   If no valid repository is available, a fallback repository is used.
+/// * `has_repository` - A boolean flag indicating whether a valid repository
+///   has been assigned to this response.
 ///
-/// # Implements
+/// # Notes
 ///
-/// * `IResponse` - Provides access to the underlying repository.
-///
-/// # Methods
-///
-/// * `build(request: Box<dyn IRequest>) -> Self` - Constructs a `SaveFileResponse` from a given request. Decodes base64-encoded file data from the request, writes it to a file, and updates the repository with the result.
-///
-/// # Usage
-///
-/// This struct is typically used as a response object in use cases where files are saved and the result needs to be encapsulated along with repository information.
-use base64::{engine::general_purpose, Engine};
+/// * This struct uses `#[repr(C)]` for C-compatible memory layout.
+/// * When built via [`SaveFileResponse::build`], the response will always
+///   default to a fallback repository with `has_repository` set to `false`,
+///   as `SaveFileResponse` does not contain an actual repository.
 use function_name::named;
-use uuid::Uuid;
-use Common::Helper::Functions::writefilefromstring;
-use Entities::{
-    Data::Result::ResultData,
-    Interfaces::{IDataRepository::IDataRepository, KindOfRepoType},
-    Repositories::ResultDataRepository::ResultDataRepository,
-};
-use UseCases::{
-    Interfaces::{IRequest::IRequest, IResponse::IResponse},
-    Requests::SaveFileRequest::SaveFileRequest,
-};
+use Entities::Interfaces::IDataRepository::IDataRepository;
+use UseCases::Interfaces::{ IRequest::IRequest, IResponse::IResponse };
 
 #[repr(C)]
-#[derive(Default)]
 pub struct SaveFileResponse {
-    pub(crate) repository: Option<Box<dyn IDataRepository>>,
+    pub(crate) repository: Box<dyn IDataRepository>,
+    has_repository: bool,
 }
 
 impl IResponse for SaveFileResponse {
     fn hasRepository(&self) -> bool {
-        self.repository.is_some()
+        self.has_repository
     }
 
     fn getRepository(&self) -> &dyn IDataRepository {
-        let response = self.repository.as_ref().unwrap();
-        response.as_ref()
+        self.repository.as_ref()
     }
 }
 
 impl SaveFileResponse {
     #[named]
-    pub(crate) fn build(request: Box<dyn IRequest>) -> Self {
+    pub(crate) fn build(_request: Box<dyn IRequest>) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("SaveFileResponse::".to_string() + function_name!())],
+            &[&format!("SaveFileResponse::{}", function_name!())]
         );
 
-        let mut this = SaveFileResponse::default();
-        let requestRef = request.convert().downcast_ref::<SaveFileRequest>();
-        if let Some(request) = requestRef {
-            match request.repository {
-                KindOfRepoType::CONFIGUSERGROUPREPO => {
-                    let mut repository = Box::new(ResultDataRepository::default());
-                    for data in request.files.iter() {
-                        let decodedStr = general_purpose::STANDARD.decode(&data.1);
-                        if let Ok(decoded) = decodedStr {
-                            let json = String::from_utf8(decoded).unwrap();
-                            let fileresult = writefilefromstring(&data.0, &json);
-                            if let Ok(result) = fileresult {
-                                let resultData = Box::new(ResultData {
-                                    id: Uuid::default(),
-                                    result: result.to_string(),
-                                });
-                                repository.result = Some(resultData);
-                            }
-                        }
-                    }
-                    this.repository = Some(repository);
-                }
-                _ => unimplemented!(),
-            }
+        Self {
+            repository: super::fallback_repository(
+                "SaveFileResponse does not contain a repository"
+            ),
+            has_repository: false,
         }
-
-        this
     }
 }

@@ -22,12 +22,11 @@
 /// - `no_analysis_db`: Emits a warning that the analysis database feature is disabled.
 use std::collections::HashMap;
 use std::env;
-use std::fs;
 
 macro_rules! p {
-    ($($tokens: tt)*) => {
+    ($($tokens:tt)*) => {
         println!("cargo::warning={}", format!($($tokens)*))
-    }
+    };
 }
 
 fn main() {
@@ -46,17 +45,6 @@ fn main() {
     #[cfg(target_os = "macos")]
     vars.insert("PLUGIN_EXTENSION".to_string(), "MACOS".to_string());
 
-    #[cfg(feature = "analysis_db")]
-    p!(
-        "** [1] Molgen database plugin for {} with analysis database feature(s) was built",
-        vars.get("PLUGIN_EXTENSION").unwrap()
-    );
-    #[cfg(feature = "no_analysis_db")]
-    p!(
-        "** [1] Molgen database plugin for {} without analysis database feature(s) was built",
-        vars.get("PLUGIN_EXTENSION").unwrap()
-    );
-
     #[cfg(feature = "support_cache")]
     p!(
         "** [2] Molgen database plugin for {} with caching feature(s) was built",
@@ -68,22 +56,9 @@ fn main() {
         vars.get("PLUGIN_EXTENSION").unwrap()
     );
 
-    let cargo_vec = fs::read("Cargo_template.toml")
-        .expect("Konnte Cargo_template.toml nicht lesen")
-        .to_vec();
-    let mut cargo_str =
-        String::from_utf8(cargo_vec).expect("Konnte Cargo_template.toml nicht in String umwandeln");
-
     if feature_enabled_docker {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());
     } else {
-        vars.insert(
-            "DOCKER_PLACEHOLDER".to_string(),
-            "\"without_docker\"".to_string(),
-        );
+        vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"without_docker\"".to_string());
     }
-
-    cargo_str = cargo_str.replace("\"docker\"", vars.get("DOCKER_PLACEHOLDER").unwrap());
-
-    fs::write("Cargo.toml", cargo_str.as_bytes()).expect("Konnte Cargo.toml nicht schreiben");
 }

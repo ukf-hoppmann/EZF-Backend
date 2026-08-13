@@ -88,11 +88,8 @@ pub(crate) mod MySqlQueryFactory {
             let results = sqlx::query_as::<_, T>(&queryTemplate)
                 .fetch_all(connector)
                 .await;
-            if let Ok(pizData) = results {
-                return Ok(pizData);
-            } else {
-                return Err(results.err().unwrap().into());
-            }
+
+            return results.map_err(Into::into);
         }
 
         Err(welds_connections::Error::RowNowFound)

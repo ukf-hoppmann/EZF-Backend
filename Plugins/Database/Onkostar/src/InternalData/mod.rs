@@ -1,13 +1,13 @@
 use chrono::NaiveDateTime;
 use log::LevelFilter;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use std::path::PathBuf;
 use welds::connections::mysql::MysqlClient;
 use Common::{
-    Database::MySqlWorker::{fetchData, BuildSqlExpression},
+    Database::MySqlWorker::{ fetchData, BuildSqlExpression },
     Helper::Functions::readfiletostring,
 };
-use Scheme::{MetaData, ResultData};
+use Scheme::{ MetaData, ResultData };
 
 //pub(crate) mod Access;
 pub(crate) mod Clinical;
@@ -42,7 +42,7 @@ pub(crate) mod SqlScripts {
         "WhereClauseBetweenCreateORChanged.sql";
 }
 
-/// Model TimeStamp to safe the last change in Onkostar  
+/// Model TimeStamp to safe the last change in Onkostar
 #[derive(Debug, PartialEq, Clone, Deserialize)]
 pub struct TimeStamp {
     pub timestamp: Option<NaiveDateTime>,
@@ -62,11 +62,11 @@ pub struct PizList {
 fn GetLimitExpression(limitation: u16) -> Option<String> {
     let ref resourceOption = SqlScripts::Assets::get(SqlScripts::LIMIT);
     if let Some(resource) = resourceOption.as_ref() {
-        let ref expression = std::str::from_utf8(resource.data.as_ref())
-            .unwrap()
-            .to_string();
-        let limitationResult =
-            BuildSqlExpression(Some(expression), vec![limitation.to_string().as_str()]);
+        let ref expression = std::str::from_utf8(resource.data.as_ref()).unwrap().to_string();
+        let limitationResult = BuildSqlExpression(
+            Some(expression),
+            vec![limitation.to_string().as_str()]
+        );
         if let Ok(limitation) = limitationResult {
             return Some(limitation);
         }
@@ -108,13 +108,13 @@ impl PizList {
         connectionResult: &mut MysqlClient,
         limitation: u16,
         timestampfileResult: &anyhow::Result<String, ()>,
-        calculatedTimestamp: NaiveDateTime,
+        calculatedTimestamp: NaiveDateTime
     ) -> Result<PizList, String> {
         Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_piz_list"],
+            &["load_piz_list"]
         );
 
         let mut timestampFile: PathBuf = PathBuf::from(String::default());
@@ -123,31 +123,37 @@ impl PizList {
             timestampFile = PathBuf::from(timestampfile);
         }
 
-        let mySqlCalculatedDatetimeStr =
-            calculatedTimestamp.format("%Y-%m-%d %H:%M:%S").to_string();
+        let mySqlCalculatedDatetimeStr = calculatedTimestamp
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
 
         let limitation = GetLimitExpression(limitation);
 
         if !timestampFile.exists() {
-            let ref resourceOption =
-                SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_LE_CREATED_OR_CHANGED);
+            let ref resourceOption = SqlScripts::Assets::get(
+                SqlScripts::WHERECLAUSE_LE_CREATED_OR_CHANGED
+            );
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string();
-                let whereClauseResultResult =
-                    BuildSqlExpression(Some(expression), vec![mySqlCalculatedDatetimeStr.as_str()]);
+                let whereClauseResultResult = BuildSqlExpression(
+                    Some(expression),
+                    vec![mySqlCalculatedDatetimeStr.as_str()]
+                );
                 if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                     let ref resourceOption = SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
                     if let Some(resource) = resourceOption.as_ref() {
-                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                        let ref expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         let results = fetchData::<ResultData>(
                             Some(expression),
                             Some(whereClause),
                             limitation.as_ref(),
-                            connectionResult,
+                            connectionResult
                         );
                         if let Ok(resultdata) = results.as_ref() {
                             let list = PizList::Convert(resultdata);
@@ -156,7 +162,7 @@ impl PizList {
                                     "End function {} with return {} without timestamp",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     LevelFilter::Debug,
-                                    &["load_piz_list", "data_piz_list"],
+                                    &["load_piz_list", "data_piz_list"]
                                 );
 
                                 return Ok(list.unwrap());
@@ -169,8 +175,10 @@ impl PizList {
             let path_timestamp = timestampFile;
             let contents = readfiletostring(path_timestamp);
             let t = contents.as_ref().unwrap();
-            let naivedate_time: Result<TimeStamp, serde_json::Error> =
-                serde_json::from_str::<TimeStamp>(t.as_str());
+            let naivedate_time: Result<
+                TimeStamp,
+                serde_json::Error
+            > = serde_json::from_str::<TimeStamp>(t.as_str());
             let timestamp = naivedate_time.as_ref().unwrap().timestamp.unwrap();
             let now = chrono::Utc::now().naive_utc();
             let mySqlDatetimeStr = timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
@@ -179,32 +187,33 @@ impl PizList {
                 return Err("Timestamp is in the future".to_string());
             }
 
-            let ref resourceOption =
-                SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED);
+            let ref resourceOption = SqlScripts::Assets::get(
+                SqlScripts::WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED
+            );
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string();
                 let whereClauseResultResult = BuildSqlExpression(
                     Some(expression),
-                    vec![
-                        mySqlDatetimeStr.as_str(),
-                        mySqlCalculatedDatetimeStr.as_str(),
-                    ],
+                    vec![mySqlDatetimeStr.as_str(), mySqlCalculatedDatetimeStr.as_str()]
                 );
                 if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                     let mut loadingOk = false;
-                    let ref resourceOption =
-                        SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED);
+                    let ref resourceOption = SqlScripts::Assets::get(
+                        SqlScripts::WHERECLAUSE_BETWEEN_CREATED_OR_CHANGED
+                    );
                     if let Some(resource) = resourceOption.as_ref() {
-                        let ref expression = std::str::from_utf8(resource.data.as_ref())
+                        let ref expression = std::str
+                            ::from_utf8(resource.data.as_ref())
                             .unwrap()
                             .to_string();
                         let results = fetchData::<ResultData>(
                             Some(expression),
                             Some(whereClause),
                             limitation.as_ref(),
-                            connectionResult,
+                            connectionResult
                         );
                         if let Ok(resultdata) = results.as_ref() {
                             let list = PizList::Convert(resultdata);
@@ -214,7 +223,7 @@ impl PizList {
                                     "End function {} with return {} without timestamp",
                                     Common::Logging::LogConstants::LOGGERDEF,
                                     LevelFilter::Debug,
-                                    &["load_piz_list", "data_piz_list"],
+                                    &["load_piz_list", "data_piz_list"]
                                 );
 
                                 return Ok(list.unwrap());
@@ -222,29 +231,32 @@ impl PizList {
                         }
 
                         if !loadingOk {
-                            let ref resourceOption =
-                                SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_GE_CHANGED);
+                            let ref resourceOption = SqlScripts::Assets::get(
+                                SqlScripts::WHERECLAUSE_GE_CHANGED
+                            );
                             if let Some(resource) = resourceOption.as_ref() {
-                                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                                let ref expression = std::str
+                                    ::from_utf8(resource.data.as_ref())
                                     .unwrap()
                                     .to_string();
                                 let whereClauseResultResult = BuildSqlExpression(
                                     Some(expression),
-                                    vec![mySqlCalculatedDatetimeStr.as_str()],
+                                    vec![mySqlCalculatedDatetimeStr.as_str()]
                                 );
                                 if let Ok(whereClause) = whereClauseResultResult.as_ref() {
-                                    let ref resourceOption =
-                                        SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
+                                    let ref resourceOption = SqlScripts::Assets::get(
+                                        SqlScripts::PIZ_LIST
+                                    );
                                     if let Some(resource) = resourceOption.as_ref() {
-                                        let ref expression =
-                                            std::str::from_utf8(resource.data.as_ref())
-                                                .unwrap()
-                                                .to_string();
+                                        let ref expression = std::str
+                                            ::from_utf8(resource.data.as_ref())
+                                            .unwrap()
+                                            .to_string();
                                         let results = fetchData::<ResultData>(
                                             Some(expression),
                                             Some(whereClause),
                                             limitation.as_ref(),
-                                            connectionResult,
+                                            connectionResult
                                         );
                                         if let Ok(resultdata) = results.as_ref() {
                                             let list = PizList::Convert(resultdata);
@@ -253,7 +265,7 @@ impl PizList {
                                                     "End function {} with return {} without timestamp",
                                                     Common::Logging::LogConstants::LOGGERDEF,
                                                     LevelFilter::Debug,
-                                                    &["load_piz_list", "data_piz_list"],
+                                                    &["load_piz_list", "data_piz_list"]
                                                 );
 
                                                 return Ok(list.unwrap());
@@ -303,13 +315,13 @@ impl MetaData {
     pub fn load_meta_data(
         connectionResult: &mut MysqlClient,
         limitation: u16,
-        timestampfileResult: &anyhow::Result<String, ()>,
+        timestampfileResult: &anyhow::Result<String, ()>
     ) -> Result<Option<NaiveDateTime>, String> {
         Common::Logging::Logger::Log::Dump(
             "Begin function {}",
             Common::Logging::LogConstants::LOGGERDEF,
             LevelFilter::Debug,
-            &["load_meta_data"],
+            &["load_meta_data"]
         );
 
         let connector = connectionResult;
@@ -325,11 +337,16 @@ impl MetaData {
         if !timestampFile.exists() {
             let ref resourceOption = SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string();
-                let results =
-                    fetchData::<ResultData>(Some(expression), None, limitation.as_ref(), connector);
+                let results = fetchData::<ResultData>(
+                    Some(expression),
+                    None,
+                    limitation.as_ref(),
+                    connector
+                );
                 if let Ok(resultdata) = results.as_ref() {
                     let metadata = MetaData::Convert(resultdata);
                     if metadata.is_ok() {
@@ -340,7 +357,7 @@ impl MetaData {
                                 "End function {} with return {}",
                                 Common::Logging::LogConstants::LOGGERDEF,
                                 LevelFilter::Debug,
-                                &["load_meta_data", "metadata angelegt_am"],
+                                &["load_meta_data", "metadata angelegt_am"]
                             );
 
                             return Ok(s.unwrap().angelegt_am);
@@ -352,33 +369,40 @@ impl MetaData {
             let path_timestamp = timestampFile;
             let contents = readfiletostring(path_timestamp);
             let t = contents.as_ref().unwrap();
-            let naivedate_timeResult: Result<TimeStamp, serde_json::Error> =
-                serde_json::from_str::<TimeStamp>(t.as_str());
+            let naivedate_timeResult: Result<
+                TimeStamp,
+                serde_json::Error
+            > = serde_json::from_str::<TimeStamp>(t.as_str());
             if let Ok(naivedate_time) = naivedate_timeResult.as_ref() {
                 let timestamp = naivedate_time.timestamp.unwrap();
                 let mySqlDatetimeStr = timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
 
-                let ref resourceOption =
-                    SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_GT_CREATED);
+                let ref resourceOption = SqlScripts::Assets::get(
+                    SqlScripts::WHERECLAUSE_GT_CREATED
+                );
                 if let Some(resource) = resourceOption.as_ref() {
-                    let ref expression = std::str::from_utf8(resource.data.as_ref())
+                    let ref expression = std::str
+                        ::from_utf8(resource.data.as_ref())
                         .unwrap()
                         .to_string();
-                    let whereClauseResultResult =
-                        BuildSqlExpression(Some(expression), vec![mySqlDatetimeStr.as_str()]);
+                    let whereClauseResultResult = BuildSqlExpression(
+                        Some(expression),
+                        vec![mySqlDatetimeStr.as_str()]
+                    );
                     if let Ok(whereClause) = whereClauseResultResult.as_ref() {
                         let mut loadingOk = false;
 
                         let ref resourceOption = SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
                         if let Some(resource) = resourceOption.as_ref() {
-                            let ref expression = std::str::from_utf8(resource.data.as_ref())
+                            let ref expression = std::str
+                                ::from_utf8(resource.data.as_ref())
                                 .unwrap()
                                 .to_string();
                             let results = fetchData::<ResultData>(
                                 Some(expression),
                                 Some(whereClause),
                                 limitation.as_ref(),
-                                connector,
+                                connector
                             );
                             if let Ok(resultdata) = results.as_ref() {
                                 let metadata = MetaData::Convert(resultdata);
@@ -393,7 +417,7 @@ impl MetaData {
                                             "End function {} with return {}",
                                             Common::Logging::LogConstants::LOGGERDEF,
                                             LevelFilter::Debug,
-                                            &["load_meta_data", "metadata angelegt_am"],
+                                            &["load_meta_data", "metadata angelegt_am"]
                                         );
 
                                         return Ok(s.unwrap().angelegt_am);
@@ -402,46 +426,52 @@ impl MetaData {
                             }
 
                             if !loadingOk {
-                                let ref resourceOption =
-                                    SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_GT_CHANGED);
+                                let ref resourceOption = SqlScripts::Assets::get(
+                                    SqlScripts::WHERECLAUSE_GT_CHANGED
+                                );
                                 if let Some(resource) = resourceOption.as_ref() {
-                                    let ref expression =
-                                        std::str::from_utf8(resource.data.as_ref())
-                                            .unwrap()
-                                            .to_string();
+                                    let ref expression = std::str
+                                        ::from_utf8(resource.data.as_ref())
+                                        .unwrap()
+                                        .to_string();
                                     let whereClauseResultResult = BuildSqlExpression(
                                         Some(expression),
-                                        vec![mySqlDatetimeStr.as_str()],
+                                        vec![mySqlDatetimeStr.as_str()]
                                     );
                                     if let Ok(whereClause) = whereClauseResultResult.as_ref() {
-                                        let ref resourceOption =
-                                            SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
+                                        let ref resourceOption = SqlScripts::Assets::get(
+                                            SqlScripts::PIZ_LIST
+                                        );
                                         if let Some(resource) = resourceOption.as_ref() {
-                                            let ref expression =
-                                                std::str::from_utf8(resource.data.as_ref())
-                                                    .unwrap()
-                                                    .to_string();
+                                            let ref expression = std::str
+                                                ::from_utf8(resource.data.as_ref())
+                                                .unwrap()
+                                                .to_string();
 
                                             let results = fetchData::<ResultData>(
                                                 Some(expression),
                                                 Some(whereClause),
                                                 limitation.as_ref(),
-                                                connector,
+                                                connector
                                             );
                                             if let Ok(resultdata) = results.as_ref() {
                                                 let metadata = MetaData::Convert(resultdata);
                                                 if metadata.is_ok() {
                                                     let s = metadata.as_ref().unwrap().last();
 
-                                                    if s.is_some()
-                                                        && s.as_ref().unwrap().geandert_am.is_some()
+                                                    if
+                                                        s.is_some() &&
+                                                        s.as_ref().unwrap().geandert_am.is_some()
                                                     {
                                                         Common::Logging::Logger::Log::Dump(
-                                                                        "End function {} with return {}",
-                                                                        Common::Logging::LogConstants::LOGGERDEF,
-                                                                        LevelFilter::Debug,
-                                                                        &["load_meta_data", "metadata bearbeitet_am"],
-                                                                    );
+                                                            "End function {} with return {}",
+                                                            Common::Logging::LogConstants::LOGGERDEF,
+                                                            LevelFilter::Debug,
+                                                            &[
+                                                                "load_meta_data",
+                                                                "metadata bearbeitet_am",
+                                                            ]
+                                                        );
 
                                                         return Ok(s.unwrap().geandert_am);
                                                     }
@@ -459,7 +489,7 @@ impl MetaData {
                     "Timestamp file has errors: {}",
                     Common::Logging::LogConstants::LOGGERDEF,
                     LevelFilter::Error,
-                    &[naivedate_timeResult.err().unwrap().to_string().as_str()],
+                    &[naivedate_timeResult.err().unwrap().to_string().as_str()]
                 );
             }
         }

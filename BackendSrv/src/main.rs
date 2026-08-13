@@ -1,128 +1,137 @@
-#![allow(non_snake_case)]
+//! Main entry point for the EZF backend service.
+//!
+//! Exit codes:
+//! * 0 - success
+//! * 1 - system user creation/update failed
+//! * 2 - import failed
+//! * 3 - export failed
+//! * 4 - database connection test failed
+//! * 5 - startup preparation failed
+//! * 6 - API startup failed
+//! * 7 - CLI authorization failed
+//! * 8 - invalid CLI argument combination
 
-/// The main entry point for the EZF-Backend server application.
-///
-/// This function performs the following steps:
-/// 1. Parses command-line arguments using `clap`.
-/// 2. Prepares the application startup by initializing configuration and infrastructure.
-/// 3. Handles system user creation or update if the `--sysuser` flag is provided.
-/// 4. Initializes user group configuration if user group support is enabled and the `--usergroups` flag is set.
-/// 5. Imports files for a user if the `--importPath` argument is provided.
-/// 6. Exports files for a user if the `--exportPath` argument is provided.
-/// 7. Tests the database connection if the `--dbtest` flag is set.
-/// 8. Starts the API server if no other operation is requested.
-/// 9. Sets an appropriate exit code based on the success or failure of each operation.
-///
-/// # Exit Codes
-/// * `0` - Success
-/// * `1` - System user or user group configuration error
-/// * `2` - Import error
-/// * `3` - Export error
-/// * `4` - Database connection test failed
-/// * `5` - Startup preparation failed
-///
-/// # Arguments
-/// None directly. Command-line arguments are parsed via `clap`.
-///
-/// # Async
-/// This function is asynchronous and uses the Tokio runtime.
-///
-/// # Panics
-/// The function will exit the process with the corresponding exit code on error.
 use clap::Parser;
-use Infrastructure::MainSetup::{prepareStartup, MainConfigFactory};
+use Infrastructure::MainSetup::{ prepareStartup, MainConfigFactory };
 use UserApi::ApiHelper::ApiStartUp;
 
 mod args;
+mod cli_auth;
 mod functions;
+
+const EXIT_SUCCESS: i32 = 0;
+const EXIT_SYSTEM_USER_FAILED: i32 = 1;
+const EXIT_IMPORT_FAILED: i32 = 2;
+const EXIT_EXPORT_FAILED: i32 = 3;
+const EXIT_DBTEST_FAILED: i32 = 4;
+const EXIT_PREPARE_FAILED: i32 = 5;
+const EXIT_API_START_FAILED: i32 = 6;
+const EXIT_CLI_AUTH_FAILED: i32 = 7;
+const EXIT_CLI_ARGUMENTS_INVALID: i32 = 8;
 
 #[tokio::main]
 async fn main() {
-    let mut exitcode = 0;
-    let args = args::Args::parse();
+    let exit_code = run(args::Args::parse()).await;
+    std::process::exit(exit_code);
+}
 
-    let result = prepareStartup();
-    let ref config = MainConfigFactory::getConfig();
-
-    if result.is_ok() {
-        let mut username = String::default();
-        if args.sysuser {
-            let sysUserResult = functions::createSystemUser(&mut username);
-            if sysUserResult.is_ok() {
-                println!("System user sucessfully created/updated: {}", username);
-            } else {
-                exitcode = 1;
-                println!("{}", sysUserResult.as_ref().err().unwrap());
-            }
-        } else {
-            username = config.systemuser.to_string();
-        }
-
-        if config.usergroupsupport && args.usergroups {
-            let usergroupsConfig = functions::initUserGroupsConfiguration(&username);
-            if usergroupsConfig.is_ok() {
-                println!("Usergroups successfully created.");
-            } else {
-                exitcode = 1;
-                println!("{}", usergroupsConfig.as_ref().err().unwrap());
-            }
-
-            if config.usergroupsimulation.is_some() {
-                println!("User group simulation is switched on!");
-            } else {
-                println!("User group simulation is switched off!");
-            }
-        }
-
-        if args.importPath.is_some() {
-            let loadResult = functions::importFiles(&args, &username);
-            if loadResult {
-                println!("Successfully imported file(s) for user: {}", username);
-            } else {
-                exitcode = 2;
-            }
-        }
-
-        if args.exportPath.is_some() {
-            let loadResult = functions::exportFiles(&args, &username);
-            if loadResult.is_none() {
-                println!("Successfully exported file(s) from user: {}", username);
-            } else {
-                let error = loadResult.unwrap();
-                println!(
-                    "Export error: {}\n{}",
-                    error.userMessage,
-                    error.detailedMessage.as_ref().unwrap_or(&"".to_string())
-                );
-
-                exitcode = 3;
-            }
-        }
-
-        if args.dbtest {
-            if functions::testDatabaseConnection() {
-                println!("DB connection test sucessfully done.");
-            } else {
-                exitcode = 4;
-                println!("DB connection test has been failed.");
-            }
-        }
-
-        if !args.dbtest
-            && !args.sysuser
-            && !args.dir
-            && !args.usergroups
-            && !args.template
-            && args.importPath.is_none()
-            && args.exportPath.is_none()
-        {
-            let apiThread = ApiStartUp::startApi();
-            let _ = apiThread.unwrap().join();
-        }
-    } else {
-        exitcode = 5;
-        println!("Preparing failed: {:?}", result.err());
+async fn run(args: args::Args) -> i32 {
+    if let Err(message) = args.validate() {
+        eprintln!("Invalid CLI arguments: {message}");
+        return EXIT_CLI_ARGUMENTS_INVALID;
     }
 
-    std::process::exit(exitcode);
+    if args.has_operational_command() {
+        if let Err(error) = cli_auth::authorize(&args) {
+            eprintln!("CLI authorization failed: {error}");
+            return EXIT_CLI_AUTH_FAILED;
+        }
+    }
+
+    if let Err(error) = prepareStartup() {
+        eprintln!("Preparing failed: {error:?}");
+        return EXIT_PREPARE_FAILED;
+    }
+
+    let username = match resolve_user_name(&args) {
+        Ok(username) => username,
+        Err(message) => {
+            eprintln!("{message}");
+            return EXIT_SYSTEM_USER_FAILED;
+        }
+    };
+
+    let mut exit_code = EXIT_SUCCESS;
+
+    if args.import_path.is_some() {
+        match functions::import_files(&args, &username) {
+            Ok(()) => println!("Successfully imported file(s) for user: {username}"),
+            Err(error) => {
+                print_error("Import error", &error);
+                exit_code = EXIT_IMPORT_FAILED;
+            }
+        }
+    }
+
+    if args.export_path.is_some() {
+        match functions::export_files(&args, &username) {
+            None => println!("Successfully exported file(s) from user: {username}"),
+            Some(error) => {
+                print_error("Export error", &error);
+                exit_code = EXIT_EXPORT_FAILED;
+            }
+        }
+    }
+
+    if args.dbtest {
+        if functions::test_database_connection() {
+            println!("DB connection test successfully done.");
+        } else {
+            eprintln!("DB connection test has failed.");
+            exit_code = EXIT_DBTEST_FAILED;
+        }
+    }
+
+    if args.should_start_api() {
+        return start_api();
+    }
+
+    exit_code
+}
+
+fn resolve_user_name(args: &args::Args) -> Result<String, String> {
+    if args.sysuser {
+        let username = functions::create_system_user()?;
+        println!("System user successfully created/updated: {username}");
+        return Ok(username);
+    }
+
+    Ok(MainConfigFactory::get_config().systemuser.clone())
+}
+
+fn start_api() -> i32 {
+    match ApiStartUp::startApi() {
+        Some(api_thread) =>
+            match api_thread.join() {
+                Ok(()) => EXIT_SUCCESS,
+                Err(_) => {
+                    eprintln!("API thread terminated with a panic.");
+                    EXIT_API_START_FAILED
+                }
+            }
+        None => {
+            eprintln!("Failed to start API thread.");
+            EXIT_API_START_FAILED
+        }
+    }
+}
+
+fn print_error(prefix: &str, error: &Entities::Data::Error::ErrorData) {
+    eprintln!("{}: {}", prefix, error.userMessage);
+
+    if let Some(details) = error.detailedMessage.as_deref() {
+        if !details.is_empty() {
+            eprintln!("{details}");
+        }
+    }
 }

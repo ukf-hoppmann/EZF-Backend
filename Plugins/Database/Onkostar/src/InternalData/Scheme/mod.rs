@@ -12,7 +12,7 @@
 /// - `deleted`: Optional flag indicating if the entry is marked as deleted.
 ///
 /// Implements `OdbcSupportedType` for extraction from ODBC rows.
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{ NaiveDate, NaiveDateTime };
 use odbc::safe::AutocommitMode;
 use serde::Serialize;
 use std::error::Error;
@@ -69,10 +69,10 @@ pub(crate) struct ResultData {
 impl OdbcSupportedType for ResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<i32>(i as u16)?.unwrap();
@@ -85,12 +85,13 @@ impl OdbcSupportedType for ResultData {
                         .get_data::<odbc::ffi::SQL_DATE_STRUCT>(i as u16)?
                         .unwrap();
                     this.conferencedate = Some(
-                        chrono::NaiveDate::from_ymd_opt(
-                            date_struct.year as i32,
-                            date_struct.month as u32,
-                            date_struct.day as u32,
-                        )
-                        .unwrap(),
+                        chrono::NaiveDate
+                            ::from_ymd_opt(
+                                date_struct.year as i32,
+                                date_struct.month as u32,
+                                date_struct.day as u32
+                            )
+                            .unwrap()
                     );
                 }
                 4 => {
@@ -98,52 +99,43 @@ impl OdbcSupportedType for ResultData {
                         .get_data::<odbc::ffi::SQL_DATE_STRUCT>(i as u16)?
                         .unwrap();
                     this.consentdate = Some(
-                        chrono::NaiveDate::from_ymd_opt(
-                            date_struct.year as i32,
-                            date_struct.month as u32,
-                            date_struct.day as u32,
-                        )
-                        .unwrap(),
+                        chrono::NaiveDate
+                            ::from_ymd_opt(
+                                date_struct.year as i32,
+                                date_struct.month as u32,
+                                date_struct.day as u32
+                            )
+                            .unwrap()
                     );
                 }
                 5 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
-                        .unwrap();
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
                     this.created = Some(
-                        chrono::NaiveDate::from_ymd_opt(
-                            ts.year as i32,
-                            ts.month as u32,
-                            ts.day as u32,
-                        )
-                        .unwrap()
-                        .and_hms_micro_opt(
-                            ts.hour as u32,
-                            ts.minute as u32,
-                            ts.second as u32,
-                            ts.fraction as u32,
-                        )
-                        .unwrap(),
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
                     );
                 }
                 6 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
-                        .unwrap();
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
                     this.changed = Some(
-                        chrono::NaiveDate::from_ymd_opt(
-                            ts.year as i32,
-                            ts.month as u32,
-                            ts.day as u32,
-                        )
-                        .unwrap()
-                        .and_hms_micro_opt(
-                            ts.hour as u32,
-                            ts.minute as u32,
-                            ts.second as u32,
-                            ts.fraction as u32,
-                        )
-                        .unwrap(),
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
                     );
                 }
                 7 => {

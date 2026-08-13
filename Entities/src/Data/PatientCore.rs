@@ -1,12 +1,39 @@
-/// Imports the `IData` trait from the `Interfaces::IData` module and the `KindOfDataType` enum or struct
-/// from the `Interfaces` module. These imports are used for handling data interfaces and specifying
-/// the type of data within the `PatientCore` module.
-use crate::Interfaces::{IData::IData, KindOfDataType};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{error, Value};
-use std::any::Any;
+/// Represents the core data structure for a patient entity.
+///
+/// # Fields
+///
+/// * `id` - Optional unique identifier for the patient
+/// * `first_name` - Patient's first name
+/// * `last_name` - Patient's last name
+/// * `primary_hospital_id` - Identifier of the patient's primary hospital
+/// * `date_of_birth` - Patient's date of birth as a JSON value
+/// * `sex` - Patient's biological sex
+/// * `identifiers` - Optional list of additional identifiers (not deserialized from JSON)
+///
+/// # Traits
+///
+/// Implements `IDynamic` for dynamic type casting and `IData` for polymorphic data handling.
+/// Supports serialization and deserialization via serde with JSON schema generation.
+///
+/// # Example
+///
+/// ```ignore
+/// let patient = PatientCore {
+///     id: Some("12345".to_string()),
+///     first_name: "John".to_string(),
+///     last_name: "Doe".to_string(),
+///     primary_hospital_id: "HOSP001".to_string(),
+///     date_of_birth: json!("1990-01-15"),
+///     sex: Sex::Male,
+///     identifiers: None,
+/// };
+/// ```
+use crate::Interfaces::{ IData::IData, KindOfDataType };
 use Common::Interfaces::IDynamic::IDynamic;
+use schemars::JsonSchema;
+use serde::{ Deserialize, Serialize };
+use serde_json::{ error, Value };
+use std::any::Any;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -42,20 +69,11 @@ pub struct PatientCore {
     pub identifiers: Option<Vec<Identifier>>,
 }
 
-unsafe impl Send for PatientCore {}
-unsafe impl Sync for PatientCore {}
-
 impl IDynamic for PatientCore {
-    /*
-     * This function returns the plugin as any
-     */
     fn as_any(&self) -> &dyn Any {
         self
     }
 
-    /*
-     * This function returns the plugin as mutable any
-     */
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -63,7 +81,7 @@ impl IDynamic for PatientCore {
 
 #[typetag::serde]
 impl IData for PatientCore {
-    fn getType(&self) -> KindOfDataType {
+    fn get_type(&self) -> KindOfDataType {
         KindOfDataType::PatientCore
     }
 
@@ -72,7 +90,6 @@ impl IData for PatientCore {
     }
 
     fn to_json(&self) -> error::Result<String> {
-        let result = serde_json::to_string(&self)?;
-        Ok(result)
+        serde_json::to_string(self)
     }
 }

@@ -17,365 +17,414 @@ use super::postgres::PostgresParam;
 #[cfg(feature = "mysql")]
 use super::mysql::MysqlParam;
 
-#[cfg(all(
-    feature = "sqlite",
-    not(feature = "postgres"),
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-pub trait Param: SqliteParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    not(feature = "postgres"),
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::Sqlite> + Type<sqlx::Sqlite>,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(
+        feature = "sqlite",
+        not(feature = "postgres"),
+        not(feature = "mysql"),
+        not(feature = "mssql")
+    )
+)]
+pub trait Param: SqliteParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "postgres",
-    not(feature = "sqlite"),
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-pub trait Param: PostgresParam {}
-
-#[cfg(all(
-    feature = "postgres",
-    not(feature = "sqlite"),
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::Postgres> + Type<sqlx::Postgres>,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(
+        feature = "sqlite",
+        not(feature = "postgres"),
+        not(feature = "mysql"),
+        not(feature = "mssql")
+    )
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a + Clone + Sync + Send + Encode<'a, sqlx::Sqlite> + Type<sqlx::Sqlite>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "mysql",
-    not(feature = "sqlite"),
-    not(feature = "postgres"),
-    not(feature = "mssql")
-))]
-pub trait Param: MysqlParam {}
-
-#[cfg(all(
-    feature = "mysql",
-    not(feature = "sqlite"),
-    not(feature = "postgres"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::MySql> + Type<sqlx::MySql>,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(
+        feature = "postgres",
+        not(feature = "sqlite"),
+        not(feature = "mysql"),
+        not(feature = "mssql")
+    )
+)]
+pub trait Param: PostgresParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "postgres"),
-    not(feature = "mysql")
-))]
-pub trait Param: MssqlParam {}
-
-#[cfg(all(
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "postgres"),
-    not(feature = "mysql")
-))]
-impl<T> Param for T
-where
-    T: MssqlParam,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(
+        feature = "postgres",
+        not(feature = "sqlite"),
+        not(feature = "mysql"),
+        not(feature = "mssql")
+    )
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a + Clone + Sync + Send + Encode<'a, sqlx::Postgres> + Type<sqlx::Postgres>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-pub trait Param: SqliteParam + PostgresParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    not(feature = "mysql"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(
+        feature = "mysql",
+        not(feature = "sqlite"),
+        not(feature = "postgres"),
+        not(feature = "mssql")
+    )
+)]
+pub trait Param: MysqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mysql",
-    not(feature = "postgres"),
-    not(feature = "mssql")
-))]
-pub trait Param: SqliteParam + MysqlParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mysql",
-    not(feature = "postgres"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(
+        feature = "mysql",
+        not(feature = "sqlite"),
+        not(feature = "postgres"),
+        not(feature = "mssql")
+    )
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a + Clone + Sync + Send + Encode<'a, sqlx::MySql> + Type<sqlx::MySql>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mssql",
-    not(feature = "postgres"),
-    not(feature = "mysql")
-))]
-pub trait Param: SqliteParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mssql",
-    not(feature = "postgres"),
-    not(feature = "mysql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::Sqlite> + Type<sqlx::Sqlite> + MssqlParam,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(
+        feature = "mssql",
+        not(feature = "sqlite"),
+        not(feature = "postgres"),
+        not(feature = "mysql")
+    )
+)]
+pub trait Param: MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "postgres",
-    feature = "mysql",
-    not(feature = "sqlite"),
-    not(feature = "mssql")
-))]
-pub trait Param: PostgresParam + MysqlParam {}
-
-#[cfg(all(
-    feature = "postgres",
-    feature = "mysql",
-    not(feature = "sqlite"),
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(
+        feature = "mssql",
+        not(feature = "sqlite"),
+        not(feature = "postgres"),
+        not(feature = "mysql")
+    )
+)]
+impl<T> Param for T where T: Clone + Sync + MssqlParam, for<'a> &'a T: Clone + Sync + Send {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "postgres",
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "mysql")
-))]
-pub trait Param: PostgresParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "postgres",
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "mysql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::Postgres> + Type<sqlx::Postgres> + MssqlParam,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(feature = "sqlite", feature = "postgres", not(feature = "mysql"), not(feature = "mssql"))
+)]
+pub trait Param: SqliteParam + PostgresParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "postgres")
-))]
-pub trait Param: MysqlParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "sqlite"),
-    not(feature = "postgres")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a + Send + Encode<'a, sqlx::MySql> + Type<sqlx::MySql> + MssqlParam,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(feature = "sqlite", feature = "postgres", not(feature = "mysql"), not(feature = "mssql"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mysql",
-    not(feature = "mssql")
-))]
-pub trait Param: SqliteParam + PostgresParam + MysqlParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mysql",
-    not(feature = "mssql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(feature = "sqlite", feature = "mysql", not(feature = "postgres"), not(feature = "mssql"))
+)]
+pub trait Param: SqliteParam + MysqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mssql",
-    not(feature = "mysql")
-))]
-pub trait Param: SqliteParam + PostgresParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mssql",
-    not(feature = "mysql")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>
-        + MssqlParam,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(feature = "sqlite", feature = "mysql", not(feature = "postgres"), not(feature = "mssql"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "postgres")
-))]
-pub trait Param: SqliteParam + MysqlParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "sqlite",
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "postgres")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>
-        + MssqlParam,
-    for<'a> &'a T: Send,
-{
+#[cfg(
+    all(feature = "sqlite", feature = "mssql", not(feature = "postgres"), not(feature = "mysql"))
+)]
+pub trait Param: SqliteParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
 }
 
-#[cfg(all(
-    feature = "postgres",
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "sqlite")
-))]
-pub trait Param: PostgresParam + MysqlParam + MssqlParam {}
-
-#[cfg(all(
-    feature = "postgres",
-    feature = "mysql",
-    feature = "mssql",
-    not(feature = "sqlite")
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>
-        + MssqlParam,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(feature = "sqlite", feature = "mssql", not(feature = "postgres"), not(feature = "mysql"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            MssqlParam,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mysql",
-    feature = "mssql"
-))]
-pub trait Param: SqliteParam + PostgresParam + MysqlParam + MssqlParam {}
+#[cfg(
+    all(feature = "postgres", feature = "mysql", not(feature = "sqlite"), not(feature = "mssql"))
+)]
+pub trait Param: PostgresParam + MysqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
 
-#[cfg(all(
-    feature = "sqlite",
-    feature = "postgres",
-    feature = "mysql",
-    feature = "mssql"
-))]
-impl<T> Param for T
-where
-    for<'a> T: 'a
-        + Send
-        + Encode<'a, sqlx::Sqlite>
-        + Type<sqlx::Sqlite>
-        + Encode<'a, sqlx::Postgres>
-        + Type<sqlx::Postgres>
-        + Encode<'a, sqlx::MySql>
-        + Type<sqlx::MySql>
-        + MssqlParam,
-    for<'a> &'a T: Send,
+#[cfg(
+    all(feature = "postgres", feature = "mysql", not(feature = "sqlite"), not(feature = "mssql"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql>,
+        for<'a> &'a T: Send
 {
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(
+    all(feature = "postgres", feature = "mssql", not(feature = "sqlite"), not(feature = "mysql"))
+)]
+pub trait Param: PostgresParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(
+    all(feature = "postgres", feature = "mssql", not(feature = "sqlite"), not(feature = "mysql"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(
+    all(feature = "mysql", feature = "mssql", not(feature = "sqlite"), not(feature = "postgres"))
+)]
+pub trait Param: MysqlParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(
+    all(feature = "mysql", feature = "mssql", not(feature = "sqlite"), not(feature = "postgres"))
+)]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mysql", not(feature = "mssql")))]
+pub trait Param: SqliteParam + PostgresParam + MysqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mysql", not(feature = "mssql")))]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql>,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mssql", not(feature = "mysql")))]
+pub trait Param: SqliteParam + PostgresParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mssql", not(feature = "mysql")))]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(all(feature = "sqlite", feature = "mysql", feature = "mssql", not(feature = "postgres")))]
+pub trait Param: SqliteParam + MysqlParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(all(feature = "sqlite", feature = "mysql", feature = "mssql", not(feature = "postgres")))]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(all(feature = "postgres", feature = "mysql", feature = "mssql", not(feature = "sqlite")))]
+pub trait Param: PostgresParam + MysqlParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(all(feature = "postgres", feature = "mysql", feature = "mssql", not(feature = "sqlite")))]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mysql", feature = "mssql"))]
+pub trait Param: SqliteParam + PostgresParam + MysqlParam + MssqlParam {
+    fn clone_box(&self) -> Box<dyn Param + Sync>;
+}
+
+#[cfg(all(feature = "sqlite", feature = "postgres", feature = "mysql", feature = "mssql"))]
+impl<T> Param
+    for T
+    where
+        for<'a> T: 'a +
+            Clone +
+            Sync +
+            Send +
+            Encode<'a, sqlx::Sqlite> +
+            Type<sqlx::Sqlite> +
+            Encode<'a, sqlx::Postgres> +
+            Type<sqlx::Postgres> +
+            Encode<'a, sqlx::MySql> +
+            Type<sqlx::MySql> +
+            MssqlParam,
+        for<'a> &'a T: Send
+{
+    fn clone_box(&self) -> Box<dyn Param + Sync> {
+        Box::new(self.clone())
+    }
 }

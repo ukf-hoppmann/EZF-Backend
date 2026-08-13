@@ -1,4 +1,4 @@
-use super::{Scheme::ResultData, SqlScripts};
+use super::{ Scheme::ResultData, SqlScripts };
 /// Represents a date without a timezone or time-of-day information.
 ///
 /// `NaiveDate` is part of the `chrono` crate and is used for calendar dates
@@ -17,28 +17,31 @@ use super::{Scheme::ResultData, SqlScripts};
 /// assert_eq!(date.day(), 1);
 /// ```
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use welds::connections::mysql::MysqlClient;
-use Common::Database::MySqlWorker::{fetchData, BuildSqlExpression};
+use Common::Database::MySqlWorker::{ fetchData, BuildSqlExpression };
 
 pub(crate) fn GetConferenceDate(
     piz: Option<&String>,
-    connector: &mut MysqlClient,
+    connector: &mut MysqlClient
 ) -> Option<NaiveDate> {
     let mut resourceOption = SqlScripts::Assets::get(SqlScripts::WHERECLAUSE_PATIENT_ID);
     if let Some(resource) = resourceOption.as_ref() {
-        let ref expression = std::str::from_utf8(resource.data.as_ref())
-            .unwrap()
-            .to_string();
+        let ref expression = std::str::from_utf8(resource.data.as_ref()).unwrap().to_string();
         let whereClauseResultResult = BuildSqlExpression(Some(expression), vec![piz.unwrap()]);
         if let Ok(whereClause) = whereClauseResultResult.as_ref() {
             resourceOption = SqlScripts::Assets::get(SqlScripts::PIZ_LIST);
             if let Some(resource) = resourceOption.as_ref() {
-                let ref expression = std::str::from_utf8(resource.data.as_ref())
+                let ref expression = std::str
+                    ::from_utf8(resource.data.as_ref())
                     .unwrap()
                     .to_string();
-                let results =
-                    fetchData::<ResultData>(Some(expression), Some(whereClause), None, connector);
+                let results = fetchData::<ResultData>(
+                    Some(expression),
+                    Some(whereClause),
+                    None,
+                    connector
+                );
                 if let Ok(resultData) = results.as_ref() {
                     if let Some(result) = resultData.first() {
                         return result.conferencedate;
@@ -325,7 +328,7 @@ pub(crate) struct MolekularAlterationen {
     pub ergebnis: Option<String>,
     #[serde(skip)]
     pub ergebnis_propcat: Option<i32>,
-    pub gen: Option<String>,
+    pub r#gen: Option<String>,
     pub variante: Option<String>,
 }
 

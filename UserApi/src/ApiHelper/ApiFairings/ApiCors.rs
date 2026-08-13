@@ -10,19 +10,9 @@
 ///
 /// For preflight (OPTIONS) requests from disallowed origins, the response status is set to `403 Forbidden`.
 ///
-/// # Usage
-/// Attach this fairing to your Rocket instance to enable CORS handling:
-/// ```rust
-/// rocket::build().attach(CORS)
-/// ```
-///
 /// # Configuration
 /// Allowed origins are determined by the application's main configuration (`MainConfigFactory`).
-use rocket::{
-    fairing::{Fairing, Info, Kind},
-    http::Header,
-    Build, Request, Response, Rocket,
-};
+use rocket::{ fairing::{ Fairing, Info, Kind }, http::Header, Build, Request, Response, Rocket };
 use Infrastructure::MainSetup::MainConfigFactory;
 
 pub struct CORS;
@@ -38,16 +28,12 @@ impl Fairing for CORS {
 
     async fn on_response<'r>(&self, request: &'r Request<'_>, response: &mut Response<'r>) {
         response.set_header(Header::new("Access-Control-Allow-Credentials", "true"));
-        response.set_header(Header::new(
-            "Access-Control-Allow-Headers",
-            "content-type, x-api-key",
-        ));
-        response.set_header(Header::new(
-            "Access-Control-Allow-Methods",
-            "POST, GET, PATCH, OPTIONS",
-        ));
+        response.set_header(Header::new("Access-Control-Allow-Headers", "content-type, x-api-key"));
+        response.set_header(
+            Header::new("Access-Control-Allow-Methods", "POST, GET, PATCH, OPTIONS")
+        );
 
-        let mainConfig = MainConfigFactory::getConfig();
+        let mainConfig = MainConfigFactory::get_config();
         if let Some(origin) = request.headers().get_one("Origin") {
             if mainConfig.allowedOrigins.iter().any(|o| o.eq(origin)) {
                 response.set_header(Header::new("Access-Control-Allow-Origin", origin));

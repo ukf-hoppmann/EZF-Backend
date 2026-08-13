@@ -1,34 +1,68 @@
-/// Imports the `GetWriteExpression` module from `crate::DataAccess::SqlScripts`.
+/// Asynchronously sets a text value in the database for a given form value, field, and user.
 ///
-/// This import provides access to SQL script utilities, specifically for generating
-/// write expressions used in database operations. The `GetWriteExpression` module
-/// typically contains functions or traits that assist in constructing SQL statements
-/// for writing data to the database.
-use crate::DataAccess::SqlScripts::GetWriteExpression;
+/// # Arguments
+///
+/// * `formValueId` - A reference to the ID of the form value.
+/// * `fieldId` - A reference to the ID of the field.
+/// * `userId` - A reference to the ID of the user performing the operation.
+/// * `value` - A reference to a `serde_json::Value` expected to be a string representing the text value to store.
+/// * `transaction` - A reference to a database client implementing the `Client` trait, used for transactional execution.
+///
+/// # Returns
+///
+/// Returns a `Result` containing the number of affected rows (`u64`) on success, or a `WeldsError` on failure.
+///
+/// # Errors
+///
+/// Returns an error if the provided `value` is not a string or if the database operation fails.
+///
+/// # Example
+///
+/// ```rust,ignore
+/// let affected = SetTextValue(&form_value_id, &field_id, &user_id, &json_value, transaction).await?;
+/// ```
 use serde_json::Value;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::executeAsync;
 use Infrastructure::Datasource::WriteToDBType;
+use crate::{
+    DataAccess::SqlAssets::get_write_expression,
+    Transformation::Write::Entities::reduced_owner_unique_values,
+};
 
 pub(crate) async fn SetTextValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     value: &Value,
+    unique_values: Option<Vec<(String, Value)>>,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    if let Some(strValue) = value.as_str() {
-        let expression = GetWriteExpression(
-            &WriteToDBType::InsertOrUpdateTextValue.to_string()
-        ).unwrap();
-        let transactionResult = executeAsync(
-            &expression,
-            &[formValueId, fieldId, &strValue.to_string(), userId],
-            transaction
-        ).await?;
+    if let Some(textValue) = value.as_str() {
+        let reduced_unique_value = reduced_owner_unique_values(formValueId, unique_values);
 
-        affectedRows += transactionResult.rows_affected();
+        let can_persist = !reduced_unique_value
+            .iter()
+            .any(|(_, value)| value.as_str() == Some(textValue));
+
+        if can_persist {
+            let expression = get_write_expression(WriteToDBType::InsertOrUpdateTextValue)?;
+            let transactionResult = executeAsync(
+                &expression,
+                &[
+                    &formValueId.to_string(),
+                    &fieldId.to_string(),
+                    &textValue.to_string(),
+                    &userId.to_string(),
+                ],
+                transaction
+            ).await?;
+
+            affectedRows += transactionResult.rows_affected();
+        } else {
+            return Err(WeldsError::InsertFailed(format!("- duplicate text value: {}", textValue)));
+        }
     } else {
         return Err(WeldsError::Other(anyhow::anyhow!("Invalid text value format: {:?}", value)));
     }
@@ -37,16 +71,16 @@ pub(crate) async fn SetTextValue(
 }
 
 pub(crate) async fn InvalidateTextValue(
-    formValueId: &String,
-    fieldId: &String,
-    userId: &String,
+    formValueId: &str,
+    fieldId: &str,
+    userId: &str,
     transaction: &dyn Client
 ) -> anyhow::Result<u64, WeldsError> {
     let mut affectedRows = 0;
-    let expression = GetWriteExpression(&WriteToDBType::DeactivateTextValue.to_string()).unwrap();
+    let expression = get_write_expression(WriteToDBType::DeactivateTextValue)?;
     let transactionResult = executeAsync(
         &expression,
-        &[formValueId, fieldId, userId],
+        &[&formValueId.to_string(), &fieldId.to_string(), &userId.to_string()],
         transaction
     ).await?;
     affectedRows += transactionResult.rows_affected();

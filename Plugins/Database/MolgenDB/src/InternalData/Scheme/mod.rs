@@ -1,29 +1,46 @@
-//! This module defines a collection of data structures representing various result sets
-//! returned from database queries, primarily for use with ODBC and the Welds ORM.
+//! This module defines a set of data structures representing the result rows of various database queries
+//! for the MolgenDB internal data scheme. Each struct corresponds to a specific query result and is
+//! annotated for use with the `welds` ORM and ODBC extraction. The structs implement the `OdbcSupportedType`
+//! trait, providing a method to extract their fields from ODBC cursor rows. The data types include
+//! representations for patients, forms, fields, options, processes, and various value types (text, number,
+//! datetime, boolean, etc.).
 //!
-//! Each struct corresponds to a specific query result and is annotated with `#[welds(table = "...")]`
-//! to map it to the appropriate database table or view. The structs derive `Default`, `Debug`,
-//! and `WeldsModel` for convenience and ORM integration.
+//! # Modules
+//! - `ProcessViewModels`: Contains view models related to processes.
+//! - `PatientViewModel`: Contains view models related to patients.
 //!
-//! For each result data struct, an implementation of the `OdbcSupportedType` trait is provided,
-//! allowing for extraction of struct instances from ODBC cursor rows. The extraction logic
-//! matches column indices to struct fields, handling various data types including `String`,
-//! `i32`, `bool`, `f64`, `Option<T>`, `NaiveDate`, and `NaiveDateTime`.
+//! # Structs
+//! - `AggregatedPatientCountResultData`: Represents the total count of aggregated patients.
+//! - `PatientResultData`: Represents a patient with an ID and hospital ID.
+//! - `PatientIdentifierListResultData`: Represents a list of patient identifiers.
+//! - `FormListByFormIdResultData`: Represents a form with its details by form ID.
+//! - `FormListByProcessIdResultData`: Represents a form with its details by process ID.
+//! - `FieldListResultData`: Represents a field with its details.
+//! - `EnumOptionsResultData`: Represents an enum option for a field.
+//! - `FieldOptionResultData`: Represents a field option.
+//! - `FieldOptionsResultData`: Represents a list of field options.
+//! - `_FieldOptionsByFormIdResultData`: Represents field options by form ID.
+//! - `ProcessformByIdResultData`: Represents a process form by its ID.
+//! - `ProcessIdByProcessNameResultData`: Represents a process ID by its name.
+//! - `FormIdByFormNameResultData`: Represents a form ID by its name.
+//! - `FormIdByFormValueIdResultData`: Represents a form ID by its value ID.
+//! - `FieldIdResultData`: Represents a field ID.
+//! - `ProcessValueIdResultData`: Represents a process value with details.
+//! - `ProcessValueIdByPatientIdResultData`: Represents a process value by patient ID.
+//! - `ProcessValueIdByPatientIdAndProcessIdResultData`: Represents a process value by patient and process ID.
+//! - `FormValueIdResultData`: Represents a form value with creation and change metadata.
+//! - `EnumOptionResultData`: Represents an enum option value.
+//! - `ChildFormValueResultData`: Represents a child form value relationship.
+//! - `TextValueResultData`: Represents a text value.
+//! - `NumberValueResultData`: Represents a numeric value.
+//! - `DatetimeValueResultData`: Represents a datetime value.
+//! - `BooleanValueResultData`: Represents a boolean value.
 //!
-//! Special handling is included for date and timestamp fields, converting ODBC timestamp
-//! structures into `chrono` types. Optional fields are handled using `Option<T>`, and
-//! parsing is performed where necessary (e.g., for date strings).
-//!
-//! The module covers a wide range of result types, including but not limited to:
-//! - Patient and process identifiers
-//! - Form and field metadata
-//! - Enum options and value types (text, number, datetime, boolean)
-//! - Process and form value associations
-//!
-//! This module is intended for internal use within the database plugin and is not exposed
-//! publicly. It provides a strongly-typed interface for working with database query results
-//! in a type-safe and ergonomic manner.
+//! # Usage
+//! These structs are intended to be used as models for database query results, enabling type-safe
+//! extraction of data from ODBC cursors and integration with the `welds` ORM for Rust.
 pub(crate) mod ProcessViewModels;
+pub(crate) mod PatientViewModel;
 
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;
@@ -31,13 +48,33 @@ use std::error::Error;
 use welds::WeldsModel;
 use Common::Database::Odbc::OdbcSupportedType;
 
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "tableRowCountResultData")]
-pub(crate) struct TableRowCountResultData {
-    pub counter: i32,
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "aggregatedPatientCount")]
+pub(crate) struct AggregatedPatientCountResultData {
+    #[welds(primary_key)]
+    pub totalCount: i32,
 }
 
-#[derive(Default, Debug, WeldsModel)]
+impl OdbcSupportedType for AggregatedPatientCountResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.totalCount = cursor.get_data::<i32>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientResultData")]
 pub(crate) struct PatientResultData {
     #[welds(primary_key)]
@@ -48,10 +85,10 @@ pub(crate) struct PatientResultData {
 impl OdbcSupportedType for PatientResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -67,10 +104,9 @@ impl OdbcSupportedType for PatientResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
-    #[welds(primary_key)]
     pub id: String,
     pub identifier_type: Option<String>,
     pub identifier_value: Option<String>,
@@ -79,10 +115,10 @@ pub(crate) struct PatientIdentifierListResultData {
 impl OdbcSupportedType for PatientIdentifierListResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -101,9 +137,117 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "formListResultData")]
-pub(crate) struct FormListResultData {
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "initialCreatedAtResultData")]
+pub(crate) struct InitialCreatedAtResultData {
+    #[welds(primary_key)]
+    pub initialCreatedAt: NaiveDateTime,
+}
+
+impl OdbcSupportedType for InitialCreatedAtResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.initialCreatedAt = chrono::NaiveDate
+                        ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                        .unwrap()
+                        .and_hms_micro_opt(
+                            ts.hour as u32,
+                            ts.minute as u32,
+                            ts.second as u32,
+                            ts.fraction as u32
+                        )
+                        .unwrap();
+                }
+
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "uniqueFieldValuesOption")]
+pub(crate) struct UniqueFieldValuesOption {
+    pub formValueId: String,
+    pub uniqueValue: String,
+    pub fieldType: String,
+}
+
+impl OdbcSupportedType for UniqueFieldValuesOption {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.uniqueValue = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.fieldType = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "formListByFormIdResultData")]
+pub(crate) struct FormListByFormIdResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub form_name: String,
+    pub form_label: String,
+    pub active: bool,
+}
+
+impl OdbcSupportedType for FormListByFormIdResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.form_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.form_label = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "formListByProcessIdResultData")]
+pub(crate) struct FormListByProcessIdResultData {
     #[welds(primary_key)]
     pub id: String,
     pub form_id: String,
@@ -113,13 +257,13 @@ pub(crate) struct FormListResultData {
     pub active: bool,
 }
 
-impl OdbcSupportedType for FormListResultData {
+impl OdbcSupportedType for FormListByProcessIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -147,7 +291,7 @@ impl OdbcSupportedType for FormListResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "fieldListResultData")]
 pub(crate) struct FieldListResultData {
     #[welds(primary_key)]
@@ -155,7 +299,6 @@ pub(crate) struct FieldListResultData {
     pub field_name: String,
     pub field_label: String,
     pub field_type: String,
-    pub field_manatory: bool,
     pub field_order: i32,
     pub active: bool,
 }
@@ -163,10 +306,10 @@ pub(crate) struct FieldListResultData {
 impl OdbcSupportedType for FieldListResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -181,12 +324,9 @@ impl OdbcSupportedType for FieldListResultData {
                     this.field_type = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 5 => {
-                    this.field_manatory = cursor.get_data::<bool>(i as u16)?.unwrap();
-                }
-                6 => {
                     this.field_order = cursor.get_data::<i32>(i as u16)?.unwrap();
                 }
-                7 => {
+                6 => {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
@@ -197,7 +337,7 @@ impl OdbcSupportedType for FieldListResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "enumOptionsResultData")]
 pub(crate) struct EnumOptionsResultData {
     #[welds(primary_key)]
@@ -210,10 +350,10 @@ pub(crate) struct EnumOptionsResultData {
 impl OdbcSupportedType for EnumOptionsResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -235,7 +375,83 @@ impl OdbcSupportedType for EnumOptionsResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "formFieldOptionsResultData")]
+pub(crate) struct FormFieldOptionsResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub option: String,
+    pub fieldId: String,
+    pub formFieldId: String,
+}
+
+impl OdbcSupportedType for FormFieldOptionsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.option = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.formFieldId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "fieldOptionsResultData")]
+pub(crate) struct FieldOptionsResultData {
+    #[welds(primary_key)]
+    pub id: String,
+    pub option_name: String,
+    pub value: Option<String>,
+    pub active: bool,
+}
+
+impl OdbcSupportedType for FieldOptionsResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.option_name = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.value = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                }
+                4 => {
+                    this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processformByIdResultData")]
 pub(crate) struct ProcessformByIdResultData {
     #[welds(primary_key)]
@@ -246,10 +462,10 @@ pub(crate) struct ProcessformByIdResultData {
 impl OdbcSupportedType for ProcessformByIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -262,7 +478,7 @@ impl OdbcSupportedType for ProcessformByIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processIdByProcessNameResultData")]
 pub(crate) struct ProcessIdByProcessNameResultData {
     #[welds(primary_key)]
@@ -272,10 +488,10 @@ pub(crate) struct ProcessIdByProcessNameResultData {
 impl OdbcSupportedType for ProcessIdByProcessNameResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -288,48 +504,23 @@ impl OdbcSupportedType for ProcessIdByProcessNameResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "processNameByProcessIdResultData")]
-pub(crate) struct _ProcessNameByProcessIdResultData {
-    pub process_name: String,
-}
-
-impl OdbcSupportedType for _ProcessNameByProcessIdResultData {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..(cols + 1) {
-            match i {
-                1 => {
-                    this.process_name = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "formIdByFormNameResultData")]
-pub(crate) struct FormIdByFormNameResultData {
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "formIdResultData")]
+pub(crate) struct FormIdResultData {
     #[welds(primary_key)]
-    pub id: String,
+    pub formId: String,
 }
 
-impl OdbcSupportedType for FormIdByFormNameResultData {
+impl OdbcSupportedType for FormIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -339,23 +530,23 @@ impl OdbcSupportedType for FormIdByFormNameResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "fieldIdByFieldNameResultData")]
-pub(crate) struct FieldIdByFieldNameResultData {
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "fieldIdResultData")]
+pub(crate) struct FieldIdResultData {
     #[welds(primary_key)]
-    pub id: String,
+    pub fieldId: String,
 }
 
-impl OdbcSupportedType for FieldIdByFieldNameResultData {
+impl OdbcSupportedType for FieldIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
-                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
+                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -365,7 +556,7 @@ impl OdbcSupportedType for FieldIdByFieldNameResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdResultData")]
 pub(crate) struct ProcessValueIdResultData {
     #[welds(primary_key)]
@@ -380,10 +571,10 @@ pub(crate) struct ProcessValueIdResultData {
 impl OdbcSupportedType for ProcessValueIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -401,22 +592,17 @@ impl OdbcSupportedType for ProcessValueIdResultData {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 6 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.createdAt = chrono::NaiveDate
+                        ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                        .unwrap()
+                        .and_hms_micro_opt(
+                            ts.hour as u32,
+                            ts.minute as u32,
+                            ts.second as u32,
+                            ts.fraction as u32
+                        )
                         .unwrap();
-                    this.createdAt = chrono::NaiveDate::from_ymd_opt(
-                        ts.year as i32,
-                        ts.month as u32,
-                        ts.day as u32,
-                    )
-                    .unwrap()
-                    .and_hms_micro_opt(
-                        ts.hour as u32,
-                        ts.minute as u32,
-                        ts.second as u32,
-                        ts.fraction as u32,
-                    )
-                    .unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -426,7 +612,7 @@ impl OdbcSupportedType for ProcessValueIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdByPatientIdResultData")]
 pub(crate) struct ProcessValueIdByPatientIdResultData {
     #[welds(primary_key)]
@@ -441,10 +627,10 @@ pub(crate) struct ProcessValueIdByPatientIdResultData {
 impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -462,23 +648,19 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 6 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.createdAt = chrono::NaiveDate
+                        ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                        .unwrap()
+                        .and_hms_micro_opt(
+                            ts.hour as u32,
+                            ts.minute as u32,
+                            ts.second as u32,
+                            ts.fraction as u32
+                        )
                         .unwrap();
-                    this.createdAt = chrono::NaiveDate::from_ymd_opt(
-                        ts.year as i32,
-                        ts.month as u32,
-                        ts.day as u32,
-                    )
-                    .unwrap()
-                    .and_hms_micro_opt(
-                        ts.hour as u32,
-                        ts.minute as u32,
-                        ts.second as u32,
-                        ts.fraction as u32,
-                    )
-                    .unwrap();
                 }
+
                 _ => unreachable!(),
             }
         }
@@ -487,7 +669,7 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "processValueIdByPatientAndProcessIdResultData")]
 pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
     #[welds(primary_key)]
@@ -502,10 +684,10 @@ pub(crate) struct ProcessValueIdByPatientIdAndProcessIdResultData {
 impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -523,22 +705,17 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
                     this.active = cursor.get_data::<bool>(i as u16)?.unwrap();
                 }
                 6 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
+                    this.createdAt = chrono::NaiveDate
+                        ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                        .unwrap()
+                        .and_hms_micro_opt(
+                            ts.hour as u32,
+                            ts.minute as u32,
+                            ts.second as u32,
+                            ts.fraction as u32
+                        )
                         .unwrap();
-                    this.createdAt = chrono::NaiveDate::from_ymd_opt(
-                        ts.year as i32,
-                        ts.month as u32,
-                        ts.day as u32,
-                    )
-                    .unwrap()
-                    .and_hms_micro_opt(
-                        ts.hour as u32,
-                        ts.minute as u32,
-                        ts.second as u32,
-                        ts.fraction as u32,
-                    )
-                    .unwrap();
                 }
                 _ => unreachable!(),
             }
@@ -547,7 +724,7 @@ impl OdbcSupportedType for ProcessValueIdByPatientIdAndProcessIdResultData {
         Ok(this)
     }
 }
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "formValueIdResultData")]
 pub(crate) struct FormValueIdResultData {
     #[welds(primary_key)]
@@ -560,10 +737,10 @@ pub(crate) struct FormValueIdResultData {
 impl OdbcSupportedType for FormValueIdResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -578,7 +755,7 @@ impl OdbcSupportedType for FormValueIdResultData {
 
 // -- Values ----------------
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "enumOptionResultData")]
 pub(crate) struct EnumOptionResultData {
     #[welds(primary_key)]
@@ -590,10 +767,10 @@ pub(crate) struct EnumOptionResultData {
 impl OdbcSupportedType for EnumOptionResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -612,7 +789,45 @@ impl OdbcSupportedType for EnumOptionResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
+#[welds(table = "childFormValueResultData")]
+pub(crate) struct ChildFormValueResultData {
+    #[welds(primary_key)]
+    pub fieldId: String,
+    pub formId: String,
+    pub formValueId: String,
+    pub childFormValueId: String,
+}
+
+impl OdbcSupportedType for ChildFormValueResultData {
+    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
+        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
+        cols: i16
+    ) -> anyhow::Result<Self, Box<dyn Error>> {
+        let mut this = Self::default();
+        for i in 1..cols + 1 {
+            match i {
+                1 => {
+                    this.fieldId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                2 => {
+                    this.formId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                3 => {
+                    this.formValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                4 => {
+                    this.childFormValueId = cursor.get_data::<String>(i as u16)?.unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        Ok(this)
+    }
+}
+
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "textValueResultData")]
 pub(crate) struct TextValueResultData {
     #[welds(primary_key)]
@@ -624,10 +839,10 @@ pub(crate) struct TextValueResultData {
 impl OdbcSupportedType for TextValueResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -646,7 +861,7 @@ impl OdbcSupportedType for TextValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "numberValueResultData")]
 pub(crate) struct NumberValueResultData {
     #[welds(primary_key)]
@@ -658,10 +873,10 @@ pub(crate) struct NumberValueResultData {
 impl OdbcSupportedType for NumberValueResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
@@ -680,7 +895,7 @@ impl OdbcSupportedType for NumberValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "datetimeValueResultData")]
 pub(crate) struct DatetimeValueResultData {
     #[welds(primary_key)]
@@ -692,32 +907,27 @@ pub(crate) struct DatetimeValueResultData {
 impl OdbcSupportedType for DatetimeValueResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
-                    let ts = cursor
-                        .get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?
-                        .unwrap();
+                    let ts = cursor.get_data::<odbc::ffi::SQL_TIMESTAMP_STRUCT>(i as u16)?.unwrap();
                     this.timestamp = Some(
-                        chrono::NaiveDate::from_ymd_opt(
-                            ts.year as i32,
-                            ts.month as u32,
-                            ts.day as u32,
-                        )
-                        .unwrap()
-                        .and_hms_micro_opt(
-                            ts.hour as u32,
-                            ts.minute as u32,
-                            ts.second as u32,
-                            ts.fraction as u32,
-                        )
-                        .unwrap(),
+                        chrono::NaiveDate
+                            ::from_ymd_opt(ts.year as i32, ts.month as u32, ts.day as u32)
+                            .unwrap()
+                            .and_hms_micro_opt(
+                                ts.hour as u32,
+                                ts.minute as u32,
+                                ts.second as u32,
+                                ts.fraction as u32
+                            )
+                            .unwrap()
                     );
                 }
                 3 => {
@@ -732,7 +942,7 @@ impl OdbcSupportedType for DatetimeValueResultData {
     }
 }
 
-#[derive(Default, Debug, WeldsModel)]
+#[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "booleanValueResultData")]
 pub(crate) struct BooleanValueResultData {
     #[welds(primary_key)]
@@ -744,10 +954,10 @@ pub(crate) struct BooleanValueResultData {
 impl OdbcSupportedType for BooleanValueResultData {
     fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
         cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16,
+        cols: i16
     ) -> anyhow::Result<Self, Box<dyn Error>> {
         let mut this = Self::default();
-        for i in 1..(cols + 1) {
+        for i in 1..cols + 1 {
             match i {
                 1 => {
                     this.id = cursor.get_data::<String>(i as u16)?.unwrap();

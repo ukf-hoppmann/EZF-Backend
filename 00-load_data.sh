@@ -3,7 +3,7 @@
 while getopts "c" opt; do
     case $opt in
         c)
-            cargo=true
+            docker=true
             ;;
         *)
             echo "Usage: $0 [-c] -> do not use \"-c\" outside of docker"
@@ -16,9 +16,9 @@ shift $((OPTIND -1))
 
 
 
-if [ -n "$cargo" ]; then
+if [ -n "$docker" ]; then
     echo "Loading data into the remote backend..."
-    /usr/local/cargo/bin/cargo run --release -q -- -u -d -i docs/TestCases
+    ${EZFBACKEND_HOME}/02-ezf-backend.sh raw -u -d -i docs/TestCases
 else
     echo "Running docker exec to load data into the local backend..."
     docker exec ezf-dev-backend-1 bash ./00-load_data.sh -c

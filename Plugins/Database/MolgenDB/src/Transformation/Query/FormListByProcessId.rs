@@ -1,152 +1,304 @@
-/// Asynchronously creates a list of forms for a given process ID and populates the provided repository with the process and its associated forms.
+/// Creates a list of forms associated with a given process ID, populating the repository with the result.
+///
+/// This function parses the provided expressions to extract query parameters and SQL script names,
+/// builds the process data (optionally resolving by process value ID), fetches the associated forms
+/// and their fields, and pushes the resulting process (with forms) into the repository.
 ///
 /// # Arguments
 ///
-/// * `processes` - A reference to a vector of `DbState<DBProcess>` representing the available processes.
-/// * `expressions` - A reference to a vector of strings containing SQL query expressions used to fetch form and field data.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where the resulting process and forms will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait, used for executing queries.
+/// * `processes` - A slice of `DbState<DBProcess>` representing available processes.
+/// * `expressions` - A slice of `String` containing the query parameters and script names.
+/// * `repository` - A mutable reference to the `CoreDataRepository` where the result will be stored.
+/// * `connector` - A reference to a database client implementing the `Client` trait.
 ///
 /// # Returns
 ///
-/// Returns `Ok(())` if the operation is successful, or a `WeldsError` wrapped in an `anyhow::Result` if an error occurs.
+/// * `Result<(), WeldsError>` - Returns `Ok(())` if successful, or a `WeldsError` if an error occurs.
 ///
 /// # Errors
 ///
-/// Returns an error if any of the database queries fail, if the process cannot be found, or if the input parameters are invalid.
+/// Returns an error if:
+/// - The expressions are malformed or missing required parameters.
+/// - The required SQL query expressions cannot be found.
+/// - The process or process value cannot be found in the database.
+/// - Any database operation fails.
 ///
 /// # Example
 ///
-/// ```ignore
-/// let result = CreateFormlistByProcessId(&processes, &expressions, &mut repository, connector).await;
+/// ```rust
+/// let result = create_form_list_by_process_id(
+///     &processes,
+///     &expressions,
+///     &mut repository,
+///     connector
+/// ).await;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
+    DataAccess::SqlAssets::get_query_expression,
     InternalData::{
+        Scheme::{ FieldListResultData, FormListByProcessIdResultData, ProcessValueIdResultData },
         process::DBProcess,
-        Scheme::{FieldListResultData, FormListResultData, ProcessValueIdResultData},
     },
 };
-use serde_json::Value;
-use welds::{state::DbState, Client, WeldsError};
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Entities::{
-    Data::{FieldCore::Field, FormCore::Form, ProcessCore::Process},
-    Interfaces::IData::IData,
+    Data::{ FieldCore::Field, FormCore::Form, ProcessCore::Process },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
 use Infrastructure::Datasource::QueryType;
+use welds::{ state::DbState, Client, WeldsError };
 
-async fn CreateForms(
-    expression: &str,
-    formListResult: &Vec<DbState<FormListResultData>>,
-    connector: &dyn Client,
-) -> anyhow::Result<Vec<Form>, WeldsError> {
-    let mut forms = Vec::default();
-    for formResult in formListResult.iter() {
-        let fieldListResult =
-            fetchDataAsync::<FieldListResultData>(expression, &[&formResult.form_id], connector)
-                .await?;
-        let mut form = Form::default();
-        form.form_id = Some(formResult.form_id.clone());
-        form.form_name = formResult.form_name.clone();
-        form.form_label = Some(formResult.form_label.clone());
-        form.form_position = formResult.form_position;
-        form.active = Some(formResult.active);
-        let mut fields = Vec::default();
-        for fieldResult in fieldListResult.iter() {
-            let mut field = Field::default();
-            field.field_id = Some(fieldResult.id.clone());
-            field.field_name = fieldResult.field_name.clone();
-            field.field_label = Some(fieldResult.field_label.clone());
-            field.field_type = fieldResult.field_type.clone();
-            field.field_order = Some(fieldResult.field_order);
-            field.active = Some(fieldResult.active);
-            field.field_mandatory = Some(fieldResult.field_manatory);
-            fields.push(field);
+#[derive(Debug, Default)]
+struct FormListRequest {
+    process_value_id: String,
+    process_id: String,
+    include_inactives: bool,
+    form_list_expression: String,
+    field_list_expression: Option<String>,
+}
+
+pub(crate) async fn create_form_list_by_process_id(
+    processes: &[DbState<DBProcess>],
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    let request = parse_form_list_request(expressions)?;
+
+    let mut process = build_process(
+        &request.process_value_id,
+        &request.process_id,
+        processes,
+        connector
+    ).await?;
+
+    let process_id = process.process_id
+        .as_ref()
+        .ok_or(WeldsError::InsertFailed("Process Id not found".into()))?
+        .clone();
+
+    let form_rows = fetchDataAsync::<FormListByProcessIdResultData>(
+        &request.form_list_expression,
+        &[&request.include_inactives, &process_id],
+        connector
+    ).await?;
+
+    let forms = create_forms(
+        request.field_list_expression.as_ref(),
+        &form_rows,
+        request.include_inactives,
+        connector
+    ).await?;
+
+    process.forms = Some(forms);
+
+    repository.molgenDbData.push(Box::new(process));
+
+    Ok(())
+}
+
+fn parse_form_list_request(expressions: &[String]) -> Result<FormListRequest, WeldsError> {
+    let raw_expression = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("Wrong expression detected".into()))?;
+
+    let (raw_params, raw_options) = raw_expression
+        .split_once(':')
+        .ok_or(WeldsError::InsertFailed("Expression splitting error detected".into()))?;
+
+    let (include_inactives_raw, raw_script_list) = raw_options
+        .split_once(':')
+        .ok_or(WeldsError::InsertFailed("Expression options detected".into()))?;
+
+    let include_inactives = include_inactives_raw.trim().parse::<bool>().unwrap_or(false);
+
+    let params: Vec<&str> = raw_params.split(';').map(str::trim).collect();
+
+    let process_value_id = params
+        .first()
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::InsertFailed("No process value id detected".into()))?
+        .to_lowercase();
+
+    let process_id = params
+        .get(1)
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::InsertFailed("No process id value id detected".into()))?
+        .to_lowercase();
+
+    let script_names: Vec<&str> = raw_script_list
+        .split(':')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .collect();
+
+    let (form_list_expression, field_list_expression) = load_form_query_expressions(&script_names)?;
+
+    Ok(FormListRequest {
+        process_value_id,
+        process_id,
+        include_inactives,
+        form_list_expression,
+        field_list_expression,
+    })
+}
+
+fn load_form_query_expressions(
+    script_names: &[&str]
+) -> Result<(String, Option<String>), WeldsError> {
+    let mut form_list_expression: Option<String> = None;
+    let mut field_list_expression: Option<String> = None;
+
+    for script_name in script_names {
+        let Ok(query_type) = script_name.parse::<QueryType>() else {
+            continue;
+        };
+
+        match query_type {
+            QueryType::QueryFormListByProcessIdResultData => {
+                form_list_expression = Some(get_query_expression(query_type)?);
+            }
+            QueryType::QueryFieldListResultData => {
+                field_list_expression = Some(get_query_expression(query_type)?);
+            }
+            unsupported => {
+                return Err(
+                    WeldsError::InsertFailed(format!("Unsupported query type: {:?}", unsupported))
+                );
+            }
         }
-        form.form_fields = Some(fields);
-        forms.push(form);
+    }
+
+    let form_list_expression = form_list_expression.ok_or_else(|| {
+        WeldsError::InsertFailed(
+            "Missing QueryFormListByProcessIdResultData expression".to_string()
+        )
+    })?;
+
+    Ok((form_list_expression, field_list_expression))
+}
+
+async fn build_process(
+    process_value_id: &str,
+    fallback_process_id: &str,
+    processes: &[DbState<DBProcess>],
+    connector: &dyn Client
+) -> Result<Process, WeldsError> {
+    let mut process = Process::default();
+    let mut process_id = fallback_process_id.to_string();
+
+    if process_value_id != "*" {
+        let expression = get_query_expression(QueryType::QueryProcessValueIdResultData)?;
+
+        let process_values = fetchDataAsync::<ProcessValueIdResultData>(
+            &expression,
+            &[&process_value_id.to_string()],
+            connector
+        ).await?;
+
+        let process_value = process_values
+            .first()
+            .ok_or(WeldsError::InsertFailed("No process value detected".into()))?;
+
+        process.process_value_id = Some(process_value.id.clone());
+        process.current_step = Some(process_value.currentStep);
+        process.active = Some(process_value.active);
+        process.initial_created_at = if process.process_value_id.as_ref().is_some() {
+            let value_id = process.process_value_id.as_ref().unwrap();
+            super::get_initial_created_timestamp(
+                &get_query_expression(QueryType::QueryInitialCreatedAtByProcessValueIdResultData)?,
+                value_id,
+                connector
+            ).await?
+        } else {
+            None
+        };
+        process_id = process_value.processId.clone();
+    } else {
+        process.current_step = Some(1);
+    }
+
+    let found_process = processes
+        .iter()
+        .find(|candidate| candidate.id == process_id)
+        .ok_or(WeldsError::InsertFailed("No process detected".into()))?;
+
+    process.process_id = Some(found_process.id.clone());
+    process.active = Some(found_process.active);
+    process.process_name = found_process.process_name.clone();
+
+    Ok(process)
+}
+
+async fn create_forms(
+    field_list_expression: Option<&String>,
+    form_rows: &[DbState<FormListByProcessIdResultData>],
+    include_inactives: bool,
+    connector: &dyn Client
+) -> Result<Vec<Form>, WeldsError> {
+    let mut forms = Vec::with_capacity(form_rows.len());
+
+    for form_row in form_rows {
+        forms.push(Form {
+            form_id: Some(form_row.form_id.clone()),
+            form_name: form_row.form_name.clone(),
+            form_label: Some(form_row.form_label.clone()),
+            form_position: form_row.form_position,
+            active: Some(form_row.active),
+            form_fields: match field_list_expression {
+                Some(field_list_expression) => {
+                    let field_rows = fetchDataAsync::<FieldListResultData>(
+                        field_list_expression,
+                        &[&include_inactives, &form_row.form_id],
+                        connector
+                    ).await?;
+
+                    let form_fields = if !field_rows.is_empty() {
+                        let fields = field_rows
+                            .into_iter()
+                            .map(|row| map_field(row.clone()))
+                            .collect();
+                        Some(fields)
+                    } else {
+                        None
+                    };
+                    form_fields
+                }
+                None => None,
+            },
+            ..Default::default()
+        });
     }
 
     Ok(forms)
 }
 
+fn map_field(field_row: FieldListResultData) -> Field {
+    Field {
+        field_id: Some(field_row.id),
+        field_name: field_row.field_name,
+        field_label: Some(field_row.field_label),
+        field_type: field_row.field_type,
+        field_order: Some(field_row.field_order),
+        active: Some(field_row.active),
+        ..Default::default()
+    }
+}
+
+#[allow(non_snake_case)]
 pub(crate) async fn CreateFormlistByProcessId(
     processes: &Vec<DbState<DBProcess>>,
     expressions: &Vec<String>,
     repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
-) -> anyhow::Result<(), WeldsError> {
-    let firstOption = expressions[0].split_once(':');
-    let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
-
-    let mut formlistExpression = String::default();
-    let mut fieldlistExpression = String::default();
-
-    for expression in sqlScripts.iter() {
-        let expressionEnum = expression.parse::<QueryType>();
-        if let Ok(expr) = expressionEnum {
-            match expr {
-                QueryType::QueryFormListResultData => {
-                    formlistExpression = GetQueryExpression(expression).unwrap();
-                }
-                QueryType::QueryFieldListResultData => {
-                    fieldlistExpression = GetQueryExpression(expression).unwrap();
-                }
-                _ => unimplemented!(),
-            }
-        }
-    }
-
-    let params: Vec<_> = first.0.split(';').collect();
-    if 2 == params.len() {
-        let processValueId = params[0].to_lowercase().trim().to_string();
-        let mut processId = params[1].to_lowercase().trim().to_string();
-
-        let processInterface: Box<dyn IData>;
-        let mut process = Box::new(Process::default());
-
-        if processValueId != "*" {
-            let expression =
-                GetQueryExpression(&QueryType::QueryProcessValueIdResultData.to_string()).unwrap();
-            let processValues = fetchDataAsync::<ProcessValueIdResultData>(
-                &expression,
-                &[&processValueId],
-                connector,
-            )
-            .await?;
-
-            if !processValues.is_empty() {
-                let processValue = processValues.first().unwrap();
-                process.process_value_id = Some(processValue.id.clone());
-                process.current_step = Some(processValue.currentStep);
-                process.active = Some(processValue.active);
-                process.created_at = Value::from(processValue.createdAt.to_string());
-                processId = processValue.processId.clone();
-            }
-        } else {
-            process.current_step = Some(1);
-        }
-
-        let foundProcessOption = processes.iter().enumerate().find(|s| s.1.id.eq(&processId));
-        if let Some(foundProcess) = foundProcessOption {
-            process.process_id = Some(processId.clone());
-            process.active = foundProcess.1.active;
-            process.process_name = foundProcess.1.process_name.as_ref().unwrap().clone();
-        }
-
-        let formListResult =
-            fetchDataAsync::<FormListResultData>(&formlistExpression, &[&processId], connector)
-                .await?;
-
-        let forms = CreateForms(&fieldlistExpression, &formListResult, connector).await?;
-        process.forms = Some(forms);
-        processInterface = process;
-        repository.molgenDbData.push(processInterface);
-        return Ok(());
-    }
-
-    Err(WeldsError::RowNowFound)
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    create_form_list_by_process_id(
+        processes.as_slice(),
+        expressions.as_slice(),
+        repository.as_mut(),
+        connector
+    ).await
 }

@@ -1,28 +1,38 @@
-//! # EZF-Backend UseCases Library
-//!
-//! This library provides the core use case logic for the EZF-Backend application, including interfaces for plugins, patient management, protocol handling, and general operation factories.
-//!
-//! ## Modules
-//! - `Interfaces`: Contains trait definitions and interfaces for domain logic and responses.
-//! - `Operation`: Defines types and logic for various operations.
-//! - `PatientManager`: Manages patient-related operations and data.
-//! - `Plugin`: Handles plugin loading, management, and operation handling factories.
-//! - `Protocol`: Provides protocol builders and general function definitions.
-//! - `Requests`: Handles request types and logic.
-//!
-//! ## Key Functions
-//! - `GetPluginDatabaseConfigPath`: Returns the path to a plugin's database configuration directory.
-//! - `ModuleLoader::Load`: Loads a plugin module by name and checks if it is available.
-//! - `GeneralFunctionFactory::CreateProtocol`: Factory function to create protocol objects based on a general function and parameters.
-//! - `ApplyPatientManager`: Applies a patient manager operation using a protocol and callback handler, returning a response or error.
-//!
-//! ## SingletonReader
-//! Implements a singleton pattern for managing a single instance of the patient manager, ensuring thread-safe access.
-//!
-//! ## Usage
-//! This library is intended to be used as the core logic layer for backend operations, providing extensibility via plugins and protocol-driven workflows.
 #![allow(non_snake_case)]
 
+/// Module for managing use cases and operations within the EZF Backend system.
+///
+/// This library provides functionality for:
+/// - Loading and managing plugins dynamically
+/// - Building and executing protocols for various patient management operations
+/// - Managing patient data through a singleton pattern with thread-safe access
+/// - Supporting multiple data sources (database and file-based storage)
+///
+/// # Modules
+///
+/// - `Interfaces`: Defines core interfaces for domain and response handling
+/// - `Operation`: Enumerates different kinds of operations
+/// - `PatientManager`: Manages patient-related operations
+/// - `Plugin`: Handles plugin loading and lifecycle management
+/// - `Protocol`: Defines protocol builders for operation execution
+/// - `Requests`: Contains request-related definitions
+///
+/// # Main Functions
+///
+/// - `GetPluginDatabaseConfigPath()`: Resolves the database configuration path for a plugin
+/// - `ModuleLoader::Load()`: Dynamically loads plugins by name
+/// - `ModuleLoader::Unload()`: Unloads all active plugins
+/// - `GeneralFunctionFactory::CreateProtocol()`: Factory method to build protocols from function names
+/// - `ApplyPatientManager()`: Executes protocol operations on patient data with user authorization
+///
+/// # Thread Safety
+///
+/// The singleton `SingletonReader` ensures thread-safe access to the patient manager
+/// through a `Mutex` wrapper and `OnceLock` for lazy initialization.
+///
+/// # Errors
+///
+/// Operations may fail due to mutex poisoning, permission denied, or general operation failures.
 pub mod Interfaces;
 pub mod Operation;
 pub mod PatientManager;
@@ -30,13 +40,9 @@ pub mod Plugin;
 pub mod Protocol;
 pub mod Requests;
 
-use std::{
-    io::{Error, ErrorKind},
-    path::PathBuf,
-    sync::{Mutex, OnceLock},
-};
+use std::{ io::{ Error, ErrorKind }, path::PathBuf, sync::{ Mutex, OnceLock } };
 use Common::Helper::Functions::getPluginRootDir;
-use Interfaces::{IDomain::IDomain, IResponse::IResponse};
+use Interfaces::{ IDomain::IDomain, IResponse::IResponse };
 use Plugin::Factory::BuildOperationHandling;
 
 #[macro_use]
@@ -53,26 +59,28 @@ pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
 
 pub mod ModuleLoader {
     pub fn Load(name: &'static str) -> bool {
-        let pluginpath = Common::Helper::Functions::getPluginRootDir();
-        let result = crate::Plugin::Factory::LoadPlugins(pluginpath);
+        let plugin_path = Common::Helper::Functions::getPluginRootDir();
+        let mut result = crate::Plugin::Factory::load_plugins(&plugin_path).is_ok();
         if result {
-            let pluginsRef = crate::Plugin::Factory::FetchPluginByName(name);
-            return pluginsRef.is_some();
+            let pluginsRef = crate::Plugin::Factory::with_plugin_by_name(name, |plugin| {
+                plugin.isLoaded()
+            });
+            result = pluginsRef.is_some();
         }
+        result
+    }
 
-        false
+    pub fn Unload() -> bool {
+        crate::Plugin::Factory::unload_plugins().is_ok()
     }
 }
 
 pub mod GeneralFunctionFactory {
     use crate::{
         Operation::KindOfOperation,
-        Protocol::{
-            Builder::{Protocol, ProtocolBuilder},
-            GeneralFuncton,
-        },
+        Protocol::{ Builder::{ Protocol, ProtocolBuilder }, GeneralFuncton },
     };
-    use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+    use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
 
     fn BuildTableRowCountFromDatabase(params: &str) -> Protocol {
         ProtocolBuilder::new(
@@ -80,9 +88,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildTableRowCountFromFiles(params: &str) -> Protocol {
@@ -91,9 +98,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientListFromDatabase(params: &str) -> Protocol {
@@ -102,9 +108,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientListFromFiles(params: &str) -> Protocol {
@@ -113,9 +118,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::COREDATAREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildMainConfig(params: &str) -> Protocol {
@@ -124,33 +128,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::CONFIGREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Load,
-            params,
-        )
-        .build()
-    }
-
-    // this is a temporary solution for human genetic department (GKO)
-    fn BuildInitUserGroupsConfig(params: &str) -> Protocol {
-        ProtocolBuilder::new(
-            KindOfUserFunction::CONFIGURATION,
-            KindOfRepoType::CONFIGUSERGROUPREPO,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            params,
-        )
-        .build()
-    }
-
-    // this is a temporary solution for human genetic department (GKO)
-    fn BuildConfigUserGroups(params: &str, operation: KindOfOperation) -> Protocol {
-        ProtocolBuilder::new(
-            KindOfUserFunction::CONFIGURATION,
-            KindOfRepoType::CONFIGUSERGROUPREPO,
-            KindOfDataAccessType::FILES,
-            operation,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientToFile(params: &str) -> Protocol {
@@ -159,9 +138,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildPatientToDatabase(params: &str) -> Protocol {
@@ -170,9 +148,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::PERSISTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildUserToFile(params: &str) -> Protocol {
@@ -181,9 +158,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::FILES,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     fn BuildUserToDatabase(params: &str) -> Protocol {
@@ -192,9 +168,8 @@ pub mod GeneralFunctionFactory {
             KindOfRepoType::RESULTREPO,
             KindOfDataAccessType::DATABASE,
             KindOfOperation::Save,
-            params,
-        )
-        .build()
+            params
+        ).build()
     }
 
     pub fn CreateProtocol(function: &str, params: &str) -> Protocol {
@@ -203,15 +178,6 @@ pub mod GeneralFunctionFactory {
             match functionEnum {
                 GeneralFuncton::GetMainConfig => {
                     return BuildMainConfig(params);
-                }
-                GeneralFuncton::ProcessInitUserGroups => {
-                    return BuildInitUserGroupsConfig(params);
-                }
-                GeneralFuncton::GetConfigUserGroups => {
-                    return BuildConfigUserGroups(params, KindOfOperation::Load);
-                }
-                GeneralFuncton::SetConfigUserGroups => {
-                    return BuildConfigUserGroups(params, KindOfOperation::Save);
                 }
                 GeneralFuncton::GetTableRowCountFromDatabase => {
                     return BuildTableRowCountFromDatabase(params);
@@ -244,19 +210,10 @@ pub mod GeneralFunctionFactory {
     }
 }
 
-/*
- * This struct represents the singleton reader
- */
 struct SingletonReader {
-    /*
-     * This field represents the inner
-     */
     inner: Mutex<PatientManager::PaatientManager>,
 }
 
-/*
- * This function returns the instance
- */
 fn getInstance() -> &'static SingletonReader {
     static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
     INSTANCE.get_or_init(|| SingletonReader {
@@ -264,21 +221,27 @@ fn getInstance() -> &'static SingletonReader {
     })
 }
 
-/*
- * This function is used to run the sequence manager action
- */
 pub fn ApplyPatientManager(
     user: &str,
+    database: &str,
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
-    callbackHandler: BuildOperationHandling,
+    callbackHandler: BuildOperationHandling
 ) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
     let s = getInstance();
-    let seqManager = s.inner.lock().unwrap();
-    let mut domain = seqManager.setup(path, protocol, callbackHandler);
-    if let Ok(response) = domain.apply(user) {
-        return Ok(response);
-    }
+    let seq_manager = s.inner
+        .lock()
+        .map_err(|error| {
+            Error::new(ErrorKind::Other, format!("patient manager mutex poisoned: {}", error))
+        })?;
 
-    Err(Error::from(ErrorKind::PermissionDenied).into())
+    let mut domain = seq_manager.setup(database, path, protocol, callbackHandler);
+    domain
+        .apply(user)
+        .map_err(|error| {
+            Error::new(
+                ErrorKind::PermissionDenied,
+                format!("patient manager operation failed: {}", error)
+            ).into()
+        })
 }

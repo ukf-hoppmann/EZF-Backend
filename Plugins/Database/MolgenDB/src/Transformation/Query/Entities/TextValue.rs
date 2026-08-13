@@ -31,56 +31,40 @@
 /// ).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::TextValueResultData,
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::TextValueResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetTextValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
+    let expression = get_query_expression(QueryType::QueryTextValueResultData)?;
     let valueVec = fetchDataAsync::<TextValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let current_form_value_id = formValueId.as_deref();
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
-            return Ok(serde_json::Value::from(value.value.clone()));
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetTextValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression = GetQueryExpression(&QueryType::QueryTextValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<TextValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
             return Ok(serde_json::Value::from(value.value.clone()));
         }
     }

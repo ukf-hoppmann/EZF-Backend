@@ -80,10 +80,12 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
     let ref userId = user.first().unwrap().id;
 
     let ref mut affectedRows = 0;
-    let ref mut insertFormValuesExpression = String::default();
-    let ref mut updateFormValuesExpression = String::default();
     let ref mut insertProcessValuesExpression = String::default();
     let ref mut updateProcessValuesExpression = String::default();
+    let ref mut insertFormValuesExpression = String::default();
+    let ref mut updateFormValuesExpression = String::default();
+    let ref mut insertFormFormValuesExpression = String::default();
+    let ref mut updateFormFormValuesExpression = String::default();
 
     let sqlScripts: Vec<_> = expressions[0].split(':').collect();
 
@@ -102,6 +104,12 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                 }
                 WriteToDBType::UpdateFormValues => {
                     *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::InsertFormFormValues => {
+                    *insertFormFormValuesExpression = GetWriteExpression(expression).unwrap();
+                }
+                WriteToDBType::UpdateFormFormValues => {
+                    *updateFormFormValuesExpression = GetWriteExpression(expression).unwrap();
                 }
                 _ => unimplemented!(),
             }
@@ -181,9 +189,10 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                     let ref mut processId = processValue.processId.clone();
                     let ref mut processValueId = processValue.id.clone();
 
-                    let formlistExpression =
-                        GetQueryExpression(&QueryType::QueryFormListResultData.to_string())
-                            .unwrap();
+                    let formlistExpression = GetQueryExpression(
+                        &QueryType::QueryFormListByProcessIdResultData.to_string(),
+                    )
+                    .unwrap();
                     let formListResult = fetchDataAsync::<FormListResultData>(
                         &formlistExpression,
                         &[processId],
@@ -224,7 +233,7 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                             "{};*;{}:{}:{}",
                             processValueId,
                             formId,
-                            QueryType::QueryFormListResultData.to_string(),
+                            QueryType::QueryFormListByProcessIdResultData.to_string(),
                             QueryType::QueryFieldListResultData.to_string(),
                         );
 
@@ -307,6 +316,7 @@ pub(crate) async fn PersistAllPatientsForDatabaseAnalysis(
                                     patientId,
                                     processValueId,
                                     formValueId,
+                                    insertFormFormValuesExpression,
                                     affectedRows,
                                     transaction,
                                 )

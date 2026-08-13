@@ -13,8 +13,8 @@ macro_rules! declare_plugin {
         /*
          * This function is used to instantiate the plugin
          */
-        #[no_mangle]
-        pub fn Instantiate() -> Box<dyn IPlugin> {
+        #[unsafe(no_mangle)]
+        pub unsafe fn Instantiate() -> Box<dyn IPlugin> {
             let constructor: fn() -> Box<dyn IPlugin> = $constructor;
             let plugin = constructor();
             plugin
@@ -25,7 +25,12 @@ macro_rules! declare_plugin {
 /*
  * This trait represents the IPlugin trait
  */
-pub trait IPlugin: Send + Sync {
+pub trait IPlugin: Send + Sync + 'static {
+    /*
+     * This function returns the plugin as a boxed trait object
+     */
+    fn to_box(&self) -> Box<dyn IPlugin>;
+
     /*
      * This function returns the status of the plugin
      */
@@ -36,7 +41,7 @@ pub trait IPlugin: Send + Sync {
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str;
+    fn name(&self) -> String;
 
     /*
      * This function is called when the plugin is loaded

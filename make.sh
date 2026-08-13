@@ -14,7 +14,6 @@ if cargo "$@"; then
     mkdir $DEPLOYMENT_DIR > /dev/null 2>&1 &
     sleep 0.1
     cp $PWD/Config/config.json $DEPLOYMENT_DIR/.
-    cp $PWD/Config/config_groupusers.json $DEPLOYMENT_DIR/.
 
     if [ "$#" -ne 2 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"

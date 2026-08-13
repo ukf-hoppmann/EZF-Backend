@@ -1,16 +1,45 @@
+DECLARE @includeInactive BIT = @p1;
+
 WITH enumOptionsResultData AS (
-SELECT DISTINCT
-	enumoptions.id AS id
-	,enumoptions.enum_option AS enum_option
-	,enumoptions.enum_position AS position
-	,enumoptions.active AS active
-FROM enum_options enumoptions
-INNER JOIN form_fields form_flds ON
-	enumoptions.field_id = form_flds.field_id
-WHERE
-	enumoptions.field_id = @p1
-	AND form_flds.form_id = @p2
-	AND enumoptions.active = 1
+    SELECT *
+    FROM (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY id
+                ORDER BY changed_at DESC
+            ) rn
+        FROM enum_options
+        WHERE field_id = @p2
+    ) eo
+    WHERE
+        (@includeInactive = 0 AND active = 1)
+        OR
+        (@includeInactive = 1 AND rn = 1)
+),
+
+FilteredFormFields AS (
+    SELECT *
+    FROM (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY id
+                ORDER BY changed_at DESC
+            ) rn
+        FROM form_fields
+        WHERE 
+            field_id = @p2
+            AND form_id = @p3
+            AND (@includeInactive = 1 OR active = 1)
+    ) ff
+    WHERE rn = 1
 )
-SELECT * FROM enumOptionsResultData
-ORDER BY enumOptionsResultData.position ASC
+
+SELECT
+    eo.id,
+    eo.enum_option,
+    eo.enum_position AS position,
+    eo.active
+FROM enumOptionsResultData eo
+INNER JOIN FilteredFormFields ff
+    ON eo.field_id = ff.field_id
+ORDER BY eo.enum_position ASC;

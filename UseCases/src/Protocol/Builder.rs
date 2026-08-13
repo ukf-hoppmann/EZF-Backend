@@ -2,7 +2,7 @@
 ///
 /// This allows direct usage of `KindOfOperation` in this file without needing to prefix it with `Operation::`.
 use crate::Operation::KindOfOperation;
-use Entities::Interfaces::{KindOfDataAccessType, KindOfRepoType, KindOfUserFunction};
+use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
 
 #[derive(Default, Clone)]
 pub struct Protocol {
@@ -14,7 +14,6 @@ pub struct Protocol {
 }
 
 impl Protocol {
-    // This method will help users to discover the builder
     pub fn builder() -> ProtocolBuilder {
         ProtocolBuilder::default()
     }
@@ -22,7 +21,6 @@ impl Protocol {
 
 #[derive(Default)]
 pub struct ProtocolBuilder {
-    // Probably lots of optional fields.
     userfunction: KindOfUserFunction,
     repoType: KindOfRepoType,
     accesstype: KindOfDataAccessType,
@@ -36,9 +34,8 @@ impl ProtocolBuilder {
         repoType: KindOfRepoType,
         accesstype: KindOfDataAccessType,
         operation: KindOfOperation,
-        params: &str,
+        params: &str
     ) -> ProtocolBuilder {
-        // Set the minimally required fields of Foo.
         ProtocolBuilder {
             userfunction,
             repoType,
@@ -49,41 +46,31 @@ impl ProtocolBuilder {
     }
 
     pub fn userfunction(mut self, userfunction: KindOfUserFunction) -> ProtocolBuilder {
-        // Set the name on the builder itself, and return the builder by value.
         self.userfunction = userfunction;
         self
     }
 
     pub fn repoType(mut self, repoType: KindOfRepoType) -> ProtocolBuilder {
-        // Set the name on the builder itself, and return the builder by value.
         self.repoType = repoType;
         self
     }
 
     pub fn accesstype(mut self, accesstype: KindOfDataAccessType) -> ProtocolBuilder {
-        // Set the name on the builder itself, and return the builder by value.
         self.accesstype = accesstype;
         self
     }
 
     pub fn operation(mut self, operation: KindOfOperation) -> ProtocolBuilder {
-        // Set the name on the builder itself, and return the builder by value.
         self.operation = operation;
         self
     }
 
     pub fn args(mut self, params: &str) -> ProtocolBuilder {
-        // Set the name on the builder itself, and return the builder by value.
         self.params = String::from(params);
         self
     }
 
-    // If we can get away with not consuming the Builder here, that is an
-    // advantage. It means we can use the FooBuilder as a template for constructing
-    // many Foos.
     pub fn build(self) -> Protocol {
-        // Create a Foo from the FooBuilder, applying all settings in FooBuilder
-        // to Foo.
         Protocol {
             userfunction: self.userfunction,
             repoType: self.repoType,

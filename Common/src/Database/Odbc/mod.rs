@@ -32,15 +32,17 @@
 //! The singleton connection is protected by a `Mutex` to ensure safe concurrent access.
 pub(crate) mod Connector;
 pub(crate) mod Engine;
-use odbc::{safe::AutocommitMode, Cursor};
+use odbc::safe::AutocommitMode;
+#[cfg(feature = "db_odbc")]
+use odbc::Cursor;
 use std::error::Error;
-
+#[cfg(feature = "db_odbc")]
 pub trait Extract {
     fn extract<T>(&mut self, cols: i16) -> anyhow::Result<T, Box<dyn Error>>
     where
         T: OdbcSupportedType;
 }
-
+#[cfg(feature = "db_odbc")]
 impl<'s, 'a: 's, S: 's, AC: AutocommitMode> Extract for Cursor<'s, 'a, 'a, S, AC> {
     fn extract<T>(&mut self, cols: i16) -> anyhow::Result<T, Box<dyn Error>>
     where
@@ -49,7 +51,6 @@ impl<'s, 'a: 's, S: 's, AC: AutocommitMode> Extract for Cursor<'s, 'a, 'a, S, AC
         OdbcSupportedType::extract_from_row(self, cols)
     }
 }
-
 pub trait OdbcSupportedType
 where
     Self: Sized,
@@ -72,7 +73,7 @@ pub(crate) mod OdbcConnectionFactory {
     use odbc::safe::AutocommitOff;
     use odbc::safe::AutocommitOn;
     use odbc::{Connection, DiagnosticRecord, Environment, OdbcType, Version3};
-    use std::error::Error;
+    use std::{error::Error, io};
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
     use welds_connections::ExecuteResult;
@@ -102,25 +103,17 @@ pub(crate) mod OdbcConnectionFactory {
         config: &Config,
     ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
         let mut result = DiagnosticRecord::empty();
+        let max_loop = config.max_connection_trials.max(1);
 
-        let mut counter: u16 = 0;
-        let maxLoop;
-        maxLoop = config.max_connection_trials;
-
-        loop {
-            let connectionResult = fetchOdbcConnection(env, config);
-            if let Ok(res) = connectionResult {
-                return Ok(res);
+        for attempt in 0..max_loop {
+            match fetchOdbcConnection(env, config) {
+                Ok(connection) => return Ok(connection),
+                Err(error) => result = error,
             }
 
-            counter += 1;
-            if counter >= maxLoop {
-                break;
+            if attempt + 1 < max_loop {
+                std::thread::sleep(Duration::from_millis(3000));
             }
-
-            result = connectionResult.err().unwrap();
-
-            std::thread::sleep(Duration::from_millis(3000));
         }
 
         Err(result)
@@ -131,25 +124,17 @@ pub(crate) mod OdbcConnectionFactory {
         config: &Config,
     ) -> anyhow::Result<Connection<'env, AutocommitOff>, DiagnosticRecord> {
         let mut result = DiagnosticRecord::empty();
+        let max_loop = config.max_connection_trials.max(1);
 
-        let mut counter: u16 = 0;
-        let maxLoop;
-        maxLoop = config.max_connection_trials;
-
-        loop {
-            let connectionResult = fetchOdbcConnection(env, config);
-            if let Ok(res) = connectionResult {
-                return Ok(res.disable_autocommit().unwrap());
+        for attempt in 0..max_loop {
+            match fetchOdbcConnection(env, config) {
+                Ok(connection) => return connection.disable_autocommit(),
+                Err(error) => result = error,
             }
 
-            counter += 1;
-            if counter >= maxLoop {
-                break;
+            if attempt + 1 < max_loop {
+                std::thread::sleep(Duration::from_millis(3000));
             }
-
-            result = connectionResult.err().unwrap();
-
-            std::thread::sleep(Duration::from_millis(3000));
         }
 
         Err(result)
@@ -165,10 +150,12 @@ pub(crate) mod OdbcConnectionFactory {
         AC: AutocommitMode,
     {
         let s = getInstance();
-        let _data = s.inner.lock().unwrap();
-        let result = LoadData::<T, AC>(sql, params, connector);
+        let _data = s.inner.lock().map_err(|error| -> Box<dyn Error> {
+            Box::new(io::Error::new(io::ErrorKind::Other, error.to_string()))
+        })?;
+        drop(_data);
 
-        result
+        LoadData::<T, AC>(sql, params, connector)
     }
 
     pub(crate) fn execute(
@@ -177,7 +164,11 @@ pub(crate) mod OdbcConnectionFactory {
         connector: &mut Connection<'_, AutocommitOff>,
     ) -> anyhow::Result<ExecuteResult, Box<dyn Error>> {
         let s = getInstance();
-        let _data = s.inner.lock().unwrap();
+        let _data = s.inner.lock().map_err(|error| -> Box<dyn Error> {
+            Box::new(io::Error::new(io::ErrorKind::Other, error.to_string()))
+        })?;
+        drop(_data);
+
         let result = Execute(sql, params, connector);
         if result.is_ok() {
             connector.commit()?;
@@ -189,8 +180,10 @@ pub(crate) mod OdbcConnectionFactory {
 
     pub(crate) fn isConnected() -> bool {
         let s = getInstance();
-        let data = s.inner.lock().unwrap();
-        data.connected
+        s.inner
+            .lock()
+            .map(|data| data.connected)
+            .unwrap_or(false)
     }
 
     fn fetchOdbcConnection<'env>(
@@ -198,7 +191,9 @@ pub(crate) mod OdbcConnectionFactory {
         config: &Config,
     ) -> anyhow::Result<Connection<'env, AutocommitOn>, DiagnosticRecord> {
         let s = getInstance();
-        let mut data = s.inner.lock().unwrap();
+        let Ok(mut data) = s.inner.lock() else {
+            return Err(DiagnosticRecord::empty());
+        };
 
         data.connected = false;
         let connectionResult = data.establish_connection(env, config);

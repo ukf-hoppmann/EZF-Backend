@@ -25,32 +25,39 @@
 /// let result = GetDateValue(&field_id, &patient_id, &process_value_id, &form_id, &mut form_value_id, connector).await?;
 /// ```
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression, InternalData::Scheme::DatetimeValueResultData,
+    DataAccess::SqlAssets::get_query_expression,
+    InternalData::Scheme::DatetimeValueResultData,
 };
 use serde_json::Value;
-use welds::{Client, WeldsError};
+use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::fetchDataAsync;
 use Infrastructure::Datasource::QueryType;
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetDateValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
+    let expression = get_query_expression(QueryType::QueryDatetimeValueResultData)?;
     let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let current_form_value_id = formValueId.as_deref();
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
             if let Some(timestamp) = value.timestamp {
                 return Ok(serde_json::Value::from(timestamp.date().to_string()));
@@ -61,80 +68,32 @@ pub(crate) async fn GetDateValue(
     Ok(serde_json::Value::Null)
 }
 
-#[cfg(feature = "analysis_db")]
 pub(crate) async fn GetDatetimeValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
+    fieldId: &str,
+    patientId: &str,
+    processValueId: &str,
+    formId: &str,
     formValueId: &mut Option<String>,
-    connector: &dyn Client,
+    connector: &dyn Client
 ) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
+    let expression = get_query_expression(QueryType::QueryDatetimeValueResultData)?;
     let valueVec = fetchDataAsync::<DatetimeValueResultData>(
         &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
+        &[
+            &fieldId.to_string(),
+            &patientId.to_string(),
+            &processValueId.to_string(),
+            &formId.to_string(),
+        ],
+        connector
+    ).await?;
     if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
+        let current_form_value_id = formValueId.as_deref();
+        let foundFormValueId = valueVec
+            .into_iter()
+            .find(|f| current_form_value_id == Some(f.formValueId.as_str()));
+        if let Some(value) = foundFormValueId.as_ref() {
             *formValueId = Some(value.formValueId.clone());
-            if let Some(timestamp) = value.timestamp {
-                return Ok(serde_json::Value::from(timestamp.to_string()));
-            }
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetDateValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<DatetimeValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
-            if let Some(timestamp) = value.timestamp {
-                return Ok(serde_json::Value::from(timestamp.date().to_string()));
-            }
-        }
-    }
-
-    Ok(serde_json::Value::Null)
-}
-
-#[cfg(feature = "no_analysis_db")]
-pub(crate) async fn GetDatetimeValue(
-    fieldId: &String,
-    patientId: &String,
-    processValueId: &String,
-    formId: &String,
-    connector: &dyn Client,
-) -> anyhow::Result<Value, WeldsError> {
-    let expression =
-        GetQueryExpression(&QueryType::QueryDatetimeValueResultData.to_string()).unwrap();
-    let valueVec = fetchDataAsync::<DatetimeValueResultData>(
-        &expression,
-        &[fieldId, patientId, processValueId, formId],
-        connector,
-    )
-    .await?;
-    if !valueVec.is_empty() {
-        if let Some(value) = valueVec.first() {
             if let Some(timestamp) = value.timestamp {
                 return Ok(serde_json::Value::from(timestamp.to_string()));
             }

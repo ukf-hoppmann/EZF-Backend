@@ -1,137 +1,253 @@
-/// Asynchronously creates a patient list based on provided filter expressions and user context.
+/// Loads a list of patients based on filtering criteria and user group permissions.
 ///
-/// # Arguments
+/// This module provides functionality to retrieve and transform patient data from a database,
+/// including patient demographics and associated identifiers. It supports optional caching
+/// and filtering capabilities.
 ///
-/// * `expressions` - A vector of strings containing filter expressions and user information.
-/// * `repository` - A mutable reference to a boxed `CoreDataRepository` where patient data will be stored.
-/// * `connector` - A reference to a database client implementing the `Client` trait.
+/// # Main Functions
 ///
-/// # Returns
+/// - `create_patient_list`: Orchestrates the complete patient list creation workflow
+/// - `CreatePatientlist`: Wrapper function maintaining naming convention compatibility
 ///
-/// Returns a `Result` containing a vector of `DbState<DBPatient>` on success, or a `WeldsError` on failure.
+/// # Key Operations
 ///
-/// # Details
+/// 1. Parses the request parameters (user, query type, filter URI)
+/// 2. Retrieves patients based on user group permissions and optional filters
+/// 3. Loads associated patient identifiers in batch
+/// 4. Maps database rows to domain model objects
+/// 5. Populates the repository with transformed patient core data
 ///
-/// - Parses the `expressions` vector to extract the working user, query expression, and optional filter.
-/// - Handles user group support and reorganizes user groups if enabled in the configuration.
-/// - Creates user group IDs for filtering if user group support is enabled.
-/// - If a filter is provided, initializes a filter manager and determines the table name for the query.
-/// - Constructs SQL query parts dynamically based on the table name and user group elements.
-/// - Retrieves filtered patient results from the database.
-/// - For each patient, constructs a `PatientCore` object, populates its fields, and fetches associated identifiers.
-/// - Populates the provided repository with the constructed patient data.
-/// - Returns the list of patients retrieved from the database.
+/// # Parameters
+///
+/// - `expressions`: Input array containing user identifier, query type, and optional filter URI
+///   Format: `[user_id; query_type; filter_uri]`
+/// - `repository`: Mutable reference to the core data repository for result storage
+/// - `connector`: Database client for executing queries
 ///
 /// # Errors
 ///
-/// Returns an error if any database operation fails or if required data is missing in the expressions vector.
+/// Returns `WeldsError` if:
+/// - Input expressions are malformed or incomplete
+/// - Query type cannot be parsed
+/// - Database queries fail
+/// - No patients are found matching criteria
 ///
-/// # Example
+/// # Features
 ///
-/// ```ignore
-/// let patients = CreatePatientlist(&expressions, &mut repository, connector).await?;
-/// ```
+/// - Conditional caching support via `support_cache` feature flag
+/// - Efficient batch loading of patient identifiers
+/// - SQL injection prevention through proper string escaping
+/// - Support for multiple language sex value representations
 use crate::{
-    DataAccess::SqlScripts::GetQueryExpression,
-    Filtering::CachedFilterManager::{
-        CacheFactory::{createFilterManager, getTableFilterResults, SingletonReader},
-        CREATEDBY_COLUMN, SELECT_EXTENSION_TABLE_PART, SELECT_TABLE_PART, SELECT_WITH_TABLE_PART,
+    DataAccess::SqlAssets::get_query_expression,
+    Filtering::CachedFilterManager::raw_cache_factory::{
+        SingletonRawReader,
+        create_filter_manager,
+        get_table_filter_raw_results,
     },
-    InternalData::{patient::DBPatient, Scheme::PatientIdentifierListResultData},
+    InternalData::Scheme::{ PatientIdentifierListResultData, PatientViewModel::SimplePatientRow },
     Transformation::Query::UserGroups::CreateUserGroupIds,
 };
+use Common::Database::MsSqlWorker::fetchDataAsync;
 use dyn_fmt::AsStrFormatExt;
-use std::sync::OnceLock;
-use welds::{state::DbState, Client, WeldsError};
-use Common::{
-    Database::{MsSqlWorker::fetchDataAsync, UriQueryKey},
-    Helper::Functions::to_static_str,
-    Net::getUrlQueryValueByKey,
-};
 use Entities::{
-    Data::PatientCore::{Identifier, PatientCore, Sex},
+    Data::PatientCore::{ Identifier, PatientCore, Sex },
     Repositories::CoreDataRepository::CoreDataRepository,
 };
-use Infrastructure::Datasource::VerifiedTables;
+use function_name::named;
+use Infrastructure::Datasource::QueryType;
+use std::{ collections::{ BTreeMap, BTreeSet }, sync::OnceLock };
+use welds::{ Client, WeldsError };
 
-pub(crate) async fn CreatePatientlist(
-    expressions: &Vec<String>,
-    repository: &mut Box<CoreDataRepository>,
-    connector: &dyn Client,
-) -> anyhow::Result<Vec<DbState<DBPatient>>, WeldsError> {
-    static INSTANCE: OnceLock<SingletonReader<PatientCore>> = OnceLock::new();
-    let mut filterUri = "";
+type IdentifierMap = BTreeMap<String, Vec<Identifier>>;
 
-    let options = expressions[0].split(';').collect::<Vec<&str>>();
-    let ref workingUser = options.iter().nth(0).unwrap().to_string();
-    let ref expression = GetQueryExpression(*options.iter().nth(1).as_ref().unwrap()).unwrap();
-    let filter = options.into_iter().nth(2);
+#[derive(Debug)]
+struct PatientListRequest {
+    user: String,
+    sql_template: String,
+    filter_uri: String,
+}
 
-    let usergroupSupport =
-        Infrastructure::MainSetup::MainConfigFactory::getConfig().usergroupsupport;
+fn parse_patient_list_request(expressions: &[String]) -> Result<PatientListRequest, WeldsError> {
+    let raw = expressions
+        .first()
+        .map(String::as_str)
+        .ok_or(WeldsError::InsertFailed("No expression detected".into()))?;
 
-    if usergroupSupport {
-        let _ = Infrastructure::MainSetup::reorganizeUserGroups(false);
+    let options: Vec<&str> = raw.split(';').map(str::trim).collect();
+
+    let user = options
+        .first()
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::InsertFailed("No user detected".into()))?
+        .to_string();
+
+    let query_name = options
+        .get(1)
+        .copied()
+        .filter(|value| !value.is_empty())
+        .ok_or(WeldsError::InsertFailed("No query name detected".into()))?;
+
+    let Ok(query_type) = query_name.parse::<QueryType>() else {
+        return Err(
+            WeldsError::InsertFailed(format!("- missing query expression for {}", query_name))
+        );
+    };
+
+    let sql_template = get_query_expression(query_type)?;
+    let filter_uri = options.get(2).copied().unwrap_or_default().to_string();
+
+    Ok(PatientListRequest {
+        user,
+        sql_template,
+        filter_uri,
+    })
+}
+
+async fn load_patients(
+    instance: &'static OnceLock<SingletonRawReader<SimplePatientRow>>,
+    request: &PatientListRequest,
+    user_group_ids: &str,
+    #[cfg(feature = "support_cache")] function_name: &str,
+    connector: &dyn Client
+) -> Result<Vec<SimplePatientRow>, WeldsError> {
+    let filter_uri = request.filter_uri.as_str();
+
+    let run_filters = !filter_uri.is_empty() && create_filter_manager(instance, filter_uri);
+
+    let mut sql_query = request.sql_template.format(&[user_group_ids]);
+
+    get_table_filter_raw_results::<SimplePatientRow>(
+        instance,
+        #[cfg(feature = "support_cache")] &request.user,
+        #[cfg(feature = "support_cache")] function_name,
+        &mut sql_query,
+        run_filters,
+        filter_uri,
+        connector
+    ).await
+}
+
+async fn load_identifiers_batch(
+    patients: &[SimplePatientRow],
+    connector: &dyn Client
+) -> Result<IdentifierMap, WeldsError> {
+    let patient_ids: BTreeSet<String> = patients
+        .iter()
+        .map(|patient| patient.patient_id.to_string())
+        .collect();
+
+    if patient_ids.is_empty() {
+        return Ok(BTreeMap::new());
     }
-    let ref elements = CreateUserGroupIds(usergroupSupport, workingUser, connector).await?;
 
-    if filter.is_some() {
-        filterUri = to_static_str(filter.as_ref().unwrap().to_string());
-        let _ = createFilterManager(&INSTANCE, filterUri);
+    let sql_identifier_template = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
+
+    let joined_ids = patient_ids
+        .iter()
+        .map(|id| quote_sql_string(id))
+        .collect::<Vec<_>>()
+        .join(",");
+
+    let query = sql_identifier_template.format(&[&joined_ids]);
+
+    let rows = fetchDataAsync::<PatientIdentifierListResultData>(&query, &[], connector).await?;
+
+    let mut identifier_map: IdentifierMap = BTreeMap::new();
+
+    for row in rows {
+        let Some(identifier_type) = row.identifier_type.clone() else {
+            continue;
+        };
+
+        identifier_map.entry(row.id.clone()).or_default().push(Identifier {
+            identifierType: identifier_type,
+            value: row.identifier_value.clone(),
+        });
     }
 
-    let tablename = getUrlQueryValueByKey(filterUri, &UriQueryKey::Table.to_string())
-        .unwrap_or(VerifiedTables::PATIENTS.to_string().to_lowercase());
-    let sqlTablePart = SELECT_TABLE_PART.format(&[&tablename, CREATEDBY_COLUMN, elements]);
-    let sqlSelectionHeader = SELECT_WITH_TABLE_PART.format(&[&sqlTablePart]);
-    let sqlExtension = SELECT_EXTENSION_TABLE_PART.to_string();
-    let mut blankConditions = Vec::default();
+    Ok(identifier_map)
+}
 
-    let patients = getTableFilterResults::<PatientCore, DBPatient>(
+fn map_patient_core(patient: SimplePatientRow, identifier_map: &IdentifierMap) -> PatientCore {
+    let patient_id = patient.patient_id.to_string();
+
+    let identifiers = identifier_map
+        .get(&patient_id)
+        .filter(|identifiers| !identifiers.is_empty())
+        .cloned();
+
+    PatientCore {
+        id: Some(patient_id),
+        first_name: patient.first_name,
+        last_name: patient.last_name,
+        primary_hospital_id: patient.primary_hospital_id,
+        date_of_birth: serde_json::Value::from(patient.date_of_birth),
+        sex: map_sex(&patient.sex),
+        identifiers,
+        ..PatientCore::default()
+    }
+}
+
+fn map_sex(value: &str) -> Sex {
+    match value.trim().to_lowercase().as_str() {
+        "f" | "female" | "weiblich" => Sex::Female,
+        "m" | "male" | "männlich" | "maennlich" => Sex::Male,
+        _ => Sex::Unknown,
+    }
+}
+
+fn quote_sql_string(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[named]
+pub(crate) async fn create_patient_list(
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    static INSTANCE: OnceLock<SingletonRawReader<SimplePatientRow>> = OnceLock::new();
+
+    let request = parse_patient_list_request(expressions)?;
+    let user_group_ids = CreateUserGroupIds(connector).await?;
+
+    let patients = load_patients(
         &INSTANCE,
-        None,
-        &sqlSelectionHeader,
-        &sqlExtension,
-        filterUri,
-        blankConditions.as_mut(),
-        connector,
-    )
-    .await?;
+        &request,
+        &user_group_ids,
+        #[cfg(feature = "support_cache")] function_name!(),
+        connector
+    ).await?;
 
-    for patient in patients.iter() {
-        let mut patientCore = PatientCore::default();
-        patientCore.id = Some(patient.id.clone());
-        patientCore.first_name = patient.first_name.as_ref().unwrap().clone();
-        patientCore.last_name = patient.last_name.as_ref().unwrap().clone();
-        patientCore.primary_hospital_id = patient.primary_hospital_id.as_ref().unwrap().clone();
-        if patient.date_of_birth.is_some() {
-            patientCore.date_of_birth =
-                serde_json::Value::from(patient.date_of_birth.as_ref().unwrap().to_string());
-        }
-        match patient.sex.as_ref().unwrap().as_str() {
-            "f" => patientCore.sex = Sex::Female,
-            "m" => patientCore.sex = Sex::Male,
-            _ => patientCore.sex = Sex::Unknown,
-        }
-        let mut identifiers = Vec::new();
-        let patientIdentifiers = fetchDataAsync::<PatientIdentifierListResultData>(
-            expression,
-            &[&patient.id],
-            connector,
-        )
-        .await?;
-        for patientIdentifier in patientIdentifiers.iter() {
-            identifiers.push(Identifier {
-                identifierType: patientIdentifier.identifier_type.as_ref().unwrap().clone(),
-                value: Some(patientIdentifier.identifier_value.as_ref().unwrap().clone()),
-            });
-        }
-
-        if !identifiers.is_empty() {
-            patientCore.identifiers = Some(identifiers.clone());
-        }
-        repository.molgenDbData.push(Box::new(patientCore));
+    if patients.is_empty() {
+        return Err(WeldsError::InsertFailed("No patients detected".into()));
     }
 
-    Ok(patients)
+    let identifier_map = load_identifiers_batch(&patients, connector).await?;
+
+    repository.molgenDbData.extend(
+        patients
+            .into_iter()
+            .map(|patient| {
+                Box::new(map_patient_core(patient, &identifier_map)) as Box<
+                    dyn Entities::Interfaces::IData::IData
+                >
+            })
+    );
+
+    Ok(())
+}
+
+#[allow(non_snake_case)]
+#[named]
+pub(crate) async fn CreatePatientlist(
+    expressions: &[String],
+    repository: &mut CoreDataRepository,
+    connector: &dyn Client
+) -> Result<(), WeldsError> {
+    create_patient_list(expressions, repository, connector).await
 }

@@ -1,10 +1,28 @@
-/// Imports necessary traits and types for the `ConfigRepository`:
-/// - `IData` and `IDataRepository` traits for data abstraction.
-/// - `KindOfDataType` and `KindOfRepoType` enums for specifying data and repository types.
+/// A repository for storing and managing configuration settings.
+///
+/// `ConfigRepository` implements the `IDataRepository` interface and provides
+/// a key-value store for configuration data, where keys are of type `KindOfDataType`
+/// and values are boxed implementations of the `IData` interface.
+///
+/// # Fields
+///
+/// * `settingsMap` - A `HashMap` that maps `KindOfDataType` keys to boxed `IData` trait objects,
+///                   allowing for dynamic dispatch of different data types.
+///
+/// # Traits
+///
+/// This struct implements:
+/// * `Default` - Creates an empty `ConfigRepository` with an empty `settingsMap`.
+/// * `Serialize` / `Deserialize` - Enables JSON serialization and deserialization via `serde`.
+/// * `IDataRepository` - Provides repository-specific functionality.
+///
 use crate::Interfaces::{
-    IData::IData, IDataRepository::IDataRepository, KindOfDataType, KindOfRepoType,
+    IData::IData,
+    IDataRepository::IDataRepository,
+    KindOfDataType,
+    KindOfRepoType,
 };
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::collections::HashMap;
 
@@ -14,12 +32,6 @@ pub struct ConfigRepository {
     pub settingsMap: HashMap<KindOfDataType, Box<dyn IData>>,
 }
 
-/*
- * This implementation is used to implement the Send and Sync traits
- */
-unsafe impl Send for ConfigRepository {}
-unsafe impl Sync for ConfigRepository {}
-
 #[typetag::serde]
 impl IDataRepository for ConfigRepository {
     fn getType(&self) -> KindOfRepoType {
@@ -27,14 +39,6 @@ impl IDataRepository for ConfigRepository {
     }
 
     fn to_json(&self, inner: bool) -> error::Result<String> {
-        let result: String;
-
-        if inner {
-            result = serde_json::to_string(&self.settingsMap)?;
-        } else {
-            result = serde_json::to_string(&self)?;
-        }
-
-        Ok(result)
+        if inner { serde_json::to_string(&self.settingsMap) } else { serde_json::to_string(self) }
     }
 }

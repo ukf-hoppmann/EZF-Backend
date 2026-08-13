@@ -1,28 +1,43 @@
-/// Represents HTTP status codes as defined in RFC 7231 and other relevant RFCs.
+/// # API Key Guard for Request Authentication
 ///
-/// This enum is used to indicate the result of an HTTP request, such as `200 OK`, `404 Not Found`, or `500 Internal Server Error`.
-/// It provides a comprehensive set of status codes commonly used in HTTP responses.
+/// This module provides a request guard that validates API keys from incoming HTTP requests.
+/// It implements Rocket's `FromRequest` trait to extract and validate the `x-api-key` header.
 ///
-/// # Examples
+/// ## Structures
 ///
-/// ```rust
-/// use rocket::http::Status;
+/// - `ApiKey<'r>`: A request guard that holds a valid API key string reference
+/// - `ApiKeyError`: An enum representing possible API key validation errors
+///   - `Missing`: The `x-api-key` header was not provided
+///   - `Invalid`: The provided API key does not match the configured key
 ///
-/// let ok = Status::Ok;
-/// let not_found = Status::NotFound;
-/// assert_eq!(ok.code, 200);
-/// assert_eq!(not_found.reason, "Not Found");
-/// ```
+/// ## Behavior
 ///
-/// # See Also
-/// - [RFC 7231: Hypertext Transfer Protocol (HTTP/1.1): Semantics and Content](https://tools.ietf.org/html/rfc7231)
-/// - [MDN Web Docs: HTTP response status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status)
+/// When a request is processed:
+/// 1. The guard extracts the `x-api-key` header from the request
+/// 2. If missing, returns a 400 Bad Request with `ApiKeyError::Missing`
+/// 3. If present, compares it against the configured API key from `MainConfigFactory`
+/// 4. If valid, returns `Outcome::Success` with the API key
+/// 5. If invalid, returns a 401 Unauthorized with `ApiKeyError::Invalid`
+///
+/// ## OpenAPI Integration
+///
+/// The `OpenApiFromRequest` implementation automatically documents the API key requirement
+/// in OpenAPI/Swagger documentation, exposing the security scheme configuration and
+/// the current API key value in the schema.
+///
+/// ## Usage
+///
+/// Use `ApiKey` as a request guard parameter in Rocket handler functions to enforce
+/// API key authentication on protected endpoints.
 use rocket::http::Status;
-use rocket::request::{self, FromRequest, Outcome, Request};
+use rocket::request::{ self, FromRequest, Outcome, Request };
 use rocket_okapi::okapi::openapi3::{
-    Object, SecurityRequirement, SecurityScheme, SecuritySchemeData,
+    Object,
+    SecurityRequirement,
+    SecurityScheme,
+    SecuritySchemeData,
 };
-use rocket_okapi::request::{OpenApiFromRequest, RequestHeaderInput};
+use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use Infrastructure::MainSetup::MainConfigFactory;
 
 #[derive(Debug)]
@@ -45,27 +60,33 @@ impl<'r> FromRequest<'r> for ApiKey<'r> {
 
     async fn from_request(request: &'r Request<'_>) -> request::Outcome<Self, Self::Error> {
         fn isValid(key: &str) -> bool {
-            println!("WARNING: API KEY IST FIX SET TO 1234");
             return key == getMyKey();
         }
 
         let apiKey = request.headers().get_one("x-api-key");
 
         match apiKey {
-            None => return Outcome::Error((Status::BadRequest, ApiKeyError::Missing)),
+            None => {
+                return Outcome::Error((Status::BadRequest, ApiKeyError::Missing));
+            }
 
-            Some(key) if isValid(key) => return Outcome::Success(ApiKey(key)),
+            Some(key) if isValid(key) => {
+                return Outcome::Success(ApiKey(key));
+            }
 
-            Some(_) => return Outcome::Error((Status::Unauthorized, ApiKeyError::Invalid)),
+            Some(_) => {
+                return Outcome::Error((Status::Unauthorized, ApiKeyError::Invalid));
+            }
         }
     }
 }
 
 impl<'r> OpenApiFromRequest<'r> for ApiKey<'r> {
+    #![allow(unused_variables)]
     fn from_request_input(
-        _gen: &mut rocket_okapi::gen::OpenApiGenerator,
-        _name: String,
-        _required: bool,
+        r#gen: &mut rocket_okapi::r#gen::OpenApiGenerator,
+        name: String,
+        required: bool
     ) -> rocket_okapi::Result<rocket_okapi::request::RequestHeaderInput> {
         let myKey = getMyKey();
 
@@ -80,10 +101,12 @@ impl<'r> OpenApiFromRequest<'r> for ApiKey<'r> {
 
         let mut securityRequirement = SecurityRequirement::new();
         securityRequirement.insert("ApiKeyAuth".to_string(), Vec::new());
-        Ok(RequestHeaderInput::Security(
-            "ApiKeyAuth".to_string(),
-            securityScheme,
-            securityRequirement,
-        ))
+        Ok(
+            RequestHeaderInput::Security(
+                "ApiKeyAuth".to_string(),
+                securityScheme,
+                securityRequirement
+            )
+        )
     }
 }

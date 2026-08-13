@@ -1,7 +1,7 @@
 [package]
 name = "UserApi"
-version = "1.11.141"
-edition = "2021"
+version = "3.0.14"
+edition = "2024"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -16,7 +16,7 @@ login_required = []
 no_login_required = []
 
 [dependencies]
-Common = {path = "../Common", features = ["without_docker"]}
+Common = {path = "../Common", features = ["docker"]}
 Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
 Infrastructure = {path = "../Infrastructure"}
@@ -41,5 +41,6 @@ anyhow = "1.0.80"
 base64 = "0.22.0"
 reqwest = { version = "*", features = ["json"] }
 jsonwebtoken = "9.3.1"
+
 
 

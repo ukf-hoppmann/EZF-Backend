@@ -1,190 +1,217 @@
-/// Imports a dataset into the database for a given user.
-///
-/// This asynchronous function performs the following steps:
-/// 1. Retrieves the user by username from the database.
-/// 2. Parses the provided expressions to extract SQL write expressions for various database operations.
-/// 3. Decodes the first parameter (expected to be a base64-encoded JSON string).
-/// 4. Imports patient data using the decoded JSON and the relevant SQL expressions.
-/// 5. Imports process dataset data using the same JSON and additional SQL expressions.
-///
-/// # Arguments
-/// * `username` - The username of the user performing the import.
-/// * `expressions` - A vector of strings containing encoded parameters and SQL expression types.
-/// * `transaction` - A reference to a database client/transaction for executing queries.
-///
-/// # Returns
-/// * `Ok(u64)` - The number of affected rows if the import is successful.
-/// * `Err(WeldsError)` - An error if the user is not found or if any database operation fails.
-///
-/// # Errors
-/// Returns an error if:
-/// - The user is not found in the database.
-/// - Any of the required SQL expressions cannot be retrieved.
-/// - Decoding or parsing the JSON fails.
-/// - Any database operation fails.
-///
-/// # Example
-/// ```ignore
-/// let affected_rows = DatasetImport("alice", &expressions, &transaction).await?;
-/// ```
 use crate::{
-    DataAccess::SqlScripts::{GetQueryExpression, GetWriteExpression},
+    DataAccess::SqlAssets::{ get_query_expression, get_write_expression },
     InternalData::users::DBUser,
     Transformation::Write::DBImport::{
-        Patient::ImportPatient, ProcessDataset::ImportProcessDataset,
+        Patient::ImportPatient,
+        ProcessDataset::import_process_dataset,
     },
 };
-use base64::{engine::general_purpose, Engine};
-use chrono::NaiveDateTime;
-use serde::{Deserialize, Serialize};
-use welds::{Client, WeldsError};
+use base64::{ engine::general_purpose, Engine };
 use Common::Database::MsSqlWorker::fetchDataAsync;
-use Infrastructure::Datasource::{QueryType, WriteToDBType};
+use Infrastructure::Datasource::{ QueryType, WriteToDBType };
+use welds::{ Client, WeldsError };
 
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Creator {
-    pub id: String,
-    #[serde(rename = "username")]
-    pub username: String,
-    #[serde(rename = "first_name")]
-    pub first_name: String,
-    #[serde(rename = "last_name")]
-    pub last_name: String,
-    #[serde(rename = "api_key")]
-    pub api_key: Option<String>,
-    #[serde(rename = "created_by")]
-    pub created_by: String,
-    #[serde(rename = "created_at")]
-    pub created_at: NaiveDateTime,
-    #[serde(rename = "changed_at")]
-    pub changed_at: NaiveDateTime,
+#[derive(Default)]
+struct DatasetImportSqlScripts {
+    insert_patient: String,
+    update_patient: String,
+    insert_patient_identifier: String,
+    update_patient_identifier: String,
+
+    insert_form: String,
+    insert_field: String,
+    insert_process: String,
+    insert_enum_option: String,
+    insert_field_option: String,
+    insert_form_field: String,
+    insert_process_forms: String,
+    insert_form_form_fields: String,
+    update_form_form_fields: String,
+
+    insert_process_values: String,
+    update_process_values: String,
+    insert_form_values: String,
+    update_form_values: String,
+    insert_form_form_values: String,
+    update_form_form_values: String,
 }
 
+impl DatasetImportSqlScripts {
+    fn from_script_names(script_names: &[&str]) -> Result<Self, WeldsError> {
+        let mut scripts = Self::default();
+
+        for script_name in script_names {
+            let Ok(write_type) = script_name.parse::<WriteToDBType>() else {
+                continue;
+            };
+
+            let sql = get_write_expression(write_type)?;
+
+            match write_type {
+                WriteToDBType::InsertPatient => {
+                    scripts.insert_patient = sql;
+                }
+                WriteToDBType::UpdatePatient => {
+                    scripts.update_patient = sql;
+                }
+                WriteToDBType::InsertPatientIdentifier => {
+                    scripts.insert_patient_identifier = sql;
+                }
+                WriteToDBType::UpdatePatientIdentifier => {
+                    scripts.update_patient_identifier = sql;
+                }
+                WriteToDBType::InsertForm => {
+                    scripts.insert_form = sql;
+                }
+                WriteToDBType::InsertProcess => {
+                    scripts.insert_process = sql;
+                }
+                WriteToDBType::InsertField => {
+                    scripts.insert_field = sql;
+                }
+                WriteToDBType::InsertEnumOption => {
+                    scripts.insert_enum_option = sql;
+                }
+                WriteToDBType::InsertFieldOption => {
+                    scripts.insert_field_option = sql;
+                }
+                WriteToDBType::InsertFormField => {
+                    scripts.insert_form_field = sql;
+                }
+                WriteToDBType::InsertProcessForms => {
+                    scripts.insert_process_forms = sql;
+                }
+                WriteToDBType::InsertFormFormFields => {
+                    scripts.insert_form_form_fields = sql;
+                }
+                WriteToDBType::UpdateFormFormFields => {
+                    scripts.update_form_form_fields = sql;
+                }
+                WriteToDBType::InsertProcessValues => {
+                    scripts.insert_process_values = sql;
+                }
+                WriteToDBType::UpdateProcessValues => {
+                    scripts.update_process_values = sql;
+                }
+                WriteToDBType::InsertFormValues => {
+                    scripts.insert_form_values = sql;
+                }
+                WriteToDBType::UpdateFormValues => {
+                    scripts.update_form_values = sql;
+                }
+                WriteToDBType::InsertFormFormValues => {
+                    scripts.insert_form_form_values = sql;
+                }
+                WriteToDBType::UpdateFormFormValues => {
+                    scripts.update_form_form_values = sql;
+                }
+                unsupported => {
+                    return Err(
+                        WeldsError::InsertFailed(
+                            format!("Unsupported write operation: {:?}", unsupported)
+                        )
+                    );
+                }
+            }
+        }
+
+        Ok(scripts)
+    }
+}
+
+pub(crate) async fn dataset_import(
+    username: &str,
+    expressions: &[String],
+    transaction: &dyn Client
+) -> Result<u64, WeldsError> {
+    let user_expression = get_query_expression(QueryType::QueryUserByName)?;
+    let users = fetchDataAsync::<DBUser>(
+        &user_expression,
+        &[&username.to_string()],
+        transaction
+    ).await?;
+
+    let user = users
+        .first()
+        .ok_or_else(|| { WeldsError::InsertFailed(format!("User '{}' not found", username)) })?;
+
+    let user_id = user.id.clone();
+
+    let first_expression = expressions
+        .first()
+        .ok_or_else(|| {
+            WeldsError::InsertFailed("No dataset import expression provided".to_string())
+        })?;
+
+    let (encoded_json, script_list) = first_expression
+        .split_once(':')
+        .ok_or_else(|| {
+            WeldsError::InsertFailed(
+                "Invalid dataset import expression. Expected '<base64-json>:<script-list>'".to_string()
+            )
+        })?;
+
+    let script_names: Vec<&str> = script_list
+        .split(':')
+        .map(str::trim)
+        .filter(|script| !script.is_empty())
+        .collect();
+
+    let scripts = DatasetImportSqlScripts::from_script_names(&script_names)?;
+
+    let decoded_json = general_purpose::STANDARD
+        .decode(encoded_json.trim())
+        .map_err(|err| {
+            WeldsError::InsertFailed(format!("Failed to decode base64 JSON: {}", err))
+        })?;
+
+    let json = String::from_utf8(decoded_json).map_err(|err| {
+        WeldsError::InsertFailed(format!("Decoded JSON is not valid UTF-8: {}", err))
+    })?;
+
+    let loading = true;
+    let mut affected_rows = 0;
+
+    let patient_id = ImportPatient(
+        &json,
+        &user_id,
+        &scripts.insert_patient,
+        &scripts.update_patient,
+        &scripts.insert_patient_identifier,
+        &scripts.update_patient_identifier,
+        &mut affected_rows,
+        transaction
+    ).await?;
+
+    import_process_dataset(
+        &json,
+        loading,
+        &patient_id,
+        &user_id,
+        &scripts.insert_process,
+        &scripts.insert_form,
+        &scripts.insert_process_forms,
+        &scripts.insert_field,
+        &scripts.insert_enum_option,
+        &scripts.insert_field_option,
+        &scripts.insert_form_field,
+        &scripts.insert_form_form_fields,
+        &scripts.update_form_form_fields,
+        &scripts.insert_form_values,
+        &scripts.insert_process_values,
+        &scripts.update_process_values,
+        &mut affected_rows,
+        transaction
+    ).await?;
+
+    Ok(affected_rows)
+}
+
+#[allow(non_snake_case)]
 pub(crate) async fn DatasetImport(
     username: &str,
     expressions: &Vec<String>,
-    transaction: &dyn Client,
-) -> anyhow::Result<u64, WeldsError> {
-    let userExpression = GetQueryExpression(&QueryType::QueryUserByName.to_string()).unwrap();
-    let user =
-        fetchDataAsync::<DBUser>(&userExpression, &[&username.to_string()], transaction).await?;
-
-    if user.is_empty() {
-        return Err(WeldsError::InsertFailed(format!(
-            "- '{}' not found",
-            username
-        )));
-    }
-
-    let ref mut affectedRows = 0;
-    let ref mut insertPatientExpression = String::default();
-    let ref mut updatePatientExpression = String::default();
-    let ref mut insertPatientIdentifierExpression = String::default();
-    let ref mut updatePatientIdentifierExpression = String::default();
-    let ref mut insertFormExpression = String::default();
-    let ref mut insertFieldExpression = String::default();
-    let ref mut insertProcessExpression = String::default();
-    let ref mut insertEnumOptionExpression = String::default();
-    let ref mut insertFormFieldExpression = String::default();
-    let ref mut insertProcessFormsExpression = String::default();
-    let ref mut insertFormValuesExpression = String::default();
-    let ref mut updateFormValuesExpression = String::default();
-    let ref mut insertProcessValuesExpression = String::default();
-    let ref mut updateProcessValuesExpression = String::default();
-
-    let ref mut userId = user.first().unwrap().id.clone();
-    let firstOption = expressions[0].split_once(':');
-    let first = firstOption.as_ref().unwrap();
-    let sqlScripts: Vec<_> = first.1.split(':').collect();
-
-    for expression in sqlScripts.iter() {
-        let expressionEnum = expression.parse::<WriteToDBType>();
-        if let Ok(expr) = expressionEnum {
-            match expr {
-                WriteToDBType::InsertPatient => {
-                    *insertPatientExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdatePatient => {
-                    *updatePatientExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertPatientIdentifier => {
-                    *insertPatientIdentifierExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdatePatientIdentifier => {
-                    *updatePatientIdentifierExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertForm => {
-                    *insertFormExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcess => {
-                    *insertProcessExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertField => {
-                    *insertFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertEnumOption => {
-                    *insertEnumOptionExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertFormField => {
-                    *insertFormFieldExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcessForms => {
-                    *insertProcessFormsExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertProcessValues => {
-                    *insertProcessValuesExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdateProcessValues => {
-                    *updateProcessValuesExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::InsertFormValues => {
-                    *insertFormValuesExpression = GetWriteExpression(expression).unwrap();
-                }
-                WriteToDBType::UpdateFormValues => {
-                    *updateFormValuesExpression = GetWriteExpression(expression).unwrap();
-                }
-
-                _ => unimplemented!(),
-            }
-        }
-    }
-
-    let param = first.0.trim().to_string();
-    let encodedJson = general_purpose::STANDARD.decode(&param);
-    if let Ok(decodedJson) = encodedJson {
-        let json = String::from_utf8(decodedJson).unwrap();
-
-        let ref mut patientId = ImportPatient(
-            &json,
-            userId,
-            insertPatientExpression,
-            updatePatientExpression,
-            insertPatientIdentifierExpression,
-            updatePatientIdentifierExpression,
-            affectedRows,
-            transaction,
-        )
-        .await?;
-
-        ImportProcessDataset(
-            &json,
-            patientId,
-            userId,
-            insertProcessExpression,
-            insertFormExpression,
-            insertProcessFormsExpression,
-            insertFieldExpression,
-            insertEnumOptionExpression,
-            insertFormFieldExpression,
-            insertFormValuesExpression,
-            insertProcessValuesExpression,
-            updateProcessValuesExpression,
-            affectedRows,
-            transaction,
-        )
-        .await?;
-    }
-
-    Ok(*affectedRows)
+    transaction: &dyn Client
+) -> Result<u64, WeldsError> {
+    dataset_import(username, expressions.as_slice(), transaction).await
 }

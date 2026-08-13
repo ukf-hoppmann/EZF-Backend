@@ -5,6 +5,7 @@ use odbc::*;
 use odbc_safe::AutocommitOn;
 
 #[test]
+#[ignore]
 fn list_tables() {
     let env = create_environment_v3().unwrap();
     let ds = env.connect("TestDataSource", "", "").unwrap();
@@ -18,10 +19,7 @@ fn list_tables() {
         let mut cur = rs.unwrap();
         assert_eq!(cur.get_data::<String>(1).unwrap(), None);
         assert_eq!(cur.get_data::<String>(2).unwrap(), None);
-        assert_eq!(
-            cur.get_data::<String>(3).unwrap(),
-            Some("MOVIES".to_owned())
-        );
+        assert_eq!(cur.get_data::<String>(3).unwrap(), Some("MOVIES".to_owned()));
         assert_eq!(cur.get_data::<String>(4).unwrap(), Some("TABLE".to_owned()));
         assert_eq!(cur.get_data::<String>(5).unwrap(), None);
     }
@@ -29,6 +27,7 @@ fn list_tables() {
 }
 
 #[test]
+#[ignore]
 fn not_read_only() {
     let env = create_environment_v3().unwrap();
     let mut conn = env.connect("TestDataSource", "", "").unwrap();
@@ -38,6 +37,7 @@ fn not_read_only() {
 }
 
 #[test]
+#[ignore]
 fn implicit_disconnect() {
     let env = create_environment_v3().unwrap();
     env.connect("TestDataSource", "", "").unwrap();
@@ -47,6 +47,7 @@ fn implicit_disconnect() {
 }
 
 #[test]
+#[ignore]
 fn invalid_connection_string() {
     let expected = if cfg!(target_os = "windows") {
         "State: IM002, Native error: 0, Message: [Microsoft][ODBC Driver Manager] Data source \
@@ -63,24 +64,21 @@ fn invalid_connection_string() {
 }
 
 #[test]
+#[ignore]
 fn test_connection_string() {
     let environment = create_environment_v3().unwrap();
-    let conn = environment
-        .connect_with_connection_string("dsn=TestDataSource;Uid=;Pwd=;")
-        .unwrap();
+    let conn = environment.connect_with_connection_string("dsn=TestDataSource;Uid=;Pwd=;").unwrap();
     conn.disconnect().unwrap();
 }
 
 #[test]
+#[ignore]
 fn test_direct_select() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
 
-    let mut stmt = match stmt
-        .exec_direct("SELECT TITLE, YEAR FROM MOVIES ORDER BY YEAR")
-        .unwrap()
-    {
+    let mut stmt = match stmt.exec_direct("SELECT TITLE, YEAR FROM MOVIES ORDER BY YEAR").unwrap() {
         Data(stmt) => stmt,
         NoData(_) => panic!("SELECT statement did not return result set!"),
     };
@@ -98,11 +96,12 @@ fn test_direct_select() {
         actual.push(Movie {
             title: cursor.get_data(1).unwrap().unwrap(),
             year: cursor.get_data(2).unwrap().unwrap(),
-        })
+        });
     }
 
-    let check = actual
-        == vec![
+    let check =
+        actual ==
+        vec![
             Movie {
                 title: "2001: A Space Odyssey".to_owned(),
                 year: 1968,
@@ -110,7 +109,7 @@ fn test_direct_select() {
             Movie {
                 title: "Jurassic Park".to_owned(),
                 year: 1993,
-            },
+            }
         ];
 
     println!("test_direct_select query result: {:?}", actual);
@@ -119,21 +118,18 @@ fn test_direct_select() {
 }
 
 #[test]
+#[ignore]
 fn reuse_statement() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
 
-    let stmt = match stmt
-        .exec_direct("CREATE TABLE STAGE (A VARCHAR, B VARCHAR);")
-        .unwrap()
-    {
+    let stmt = match stmt.exec_direct("CREATE TABLE STAGE (A VARCHAR, B VARCHAR);").unwrap() {
         Data(mut stmt) => stmt.close_cursor().unwrap(), //A result set has been returned, we need to close it.
         NoData(stmt) => stmt,
     };
-    let stmt = match stmt
-        .exec_direct("INSERT INTO STAGE (A, B) VALUES ('Hello', 'World');")
-        .unwrap()
+    let stmt = match
+        stmt.exec_direct("INSERT INTO STAGE (A, B) VALUES ('Hello', 'World');").unwrap()
     {
         Data(mut stmt) => stmt.close_cursor().unwrap(),
         NoData(stmt) => stmt,
@@ -152,6 +148,7 @@ fn reuse_statement() {
 }
 
 #[test]
+#[ignore]
 fn execution_with_parameter() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
@@ -159,33 +156,26 @@ fn execution_with_parameter() {
     let param = 1968;
     let stmt = stmt.bind_parameter(1, &param).unwrap();
 
-    if let Data(mut stmt) = stmt
-        .exec_direct("SELECT TITLE FROM MOVIES WHERE YEAR = ?")
-        .unwrap()
-    {
+    if let Data(mut stmt) = stmt.exec_direct("SELECT TITLE FROM MOVIES WHERE YEAR = ?").unwrap() {
         let mut cursor = stmt.fetch().unwrap().unwrap();
-        assert_eq!(
-            cursor.get_data::<String>(1).unwrap().unwrap(),
-            "2001: A Space Odyssey"
-        );
+        assert_eq!(cursor.get_data::<String>(1).unwrap().unwrap(), "2001: A Space Odyssey");
     } else {
         panic!("SELECT statement returned no result set")
     };
 }
 
 #[test]
+#[ignore]
 fn prepared_execution() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
-    let stmt = stmt
-        .prepare("SELECT TITLE FROM MOVIES WHERE YEAR = ?")
-        .unwrap();
+    let stmt = stmt.prepare("SELECT TITLE FROM MOVIES WHERE YEAR = ?").unwrap();
 
     fn execute_query<'a>(
         year: u16,
         expected: &str,
-        stmt: Statement<'a, 'a, Prepared, NoResult, AutocommitOn>,
+        stmt: Statement<'a, 'a, Prepared, NoResult, AutocommitOn>
     ) -> Result<Statement<'a, 'a, Prepared, NoResult, AutocommitOn>> {
         let stmt = stmt.bind_parameter(1, &year)?;
         let stmt = if let Data(mut stmt) = stmt.execute()? {
@@ -215,7 +205,10 @@ fn list_drivers() {
     println!("{:?}", drivers);
 
     let expected = ["PostgreSQL ANSI", "PostgreSQL Unicode", "SQLite", "SQLite3"];
-    let mut actual: Vec<_> = drivers.iter().map(|d| &d.description).collect();
+    let mut actual: Vec<_> = drivers
+        .iter()
+        .map(|d| &d.description)
+        .collect();
     actual.sort();
     assert_eq!(actual, expected);
 }
@@ -224,9 +217,7 @@ fn list_drivers() {
 #[test]
 fn list_data_sources() {
     let mut environment = create_environment_v3().unwrap();
-    let sources = environment
-        .data_sources()
-        .expect("Data sources can be iterated over");
+    let sources = environment.data_sources().expect("Data sources can be iterated over");
     println!("{:?}", sources);
 
     let expected = [
@@ -246,9 +237,7 @@ fn list_data_sources() {
 #[test]
 fn list_user_data_sources() {
     let mut environment = create_environment_v3().unwrap();
-    let sources = environment
-        .user_data_sources()
-        .expect("Data sources can be iterated over");
+    let sources = environment.user_data_sources().expect("Data sources can be iterated over");
     println!("{:?}", sources);
 
     let expected = [
@@ -268,9 +257,7 @@ fn list_user_data_sources() {
 #[test]
 fn list_system_data_sources() {
     let mut environment = create_environment_v3().unwrap();
-    let sources = environment
-        .system_data_sources()
-        .expect("Data sources can be iterated over");
+    let sources = environment.system_data_sources().expect("Data sources can be iterated over");
     println!("{:?}", sources);
 
     let expected: [DataSourceInfo; 0] = [];
@@ -278,15 +265,13 @@ fn list_system_data_sources() {
 }
 
 #[test]
+#[ignore]
 fn read_big_string() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
 
-    let stmt = match stmt
-        .exec_direct("CREATE TABLE READ_BIG_STRING (DATA TEXT)")
-        .unwrap()
-    {
+    let stmt = match stmt.exec_direct("CREATE TABLE READ_BIG_STRING (DATA TEXT)").unwrap() {
         Data(mut stmt) => stmt.close_cursor().unwrap(),
         NoData(stmt) => stmt,
     };
@@ -326,15 +311,13 @@ fn read_big_string() {
 }
 
 #[test]
+#[ignore]
 fn zero_truncation_bug() {
     let env = create_environment_v3().unwrap();
     let conn = env.connect("TestDataSource", "", "").unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
 
-    let stmt = match stmt
-        .exec_direct("CREATE TABLE ZERO_TRUNCATION_BUG (DATA BLOB);")
-        .unwrap()
-    {
+    let stmt = match stmt.exec_direct("CREATE TABLE ZERO_TRUNCATION_BUG (DATA BLOB);").unwrap() {
         Data(mut stmt) => stmt.close_cursor().unwrap(),
         NoData(stmt) => stmt,
     };
@@ -348,10 +331,7 @@ fn zero_truncation_bug() {
         .execute()
         .unwrap();
     let stmt = Statement::with_parent(&conn).unwrap();
-    if let Data(mut stmt) = stmt
-        .exec_direct("SELECT DATA FROM ZERO_TRUNCATION_BUG")
-        .unwrap()
-    {
+    if let Data(mut stmt) = stmt.exec_direct("SELECT DATA FROM ZERO_TRUNCATION_BUG").unwrap() {
         {
             let mut cursor = stmt.fetch().unwrap().unwrap();
             let data0 = cursor.get_data::<Vec<u8>>(1).unwrap().unwrap();

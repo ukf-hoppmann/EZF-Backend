@@ -1,94 +1,101 @@
-//! This module provides core data structures and mapping utilities for the EZF-Backend Entities.
-//!
-//! # Submodules
-//! - `ConfigCore`: Configuration core structures.
-//! - `Error`: Error handling utilities.
-//! - `FieldCore`: Field-related core logic.
-//! - `FormCore`: Form-related core logic.
-//! - `PatientCore`: Patient-related core logic.
-//! - `PersistFormCore`: Persistence logic for forms.
-//! - `ProcessCore`: Process-related core logic.
-//! - `Result`: Result type definitions.
-//! - `UserCore`: User-related core logic.
-//! - `UserGroupsConfigCore`: User group configuration logic.
-//! - `ViewByProcessCore`: View logic by process.
-//!
-//! # ConfigMapper
-//! The `ConfigMapper` module provides utilities for mapping configuration keys and values.
-//!
-//! ## Structs
-//! - `MappingKey`: Represents a mapping key with a string value.
-//!
-//! ## Functions
-//! - `findKeyfromMapping`: Finds a key in the mapping by its value (case-insensitive).
-//! - `findValue`: Finds a value in the mapping by its key.
-//! - `find_keys_for_value`: Finds all keys that map to a given value (case-insensitive).
+/// # ConfigMapper Module
+///
+/// Provides utilities for mapping and searching configuration keys and values in a HashMap.
+/// This module offers both memory-efficient borrowed reference versions and owned value versions
+/// of lookup functions.
+///
+/// ## Types
+///
+/// - [`MappingKey`]: A hashable, comparable struct that wraps a configuration key string.
+///
+/// ## Functions
+///
+/// ### Zero-Allocation Search Functions
+///
+/// - [`find_key_from_mapping`]: Searches for a mapping key by value (case-insensitive) and returns a borrowed string reference.
+/// - [`find_value`]: Searches for a mapped value by function name and returns a borrowed string reference.
+/// - [`find_keys_for_value`]: Finds all mapping keys associated with a given value (case-insensitive).
+///
+/// ### Owned Value Search Functions
+///
+/// - [`findKeyfromMapping`]: Wrapper around [`find_key_from_mapping`] that returns an owned `String`.
+/// - [`findValue`]: Wrapper around [`find_value`] that returns an owned `String`.
+///
+/// ## Examples
+///
+/// ```ignore
+/// use std::collections::HashMap;
+///
+/// let mut map = HashMap::new();
+/// map.insert(MappingKey { key: "config1".to_string() }, "value1".to_string());
+///
+/// // Zero-allocation search
+/// if let Some(key) = find_value("config1", &map) {
+///     println!("Found: {}", key);
+/// }
+///
+/// // Owned search
+/// if let Some(key) = findValue("config1", &map) {
+///     println!("Found: {}", key);
+/// }
+/// ```
 pub mod ConfigCore;
 pub mod Error;
 pub mod FieldCore;
+pub mod FieldExtensions;
 pub mod FormCore;
 pub mod PatientCore;
 pub mod PersistCore;
 pub mod ProcessCore;
 pub mod Result;
 pub mod UserCore;
-pub mod UserGroupsConfigCore;
 pub mod ViewByProcessCore;
 
 pub mod ConfigMapper {
-    use serde::{Deserialize, Serialize};
+    use serde::{ Deserialize, Serialize };
     use std::collections::HashMap;
-    use Common::Helper::Functions::to_static_str;
 
     #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct MappingKey {
         pub key: String,
     }
 
+    pub fn find_key_from_mapping<'a>(
+        value: &str,
+        searchmap: &'a HashMap<MappingKey, String>
+    ) -> Option<&'a str> {
+        searchmap
+            .iter()
+            .find_map(|(key, val)| { val.eq_ignore_ascii_case(value).then_some(key.key.as_str()) })
+    }
+
+    pub fn find_value<'a>(
+        functionname: &str,
+        searchmap: &'a HashMap<MappingKey, String>
+    ) -> Option<&'a str> {
+        searchmap.iter().find_map(|(key, val)| (key.key == functionname).then_some(val.as_str()))
+    }
+
     pub fn findKeyfromMapping(
         value: &str,
-        searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<&'static str> {
-        let indexOption = searchmap
-            .iter()
-            .enumerate()
-            .find(|&r| r.1 .1.eq(value.to_lowercase().as_str()));
-
-        if let Some(index) = indexOption {
-            let key = index.1 .0.key.clone();
-            return Some(to_static_str(key));
-        }
-
-        None
+        searchmap: &HashMap<MappingKey, String>
+    ) -> Option<String> {
+        find_key_from_mapping(value, searchmap).map(|key| key.to_owned())
     }
 
     pub fn findValue(
         functionname: &str,
-        searchmap: &HashMap<MappingKey, String>,
-    ) -> Option<&'static str> {
-        let result = searchmap.iter().find_map(|(key, val)| {
-            if key.key.eq(functionname) {
-                Some(to_static_str(val.clone()))
-            } else {
-                None
-            }
-        });
-
-        result
+        searchmap: &HashMap<MappingKey, String>
+    ) -> Option<String> {
+        find_value(functionname, searchmap).map(|value| value.to_owned())
     }
 
-    pub(crate) fn find_keys_for_value<'a>(
+    pub fn find_keys_for_value<'a>(
         map: &'a HashMap<MappingKey, String>,
-        value: &str,
+        value: &str
     ) -> Vec<&'a MappingKey> {
         map.iter()
-            .filter_map(|(key, val)| {
-                if val.to_lowercase().eq(value.to_lowercase().as_str()) {
-                    Some(key)
-                } else {
-                    None
-                }
-            })
+            .filter_map(|(key, val)| val.eq_ignore_ascii_case(value).then_some(key))
             .collect()
     }
 }

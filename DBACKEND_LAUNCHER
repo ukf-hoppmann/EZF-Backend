@@ -3,9 +3,6 @@
 #TODO adapt base path
 BASE_DIR=${EZFBACKEND_HOME}
 
-#TODO adapt cargo path
-CARGO_PATH=/usr/local/cargo/bin
-
 ###############################################################################
 ###############################################################################
 
@@ -25,21 +22,12 @@ case "$1" in
       echo "-------------------------------------------------------------------------"
 
     else
-
-      echo "-------------------------------------------------------------------------"
-      echo " Filling databse "
-      echo "-------------------------------------------------------------------------"
-
-      echo "
-      $CARGO_PATH/cargo run --release -q -- -u -d -i docs/TestCases
-      "
+      
       echo "#########################################################################"
       echo " Starting backend"
       echo "#########################################################################"
 
-      # ${BASE_DIR}/target/release/BackendSrv &
-      ${BASE_DIR}/BackendSrv &
-		  # $CARGO_PATH/cargo run --release -q&
+      ${BASE_DIR}/02-ezf-backend.sh server&
 		  _pid=$!
 
 	    echo "$_pid" > $PID_FILE

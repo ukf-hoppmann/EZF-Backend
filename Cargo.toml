@@ -1,3 +1,10 @@
+
+[patch.crates-io]
+tiberius = {
+    git = "https://github.com/Keeper-Security/tiberius.git",
+    rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
+}
+
 [workspace]
 members = [
 	"welds-macros",
@@ -19,9 +26,9 @@ members = [
 resolver = "2"
 
 [workspace.package]
-edition = "2021"
+edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "1.11.141"
+version = "3.0.14"
 
 [profile.dev]
 opt-level = 0

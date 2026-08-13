@@ -5,8 +5,8 @@ IF (NOT EXISTS (SELECT * FROM process_values
         AND process_id = @p3
         AND active = 1
     ))
-    INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active)
-        VALUES (@p1, @p2, @p3, @p4, @p5, @p6, 1)
+    INSERT INTO process_values (id, patient_id, process_id, current_step, active, created_by, created_at)
+        VALUES (@p1, @p2, @p3, @p4, 1, @p5, @p6)
 ELSE
 BEGIN
     DECLARE @existingcurrentStep INT
@@ -28,7 +28,7 @@ BEGIN
                 AND process_id = @p3
                 AND active = 1
 
-        INSERT INTO process_values (id, patient_id, process_id, current_step, created_by, created_at, active, changed_at)
-            VALUES (NEWID(), @p2, @p3, @p4, @p5, @p6, 1, SYSDATETIME())
+        INSERT INTO process_values (id, patient_id, process_id, current_step, active, created_by, created_at, changed_at)
+            VALUES (NEWID(), @p2, @p3, @p4, 1, @p5, @p6, SYSDATETIME())
     END
 END

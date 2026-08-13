@@ -34,25 +34,30 @@
 /// assert!(plugin.isLoaded() || !plugin.isLoaded());
 /// ```
 use function_name::named;
-use std::{any::Any, path::PathBuf, sync::Arc};
+use std::{ any::Any, path::PathBuf, sync::Arc };
 use welds::connections::mysql::MysqlClient;
 use Common::{
     Database::{
         MySql::Config::MySqlConfig::Config,
-        MySqlWorker::{establishConnector, removeConnector},
+        MySqlWorker::{ establishConnector, removeConnector },
     },
-    Helper::Functions::to_static_str,
     Interfaces::IDynamic::IDynamic,
 };
 use Infrastructure::{
-    BuildDatabaseRequestHandler, Datasource::KindOfDatabase, MainSetup::prepareStartup,
+    BuildDatabaseRequestHandler,
+    Datasource::KindOfDatabase,
+    MainSetup::prepareStartup,
     Responses::ErrorResponse::ErrorResponse,
 };
 use UseCases::{
     declare_plugin,
     Interfaces::{
-        IDataSource::IDataSource, IDomain::IDomain, IOperation::IOperation, IPlugin::IPlugin,
-        IRequest::IRequest, IResponse::IResponse,
+        IDataSource::IDataSource,
+        IDomain::IDomain,
+        IOperation::IOperation,
+        IPlugin::IPlugin,
+        IRequest::IRequest,
+        IResponse::IResponse,
     },
     Operation::KindOfOperation,
     Protocol::Builder::Protocol,
@@ -154,13 +159,20 @@ impl IDomain for Onkostar {
 
 /*
  * This implementation is used to implement the IPlugin trait
-*/
+ */
 impl IPlugin for Onkostar {
+    /*
+     * This function returns the plugin as a boxed trait object
+     */
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
     /*
      * This function returns the name of the plugin
      */
-    fn name(&self) -> &'static str {
-        to_static_str(KindOfDatabase::OnkoStar.to_string())
+    fn name(&self) -> String {
+        KindOfDatabase::OnkoStar.to_string()
     }
 
     /*
@@ -169,9 +181,10 @@ impl IPlugin for Onkostar {
     fn on_load(&mut self) -> bool {
         let mut result = true;
         if !self.loaded {
-            let path = UseCases::GetPluginDatabaseConfigPath(self.name());
-            let absolute_path =
-                path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
+            let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
+            let absolute_path = path.join(
+                Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string()
+            );
             let configfile = absolute_path.to_str().unwrap().to_string();
 
             let readResult = Common::Helper::Functions::readfiletostring(&configfile);
@@ -181,10 +194,7 @@ impl IPlugin for Onkostar {
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
-                self.config = Config::builder()
-                    .read_config(json)
-                    .unwrap()
-                    .build(Some(&path));
+                self.config = Config::builder().read_config(json).unwrap().build(Some(&path));
                 let connectionResult = establishConnector(&self.config);
                 self.loaded = connectionResult.is_ok();
                 self.connector = Some(Arc::new(connectionResult));
@@ -242,13 +252,14 @@ impl IDataSource for Onkostar {
     /*
         This function applies the domain of the plugin
     */
+    #[allow(unused_parens)]
     #[named]
     fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Debug,
-            &[&("Onkostar::".to_string() + function_name!())],
+            &[&("Onkostar::".to_string() + function_name!())]
         );
 
         let request = self.getRequest();
@@ -257,14 +268,15 @@ impl IDataSource for Onkostar {
             KindOfOperation::Load => {
                 let connectorResult = Arc::clone(self.connector.as_ref().unwrap());
                 if self.loaded && connectorResult.is_ok() {
-                    let connectorRef = connectorResult.as_ref().as_ref().unwrap()
-                        as *const MysqlClient
-                        as *mut MysqlClient;
-                    if let Some(connector) = unsafe { connectorRef.as_mut() } {
+                    let connectorRef = connectorResult
+                        .as_ref()
+                        .as_ref()
+                        .unwrap() as *const MysqlClient as *mut MysqlClient;
+                    if let Some(connector) = (unsafe { connectorRef.as_mut() }) {
                         let response = LoadResponse::LoadResponse::build(
                             connector,
                             &self.config,
-                            request.to_box(),
+                            request.to_box()
                         );
                         return Ok(Box::new(response));
                     }
@@ -277,9 +289,11 @@ impl IDataSource for Onkostar {
             _ => unimplemented!(),
         }
 
-        Err(anyhow::Error::new(
-            welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string()),
-        ))
+        Err(
+            anyhow::Error::new(
+                welds::connections::Error::ColumnNotFound("Configuration setup failed".to_string())
+            )
+        )
     }
 
     /*
