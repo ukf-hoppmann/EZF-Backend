@@ -60,7 +60,6 @@ pub mod ConfigMapper {
         pub key: String,
     }
 
-    /// Finds a mapping key by value without allocating or leaking memory.
     pub fn find_key_from_mapping<'a>(
         value: &str,
         searchmap: &'a HashMap<MappingKey, String>
@@ -70,7 +69,6 @@ pub mod ConfigMapper {
             .find_map(|(key, val)| { val.eq_ignore_ascii_case(value).then_some(key.key.as_str()) })
     }
 
-    /// Finds a mapped value by function name without allocating or leaking memory.
     pub fn find_value<'a>(
         functionname: &str,
         searchmap: &'a HashMap<MappingKey, String>
@@ -92,7 +90,7 @@ pub mod ConfigMapper {
         find_value(functionname, searchmap).map(|value| value.to_owned())
     }
 
-    pub(crate) fn find_keys_for_value<'a>(
+    pub fn find_keys_for_value<'a>(
         map: &'a HashMap<MappingKey, String>,
         value: &str
     ) -> Vec<&'a MappingKey> {

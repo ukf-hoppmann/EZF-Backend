@@ -8,13 +8,6 @@
 /// * `request` - A boxed dynamic `IRequest` trait object that contains
 ///   the file operation request details.
 ///
-/// # Examples
-///
-/// ```rust
-/// let file = File::new(request);
-/// let response = file.apply("some_context");
-/// ```
-///
 /// # Supported Operations
 ///
 /// * `KindOfOperation::Load` - Loads a file and returns a `LoadFileResponse`

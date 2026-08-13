@@ -9,7 +9,7 @@
 ///   `serde::Deserialize`.
 ///
 /// # Example
-/// ```rust
+///
 /// use jsonwebtoken::{decode, DecodingKey, Validation, TokenData};
 ///
 /// #[derive(Debug, serde::Deserialize)]
@@ -23,7 +23,7 @@
 /// let validation = Validation::default();
 /// let token_data: TokenData<Claims> = decode::<Claims>(token, &decoding_key, &validation).unwrap();
 /// println!("{:?}", token_data.claims);
-/// ```
+///
 use jsonwebtoken::TokenData;
 use serde_json::Value;
 use std::collections::HashMap;

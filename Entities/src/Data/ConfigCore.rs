@@ -71,6 +71,8 @@ use uuid::Uuid;
 pub struct MainConfig {
     #[serde(with = "vectorize")]
     pub function_modules: HashMap<MappingKey, String>,
+    #[serde(with = "vectorize")]
+    pub authorization_lists: HashMap<MappingKey, String>,
     pub allowedOrigins: Vec<String>,
     pub servicelocation: String,
     pub deploymentlocation: String,
@@ -80,7 +82,9 @@ pub struct MainConfig {
     pub httpOnlyCookie: bool,
     pub cookieExpireSeconds: i64,
     pub baseUrlExtension: Option<String>,
+    pub preferredidp: Option<String>,
     pub oiidentitysource: String,
+    pub oiallowinsecuretls: bool,
     pub oisidkey: String,
     pub oisecretkeys: String,
     pub oiuserkeys: String,
@@ -91,6 +95,7 @@ pub struct MainConfig {
     pub oiclientid: String,
     pub oiclientsecret: String,
     pub oiredirectendpoint: String,
+    pub oiuserinfo: String,
     pub oilogoutendpoint: String,
     pub oiauthendpoint: String,
     pub oikeycloaktokenendpoint: String,

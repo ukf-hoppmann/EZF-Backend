@@ -1,353 +1,555 @@
 {
   "id": "f753b20c-635b-4dc8-9565-c325349098e3",
-  "primary_hospital_id": "11361250",
   "first_name": "Birgit",
   "last_name": "Rothaus",
+  "primary_hospital_id": "11361250",
   "sex": "f",
   "date_of_birth": "1111-11-11",
   "process": {
     "process_id": "7d920f0b-d95a-4ffc-bb22-de31fce0ad12",
     "process_name": "Modellvorhaben HumGen",
-    "process_value_id": "5085ec64-98e0-40af-b288-6ced86b51c35",
-    "current_step": 1,
-    "created_at": null,
-    "active": true,
+    "process_value_id": "f25ef5c9-f192-4886-879d-69e61c3b63fc",
     "forms": [
       {
-        "form_id": "4f0e4890-76b6-4946-b839-77d663d77afc",
+        "form_id": "05fd43a5-3561-45ff-8748-88db369e2733",
         "form_name": "HumGen Koordination",
-        "form_label": "Koordination",
+        "form_label": "HumGen Koordination",
         "form_position": 0,
-        "active": true,
         "form_fields": [
           {
-            "field_id": "b3cfc23f-d06e-45d6-a9af-42f76d753c4c",
+            "field_id": "1b3276fc-9dcc-4bd0-ae8b-6d170cd2ba05",
             "field_name": "Indikation HumGen",
             "field_label": "Indikation",
             "field_type": "str",
             "field_value": "Hofen und Malz verloren",
-            "field_order": 0,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 0
           },
           {
-            "field_id": "16824998-0f26-4038-9f68-0cb73625d83c",
+            "field_id": "d4727470-bbd8-4b2c-9229-63a7de50a2ea",
             "field_name": "Kommentar Allgemein HumGen",
             "field_label": "Kommentar Allgemein",
             "field_type": "str",
             "field_value": null,
-            "field_order": 1,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 1
           },
           {
-            "field_id": "b4ddac87-c927-4fd6-9c0e-ecb8e8799000",
-            "field_name": "Versicherungsverh\u00e4ltnis HumGen",
-            "field_label": "Versicherungsverh\u00e4ltnis",
+            "field_id": "d422c244-6013-426a-94a7-fa377b08ac2e",
+            "field_name": "Analyseart HumGen",
+            "field_label": "Analyseart",
             "field_type": "enum",
-            "field_value": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
+            "field_value": null,
+            "field_mandatory": false,
             "field_order": 2,
-            "active": true,
             "enum_options": [
               {
-                "id": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
-                "option": "gesetzlich",
+                "id": "d56b8e71-e89c-4e34-84f9-ecb197ef8d02",
+                "option": "Single",
                 "position": 0
               },
               {
-                "id": "4dd63ef5-e1fb-4c9c-aca2-6a30fbe4f0fd",
-                "option": "privat",
+                "id": "dc0acf7e-aea2-4135-a4de-e3b0c9d110f6",
+                "option": "Duo",
                 "position": 1
               },
               {
-                "id": "72b101e0-af13-4391-85bf-1cb35df3268b",
-                "option": "beihilfeberechtigt",
+                "id": "8e0da30c-1378-4f10-933d-e5d2200ac38b",
+                "option": "Trio",
                 "position": 2
               },
               {
-                "id": "1c1adbe9-24e9-4d7a-bc94-136b5c0a4fa9",
+                "id": "93510e48-f2f1-4b83-9d80-0973d4a42b60",
                 "option": "anderes",
                 "position": 3
               }
             ]
           },
           {
-            "field_id": "a1a9d262-8594-4ab5-9d11-a1c5be638c5c",
-            "field_name": "Ambulanz/Einsender HumGen",
-            "field_label": "Ambulanz/Einsender",
+            "field_id": "86491dd0-6251-4b03-90bf-f598e0f60e6e",
+            "field_name": "Versicherungsverhältnis HumGen",
+            "field_label": "Versicherungsverhältnis",
             "field_type": "enum",
-            "field_value": "fb8669a6-52e0-4e9f-a99c-1c230c9b48d2",
+            "field_value": "2c62ebaf-e72d-45ef-a75e-4ea308de2b58",
+            "field_mandatory": false,
             "field_order": 3,
-            "active": true,
             "enum_options": [
               {
-                "id": "fb8669a6-52e0-4e9f-a99c-1c230c9b48d2",
-                "option": "HG",
+                "id": "3eae1ca6-14e0-4724-836a-37c3f46c5b24",
+                "option": "gesetzlich",
                 "position": 0
               },
               {
-                "id": "a5be7bdc-72d0-421a-ab3a-d0161ce99d4f",
-                "option": "FZSE",
+                "id": "04e71905-0c6a-4189-be42-dcb6eadc257f",
+                "option": "privat",
                 "position": 1
               },
               {
-                "id": "96f74a3d-038a-4a7e-8ccd-4cd8ebcded28",
-                "option": "Psychiatrie",
+                "id": "29d8f5c9-ed8d-4014-9a43-2fac1b737648",
+                "option": "beihilfeberechtigt",
                 "position": 2
               },
               {
-                "id": "92928a51-1382-4cd8-b539-5b997a08953f",
-                "option": "Kinderklinik",
+                "id": "1d03eaa7-527c-48d1-b661-1b29b00be4c0",
+                "option": "anderes",
                 "position": 3
-              },
-              {
-                "id": "03be0d53-723e-4fea-9a2d-2cae80d7ec22",
-                "option": "Neurozentrum",
-                "position": 4
-              },
-              {
-                "id": "b537e6e3-8980-415c-9bba-72df44cc881e",
-                "option": "Augenklinik",
-                "position": 5
-              },
-              {
-                "id": "1a1bcb5e-ba61-4b7b-971d-124f5ab94532",
-                "option": "Pneumologie",
-                "position": 6
               }
             ]
           },
           {
-            "field_id": "7997fd25-02d0-44b8-a2db-fdf35be34b6c",
-            "field_name": "Teilnahmeerkl\u00e4rung HumGen",
-            "field_label": "Teilnahmeerkl\u00e4rung",
-            "field_type": "bool",
-            "field_value": true,
+            "field_id": "f1bfa7b0-a024-4db5-a3ea-68b7b6a98b65",
+            "field_name": "Ambulanz/Einsender HumGen",
+            "field_label": "Ambulanz/Einsender",
+            "field_type": "enum",
+            "field_value": "fb8669a6-52e0-4e9f-a99c-1c230c9b48d2",
+            "field_mandatory": false,
             "field_order": 4,
-            "active": true
+            "enum_options": [
+              {
+                "id": "1588dc87-10ec-4ece-a643-19cacc882584",
+                "option": "HG",
+                "position": 0
+              },
+              {
+                "id": "b25396b0-8be2-4b41-aeb9-5174d2fe77de",
+                "option": "HG-FBREK",
+                "position": 1
+              },
+              {
+                "id": "bfd474b1-3fad-4610-9ae9-5e5ea1723ff4",
+                "option": "HG-Genodermatose",
+                "position": 2
+              },
+              {
+                "id": "3b07dc51-bfa9-4e73-ab4d-0202f988ddb6",
+                "option": "HG-Privatambulanz",
+                "position": 3
+              },
+              {
+                "id": "5316d6ad-d0a7-479c-bdd4-ba148afdf720",
+                "option": "FZSE",
+                "position": 4
+              },
+              {
+                "id": "b2c5e34a-7e9b-4d10-8d4a-1abcd020ab29",
+                "option": "Psychiatrie",
+                "position": 5
+              },
+              {
+                "id": "32309b93-8ecd-440c-a340-c974fb7e2679",
+                "option": "Kinderklinik",
+                "position": 6
+              },
+              {
+                "id": "da7c254f-6d21-4849-a13c-8cfc0c7da161",
+                "option": "Neurozentrum",
+                "position": 7
+              },
+              {
+                "id": "3538903b-ba8b-4208-a1fb-0f67861c9656",
+                "option": "Augenklinik",
+                "position": 8
+              },
+              {
+                "id": "f58ab955-4b14-4b84-ba59-33cc2c521b38",
+                "option": "Pneumologie",
+                "position": 9
+              },
+              {
+                "id": "7ff72b52-ac44-4527-9dc7-555d024fbe60",
+                "option": "Rheumatologie",
+                "position": 10
+              },
+              {
+                "id": "2a814723-2182-4e43-9140-99fffff1f767",
+                "option": "Neurologie",
+                "position": 11
+              },
+              {
+                "id": "3015d1ca-362c-4c2b-a63f-341f5914a232",
+                "option": "Innere Medizin I",
+                "position": 12
+              },
+              {
+                "id": "db985b00-d5a7-42ae-a4b2-b27cbed31d5e",
+                "option": "Innere Medizin IV",
+                "position": 13
+              }
+            ]
           },
           {
-            "field_id": "d911ba0f-9af5-475f-9772-fc0154038d88",
+            "field_id": "b9e2445d-f871-43dd-9f16-56e17daf940d",
             "field_name": "Verantwortlicher Arzt HumGen",
             "field_label": "Verantwortlicher Arzt",
             "field_type": "str",
             "field_value": "KK",
-            "field_order": 5,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 5
           },
           {
-            "field_id": "46748b06-aaf1-4386-bbee-baa3f61282ee",
+            "field_id": "447481bc-47f6-417a-b130-6bfe2d5ca0a4",
+            "field_name": "Teilnahmeerklärung HumGen",
+            "field_label": "Teilnahmeerklärung",
+            "field_type": "bool",
+            "field_value": true,
+            "field_mandatory": false,
+            "field_order": 6
+          },
+          {
+            "field_id": "7843b13b-a496-418f-b9dc-33a441b3d6be",
             "field_name": "Broad Consent HumGen",
             "field_label": "Broad Consent",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 6,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 7
           },
           {
-            "field_id": "8eec4ba0-46f6-4429-a447-3da092baae5e",
+            "field_id": "1af335c0-5745-4241-a2ed-cdddfb105c1f",
             "field_name": "EW nach GenDG HumGen",
             "field_label": "EW nach GenDG",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 7,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 8
           },
           {
-            "field_id": "473b18fd-cecd-495f-8152-c94a232ed02e",
+            "field_id": "90df3876-9680-43dc-b566-4af4a0ecb50d",
             "field_name": "Anforderung Labor HumGen",
             "field_label": "Anforderung Labor",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 8,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 9
           },
           {
-            "field_id": "80bfcd21-d611-4885-885d-ba48279ec8fa",
+            "field_id": "4c074714-0f38-4dcc-a48a-58f8927b601f",
             "field_name": "Klinischer Datenkranz - Kliniker  HumGen",
             "field_label": "Klinischer Datenkranz - Kliniker",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 9,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 10
           },
           {
-            "field_id": "27ea9d48-e769-418c-ab72-7a75eeb3b7f6",
+            "field_id": "841d0a49-c61c-4e43-b083-54612acf91e6",
             "field_name": "Freeze-O HumGen",
             "field_label": "Freeze-O",
             "field_type": "date",
             "field_value": null,
-            "field_order": 10,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 11
           },
           {
-            "field_id": "87d1e321-ab89-4346-acee-84784f1da0c9",
-            "field_name": "Unterlagen vollst\u00e4ndig und dokumentiert HumGen",
-            "field_label": "Unterlagen vollst\u00e4ndig und dokumentiert",
+            "field_id": "4f897d53-e6ac-4be5-8f76-204c4c37bba5",
+            "field_name": "Unterlagen vollständig und dokumentiert HumGen",
+            "field_label": "Unterlagen vollständig und dokumentiert",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 11,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 12
+          },
+          {
+            "field_id": "86278050-3f1b-4d17-a325-69e0784f0a26",
+            "field_name": "Verwandtschaftsgrad HumGen 1",
+            "field_label": "Verwandtschaftsgrad 1",
+            "field_type": "enum",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 13,
+            "enum_options": [
+              {
+                "id": "eba7fb51-ffd4-4705-90e8-71431112ad7c",
+                "option": "Mutter",
+                "position": 0
+              },
+              {
+                "id": "fbe14524-6ed6-4c34-98ab-cbdaeab028c8",
+                "option": "Vater",
+                "position": 1
+              },
+              {
+                "id": "07c777bb-bf0a-475c-b199-27011497fee6",
+                "option": "Bruder",
+                "position": 2
+              },
+              {
+                "id": "7308abdd-0b12-477f-bd70-512d7f67984d",
+                "option": "Schwester",
+                "position": 3
+              },
+              {
+                "id": "e1c6547a-1f46-4226-b0b1-ad41c6f56809",
+                "option": "Sonstiges",
+                "position": 4
+              }
+            ]
+          },
+          {
+            "field_id": "624b1f5a-d9f9-454a-a764-5ae2b4da0dfc",
+            "field_name": "PIZ HumGen 1",
+            "field_label": "PIZ 1",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 14
+          },
+          {
+            "field_id": "af65fb48-b8d7-455e-b806-a3c006b0b804",
+            "field_name": "Verwandtschaftsgrad HumGen 2",
+            "field_label": "Verwandtschaftsgrad 2",
+            "field_type": "enum",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 15,
+            "enum_options": [
+              {
+                "id": "62aba711-f38a-46d9-82b2-a744e84a8941",
+                "option": "Mutter",
+                "position": 0
+              },
+              {
+                "id": "ac116077-6bfb-43de-b113-b15b30fd5e9a",
+                "option": "Vater",
+                "position": 1
+              },
+              {
+                "id": "836f5c21-12e6-4ebe-bf33-83673fe20778",
+                "option": "Bruder",
+                "position": 2
+              },
+              {
+                "id": "c213f575-7ddf-4e9b-bc91-e55804f2d20b",
+                "option": "Schwester",
+                "position": 3
+              },
+              {
+                "id": "7971ef91-2ef2-4b3f-8297-5b3e69ec7743",
+                "option": "Sonstiges",
+                "position": 4
+              }
+            ]
+          },
+          {
+            "field_id": "c19ee39f-5528-4265-b66c-4832ac5d60bb",
+            "field_name": "PIZ HumGen 2",
+            "field_label": "PIZ 2",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 16
+          },
+          {
+            "field_id": "3adac432-4e11-412b-a6bb-b99a8b954fe3",
+            "field_name": "Verwandtschaftsgrad HumGen 3",
+            "field_label": "Verwandtschaftsgrad 3",
+            "field_type": "enum",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 17,
+            "enum_options": [
+              {
+                "id": "be6e20e8-f5d3-4e79-aac0-f1073869352f",
+                "option": "Mutter",
+                "position": 0
+              },
+              {
+                "id": "926d5df5-54ab-4a75-81ca-9a622366fd30",
+                "option": "Vater",
+                "position": 1
+              },
+              {
+                "id": "ab41abec-c93f-4dbf-95a6-ad13ed8c9b52",
+                "option": "Bruder",
+                "position": 2
+              },
+              {
+                "id": "bd236def-6136-4cba-95ff-c27bf8d9cd81",
+                "option": "Schwester",
+                "position": 3
+              },
+              {
+                "id": "818bab5d-99a9-4ae8-bab0-a871de61977b",
+                "option": "Sonstiges",
+                "position": 4
+              }
+            ]
+          },
+          {
+            "field_id": "84f4627e-ac4e-4422-b6e5-eb8322be2ce1",
+            "field_name": "PIZ HumGen 3",
+            "field_label": "PIZ 3",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 18
           }
         ]
       },
       {
-        "form_id": "1d816f07-d8ac-4811-979b-9dec42653931",
+        "form_id": "dcadbf75-7585-4d5e-88cf-39361d98dfae",
         "form_name": "HumGen Labor",
-        "form_label": "Labor",
+        "form_label": "HumGen Labor",
         "form_position": 1,
-        "active": true,
         "form_fields": [
           {
-            "field_id": "30c3ef18-582e-4743-9d88-2664a58a496c",
+            "field_id": "59b5b4ff-f176-4938-b1fc-0710a351cbb6",
             "field_name": "Genom-Board 1 HumGen",
             "field_label": "Genom-Board 1",
             "field_type": "date",
             "field_value": "2025-06-25",
-            "field_order": 0,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 0
           },
           {
-            "field_id": "1ae04416-869b-4062-b86b-d88c43e97569",
-            "field_name": "Einschluss MV\u00a764e WGS HumGen",
-            "field_label": "Einschluss MV\u00a764e WGS",
+            "field_id": "fd96563c-feb2-4e35-bf58-6b17656c63c3",
+            "field_name": "Einschluss MV§64e WGS HumGen",
+            "field_label": "Einschluss MV§64e WGS",
             "field_type": "bool",
             "field_value": true,
-            "field_order": 1,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 1
           },
           {
-            "field_id": "233ac247-eb81-4578-a81b-1b8226ee0ace",
+            "field_id": "f67f6c2a-3eaf-48a5-82bf-0bd086507cd9",
             "field_name": "Ende Sequenzierung HumGen",
             "field_label": "Ende Sequenzierung",
             "field_type": "date",
             "field_value": "2025-07-11",
-            "field_order": 2,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 2
           },
           {
-            "field_id": "d8fa9aaa-b3e1-4708-8817-6c4e1f17ef04",
+            "field_id": "e46b486e-ee07-44d9-84e6-9c9ad5be91c3",
             "field_name": "Auswertungsabschluss HumGen",
             "field_label": "Auswertungsabschluss",
             "field_type": "date",
             "field_value": "2025-09-22",
-            "field_order": 3,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 3
           },
           {
-            "field_id": "9f8b88d2-8cc2-4d15-b50b-f84c7bbc8a11",
+            "field_id": "9a8b9d20-54b9-4d01-ba8e-1243c1671a43",
             "field_name": "Genom-Board 2 HumGen",
             "field_label": "Genom-Board 2",
             "field_type": "date",
             "field_value": "2025-10-01",
-            "field_order": 4,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 4
           },
           {
-            "field_id": "e83a3d38-8306-4215-a1cb-726b5e3e3c6b",
+            "field_id": "bb324932-ec57-45cf-9de1-af50b99def13",
             "field_name": "Klinischer Datensatz Humangenetik fertig HumGen",
             "field_label": "Klinischer Datensatz Humangenetik fertig",
             "field_type": "bool",
             "field_value": null,
-            "field_order": 5,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 5
           },
           {
-            "field_id": "9f01bda0-35e7-4f89-95ec-fff1619313b9",
+            "field_id": "3135170e-bc35-4baa-a501-e2dc35a47815",
             "field_name": "Genetischer Datensatz Humangenetik fertig HumGen",
-            "field_label": "Genetischer Datensatz Humangenetik fertig",
+            "field_label": "Genomischer Datensatz Humangenetik fertig",
             "field_type": "bool",
             "field_value": null,
-            "field_order": 6,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 6
           },
           {
-            "field_id": "96927851-e341-4378-a216-8bb815e24ea6",
+            "field_id": "045501b2-57cc-4e2a-b85d-b646b9b18c81",
             "field_name": "Befunddatum HumGen",
             "field_label": "Befunddatum",
             "field_type": "date",
             "field_value": "2025-10-01",
-            "field_order": 7,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 7
           }
         ]
       },
       {
-        "form_id": "251b5723-72cd-4033-aefd-6f7ce2022340",
-        "form_name": "HumGen DIZ",
+        "form_id": "980abef3-8251-4b1a-b56b-7cec486780ec",
+        "form_name": "DIZ HumGen",
         "form_label": "DIZ",
         "form_position": 2,
-        "active": true,
         "form_fields": [
           {
-            "field_id": "2e475b35-4bfb-4f23-9892-4793cd275c45",
-            "field_name": "Vollst\u00e4ndigkeit Klinischer Datensatz HumGen",
-            "field_label": "Vollst\u00e4ndigkeit Klinischer Datensatz",
+            "field_id": "e8ec19bb-4265-4194-825b-adb3106f9af4",
+            "field_name": "Vollständigkeit Klinischer Datensatz HumGen",
+            "field_label": "Vollständigkeit Klinischer Datensatz",
             "field_type": "bool",
             "field_value": null,
-            "field_order": 0,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 0
           },
           {
-            "field_id": "92410a2c-5314-4432-af72-d88984440c52",
+            "field_id": "95891ec8-3f46-496c-af2c-10fece1b48e0",
             "field_name": "Daten an KDK HumGen",
             "field_label": "Daten an KDK",
             "field_type": "date",
             "field_value": null,
-            "field_order": 1,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 1
           }
         ]
       },
       {
-        "form_id": "73d74a04-dd5f-4337-bc96-9559e2c59cea",
-        "form_name": "HumGen IBSM",
+        "form_id": "16c659a7-6528-4317-8cd6-76d6b0752988",
+        "form_name": "IBSM HumGen",
         "form_label": "IBSM",
         "form_position": 3,
-        "active": true,
         "form_fields": [
           {
-            "field_id": "f25cc568-e594-4436-b1a1-923e0ffd525b",
-            "field_name": "Vollst\u00e4ndigkeit Genetischer Datenkranz HumGen",
-            "field_label": "Vollst\u00e4ndigkeit Genetischer Datenkranz",
+            "field_id": "8b0bf8ad-3c30-4631-93d8-37c97469b721",
+            "field_name": "Vollständigkeit Genomischer Datenkranz HumGen",
+            "field_label": "Vollständigkeit Genomischer Datenkranz",
             "field_type": "bool",
             "field_value": null,
-            "field_order": 0,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 0
           },
           {
-            "field_id": "0993fb9a-8e2e-485b-931c-1228d82f901f",
+            "field_id": "0c04c965-250b-49a7-a025-11adc73c3f91",
             "field_name": "Daten an GRZ HumGen",
             "field_label": "Daten an GRZ",
             "field_type": "date",
             "field_value": null,
-            "field_order": 1,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 1
+          },
+          {
+            "field_id": "13dceae3-dadf-49ba-a6da-ee444d461167",
+            "field_name": "Submission ID - GRZ Tübingen HumGen",
+            "field_label": "Submission ID - GRZ Tübingen",
+            "field_type": "str",
+            "field_value": null,
+            "field_mandatory": false,
+            "field_order": 2
           }
         ]
       },
       {
-        "form_id": "e24b8873-8538-46cb-8601-a91b1a0acd68",
-        "form_name": "HumGen G2",
+        "form_id": "41d89da1-2f57-4cfe-883d-021ad5a9ec08",
+        "form_name": "G2 HumGen",
         "form_label": "G2",
         "form_position": 4,
-        "active": true,
         "form_fields": [
           {
-            "field_id": "025dbe78-2a07-4fe5-bf13-038d371c16ca",
+            "field_id": "3e4f1274-f52c-4669-90bf-d30c4d90fe34",
             "field_name": "Abrechnungssignal HumGen",
             "field_label": "Abrechnungssignal",
             "field_type": "date",
             "field_value": null,
-            "field_order": 0,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 0
           },
           {
-            "field_id": "81b9eec5-59aa-4ae3-85be-371faa46958e",
+            "field_id": "7df2e25c-b1ec-4fe7-8164-3d9527e45dda",
             "field_name": "abgerechnet HumGen",
             "field_label": "abgerechnet",
             "field_type": "bool",
             "field_value": null,
-            "field_order": 1,
-            "active": true
+            "field_mandatory": false,
+            "field_order": 1
           }
         ]
       }

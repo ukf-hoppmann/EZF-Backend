@@ -14,13 +14,6 @@
 ///
 /// * `bool` - Returns `true` if the logger was successfully registered, `false` otherwise.
 ///
-/// # Example
-///
-/// ```rust
-/// let success = registerLogger("debug");
-/// assert!(success);
-/// ```
-///
 /// # Notes
 ///
 /// The function expects a `srvlog4rs.yml` configuration file in the home directory

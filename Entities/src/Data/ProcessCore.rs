@@ -22,6 +22,7 @@
 /// # Examples
 ///
 /// ```rust
+/// use crate::Entities::Data::ProcessCore::Process;
 /// let process = Process {
 ///     process_id: Some("123".to_string()),
 ///     process_name: "My Process".to_string(),

@@ -9,6 +9,7 @@ RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install vim && apt -y install less
 RUN apt -y install unixodbc unixodbc-dev
+RUN apt -y install libclang-dev
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cp Config/config_dev.json Config/config.json

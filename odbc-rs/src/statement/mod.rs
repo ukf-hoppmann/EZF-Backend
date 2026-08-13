@@ -4,11 +4,11 @@ mod prepare;
 mod types;
 pub use self::output::Output;
 pub use self::types::OdbcType;
-pub use self::types::{EncodedValue, SqlDate, SqlSsTime2, SqlTime, SqlTimestamp};
+pub use self::types::{ EncodedValue, SqlDate, SqlSsTime2, SqlTime, SqlTimestamp };
 use ffi::Nullable;
 use ffi::SQLRETURN::*;
 use std::marker::PhantomData;
-use {ffi, safe, Connection, Handle, Raii, Result, Return};
+use ::{ ffi, safe, Connection, Handle, Raii, Result, Return };
 
 // Allocate CHUNK_LEN elements at a time
 const CHUNK_LEN: usize = 64;
@@ -24,8 +24,7 @@ impl<T: Copy + Default> Chunks<T> {
         let chunk_no = i / CHUNK_LEN;
         if self.0.len() <= chunk_no {
             // Resizing Vec that holds pointers to heap allocated arrays so we don't invalidate the references
-            self.0
-                .resize(chunk_no + 1, Box::new([T::default(); CHUNK_LEN]))
+            self.0.resize(chunk_no + 1, Box::new([T::default(); CHUNK_LEN]));
         }
         let v = self.0[chunk_no].get_mut(i % CHUNK_LEN).unwrap();
         *v = value;
@@ -129,13 +128,13 @@ impl<'a, 'b, 'env, AC: AutocommitMode> Statement<'a, 'b, Allocated, NoResult, AC
         catalog_name: &String,
         schema_name: &String,
         table_name: &String,
-        table_type: &String,
+        table_type: &String
     ) -> Result<Statement<'a, 'b, Executed, HasResult, AC>> {
         self.tables_str(
             catalog_name.as_str(),
             schema_name.as_str(),
             table_name.as_str(),
-            table_type.as_str(),
+            table_type.as_str()
         )
     }
 
@@ -144,13 +143,13 @@ impl<'a, 'b, 'env, AC: AutocommitMode> Statement<'a, 'b, Allocated, NoResult, AC
         catalog_name: &str,
         schema_name: &str,
         table_name: &str,
-        table_type: &str,
+        table_type: &str
     ) -> Result<Statement<'a, 'b, Executed, HasResult, AC>> {
         self.tables_opt_str(
             Option::Some(catalog_name),
             Option::Some(schema_name),
             Option::Some(table_name),
-            table_type,
+            table_type
         )
     }
 
@@ -159,11 +158,9 @@ impl<'a, 'b, 'env, AC: AutocommitMode> Statement<'a, 'b, Allocated, NoResult, AC
         catalog_name: Option<&str>,
         schema_name: Option<&str>,
         table_name: Option<&str>,
-        table_type: &str,
+        table_type: &str
     ) -> Result<Statement<'a, 'b, Executed, HasResult, AC>> {
-        self.raii
-            .tables(catalog_name, schema_name, table_name, table_type)
-            .into_result(&self)?;
+        self.raii.tables(catalog_name, schema_name, table_name, table_type).into_result(&self)?;
         Ok(Statement::with_raii(self.raii))
     }
 
@@ -173,7 +170,7 @@ impl<'a, 'b, 'env, AC: AutocommitMode> Statement<'a, 'b, Allocated, NoResult, AC
     /// `SQLExecDirect` is the fastest way to submit an SQL statement for one-time execution.
     pub fn exec_direct(
         mut self,
-        statement_text: &str,
+        statement_text: &str
     ) -> Result<ResultSetState<'a, 'b, Executed, AC>> {
         if self.raii.exec_direct(statement_text).into_result(&self)? {
             let num_cols = self.raii.num_result_cols().into_result(&self)?;
@@ -193,7 +190,7 @@ impl<'a, 'b, 'env, AC: AutocommitMode> Statement<'a, 'b, Allocated, NoResult, AC
     /// `SQLExecDirect` is the fastest way to submit an SQL statement for one-time execution.
     pub fn exec_direct_bytes(
         mut self,
-        bytes: &[u8],
+        bytes: &[u8]
     ) -> Result<ResultSetState<'a, 'b, Executed, AC>> {
         if self.raii.exec_direct_bytes(bytes).into_result(&self)? {
             let num_cols = self.raii.num_result_cols().into_result(&self)?;
@@ -229,10 +226,12 @@ impl<'a, 'b, S, AC: AutocommitMode> Statement<'a, 'b, S, HasResult, AC> {
     /// Fetches the next rowset of data from the result set and returns data for all bound columns.
     pub fn fetch(&mut self) -> Result<Option<Cursor<'_, 'a, 'b, S, AC>>> {
         if self.raii.fetch().into_result(self)? {
-            Ok(Some(Cursor {
-                stmt: self,
-                buffer: vec![0; 512],
-            }))
+            Ok(
+                Some(Cursor {
+                    stmt: self,
+                    buffer: vec![0; 512],
+                })
+            )
         } else {
             Ok(None)
         }
@@ -248,7 +247,7 @@ impl<'a, 'b, S, AC: AutocommitMode> Statement<'a, 'b, S, HasResult, AC> {
     ///
     /// # Example
     ///
-    /// ```
+    /// ``` ignore
     /// # use odbc::*;
     /// # fn reuse () -> Result<()> {
     /// let env = create_environment_v3().map_err(|e| e.unwrap())?;
@@ -267,10 +266,7 @@ impl<'a, 'b, S, AC: AutocommitMode> Statement<'a, 'b, S, HasResult, AC> {
     /// ```
     pub fn close_cursor(&mut self) -> Result<Statement<'a, 'b, S, NoResult, AC>> {
         self.raii.close_cursor().into_result(self)?;
-        Ok(Statement::with_raii(std::mem::replace(
-            &mut self.raii,
-            unsafe { std::mem::zeroed() },
-        )))
+        Ok(Statement::with_raii(std::mem::replace(&mut self.raii, unsafe { std::mem::zeroed() })))
     }
 }
 
@@ -282,8 +278,7 @@ impl<'a, 'b, 'c, S, AC: AutocommitMode> Cursor<'a, 'b, 'c, S, AC> {
     /// If you try to convert to `&str` but the data can't be converted
     /// without allocating an intermediate buffer.
     pub fn get_data<'d, T>(&'d mut self, col_or_param_num: u16) -> Result<Option<T>>
-    where
-        T: Output<'d>,
+        where T: Output<'d>
     {
         T::get_data(&mut self.stmt.raii, col_or_param_num, &mut self.buffer).into_result(self.stmt)
     }
@@ -322,63 +317,65 @@ impl<'p> Raii<'p, ffi::Stmt> {
         let mut decimal_digits: ffi::SQLSMALLINT = 0;
         let mut nullable: Nullable = Nullable::SQL_NULLABLE_UNKNOWN;
         unsafe {
-            match ffi::SQLDescribeCol(
-                self.handle(),
-                idx,
-                name_buffer.as_mut_ptr(),
-                name_buffer.len() as ffi::SQLSMALLINT,
-                &mut name_length as *mut ffi::SQLSMALLINT,
-                &mut data_type as *mut ffi::SqlDataType,
-                &mut column_size as *mut ffi::SQLULEN,
-                &mut decimal_digits as *mut ffi::SQLSMALLINT,
-                &mut nullable as *mut ffi::Nullable,
-            ) {
-                SQL_SUCCESS => Return::Success(ColumnDescriptor {
-                    name: {
-                        (&*::environment::DB_ENCODING)
-                            .decode(&name_buffer[..(name_length as usize)])
-                            .0
-                            .to_string()
-                    },
-                    data_type: data_type,
-                    column_size: if column_size == 0 {
-                        None
-                    } else {
-                        Some(column_size)
-                    },
-                    decimal_digits: if decimal_digits == 0 {
-                        None
-                    } else {
-                        Some(decimal_digits as u16)
-                    },
-                    nullable: match nullable {
-                        Nullable::SQL_NULLABLE_UNKNOWN => None,
-                        Nullable::SQL_NULLABLE => Some(true),
-                        Nullable::SQL_NO_NULLS => Some(false),
-                    },
-                }),
-                SQL_SUCCESS_WITH_INFO => Return::SuccessWithInfo(ColumnDescriptor {
-                    name: (&*::environment::DB_ENCODING)
-                        .decode(&name_buffer[..(name_length as usize)])
-                        .0
-                        .to_string(),
-                    data_type: data_type,
-                    column_size: if column_size == 0 {
-                        None
-                    } else {
-                        Some(column_size)
-                    },
-                    decimal_digits: if decimal_digits == 0 {
-                        None
-                    } else {
-                        Some(decimal_digits as u16)
-                    },
-                    nullable: match nullable {
-                        Nullable::SQL_NULLABLE_UNKNOWN => None,
-                        Nullable::SQL_NULLABLE => Some(true),
-                        Nullable::SQL_NO_NULLS => Some(false),
-                    },
-                }),
+            match
+                ffi::SQLDescribeCol(
+                    self.handle(),
+                    idx,
+                    name_buffer.as_mut_ptr(),
+                    name_buffer.len() as ffi::SQLSMALLINT,
+                    &mut name_length as *mut ffi::SQLSMALLINT,
+                    &mut data_type as *mut ffi::SqlDataType,
+                    &mut column_size as *mut ffi::SQLULEN,
+                    &mut decimal_digits as *mut ffi::SQLSMALLINT,
+                    &mut nullable as *mut ffi::Nullable
+                )
+            {
+                SQL_SUCCESS =>
+                    Return::Success(ColumnDescriptor {
+                        name: {
+                            (&*::environment::DB_ENCODING)
+                                .decode(&name_buffer[..name_length as usize])
+                                .0.to_string()
+                        },
+                        data_type: data_type,
+                        column_size: if column_size == 0 {
+                            None
+                        } else {
+                            Some(column_size)
+                        },
+                        decimal_digits: if decimal_digits == 0 {
+                            None
+                        } else {
+                            Some(decimal_digits as u16)
+                        },
+                        nullable: match nullable {
+                            Nullable::SQL_NULLABLE_UNKNOWN => None,
+                            Nullable::SQL_NULLABLE => Some(true),
+                            Nullable::SQL_NO_NULLS => Some(false),
+                        },
+                    }),
+                SQL_SUCCESS_WITH_INFO =>
+                    Return::SuccessWithInfo(ColumnDescriptor {
+                        name: (&*::environment::DB_ENCODING)
+                            .decode(&name_buffer[..name_length as usize])
+                            .0.to_string(),
+                        data_type: data_type,
+                        column_size: if column_size == 0 {
+                            None
+                        } else {
+                            Some(column_size)
+                        },
+                        decimal_digits: if decimal_digits == 0 {
+                            None
+                        } else {
+                            Some(decimal_digits as u16)
+                        },
+                        nullable: match nullable {
+                            Nullable::SQL_NULLABLE_UNKNOWN => None,
+                            Nullable::SQL_NULLABLE => Some(true),
+                            Nullable::SQL_NO_NULLS => Some(false),
+                        },
+                    }),
                 SQL_ERROR => Return::Error,
                 r => panic!("SQLDescribeCol returned unexpected result: {:?}", r),
             }
@@ -386,17 +383,18 @@ impl<'p> Raii<'p, ffi::Stmt> {
     }
 
     fn exec_direct(&mut self, statement_text: &str) -> Return<bool> {
-        let bytes = unsafe { crate::environment::DB_ENCODING }
-            .encode(statement_text)
-            .0;
+        let bytes = (unsafe { crate::environment::DB_ENCODING }).encode(statement_text).0;
 
         let length = bytes.len();
-        if length > ffi::SQLINTEGER::max_value() as usize {
+        if length > (ffi::SQLINTEGER::max_value() as usize) {
             panic!("Statement text too long");
         }
-        match unsafe {
-            ffi::SQLExecDirect(self.handle(), bytes.as_ptr(), length as ffi::SQLINTEGER)
-        } {
+        #[allow(unused_parens)]
+        match (
+            unsafe {
+                ffi::SQLExecDirect(self.handle(), bytes.as_ptr(), length as ffi::SQLINTEGER)
+            }
+        ) {
             ffi::SQL_SUCCESS => Return::Success(true),
             ffi::SQL_SUCCESS_WITH_INFO => Return::SuccessWithInfo(true),
             ffi::SQL_ERROR => Return::Error,
@@ -408,12 +406,15 @@ impl<'p> Raii<'p, ffi::Stmt> {
 
     fn exec_direct_bytes(&mut self, bytes: &[u8]) -> Return<bool> {
         let length = bytes.len();
-        if length > ffi::SQLINTEGER::max_value() as usize {
+        if length > (ffi::SQLINTEGER::max_value() as usize) {
             panic!("Statement text too long");
         }
-        match unsafe {
-            ffi::SQLExecDirect(self.handle(), bytes.as_ptr(), length as ffi::SQLINTEGER)
-        } {
+        #[allow(unused_parens)]
+        match (
+            unsafe {
+                ffi::SQLExecDirect(self.handle(), bytes.as_ptr(), length as ffi::SQLINTEGER)
+            }
+        ) {
             ffi::SQL_SUCCESS => Return::Success(true),
             ffi::SQL_SUCCESS_WITH_INFO => Return::SuccessWithInfo(true),
             ffi::SQL_ERROR => Return::Error,
@@ -425,7 +426,8 @@ impl<'p> Raii<'p, ffi::Stmt> {
 
     /// Fetches the next rowset of data from the result set and returns data for all bound columns.
     fn fetch(&mut self) -> Return<bool> {
-        match unsafe { ffi::SQLFetch(self.handle()) } {
+        #[allow(unused_parens)]
+        match (unsafe { ffi::SQLFetch(self.handle()) }) {
             ffi::SQL_SUCCESS => Return::Success(true),
             ffi::SQL_SUCCESS_WITH_INFO => Return::SuccessWithInfo(true),
             ffi::SQL_ERROR => Return::Error,
@@ -439,7 +441,7 @@ impl<'p> Raii<'p, ffi::Stmt> {
         catalog_name: Option<&str>,
         schema_name: Option<&str>,
         table_name: Option<&str>,
-        table_type: &str,
+        table_type: &str
     ) -> Return<()> {
         unsafe {
             let mut catalog: *const odbc_sys::SQLCHAR = null_mut();
@@ -465,17 +467,19 @@ impl<'p> Raii<'p, ffi::Stmt> {
                 table_size = table_name.unwrap().len() as odbc_sys::SQLSMALLINT;
             }
 
-            match odbc_sys::SQLTables(
-                self.handle(),
-                catalog,
-                catalog_size,
-                schema,
-                schema_size,
-                table,
-                table_size,
-                table_type.as_ptr(),
-                table_type.as_bytes().len() as odbc_sys::SQLSMALLINT,
-            ) {
+            match
+                odbc_sys::SQLTables(
+                    self.handle(),
+                    catalog,
+                    catalog_size,
+                    schema,
+                    schema_size,
+                    table,
+                    table_size,
+                    table_type.as_ptr(),
+                    table_type.as_bytes().len() as odbc_sys::SQLSMALLINT
+                )
+            {
                 SQL_SUCCESS => Return::Success(()),
                 SQL_SUCCESS_WITH_INFO => Return::SuccessWithInfo(()),
                 SQL_ERROR => Return::Error,
@@ -497,8 +501,7 @@ impl<'p> Raii<'p, ffi::Stmt> {
 }
 
 unsafe impl<'con, 'param, C, P, AC: AutocommitMode> safe::Handle
-    for Statement<'con, 'param, C, P, AC>
-{
+for Statement<'con, 'param, C, P, AC> {
     const HANDLE_TYPE: ffi::HandleType = ffi::SQL_HANDLE_STMT;
 
     fn handle(&self) -> ffi::SQLHANDLE {

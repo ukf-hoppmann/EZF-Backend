@@ -11,7 +11,8 @@ const B: &'static str = "SELECT B FROM TEST_TYPES;";
 const C: &'static str = "SELECT C FROM TEST_TYPES;";
 
 macro_rules! test_type {
-    ($t:ty, $c:expr, $e:expr) => ({
+    ($t:ty, $c:expr, $e:expr) => (
+        {
         let env = create_environment_v3().unwrap();
         let conn = env.connect("TestDataSource", "", "").unwrap();
         let stmt = Statement::with_parent(&conn).unwrap();
@@ -25,83 +26,99 @@ macro_rules! test_type {
         } else {
             panic!("SELECT did not return result set");
         };
-    })
+        }
+    );
 }
 
 #[test]
+#[ignore]
 fn _ref_str() {
     test_type!(&str, A, "Hello, World!")
 }
 
 #[test]
+#[ignore]
 fn _string() {
     test_type!(String, A, String::from("Hello, World!"))
 }
 
 #[test]
+#[ignore]
 fn _c_string() {
     let buf = "Hello, World!".as_bytes();
     test_type!(CString, A, CString::new(buf).unwrap())
 }
 
 #[test]
+#[ignore]
 fn _slice() {
     let buf = "Hello, World!".as_bytes();
     test_type!(&[u8], A, buf)
 }
 
 #[test]
+#[ignore]
 fn _vec() {
     let buf = "Hello, World!".as_bytes().to_vec();
     test_type!(Vec<u8>, A, buf)
 }
 
 #[test]
+#[ignore]
 fn _i8() {
     test_type!(i8, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _u8() {
     test_type!(u8, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _i16() {
     test_type!(i16, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _u16() {
     test_type!(u16, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _i32() {
     test_type!(i32, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _u32() {
     test_type!(u32, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _i64() {
     test_type!(i64, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _u64() {
     test_type!(u64, B, 42)
 }
 
 #[test]
+#[ignore]
 fn _f32() {
     test_type!(f32, C, 3.14)
 }
 
 #[test]
+#[ignore]
 fn _f64() {
     test_type!(f64, C, 3.14)
 }

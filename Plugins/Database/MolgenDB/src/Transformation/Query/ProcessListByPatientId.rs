@@ -46,7 +46,7 @@ pub(crate) async fn create_process_list_by_patient_id(
         .first()
         .map(|value| value.trim().to_lowercase())
         .filter(|value| !value.is_empty())
-        .ok_or(WeldsError::RowNowFound)?;
+        .ok_or(WeldsError::InsertFailed("No patient id detected".into()))?;
 
     let query_expression = get_query_expression(
         QueryType::QueryProcessValueIdByPatientIdResultData
@@ -61,7 +61,9 @@ pub(crate) async fn create_process_list_by_patient_id(
     ).await?;
 
     if process_values.is_empty() {
-        return Err(WeldsError::RowNowFound);
+        return Err(
+            WeldsError::InsertFailed("No process values detected for the given patient id".into())
+        );
     }
 
     let processes_by_id: HashMap<_, _> = processes

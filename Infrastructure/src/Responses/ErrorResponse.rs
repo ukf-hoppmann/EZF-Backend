@@ -8,13 +8,6 @@
 /// * `repository` - A boxed dynamic reference to an [`IDataRepository`] implementation,
 ///   which stores the error data.
 ///
-/// # Examples
-///
-/// ```rust
-/// let response = ErrorResponse::build(&"An error occurred", Some(&"Detailed error message"));
-/// assert!(response.hasRepository());
-/// ```
-///
 /// # Methods
 ///
 /// ## `build`

@@ -107,7 +107,7 @@ impl OdbcSupportedType for PatientResultData {
 #[derive(Default, Debug, Clone, WeldsModel)]
 #[welds(table = "patientIdentifierListResultData")]
 pub(crate) struct PatientIdentifierListResultData {
-    pub id: Option<String>,
+    pub id: String,
     pub identifier_type: Option<String>,
     pub identifier_value: Option<String>,
 }
@@ -121,7 +121,7 @@ impl OdbcSupportedType for PatientIdentifierListResultData {
         for i in 1..cols + 1 {
             match i {
                 1 => {
-                    this.id = Some(cursor.get_data::<String>(i as u16)?.unwrap());
+                    this.id = cursor.get_data::<String>(i as u16)?.unwrap();
                 }
                 2 => {
                     this.identifier_type = Some(cursor.get_data::<String>(i as u16)?.unwrap());

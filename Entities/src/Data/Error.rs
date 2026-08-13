@@ -8,6 +8,7 @@
 /// # Examples
 ///
 /// ```rust
+/// use crate::Entities::Data::Error::ErrorData;
 /// let error = ErrorData::new("An error occurred", Some(&"Detailed error message".to_string()));
 /// assert_eq!(error.userMessage, "An error occurred");
 /// assert_eq!(error.detailedMessage, Some("Detailed error message".to_string()));

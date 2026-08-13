@@ -1,43 +1,39 @@
-/// `AuthorizeToken` is a Rocket request guard that handles authorization for API endpoints.
+/// Authorization guard for Rocket requests that validates user permissions via Keycloak.
 ///
-/// This guard verifies that an authenticated user has the necessary permissions to access
-/// a requested resource by validating their credentials against a Keycloak authorization server.
+/// This guard ensures that authenticated users have the necessary permissions to access
+/// specific resources based on their group memberships and the requested operation scope
+/// (Read, Write, Delete).
 ///
 /// # Fields
 ///
-/// * `user` - Reference to the authenticated user token information
-/// * `permission` - Boolean flag indicating whether the user has permission to access the resource
-///
-/// # Implementation Details
-///
-/// The guard performs the following checks:
-/// 1. Verifies the presence of an authentication cookie (SID_TOKEN)
-/// 2. Validates the user's identity through `AuthenticateToken`
-/// 3. Extracts the requested resource path and query parameters from the request URI
-/// 4. Checks if the resource is whitelisted (bypasses Keycloak authorization)
-/// 5. For non-whitelisted resources, verifies permissions with Keycloak using UMA (User-Managed Access) protocol
-/// 6. Processes user group information and constructs resource claims for authorization
-///
-/// # Resource Whitelist
-///
-/// Resources in `RESOURCE_WHITE_LIST` are automatically granted access without Keycloak verification.
-/// These include public endpoints like `/version`, `/getLogoutUrl`, and various read operations.
+/// * `user` - Reference to the authenticated token information containing user details and groups
+/// * `permission` - Boolean indicating whether the user has permission for the requested resource
 ///
 /// # Authorization Flow
 ///
-/// For protected resources, the guard:
-/// - Extracts the process ID from query parameters
-/// - Builds a JWT claim token containing the process ID and user group
-/// - Sends a UMA decision request to Keycloak with Basic authentication
-/// - Returns permission status based on Keycloak's response
+/// 1. Verifies that an authentication cookie (SID_TOKEN) exists in the request
+/// 2. Validates the user's authentication token via `AuthenticateToken` guard
+/// 3. Parses query parameters from the request URI
+/// 4. Determines the authorization scope based on HTTP method:
+///    - DELETE → Delete scope
+///    - POST/PUT/PATCH → Write scope
+///    - Others → Read scope
+/// 5. Checks permissions against Keycloak's UMA (User-Managed Access) endpoint
+///
+/// # Permission Checking
+///
+/// - Resources in the whitelist automatically grant access
+/// - For other resources, checks if the user's MV group has permission via Keycloak
+/// - Supports template-related and process-related resource blacklists
+/// - Encodes claim tokens containing process IDs for fine-grained access control
 ///
 /// # Errors
 ///
 /// Returns `NetworkResponse::Unauthorized` if:
-/// - No authentication cookie is detected
+/// - No authentication cookie is present
 /// - User authentication fails
-/// - Keycloak authorization check fails
-/// - User does not belong to required MV group structure
+/// - Keycloak permission check fails
+///
 use std::collections::HashMap;
 use Common::{
     Database::UriQueryKey,
@@ -45,7 +41,7 @@ use Common::{
     Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
     User::SID_TOKEN,
 };
-use Entities::Data::ProcessCore::Process;
+use Entities::Data::{ ConfigMapper::{ MappingKey, find_keys_for_value }, ProcessCore::Process };
 use Infrastructure::MainSetup::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
@@ -59,6 +55,7 @@ use crate::ApiHelper::{
         AuthError,
         AuthHelper::AuthHelper::build_form_pairs,
         AuthScope,
+        AuthorizeList,
         NetworkResponse::NetworkResponse,
         Response,
         ResponseBody,
@@ -73,40 +70,38 @@ pub struct AuthorizeToken<'r> {
     pub permission: bool,
 }
 
-const RESOURCE_TEMPLATE_RELATED_BLACK_LIST: &[&str] = &["/getformbyid"];
+fn get_white_list<'a>(authorization_lists: &'a HashMap<MappingKey, String>) -> Vec<&'a MappingKey> {
+    let descriptor = AuthorizeList::WhiteList.to_string();
+    let list = find_keys_for_value(authorization_lists, &descriptor);
+    list
+}
 
-const RESOURCE_PROCESS_RELATED_BLACK_LIST: &[&str] = &[
-    "/getviewbyprocessidrowcount",
-    "/getviewbyprocessid",
-];
+fn get_resource_template_related_list<'a>(
+    authorization_lists: &'a HashMap<MappingKey, String>
+) -> Vec<&'a MappingKey> {
+    let descriptor = AuthorizeList::ResourceTemplateBlackList.to_string();
+    let list = find_keys_for_value(authorization_lists, &descriptor);
+    list
+}
 
-const RESOURCE_WHITE_LIST: &[&str] = &[
-    "/version",
-    "/getlogouturl",
-    "/getlogout",
-    "/gettablerowcount",
-    "/getpatientlist",
-    "/getprocesslistbyid",
-    "/getprocessbyid",
-    "/getrecursiveformbyid",
-    "/getfieldextension",
-    "/persistlogfromui",
-    "/persistprocesstemplate",
-    "/persistprocessform",
-    "/persistrecursiveprocessform",
-    "/persistpatient",
-];
+fn get_resource_process_related_list<'a>(
+    authorization_lists: &'a HashMap<MappingKey, String>
+) -> Vec<&'a MappingKey> {
+    let descriptor = AuthorizeList::ResourceProcessRelatedBlackList.to_string();
+    let list = find_keys_for_value(authorization_lists, &descriptor);
+    list
+}
 
 fn get_process_id_from_query(
     resource: &str,
     user_id: &str,
-    queries: &HashMap<String, String>
+    queries: &HashMap<String, String>,
+    authorization_lists: &HashMap<MappingKey, String>
 ) -> Option<String> {
     let template_key = UriQueryKey::Template.to_string().to_ascii_lowercase();
     let process_id_key = UriQueryKey::PId.to_string().to_ascii_lowercase();
-    let found_resource = RESOURCE_TEMPLATE_RELATED_BLACK_LIST.iter().find(|candidate|
-        resource.eq(**candidate)
-    );
+    let binding = get_resource_template_related_list(authorization_lists);
+    let found_resource = binding.iter().find(|candidate| resource.eq(&candidate.key));
 
     let result = if found_resource.is_some() {
         let is_template = queries
@@ -121,9 +116,9 @@ fn get_process_id_from_query(
         };
         result
     } else {
-        let found_resource = RESOURCE_PROCESS_RELATED_BLACK_LIST.iter().find(|candidate|
-            resource.eq(**candidate)
-        );
+        let binding = get_resource_process_related_list(authorization_lists);
+        let found_resource = binding.iter().find(|candidate| resource.eq(&candidate.key));
+
         if found_resource.is_some() {
             let id = queries.get(&process_id_key)?.to_string();
             Ok(Process { process_id: Some(id.clone()), ..Default::default() })
@@ -148,21 +143,24 @@ fn prepare_resource_claims(
     resource: &str,
     user_id: &str,
     user_group: &str,
-    queries: &HashMap<String, String>
+    queries: &HashMap<String, String>,
+    authorization_lists: &HashMap<MappingKey, String>
 ) -> Option<(String, String)> {
     let resource_uri = match
-        RESOURCE_TEMPLATE_RELATED_BLACK_LIST.iter()
-            .find(|candidate| resource.eq(**candidate))
+        get_resource_template_related_list(authorization_lists)
+            .iter()
+            .find(|candidate| resource.eq(&candidate.key))
             .copied()
     {
-        Some(res) => res.to_string(),
+        Some(found_resource) => found_resource.key.clone(),
         None =>
             match
-                RESOURCE_PROCESS_RELATED_BLACK_LIST.iter()
-                    .find(|candidate| resource.eq(**candidate))
+                get_resource_process_related_list(authorization_lists)
+                    .iter()
+                    .find(|candidate| resource.eq(&candidate.key))
                     .copied()
             {
-                Some(res) => res.to_string(),
+                Some(found_resource) => found_resource.key.clone(),
                 None => {
                     return None;
                 }
@@ -170,7 +168,7 @@ fn prepare_resource_claims(
     };
 
     let claim_part = resource_uri.strip_prefix('/')?;
-    let process_id = get_process_id_from_query(resource, user_id, queries)?;
+    let process_id = get_process_id_from_query(resource, user_id, queries, authorization_lists)?;
     let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
     let claim_json = json!({ claim_name: [process_id] });
     let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
@@ -206,8 +204,6 @@ fn parse_query_parameters(uri: &str) -> HashMap<String, String> {
         };
         insert_query_pair(&mut queries, outer_key, outer_value);
 
-        // Several legacy endpoints wrap their actual query in a single encoded
-        // `query` parameter. Parse that form as well without assuming it is present.
         let decoded_value = decode_query_component(outer_value);
         for nested_part in decoded_value.split('&').filter(|part| !part.is_empty()) {
             if let Some((nested_key, nested_value)) = nested_part.split_once('=') {
@@ -228,12 +224,31 @@ fn authorization_scope(method: rocket::http::Method) -> AuthScope {
     }
 }
 
+fn auth_error_response(error: AuthError) -> (Status, NetworkResponse) {
+    match error {
+        AuthError::Forbidden =>
+            (Status::Forbidden, NetworkResponse::Forbidden("Access denied".to_string())),
+        AuthError::MissingToken | AuthError::InvalidToken | AuthError::TokenExpired =>
+            (
+                Status::Unauthorized,
+                NetworkResponse::Unauthorized("Authentication failed".to_string()),
+            ),
+        AuthError::KeycloakError | AuthError::OtherError(_) =>
+            (
+                Status::PreconditionFailed,
+                NetworkResponse::Unauthorized(
+                    "Authorization service validation failed".to_string()
+                ),
+            ),
+    }
+}
+
 fn resource_path(uri: &str, base_url_extension: Option<&str>) -> String {
     let path = uri
         .split_once('?')
         .map(|(path, _)| path)
         .unwrap_or(uri);
-    let normalized_path = path.to_ascii_lowercase();
+    let normalized_path = path.trim_end_matches('/').to_ascii_lowercase();
     let base = base_url_extension
         .unwrap_or_default()
         .trim()
@@ -264,7 +279,11 @@ async fn check_permission_with_keycloak(
 ) -> Result<bool, AuthError> {
     let main_config = MainConfigFactory::get_config();
 
-    if RESOURCE_WHITE_LIST.iter().any(|allowed| resource.eq(*allowed)) {
+    if
+        get_white_list(&main_config.authorization_lists)
+            .iter()
+            .any(|endpoint| resource.eq(&endpoint.key))
+    {
         return Ok(true);
     }
 
@@ -282,7 +301,8 @@ async fn check_permission_with_keycloak(
             resource,
             &user.user_id,
             user_group,
-            queries
+            queries,
+            &main_config.authorization_lists
         ).ok_or(AuthError::KeycloakError)?;
 
         let keycloak_resource = match scope {
@@ -361,11 +381,15 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let user = match request.guard::<&AuthenticateToken>().await {
             Outcome::Success(user) => user,
-            Outcome::Error((status, error)) => {
-                return Outcome::Error((
-                    status,
-                    NetworkResponse::Unauthorized(format!("{error:?}")),
-                ));
+            Outcome::Error((_status, error)) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authentication guard rejected resource {}: {:?}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[&resource, &format!("{:?}", error)]
+                );
+                let (status, response) = auth_error_response(error);
+                return Outcome::Error((status, response));
             }
             Outcome::Forward(status) => {
                 return Outcome::Forward(status);
@@ -375,12 +399,46 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
         match check_permission_with_keycloak(user, &resource, &queries, scope).await {
-            Ok(permission) => Outcome::Success(AuthorizeToken { user, permission }),
-            Err(error) =>
+            Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
+            Ok(false) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authorization denied for user {} on resource {}.",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[
+                        &format!(
+                            "\x1b[31m{} ({} {})\x1b[0m",
+                            user.username,
+                            user.given_name,
+                            user.family_name
+                        ),
+                        &resource,
+                    ]
+                );
                 Outcome::Error((
-                    Status::PreconditionFailed,
-                    NetworkResponse::Unauthorized(format!("{error:?}")),
-                )),
+                    Status::Forbidden,
+                    NetworkResponse::Forbidden("Access denied".to_string()),
+                ))
+            }
+            Err(error) => {
+                Common::Logging::Logger::Log::Dump(
+                    "Authorization check failed for user {} on resource {}: {:?}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[
+                        &format!(
+                            "\x1b[31m{} ({} {})\x1b[0m",
+                            user.username,
+                            user.given_name,
+                            user.family_name
+                        ),
+                        &resource,
+                        &format!("{:?}", error),
+                    ]
+                );
+                let (status, response) = auth_error_response(error);
+                Outcome::Error((status, response))
+            }
         }
     }
 }

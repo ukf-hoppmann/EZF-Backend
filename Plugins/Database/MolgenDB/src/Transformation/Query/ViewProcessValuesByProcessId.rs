@@ -122,14 +122,22 @@ pub(crate) async fn GetViewProcessValuesByProcessId(
 
     let patients = load_patients(&INSTANCE, &ctx, function_name!(), connector).await?;
     if patients.is_empty() {
-        return Err(WeldsError::RowNowFound);
+        return Err(
+            WeldsError::InsertFailed(
+                "No patients found for the given process and filter.".to_string()
+            )
+        );
     }
 
     let identifier_map = load_identifiers_batch(&patients, connector).await?;
     let view_by_process = map_view_by_process(&patients, &identifier_map);
 
     if view_by_process.patientsByProcess.is_empty() {
-        return Err(WeldsError::RowNowFound);
+        return Err(
+            WeldsError::InsertFailed(
+                "No patients found after mapping for the given process and filter.".to_string()
+            )
+        );
     }
 
     repository.molgenDbData.push(Box::new(view_by_process));
@@ -292,7 +300,7 @@ async fn load_identifiers_batch(
     let mut map: IdentifierMap = BTreeMap::new();
 
     for row in rows {
-        let patient_id = row.id.as_ref().map(ToString::to_string).unwrap_or_default();
+        let patient_id = row.id.clone();
 
         let identifier_type = match row.identifier_type.as_ref() {
             Some(v) => v,

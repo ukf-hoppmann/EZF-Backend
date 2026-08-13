@@ -1,97 +1,55 @@
-//! Provides a singleton-backed plugin management facade for loading, querying,
-//! invoking, and unloading dynamically loaded plugins.
-//!
-//! This module wraps [`PluginManager`] behind a global [`OnceLock`] + [`Mutex`],
-//! exposing convenience functions for common plugin lifecycle operations.
-//!
-//! # Threading
-//! All operations serialize access through an internal mutex.
-//!
-//! # Errors
-//! Most fallible operations return [`PluginManagerError`] to preserve context
-//! (invalid paths, glob parsing, dynamic library loading, symbol lookup, etc.).
-
-/// Represents all plugin-manager related failures surfaced by this facade.
+/// Plugin factory module providing a singleton-based plugin management system.
 ///
-/// Variants include path validation errors, glob pattern parsing errors,
-/// dynamic library loading failures, constructor symbol lookup failures,
-/// and lifecycle failures such as duplicate load or failed unload.
-
-/// Loads all plugins discoverable from `plugin_path`.
+/// This module manages the lifecycle of dynamically loaded plugins, including loading,
+/// unloading, and accessing installed plugins. It uses a thread-safe singleton pattern
+/// with `OnceLock` and `Mutex` to ensure safe concurrent access to the plugin manager.
 ///
-/// Returns the number of newly loaded plugins.
+/// # Overview
 ///
-/// # Errors
-/// Returns [`PluginManagerError`] if discovery or loading fails.
-
-/// Unloads all currently loaded plugins.
+/// The factory provides a high-level API for:
+/// - Loading plugins from filesystem paths and glob patterns
+/// - Unloading individual or all plugins
+/// - Querying plugin information and status
+/// - Executing plugin operations with type-safe callbacks
+/// - Applying plugin domain-specific logic with protocol builders
 ///
-/// Returns the number of successfully unloaded plugins.
+/// # Architecture
 ///
-/// # Errors
-/// Returns [`PluginManagerError`] if the unload operation fails.
-
-/// Finds a loaded plugin ID by exact plugin name.
+/// - **SingletonReader**: A thread-safe wrapper around `PluginManager` using `OnceLock` for lazy initialization
+/// - **PluginManagerError**: Comprehensive error type covering all failure scenarios
+/// - **Callback-based API**: Functions like `with_plugin_by_name` and `with_all_plugins` use closures
+///   for safe, flexible plugin interaction without exposing internal state
 ///
-/// Returns `Some(id)` if found, otherwise `None`.
-
-/// Checks whether a plugin is loaded; if not, attempts to load plugins from `plugin_path`
-/// and checks again.
+/// # Thread Safety
 ///
-/// Returns `true` if the named plugin is available after the check/load attempt.
+/// All public functions acquire a mutex lock on the singleton manager. Operations are blocking
+/// but guarantee thread-safe access to the underlying plugin collection.
 ///
-/// # Errors
-/// Returns [`PluginManagerError`] if loading fails.
-
-/// Ensures a plugin is available by name, loading from `plugin_path` if necessary.
+/// # Error Handling
 ///
-/// Returns `true` if the plugin is loaded after the operation.
+/// The module defines `PluginManagerError` implementing `std::error::Error` with detailed
+/// variants for different failure modes including path validation, library loading,
+/// constructor resolution, and plugin lifecycle issues.
 ///
-/// # Errors
-/// Returns [`PluginManagerError`] if loading fails.
-
-/// Executes `func` with mutable access to the plugin identified by `plugin_name`.
+/// # Examples
 ///
-/// Returns `Some(result)` if the plugin exists, otherwise `None`.
-/// Returns `None` immediately when `plugin_name` is empty.
-
-/// Executes `func` for every loaded plugin and collects all results.
+/// Load a plugin if not already loaded:
+/// ```ignore
+/// let loaded = load_plugin_if_missing("my_plugin", "/path/to/plugins")?;
+/// ```
 ///
-/// Returns `Some(Vec<R>)` when at least one plugin is loaded, otherwise `None`.
-
-/// Applies a named plugin domain operation for `user`.
+/// Execute a callback on a named plugin:
+/// ```ignore
+/// let result = with_plugin_by_name("my_plugin", |plugin| {
+///     plugin.execute_operation()
+/// });
+/// ```
 ///
-/// This function:
-/// 1. Ensures the plugin is loaded,
-/// 2. Builds a protocol from `function` and `params`,
-/// 3. Performs domain setup using `path`,
-/// 4. Invokes the plugin domain `apply` method.
-///
-/// Returns the plugin response on success.
-///
-/// # Errors
-/// Returns an error if the plugin cannot be found/loaded or if domain application fails.
-
-/// Returns the names of all currently loaded plugins.
-
-/// Returns the IDs of all currently loaded plugins.
-
-/// Returns the number of currently loaded plugins.
-
-/// Returns `true` if at least one plugin is currently loaded.
-
-/// Loads a single plugin dynamic library file at `path`.
-///
-/// Returns the assigned plugin ID.
-///
-/// # Errors
-/// Returns [`PluginManagerError`] if the file cannot be loaded.
-
-/// Unloads the plugin identified by `id`.
-///
-/// # Errors
-/// Returns [`PluginManagerError`] if no such plugin exists or unload fails.
-pub mod PluginManager;
+/// Apply a plugin domain operation:
+/// ```ignore
+/// let response = apply_plugin("user123", "plugin_name", Some("/domain/path"), "method", "params")?;
+/// ```
+pub(crate) mod PluginManager;
 
 pub mod Factory {
     use super::PluginManager::{ PluginManager };
@@ -103,7 +61,7 @@ pub mod Factory {
     use glob::PatternError;
     use std::{ io::{ Error, ErrorKind }, path::{ Path, PathBuf }, sync::{ Mutex, OnceLock } };
 
-    pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
+    pub(crate) type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     #[derive(Debug)]
     pub enum PluginManagerError {
@@ -181,11 +139,11 @@ pub mod Factory {
         })
     }
 
-    pub fn load_plugins(plugin_path: &str) -> Result<usize, PluginManagerError> {
+    #[allow(unused)]
+    pub(crate) fn unload_plugin(id: i64) -> Result<(), PluginManagerError> {
         let singleton = instance();
         let mut manager = singleton.inner.lock().unwrap();
-        let report = manager.load_plugins(plugin_path)?;
-        Ok(report.loaded_count())
+        manager.unload_plugin(id)
     }
 
     pub(crate) fn unload_plugins() -> Result<usize, PluginManagerError> {
@@ -193,16 +151,6 @@ pub mod Factory {
         let mut manager = singleton.inner.lock().unwrap();
         let report = manager.unload_plugins()?;
         Ok(report.unloaded_count())
-    }
-
-    pub fn find_id_by_name(plugin_name: &str) -> Option<i64> {
-        let singleton = instance();
-        let manager = singleton.inner.lock().unwrap();
-
-        manager
-            .plugin_ids()
-            .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
     }
 
     pub(crate) fn is_plugin_loaded(
@@ -213,8 +161,31 @@ pub mod Factory {
             return Ok(true);
         }
 
-        let _ = load_plugins(plugin_path)?;
-        Ok(find_id_by_name(plugin_name).is_some())
+        let len = load_plugins(plugin_path)?;
+        Ok(len > 0 && find_id_by_name(plugin_name).is_some())
+    }
+
+    pub fn load_plugin_file(path: &Path) -> Result<i64, PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        manager.load_plugin_file(path)
+    }
+
+    pub fn load_plugins(plugin_path: &str) -> Result<usize, PluginManagerError> {
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+        let report = manager.load_plugins(plugin_path)?;
+        Ok(report.loaded_count())
+    }
+
+    pub fn find_id_by_name(plugin_name: &str) -> Option<i64> {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+
+        manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
     }
 
     pub fn load_plugin_if_missing(
@@ -317,19 +288,5 @@ pub mod Factory {
 
     pub fn has_plugins() -> bool {
         plugin_count() > 0
-    }
-
-    #[allow(unused)]
-    pub(crate) fn load_plugin_file(path: &Path) -> Result<i64, PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        manager.load_plugin_file(path)
-    }
-
-    #[allow(unused)]
-    pub(crate) fn unload_plugin(id: i64) -> Result<(), PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        manager.unload_plugin(id)
     }
 }

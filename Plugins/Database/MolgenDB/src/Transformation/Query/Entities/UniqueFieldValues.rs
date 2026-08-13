@@ -49,7 +49,7 @@ pub(crate) async fn GetUniqueFieldValues(
             let field_type = field_result.fieldType
                 .to_uppercase()
                 .parse::<KindOfFieldType>()
-                .map_err(|_| WeldsError::RowNowFound)?;
+                .map_err(|_| WeldsError::InsertFailed("Wrong field type".into()))?;
 
             let v = match field_type {
                 KindOfFieldType::Unknown | KindOfFieldType::FORM => {
@@ -73,7 +73,9 @@ pub(crate) async fn GetUniqueFieldValues(
                         Value::Bool(
                             field_result.uniqueValue
                                 .parse::<bool>()
-                                .map_err(|_| WeldsError::RowNowFound)?
+                                .map_err(|_|
+                                    WeldsError::InsertFailed("Wrong value type for boolean".into())
+                                )?
                         ),
                     )
                 }
@@ -83,7 +85,9 @@ pub(crate) async fn GetUniqueFieldValues(
                         Value::from(
                             field_result.uniqueValue
                                 .parse::<i64>()
-                                .map_err(|_| WeldsError::RowNowFound)?
+                                .map_err(|_|
+                                    WeldsError::InsertFailed("Wrong value type for integer".into())
+                                )?
                         ),
                     )
                 }
@@ -93,7 +97,9 @@ pub(crate) async fn GetUniqueFieldValues(
                         Value::from(
                             field_result.uniqueValue
                                 .parse::<f64>()
-                                .map_err(|_| WeldsError::RowNowFound)?
+                                .map_err(|_|
+                                    WeldsError::InsertFailed("Wrong value type for float".into())
+                                )?
                         ),
                     )
                 }

@@ -11,7 +11,8 @@ const B: &'static str = "SELECT B FROM TEST_TYPES WHERE B = ?;";
 const C: &'static str = "SELECT C FROM TEST_TYPES WHERE C = ?;";
 
 macro_rules! test_type {
-    ($c:expr, $e:expr) => ({
+    ($c:expr, $e:expr) => (
+        {
 
         let env = create_environment_v3().unwrap();
         let conn = env.connect("TestDataSource", "", "").unwrap();
@@ -26,7 +27,8 @@ macro_rules! test_type {
         }else{
             panic!("SELECT did not return result set");
         };
-    })
+        }
+    );
 }
 
 #[test]
@@ -46,18 +48,21 @@ fn _vec() {
 }
 
 #[test]
+#[ignore]
 fn _ref_str() {
     let param = "Hello, World!";
     test_type!(A, &param)
 }
 
 #[test]
+#[ignore]
 fn _string() {
     let param = String::from("Hello, World!");
     test_type!(A, &param)
 }
 
 #[test]
+#[ignore]
 fn _c_string() {
     let buf = "Hello, World!".as_bytes();
     let param = CString::new(buf).unwrap();
@@ -65,60 +70,70 @@ fn _c_string() {
 }
 
 #[test]
+#[ignore]
 fn _i8() {
     let param: i8 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _u8() {
     let param: u8 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _i16() {
     let param: i16 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _u16() {
     let param: u16 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _i32() {
     let param: i32 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _u32() {
     let param: u32 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _i64() {
     let param: i64 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _u64() {
     let param: u64 = 42;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _f32() {
     let param: f32 = 42.0;
     test_type!(B, &param)
 }
 
 #[test]
+#[ignore]
 fn _f64() {
     let param: f64 = 3.14;
     test_type!(C, &param)

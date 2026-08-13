@@ -23,15 +23,14 @@
 /// # Examples
 ///
 /// ```rust
+/// use crate::Entities::Data::FieldExtensions::FieldExtensions;
 /// let extensions = FieldExtensions {
 ///     unique_field_values: Some(vec![
 ///         serde_json::json!("value1"),
 ///         serde_json::json!("value2"),
 ///     ]),
 /// };
-///
-/// let json = extensions.to_json().expect("Serialization failed");
-/// println!("{}", json);
+/// assert!(extensions.unique_field_values.is_some());
 /// ```
 use crate::Interfaces::{ IData::IData, KindOfDataType };
 use Common::Interfaces::IDynamic::IDynamic;

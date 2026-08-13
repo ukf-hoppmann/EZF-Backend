@@ -10,11 +10,12 @@
 //!
 //! # Example
 //!
-//! ```rust
-//! use crate::MsSqlConfig::Config;
+//!
+//! use crate::Config::MsSqlConfig;
 //!
 //! let config_json = r#"{
 //!     "tls": 0,
+//!     "auth_type": auto,
 //!     "user": "username",
 //!     "password": "password",
 //!     "dbserver": "localhost",
@@ -31,7 +32,7 @@
 //!     .read_config(config_json)
 //!     .expect("Failed to read config");
 //! let config = builder.build(Some("/app"));
-//! ```
+//!
 //!
 //! # Features
 //!
@@ -52,6 +53,7 @@ pub mod MsSqlConfig {
     #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize)]
     pub struct Config {
         pub tls: u8,
+        pub auth_type: String,
         pub user: String,
         pub password: String,
         pub dbserver: String,
@@ -78,6 +80,7 @@ pub mod MsSqlConfig {
     #[derive(Default)]
     pub struct ConfigBuilder {
         pub tls: u8,
+        pub auth_type: String,
         pub user: String,
         pub password: String,
         pub dbserver: String,
@@ -104,6 +107,7 @@ pub mod MsSqlConfig {
             match serde_json::from_str::<Config>(contents) {
                 Ok(cfgdata) => {
                     self.tls = cfgdata.tls;
+                    self.auth_type = cfgdata.auth_type;
                     self.user = cfgdata.user;
                     self.password = cfgdata.password;
                     self.dbserver = cfgdata.dbserver;
@@ -129,6 +133,7 @@ pub mod MsSqlConfig {
 
             Config {
                 tls: self.tls,
+                auth_type: self.auth_type,
                 user: self.user,
                 password: self.password,
                 dbserver: self.dbserver,
