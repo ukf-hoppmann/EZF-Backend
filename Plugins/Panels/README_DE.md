@@ -6,16 +6,16 @@
 
 ## Status
 
-| Eigenschaft | Wert |
-| --- | --- |
-| Cargo-Paket | `Panels` |
-| Paketversion | `3.0.14` |
-| Plugin-Art | Domain-Plugin |
-| Bibliothekstyp | Rust-`cdylib` |
-| Laufzeitname | `Panels` |
-| Plugin-spezifische Konfiguration | keine |
-| Aktuelles `function_modules`-Mapping | keines |
-| Staging durch `make.sh` | ja |
+| Eigenschaft                          | Wert          |
+| ------------------------------------ | ------------- |
+| Cargo-Paket                          | `Panels`      |
+| Paketversion                         | `3.0.14`      |
+| Plugin-Art                           | Domain-Plugin |
+| Bibliothekstyp                       | Rust-`cdylib` |
+| Laufzeitname                         | `Panels`      |
+| Plugin-spezifische Konfiguration     | keine         |
+| Aktuelles `function_modules`-Mapping | keines        |
+| Staging durch `make.sh`              | ja            |
 
 Das plattformspezifische Artefakt heißt normalerweise `libPanels.so` unter Linux, `libPanels.dylib` unter macOS oder `Panels.dll` unter Windows.
 

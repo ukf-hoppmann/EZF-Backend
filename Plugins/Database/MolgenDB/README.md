@@ -6,17 +6,17 @@
 
 ## Status
 
-| Property | Value |
-| --- | --- |
-| Cargo package | `MolgenDB` |
-| Package version | `3.0.14` |
-| Plugin kind | database/data-source plugin |
-| Library type | Rust `cdylib` |
-| Runtime name | `MolgenDB` |
-| Database | Microsoft SQL Server |
-| Default feature | `support_cache` |
-| Alternative feature | `no_cache_support` |
-| Runtime directory | `deployment/<profile>/plugins/database/MolgenDB/` |
+| Property            | Value                                             |
+| ------------------- | ------------------------------------------------- |
+| Cargo package       | `MolgenDB`                                        |
+| Package version     | `3.0.14`                                          |
+| Plugin kind         | database/data-source plugin                       |
+| Library type        | Rust `cdylib`                                     |
+| Runtime name        | `MolgenDB`                                        |
+| Database            | Microsoft SQL Server                              |
+| Default feature     | `support_cache`                                   |
+| Alternative feature | `no_cache_support`                                |
+| Runtime directory   | `deployment/<profile>/plugins/database/MolgenDB/` |
 
 Exactly one cache feature must be enabled. Building with both or neither is rejected at compile time.
 
@@ -91,32 +91,32 @@ The connector replaces the `{USERNAME}`, `{PASSWORD}`, `{DBSERVER}`, and `{DATAB
 
 Relevant fields:
 
-| Field | Meaning |
-| --- | --- |
-| `tls` | Tiberius encryption level: source comments describe `0=Off`, `1=On`, `2=NotSupported`, `3=Required` |
-| `auth_type` | `auto`, SQL Server authentication, or NTLM according to the connector parser |
-| `connection_string` | optional explicit connection string; otherwise individual fields are used |
-| `limitation` | default row/page limitation used by query handling |
-| `max_connection_trials` | connection retry count, with a minimum of one |
-| `max_poolsize` | maximum pool size |
+| Field                   | Meaning                                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `tls`                   | Tiberius encryption level: source comments describe `0=Off`, `1=On`, `2=NotSupported`, `3=Required` |
+| `auth_type`             | `auto`, SQL Server authentication, or NTLM according to the connector parser                        |
+| `connection_string`     | optional explicit connection string; otherwise individual fields are used                           |
+| `limitation`            | default row/page limitation used by query handling                                                  |
+| `max_connection_trials` | connection retry count, with a minimum of one                                                       |
+| `max_poolsize`          | maximum pool size                                                                                   |
 
 ## Supported load functions
 
 The active `LoadResponse` dispatch supports these user functions:
 
-| Repository | User functions |
-| --- | --- |
+| Repository     | User functions                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO` | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT` |
+| `RESULTREPO`   | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                         |
 
 Both cache modes implement the same public dispatch; the cache-enabled path additionally stores selected patient-count and complex-patient-row filter results.
 
 ## Supported save functions
 
-| Repository | User functions |
-| --- | --- |
+| Repository    | User functions                                                 |
+| ------------- | -------------------------------------------------------------- |
 | `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID`, `SINGLEPATIENT` |
-| `RESULTREPO` | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER` |
+| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER`      |
 
 `PERSISTALLPATIENTSFORANALYSIS` currently returns an error repository because the analysis-database feature is not active in this codebase.
 

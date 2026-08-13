@@ -6,17 +6,17 @@
 
 ## Status
 
-| Eigenschaft | Wert |
-| --- | --- |
-| Cargo-Paket | `MolgenDB` |
-| Paketversion | `3.0.14` |
-| Plugin-Art | Datenbank-/Data-Source-Plugin |
-| Bibliothekstyp | Rust-`cdylib` |
-| Laufzeitname | `MolgenDB` |
-| Datenbank | Microsoft SQL Server |
-| Default-Feature | `support_cache` |
-| Alternatives Feature | `no_cache_support` |
-| Laufzeitverzeichnis | `deployment/<profil>/plugins/database/MolgenDB/` |
+| Eigenschaft          | Wert                                             |
+| -------------------- | ------------------------------------------------ |
+| Cargo-Paket          | `MolgenDB`                                       |
+| Paketversion         | `3.0.14`                                         |
+| Plugin-Art           | Datenbank-/Data-Source-Plugin                    |
+| Bibliothekstyp       | Rust-`cdylib`                                    |
+| Laufzeitname         | `MolgenDB`                                       |
+| Datenbank            | Microsoft SQL Server                             |
+| Default-Feature      | `support_cache`                                  |
+| Alternatives Feature | `no_cache_support`                               |
+| Laufzeitverzeichnis  | `deployment/<profil>/plugins/database/MolgenDB/` |
 
 Genau ein Cache-Feature muss aktiv sein. Ein Build mit beiden oder mit keinem der Features wird zur Compile-Zeit abgelehnt.
 
@@ -91,32 +91,32 @@ Der Connector ersetzt die Platzhalter `{USERNAME}`, `{PASSWORD}`, `{DBSERVER}` u
 
 Relevante Felder:
 
-| Feld | Bedeutung |
-| --- | --- |
-| `tls` | Tiberius-Verschlüsselungsstufe; die Quellkommentare beschreiben `0=Off`, `1=On`, `2=NotSupported`, `3=Required` |
-| `auth_type` | laut Connector-Parser `auto`, SQL-Server-Authentifizierung oder NTLM |
-| `connection_string` | optionale vollständige Connection-String-Angabe; sonst werden Einzelfelder verwendet |
-| `limitation` | Standardbegrenzung für Query-/Paging-Verarbeitung |
-| `max_connection_trials` | Anzahl Verbindungsversuche, mindestens eins |
-| `max_poolsize` | maximale Poolgröße |
+| Feld                    | Bedeutung                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `tls`                   | Tiberius-Verschlüsselungsstufe; die Quellkommentare beschreiben `0=Off`, `1=On`, `2=NotSupported`, `3=Required` |
+| `auth_type`             | laut Connector-Parser `auto`, SQL-Server-Authentifizierung oder NTLM                                            |
+| `connection_string`     | optionale vollständige Connection-String-Angabe; sonst werden Einzelfelder verwendet                            |
+| `limitation`            | Standardbegrenzung für Query-/Paging-Verarbeitung                                                               |
+| `max_connection_trials` | Anzahl Verbindungsversuche, mindestens eins                                                                     |
+| `max_poolsize`          | maximale Poolgröße                                                                                              |
 
 ## Unterstützte Load-Funktionen
 
 Der aktive `LoadResponse`-Dispatch unterstützt:
 
-| Repository | User-Funktionen |
-| --- | --- |
+| Repository     | User-Funktionen                                                                                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO` | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT` |
+| `RESULTREPO`   | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                         |
 
 Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfad speichert zusätzlich ausgewählte Patient-Count- und Complex-Patient-Row-Filterergebnisse.
 
 ## Unterstützte Save-Funktionen
 
-| Repository | User-Funktionen |
-| --- | --- |
+| Repository    | User-Funktionen                                                |
+| ------------- | -------------------------------------------------------------- |
 | `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID`, `SINGLEPATIENT` |
-| `RESULTREPO` | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER` |
+| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER`      |
 
 `PERSISTALLPATIENTSFORANALYSIS` liefert aktuell ein Error-Repository, weil das Analyse-Datenbank-Feature in diesem Projektstand nicht aktiv ist.
 

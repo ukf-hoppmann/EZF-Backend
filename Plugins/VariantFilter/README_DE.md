@@ -6,16 +6,15 @@
 
 ## Status
 
-| Eigenschaft | Wert |
-| --- | --- |
-| Cargo-Paket | `VariantFilter` |
-| Paketversion | `3.0.13` |
-| Workspace-Version | `3.0.14` |
-| Plugin-Art | Domain-Plugin mit prozesslokalem Cache |
-| Bibliothekstypen | Rust-`rlib` und `cdylib` |
-| Laufzeitname | `VariantFilter` |
-| Unterstützte konfigurierte Funktionen | `LoadSnvData`, `GetSnvCache` |
-| Plugin-spezifische Konfigurationsdatei | keine |
+| Eigenschaft                            | Wert                                   |
+| -------------------------------------- | -------------------------------------- |
+| Cargo-Paket                            | `VariantFilter`                        |
+| Paketversion                           | `3.0.14`                               |
+| Plugin-Art                             | Domain-Plugin mit prozesslokalem Cache |
+| Bibliothekstypen                       | Rust-`rlib` und `cdylib`               |
+| Laufzeitname                           | `VariantFilter`                        |
+| Unterstützte konfigurierte Funktionen  | `LoadSnvData`, `GetSnvCache`           |
+| Plugin-spezifische Konfigurationsdatei | keine                                  |
 
 Die Paketversion liegt derzeit hinter der Workspace-Version. Vor dem nächsten gemeinsamen Release sollte sie angeglichen werden.
 
@@ -57,10 +56,10 @@ flowchart LR
 
 Die Routen werden in `UserApi` kompiliert; eine erfolgreiche Ausführung setzt zusätzlich die `function_modules`-Mappings voraus.
 
-| Methode | Pfad | Plugin-Funktion | Zweck |
-| --- | --- | --- | --- |
-| `POST` | `/loadSnvData` | `LoadSnvData` | Patienten-IDs prüfen, SNV-Daten laden und eine Cache-Generation veröffentlichen |
-| `GET` | `/getSnvCache` | `GetSnvCache` | diagnostischen SNV-Cache der aktuellen Session liefern |
+| Methode | Pfad           | Plugin-Funktion | Zweck                                                                           |
+| ------- | -------------- | --------------- | ------------------------------------------------------------------------------- |
+| `POST`  | `/loadSnvData` | `LoadSnvData`   | Patienten-IDs prüfen, SNV-Daten laden und eine Cache-Generation veröffentlichen |
+| `GET`   | `/getSnvCache` | `GetSnvCache`   | diagnostischen SNV-Cache der aktuellen Session liefern                          |
 
 Beispielrequest:
 
@@ -77,10 +76,10 @@ Die REST-Schicht lehnt leere und doppelte Patientenlisten ab. Der interne Plugin
 
 ## Plugin-Funktionen
 
-| Funktion | Interne User-Funktion | Repository | Access-Typ | Operation |
-| --- | --- | --- | --- | --- |
-| `LoadSnvData` | `SNVLOAD` | `RESULTREPO` | `Unknown` | Load |
-| `GetSnvCache` | `SNVCACHE` | `RESULTREPO` | `Unknown` | Load |
+| Funktion      | Interne User-Funktion | Repository   | Access-Typ | Operation |
+| ------------- | --------------------- | ------------ | ---------- | --------- |
+| `LoadSnvData` | `SNVLOAD`             | `RESULTREPO` | `Unknown`  | Load      |
+| `GetSnvCache` | `SNVCACHE`            | `RESULTREPO` | `Unknown`  | Load      |
 
 `Unknown` ist hier beabsichtigt: Das Plugin erzeugt eine lokale Operation. `LoadSnvDataOperation` bezieht die Daten anschließend über `MolgenSnvSource`, das explizit ein Datenbank-Protocol für `MolgenDB` erstellt.
 

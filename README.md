@@ -50,20 +50,20 @@ This documentation describes the uploaded project state at workspace version **3
 
 ### Reviewed project state
 
-| Property                             | Current value    |
-| ------------------------------------ | ---------------- |
-| Workspace version                    | `3.0.14`         |
-| Rust edition                         | `2024`           |
-| Executable crate                     | `BackendSrv`     |
-| HTTP framework                       | Rocket `0.5.1`   |
-| Default listener                     | `0.0.0.0:8081`   |
-| Current `baseUrlExtension` templates | `/`              |
-| Default login feature                | `login_required` |
-| `BackendSrv` API feature             | `swagger`        |
-| Main database profile                | `db_mssql`       |
-| Main mapped domain plugin            | `ProcessTracker` |
+| Property                             | Current value                              |
+| ------------------------------------ | ------------------------------------------ |
+| Workspace version                    | `3.0.14`                                   |
+| Rust edition                         | `2024`                                     |
+| Executable crate                     | `BackendSrv`                               |
+| HTTP framework                       | Rocket `0.5.1`                             |
+| Default listener                     | `0.0.0.0:8081`                             |
+| Current `baseUrlExtension` templates | `/`                                        |
+| Default login feature                | `login_required`                           |
+| `BackendSrv` API feature             | `swagger`                                  |
+| Main database profile                | `db_mssql`                                 |
+| Main mapped domain plugin            | `ProcessTracker`                           |
 | Optional mapped domain plugin        | `VariantFilter` in dev/prod/test templates |
-| Session cookie name                  | `sid_token`      |
+| Session cookie name                  | `sid_token`                                |
 
 The build scripts edit Cargo manifests before compiling. The effective feature selection can therefore differ from the values shown in the checked-in manifests.
 
@@ -140,21 +140,21 @@ flowchart LR
 
 ### Workspace responsibilities
 
-| Crate or directory | Responsibility |
-| --- | --- |
-| `BackendSrv` | executable entry point, CLI parsing, CLI secret authorization, startup, import/export, connection test, API launch |
-| `UserApi` | Rocket routes, request guards, OIDC, sessions, Keycloak UMA authorization, CORS, responses, OpenAPI |
-| `UseCases` | protocols, `PatientManager`, plugin interfaces, dynamic plugin manager, operation dispatch |
-| `Infrastructure` | main-configuration loading, data-source creation, concrete operation wiring |
-| `Entities` | domain models, DTOs, repository objects, configuration schema, persistence wrappers, errors |
-| `Common` | logging, HTTP helpers, paths, database abstractions, ODBC/MSSQL/MySQL support |
-| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md) | primary domain router for process, form, view, persistence, import, and export operations |
-| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md) | SNV loading, validation, variant derivation, and session-scoped in-memory cache |
-| [`Plugins/Panels`](Plugins/Panels/README.md) | generic domain-operation wrapper; built and staged but not currently mapped |
-| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server database plugin used by ProcessTracker and VariantFilter |
-| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL-backed patient-identifier source; available but not selected by current ProcessTracker builders |
-| `welds*` | embedded/adapted ORM and database connection crates |
-| `odbc-rs` | embedded ODBC wrapper |
+| Crate or directory                                                 | Responsibility                                                                                                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `BackendSrv`                                                       | executable entry point, CLI parsing, CLI secret authorization, startup, import/export, connection test, API launch |
+| `UserApi`                                                          | Rocket routes, request guards, OIDC, sessions, Keycloak UMA authorization, CORS, responses, OpenAPI                |
+| `UseCases`                                                         | protocols, `PatientManager`, plugin interfaces, dynamic plugin manager, operation dispatch                         |
+| `Infrastructure`                                                   | main-configuration loading, data-source creation, concrete operation wiring                                        |
+| `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, errors                        |
+| `Common`                                                           | logging, HTTP helpers, paths, database abstractions, ODBC/MSSQL/MySQL support                                      |
+| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md)       | primary domain router for process, form, view, persistence, import, and export operations                          |
+| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md)         | SNV loading, validation, variant derivation, and session-scoped in-memory cache                                    |
+| [`Plugins/Panels`](Plugins/Panels/README.md)                       | generic domain-operation wrapper; built and staged but not currently mapped                                        |
+| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server database plugin used by ProcessTracker and VariantFilter                                      |
+| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL-backed patient-identifier source; available but not selected by current ProcessTracker builders              |
+| `welds*`                                                           | embedded/adapted ORM and database connection crates                                                                |
+| `odbc-rs`                                                          | embedded ODBC wrapper                                                                                              |
 
 All five plugin crates are workspace members. Runtime activation is nevertheless controlled separately by the staged library files and the selected configuration's `function_modules` entries. `VariantFilter` is mapped by `config_dev.json`, `config_prod.json`, and `config_test.json`, but not by `config.json`, `config_dev_swagger.json`, or the checked-in `deployment/config.json`.
 
@@ -847,10 +847,10 @@ Minimal patient wrapper:
 
 These routes are implemented by [`VariantFilter`](Plugins/VariantFilter/README.md):
 
-| Method | Path | Body | Purpose |
-| --- | --- | --- | --- |
+| Method | Path           | Body                                 | Purpose                                                                                 |
+| ------ | -------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
 | `POST` | `/loadSnvData` | `{ "patient_ids": ["<uuid>", ...] }` | load, validate, normalize, and publish one SNV-cache generation for the current session |
-| `GET` | `/getSnvCache` | none | return the current session's diagnostic SNV cache |
+| `GET`  | `/getSnvCache` | none                                 | return the current session's diagnostic SNV cache                                       |
 
 Successful dispatch requires both `LoadSnvData -> VariantFilter` and `GetSnvCache -> VariantFilter` in the active `function_modules` configuration. Those mappings exist in the checked-in dev, prod, and test templates, but not in the generic, Swagger-dev, or currently staged configuration.
 
@@ -990,13 +990,13 @@ EZF-Backend separates domain orchestration from database access through dynamica
 
 ### Plugin documentation
 
-| Plugin | Type | Current role and activation | Documentation |
-| --- | --- | --- | --- |
-| `ProcessTracker` | domain/orchestration | primary router for process, form, view, persistence, import, and export; mapped in all checked-in main configurations | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md) |
-| `VariantFilter` | domain/cache | SNV loading and session-scoped cache; mapped only in dev/prod/test templates | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md) |
-| `Panels` | domain | built and staged, but not mapped; normal dispatch requires a `buildProtocol()` implementation first | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md) |
-| `MolgenDB` | database | Microsoft SQL Server implementation used by ProcessTracker and VariantFilter | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
-| `Onkostar` | database | MySQL patient-identifier source; built/staged but not selected by current ProcessTracker builders | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
+| Plugin           | Type                 | Current role and activation                                                                                           | Documentation                                                                                     |
+| ---------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ProcessTracker` | domain/orchestration | primary router for process, form, view, persistence, import, and export; mapped in all checked-in main configurations | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md)       |
+| `VariantFilter`  | domain/cache         | SNV loading and session-scoped cache; mapped only in dev/prod/test templates                                          | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md)         |
+| `Panels`         | domain               | built and staged, but not mapped; normal dispatch requires a `buildProtocol()` implementation first                   | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
+| `MolgenDB`       | database             | Microsoft SQL Server implementation used by ProcessTracker and VariantFilter                                          | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
+| `Onkostar`       | database             | MySQL patient-identifier source; built/staged but not selected by current ProcessTracker builders                     | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
 
 ### Common loading and dispatch contract
 
