@@ -193,6 +193,6 @@ VERSION=$(get_cur_version)
 echo "🏷️  Current version from Cargo.toml: $VERSION"
 retag_image "$VERSION"
 login_to_ghcr
-push_to_ghcr
+# push_to_ghcr
 
 echo "✅ Docker image creation and push completed successfully."
