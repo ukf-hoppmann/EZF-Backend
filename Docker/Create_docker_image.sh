@@ -33,6 +33,9 @@ BUILD=true
 LOGIN_FILE="Docker/ghcr.login"
 BUILD_ENV="dev"
 
+
+BUILDS_TO_PUSH=()
+
 while getopts "e:bnu:t:f" opt; do
     case $opt in
         b)  BUILD=false ;;
@@ -123,11 +126,12 @@ get_cur_version() {
 
 push_to_ghcr() {
     echo "Pushing image with the tag: '$1' to GitHub Container Registry."
-    run_and_check docker push ghcr.io/ukf-hoppmann/${IMAGE_NAME}:$1
-    if [ "$LATEST" = true ]; then
-        echo "Pushing image with the tag: 'latest' to GitHub Container Registry."
-        run_and_check docker push ghcr.io/ukf-hoppmann/${IMAGE_NAME}:latest
-    fi
+
+    for BUILD in "${BUILDS_TO_PUSH[@]}"
+    do
+        run_and_check docker push $BUILD
+    done
+
     return 0
 }
 
@@ -189,6 +193,6 @@ VERSION=$(get_cur_version)
 echo "🏷️  Current version from Cargo.toml: $VERSION"
 retag_image "$VERSION"
 login_to_ghcr
-push_to_ghcr "$VERSION"
+push_to_ghcr
 
 echo "✅ Docker image creation and push completed successfully."
