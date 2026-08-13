@@ -36,15 +36,10 @@
 /// All endpoint functions return `Option<T>` where T implements `Deserialize`, with `None` on failure.
 pub(crate) mod Redirector;
 pub(crate) mod NetworkResponse;
-#[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateToken;
-#[cfg(feature = "login_required")]
 pub(crate) mod AuthenticateManager;
-#[cfg(feature = "login_required")]
 pub(crate) mod OidcVerifier;
-#[cfg(feature = "login_required")]
 pub(crate) mod AuthHelper;
-#[cfg(feature = "login_required")]
 pub(crate) mod AuthorizeToken;
 
 use std::{ env, path::PathBuf };
@@ -52,7 +47,6 @@ use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
 use Infrastructure::MainSetup::MainConfigFactory;
 use serde::Deserialize;
 
-#[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentitySource {
     LdapBoundary,
@@ -60,7 +54,6 @@ pub(crate) enum IdentitySource {
     Auto,
 }
 
-#[cfg(feature = "login_required")]
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Clone, Copy, PartialEq, Eq)]
     pub enum AuthorizeList {
@@ -70,9 +63,7 @@ custom_derive! {
     }
 }
 
-#[cfg(feature = "login_required")]
 impl IdentitySource {
-    #[cfg(feature = "login_required")]
     pub(crate) fn from_configuration(main_config: &Entities::Data::ConfigCore::MainConfig) -> Self {
         let value = main_config.oiidentitysource.trim();
 
@@ -93,7 +84,6 @@ custom_derive! {
     }
 }
 
-#[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum AuthError {
     MissingToken,
@@ -105,7 +95,6 @@ pub enum AuthError {
 }
 
 #[allow(unused)]
-#[cfg(feature = "login_required")]
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum AuthScope {
     Read,
@@ -113,13 +102,11 @@ pub enum AuthScope {
     Delete,
 }
 
-#[cfg(feature = "login_required")]
 #[derive(serde::Serialize)]
 pub enum ResponseBody {
     Message(String),
 }
 
-#[cfg(feature = "login_required")]
 #[derive(serde::Serialize)]
 #[serde(crate = "rocket::serde")]
 pub struct Response {

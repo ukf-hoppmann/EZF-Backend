@@ -63,11 +63,8 @@
 ///
 /// All endpoints return [`NetworkResponse`] errors for authentication failures,
 /// validation errors, or data access issues.
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthError;
 use crate::{
     ApiHelper::{
@@ -80,7 +77,6 @@ use crate::{
     },
     RestApi::{ LogFromUx, handlers, query::QuerySearch },
 };
-#[cfg(feature = "login_required")]
 use crate::RestApi::auth::authenticated_user_id;
 use Entities::Data::{
     Error::ErrorData,
@@ -92,11 +88,8 @@ use Entities::Data::{
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::{ get, options, post, serde::json::Json };
-#[cfg(feature = "login_required")]
 use base64::Engine;
-#[cfg(feature = "login_required")]
 use rand::TryRngCore;
-#[cfg(feature = "login_required")]
 use rocket::http::{ Cookie, SameSite };
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
@@ -120,10 +113,8 @@ pub struct RedirectQuery {
     pub error_description: Option<String>,
 }
 
-#[cfg(feature = "login_required")]
 const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
 
-#[cfg(feature = "login_required")]
 fn create_oidc_state() -> Result<String, NetworkResponse> {
     let mut bytes = [0u8; 32];
     let mut random = rand::rngs::OsRng;
@@ -136,7 +127,6 @@ fn create_oidc_state() -> Result<String, NetworkResponse> {
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-#[cfg(feature = "login_required")]
 fn constant_time_equal(left: &str, right: &str) -> bool {
     if left.len() != right.len() {
         return false;
@@ -174,9 +164,8 @@ fn redirectToApiCall(
     )
 }
 
-macro_rules! test_redirect_route_login {
+macro_rules! test_redirect_route {
     ($fn_name:ident, $path:literal, $tag:literal) => {
-        #[cfg(feature = "login_required")]
         #[allow(non_snake_case)]
         #[function_name::named]
         #[openapi(tag = $tag)]
@@ -191,19 +180,6 @@ macro_rules! test_redirect_route_login {
     };
 }
 
-macro_rules! test_redirect_route_no_login {
-    ($fn_name:ident, $path:literal, $tag:literal) => {
-        #[cfg(feature = "no_login_required")]
-        #[allow(non_snake_case)]
-        #[function_name::named]
-        #[openapi(tag = $tag)]
-        #[get($path)]
-        pub fn $fn_name(query: Option<QuerySearch>) -> rocket::response::Redirect {
-            redirectToApiCall(function_name!(), query)
-        }
-    };
-}
-
 #[options("/<_..>")]
 pub fn all_options() {}
 
@@ -213,22 +189,12 @@ pub fn getVersion() -> Result<String, NetworkResponse> {
     handlers::read_backend_version()
 }
 
-#[cfg(feature = "login_required")]
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Json<String> {
     Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::loginurl().to_string())
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getLoginUrl")]
-pub fn getLoginUrl() -> Redirector {
-    let main_config = MainConfigFactory::get_config();
-    Redirector::to(main_config.redirectafterlogin)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
@@ -238,7 +204,6 @@ pub fn getLogoutUrl(
     Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
 }
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/getlogout")]
 pub fn getLogout(
@@ -271,13 +236,11 @@ pub fn getLogout(
     Ok(())
 }
 
-#[cfg(feature = "login_required")]
 #[get("/logout")]
 pub fn logout() -> Redirector {
     Redirector::to(MainConfigFactory::get_config().redirectafterlogin)
 }
 
-#[cfg(feature = "login_required")]
 #[get("/login")]
 pub(crate) async fn login(
     cfg: &rocket::State<OidcConfig>,
@@ -312,7 +275,6 @@ pub(crate) async fn login(
     Ok(rocket::response::Redirect::to(auth_url.to_string()))
 }
 
-#[cfg(feature = "login_required")]
 #[get("/redirect?<query..>")]
 pub async fn redirect(
     query: RedirectQuery,
@@ -391,7 +353,6 @@ pub async fn redirect(
     Ok(Redirector::to(main_config.redirectafterlogin))
 }
 
-#[cfg(feature = "login_required")]
 #[get("/isAuthenticated")]
 pub async fn isAuthenticated(
     token: Result<&AuthenticateToken, AuthError>
@@ -408,18 +369,12 @@ pub async fn isAuthenticated(
     result
 }
 
-test_redirect_route_login!(
-    getTableRowCountTest,
-    "/getTableRowCountTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getTableRowCountTest,
     "/getTableRowCountTest?<query..>",
     "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getTableRowCount?<query..>")]
@@ -431,27 +386,12 @@ pub fn getTableRowCount(
     handlers::get_table_row_count(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[allow(non_snake_case)]
-#[openapi(skip = true)]
-#[get("/getTableRowCount?<query..>")]
-pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_table_row_count(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getPatientListTest,
-    "/getPatientListTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getPatientListTest,
     "/getPatientListTest?<query..>",
     "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getPatientList?<query>")]
@@ -463,28 +403,12 @@ pub fn getPatientList(
     handlers::get_patient_list(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getPatientList?<query>")]
-pub fn getPatientList(
-    query: Option<String>
-) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_patient_list(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getProcessListByIdTest,
-    "/getProcessListByIdTest?<query..>",
-    "Query: template=(true/false)[&pid={None/patientId}]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getProcessListByIdTest,
     "/getProcessListByIdTest?<query..>",
     "Query: template=(true/false)[&pid={None/patientId}]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getProcessListById?<query..>")]
@@ -496,28 +420,12 @@ pub fn getProcessListById(
     handlers::get_process_list_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getProcessListById?<query..>")]
-pub fn getProcessListById(
-    query: Option<String>
-) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_process_list_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getProcessByIdTest,
-    "/getProcessByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getProcessByIdTest,
     "/getProcessByIdTest?<query..>",
     "Query: template=(true/false)&pid={processId/processValueId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getProcessById?<query..>")]
@@ -529,26 +437,12 @@ pub fn getProcessById(
     handlers::get_process_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getProcessById?<query..>")]
-pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_process_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getFormByIdTest,
-    "/getFormByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getFormByIdTest,
     "/getFormByIdTest?<query..>",
     "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getFormById?<query..>")]
@@ -560,26 +454,12 @@ pub fn getFormById(
     handlers::get_form_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getFormById?<query..>")]
-pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_form_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getRecursiveFormByIdTest,
-    "/getRecursiveFormByIdTest?<query..>",
-    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getRecursiveFormByIdTest,
     "/getRecursiveFormByIdTest?<query..>",
     "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getRecursiveFormById?<query..>")]
@@ -591,29 +471,12 @@ pub fn getRecursiveFormById(
     handlers::get_recursive_form_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[allow(non_snake_case)]
-#[openapi(skip = true)]
-#[get("/getRecursiveFormById?<query..>")]
-pub fn getRecursiveFormById(
-    query: Option<String>
-) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_recursive_form_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getFieldExtensionTest,
-    "/getFieldExtensionTest?<query..>",
-    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getFieldExtensionTest,
     "/getFieldExtensionTest?<query..>",
     "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getFieldExtension?<query..>")]
@@ -625,28 +488,12 @@ pub fn getFieldExtension(
     handlers::get_field_extension(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getFieldExtension?<query..>")]
-pub fn getFieldExtension(
-    query: Option<String>
-) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_field_extension(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getViewByProcessIdRowCountTest,
-    "/getViewByProcessIdRowCountTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getViewByProcessIdRowCountTest,
     "/getViewByProcessIdRowCountTest?<query..>",
     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCount?<query..>")]
@@ -658,28 +505,12 @@ pub fn getViewByProcessIdRowCount(
     handlers::get_view_by_process_id_row_count(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getViewByProcessIdRowCount?<query..>")]
-pub fn getViewByProcessIdRowCount(
-    query: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_view_by_process_id_row_count(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getViewByProcessIdTest,
-    "/getViewByProcessIdTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getViewByProcessIdTest,
     "/getViewByProcessIdTest?<query..>",
     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessId?<query..>")]
@@ -691,17 +522,6 @@ pub fn getViewByProcessId(
     handlers::get_view_by_process_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getViewByProcessId?<query..>")]
-pub fn getViewByProcessId(
-    query: Option<String>
-) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_view_by_process_id(&user_id, query)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
@@ -721,14 +541,6 @@ pub fn persistLogFromUi(
     handlers::persist_log_from_ui(message, Some(user_prefix))
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistLogFromUi", format = "json", data = "<message>")]
-pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
-    handlers::persist_log_from_ui(message, None)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
@@ -740,17 +552,6 @@ pub fn persistProcessTemplate(
     handlers::persist_process_template(&user_id, template)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistProcessTemplate", format = "json", data = "<template>")]
-pub fn persistProcessTemplate(
-    template: Json<serde_json::Value>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_process_template(&user_id, template)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
@@ -762,17 +563,6 @@ pub fn persistProcessForm(
     handlers::persist_process_form(&user_id, process)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistProcessForm", format = "json", data = "<process>")]
-pub fn persistProcessForm(
-    process: Json<WrapupProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_process_form(&user_id, process)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
@@ -784,17 +574,6 @@ pub fn persistRecursiveProcessForm(
     handlers::persist_recursive_process_form(&user_id, process)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
-pub fn persistRecursiveProcessForm(
-    process: Json<WrapupRecursiveProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_recursive_process_form(&user_id, process)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
@@ -803,15 +582,5 @@ pub fn persistPatient(
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::persist_patient(&user_id, patient)
-}
-
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistPatient", format = "json", data = "<patient>")]
-pub fn persistPatient(
-    patient: Json<WrapupPatient>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
     handlers::persist_patient(&user_id, patient)
 }

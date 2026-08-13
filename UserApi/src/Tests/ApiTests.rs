@@ -5,8 +5,7 @@
 //! state without an authentication cookie. This gives coverage for route
 //! registration, request-guard wiring and authentication boundaries without
 //! making the test suite dependent on infrastructure.
-
-#[cfg(all(test, feature = "login_required"))]
+#[cfg(test)]
 mod tests {
     use crate::{ ApiHelper::ApiStartUp, RestApi::ApiDef::OidcConfig };
     use Entities::Data::ConfigCore::MainConfig;
@@ -16,7 +15,7 @@ mod tests {
         local::blocking::{ Client, LocalResponse },
     };
 
-    const BASE: &str = "/ezfBackend";
+    const BASE: &str = "/";
 
     #[derive(Clone, Copy)]
     enum HttpMethod {
@@ -33,35 +32,33 @@ mod tests {
     fn install_test_config() {
         MainConfigFactory::create_instance(
             &(MainConfig {
-                allowedOrigins: vec![
-                    "https://localhost".to_string(),
-                    "http://localhost:5173".to_string()
-                ],
-                servicelocation: "/target/release/".to_string(),
-                deploymentlocation: "deployment".to_string(),
-                loglevel: "info".to_string(),
-                domain: Some("localhost".to_string()),
+                allowedOrigins: vec!["https://et.localhost".into()],
+                servicelocation: "/target/release/".into(),
+                deploymentlocation: "deployment".into(),
+                loglevel: "info".into(),
+                domain: Some("localhost".into()),
                 secureCookie: true,
                 httpOnlyCookie: true,
                 cookieExpireSeconds: 28800,
-                baseUrlExtension: Some(BASE.to_string()),
-                oiidentitysource: "auto".to_string(),
+                baseUrlExtension: Some(BASE.into()),
+                oiidentitysource: "auto".into(),
                 oiallowinsecuretls: true,
-                oisidkey: "sid".to_string(),
-                oisecretkeys: "jwks_uri;x5c".to_string(),
-                oiuserkeys: "sub;unique_name;preferred_username;given_name;family_name".to_string(),
-                oiusergroupkeys: "groups;et-users;mv/onco;mv/humgen".to_string(),
-                oildapconfigurationendpoint: "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration".to_string(),
-                oikeycloakbase: "https://keycloak.localhost".to_string(),
-                oirealm: "ldap-test".to_string(),
-                oiclientid: "ezf-backend".to_string(),
-                oiclientsecret: "caAB6ayJiuFzkdug0qZqIn64L0H1DHfM".to_string(),
-                oiredirectendpoint: "https://localhost/redirect".to_string(),
-                oilogoutendpoint: "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://localhost/logout".to_string(),
-                oiauthendpoint: "{}/realms/{}/protocol/openid-connect/auth".to_string(),
-                oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".to_string(),
-                oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".to_string(),
-                loginurl: "http://localhost:8081/login".to_string(),
+                oisidkey: "sid".into(),
+                oisecretkeys: "jwks_uri;x5c".into(),
+                oiuserkeys: "sub;unique_name;preferred_username;given_name;family_name".into(),
+                oiusergroupkeys: "groups;et-users;mv/onco;mv/humgen".into(),
+                oildapconfigurationendpoint: "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration".into(),
+                oikeycloakbase: "https://keycloak.localhost".into(),
+                oirealm: "ldap-test".into(),
+                oiclientid: "ezf-backend".into(),
+                oiclientsecret: "caAB6ayJiuFzkdug0qZqIn64L0H1DHfM".into(),
+                oiredirectendpoint: "https://backend.et.localhost/redirect".into(),
+                oiuserinfo: "{}/realms/{}/protocol/openid-connect/userinfo".into(),
+                oilogoutendpoint: "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://et.localhost/".into(),
+                oiauthendpoint: "{}/realms/{}/protocol/openid-connect/auth".into(),
+                oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".into(),
+                oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".into(),
+                loginurl: "https://backend.et.localhost/login".into(),
                 ..Default::default()
             })
         );
@@ -79,7 +76,9 @@ mod tests {
             redirect_uri: "https://localhost/redirect".to_string(),
         };
 
-        let rocket = ApiStartUp::preapreRocketRestApi(rocket_config, routes).manage(oidc_config);
+        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes).manage(
+            oidc_config
+        );
         Client::tracked(rocket).expect("Rocket test client should be created")
     }
 

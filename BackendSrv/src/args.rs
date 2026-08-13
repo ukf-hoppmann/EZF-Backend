@@ -56,6 +56,14 @@ pub(crate) struct Args {
     pub(crate) dbtest: bool,
 
     #[arg(
+        short = 's',
+        long = "swagger",
+        action = ArgAction::SetTrue,
+        help = "Enable Swagger UI for API documentation. This option is only effective when starting the API server."
+    )]
+    pub(crate) swagger: bool,
+
+    #[arg(
         long = "secret-key-file",
         value_name = "<file>",
         conflicts_with = "secret_key_stdin",

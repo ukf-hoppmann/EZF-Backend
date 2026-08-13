@@ -24,8 +24,16 @@ case "$1" in
 	# return to Service window
 	tmux select-window -t $session:0
 
-	# start the etl software
-	tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
+	# start the backend software
+	case "$2" in
+	'-s')
+		tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start -s" C-m
+	;;
+	*)
+		tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
+	;;
+	esac
+
 	tmux select-pane -t 0
 
 	# Finished setup, attach to the tmux session!
