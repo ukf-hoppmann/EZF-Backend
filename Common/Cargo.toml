@@ -1,6 +1,6 @@
 [package]
 name = "Common"
-version = "3.0.14"
+version = "3.0.16"
 edition = "2024"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]

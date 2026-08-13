@@ -31,10 +31,6 @@ while getopts "b:v:h:m:dc" opt; do
         m)
             commitMessage="$OPTARG"
             ;;
-        # d)
-        #     deployOnly=true
-        #     versionUpdate="deploy"
-        #     ;;
         c)
             buildContainer=true
             ;;
@@ -127,15 +123,10 @@ run_build_container() {
     echo -e "Current branch: \033[32m$branchName\033[0m"
 
     case "$branchName" in
-        Test)
-            echo "Building container for development branch"
-            # Add development-specific build commands here
-            bash Docker/Create_docker_image.sh -e test
-            ;;
         main)
             echo "Building container for master branch"
             # Add master-specific build commands here
-            bash Docker/Create_docker_image.sh -e prod
+            bash Docker/Create_docker_image.sh -e test
             ;;
         *)
             echo "Building container for branch: $branchName"
@@ -382,24 +373,24 @@ then
 fi
 
 
-#### commit and push changes
-if ! run_commit
-then
-    echo -e "\n"
-    echo -e "#####################################"
-    echo -e "#### Commit failed. Check for errors"
-    # run_versionUpdate_rollback
-    exit 1
-fi
+# #### commit and push changes
+# if ! run_commit
+# then
+#     echo -e "\n"
+#     echo -e "#####################################"
+#     echo -e "#### Commit failed. Check for errors"
+#     # run_versionUpdate_rollback
+#     exit 1
+# fi
 
-if ! run_git_push
-then
-    echo -e "\n"
-    echo -e "#####################################"
-    echo -e "#### Git push failed. Check for errors"
-    run_versionUpdate_rollback
-    exit 1
-fi
+# if ! run_git_push
+# then
+#     echo -e "\n"
+#     echo -e "#####################################"
+#     echo -e "#### Git push failed. Check for errors"
+#     run_versionUpdate_rollback
+#     exit 1
+# fi
 
 
 
