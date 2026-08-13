@@ -16,7 +16,6 @@ RUN cp Config/config_dev.json Config/config.json
 RUN cargo update
 RUN /bin/sh run_make.sh
 RUN /bin/sh Docker/Clean_container.sh
-# CMD ["/bin/sh", "-c", "./DTERMINAL start && tail -f /dev/null"]
 CMD ["tail", "-f",  "/dev/null"]
 
 # Docker commands to build and run the container:
