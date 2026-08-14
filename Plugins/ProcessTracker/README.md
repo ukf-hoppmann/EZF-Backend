@@ -6,16 +6,16 @@
 
 ## Status
 
-| Property | Value |
-| --- | --- |
-| Cargo package | `ProcessTracker` |
-| Package version | `3.0.14` |
-| Plugin kind | domain/orchestration plugin |
-| Library type | Rust `cdylib` |
-| Runtime name | `ProcessTracker` |
-| Plugin-specific configuration file | none |
-| Current mapping | all process/form/view/import/export entries in every checked-in main configuration |
-| Database selected by its builders | `MolgenDB` |
+| Property                           | Value                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| Cargo package                      | `ProcessTracker`                                                                   |
+| Package version                    | `3.0.16`                                                                           |
+| Plugin kind                        | domain/orchestration plugin                                                        |
+| Library type                       | Rust `cdylib`                                                                      |
+| Runtime name                       | `ProcessTracker`                                                                   |
+| Plugin-specific configuration file | none                                                                               |
+| Current mapping                    | all process/form/view/import/export entries in every checked-in main configuration |
+| Database selected by its builders  | `MolgenDB`                                                                         |
 
 ## Architecture
 
@@ -46,22 +46,22 @@ Unknown function names fall back to `GeneralFunctionFactory`, which may create d
 
 ## Supported protocol functions
 
-| Configured function | Internal user function | Repository | Operation | Database |
-| --- | --- | --- | --- | --- |
-| `GetTemplateProcessList` | `PROCESSLISTTEMPLATES` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFormListByProcessId` | `FORMLISTBYPROCESSID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFormFieldsByFormId` | `FORMFIELDSBYFORMID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFieldExtension` | `FIELDEXTENSION` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetProcessListByPatientId` | `PROCESSLISTBYPATIENTID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetViewByProcessIdRowCount` | `VIEWBYPROCESSIDROWCOUNT` | `RESULTREPO` | Load | `MolgenDB` |
-| `GetViewByProcessId` | `VIEWBYPROCESSID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `DatasetExporter` | `DATASETEXPORTER` | `RESULTREPO` | Load | `MolgenDB` |
-| `PersistProcessForm` | `FORMBYPATIENTID` | `PERSISTREPO` | Save | `MolgenDB` |
-| `PersistRecursiveProcessForm` | `RECURSIVEFORMBYPATIENTID` | `PERSISTREPO` | Save | `MolgenDB` |
-| `ProcessTemplateImporter` | `PROCSSTEMPLATEIMPORTER` | `RESULTREPO` | Save | `MolgenDB` |
-| `DatasetImporter` | `DATASETIMPORTER` | `RESULTREPO` | Save | `MolgenDB` |
-| `PersistAllPatientsForAnalysis` | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO` | Save | `MolgenDB` |
+| Configured function              | Internal user function          | Repository     | Operation | Database   |
+| -------------------------------- | ------------------------------- | -------------- | --------- | ---------- |
+| `GetTemplateProcessList`         | `PROCESSLISTTEMPLATES`          | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFormListByProcessId`         | `FORMLISTBYPROCESSID`           | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFormFieldsByFormId`          | `FORMFIELDSBYFORMID`            | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID`   | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFieldExtension`              | `FIELDEXTENSION`                | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetProcessListByPatientId`      | `PROCESSLISTBYPATIENTID`        | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetViewByProcessIdRowCount`     | `VIEWBYPROCESSIDROWCOUNT`       | `RESULTREPO`   | Load      | `MolgenDB` |
+| `GetViewByProcessId`             | `VIEWBYPROCESSID`               | `COREDATAREPO` | Load      | `MolgenDB` |
+| `DatasetExporter`                | `DATASETEXPORTER`               | `RESULTREPO`   | Load      | `MolgenDB` |
+| `PersistProcessForm`             | `FORMBYPATIENTID`               | `PERSISTREPO`  | Save      | `MolgenDB` |
+| `PersistRecursiveProcessForm`    | `RECURSIVEFORMBYPATIENTID`      | `PERSISTREPO`  | Save      | `MolgenDB` |
+| `ProcessTemplateImporter`        | `PROCSSTEMPLATEIMPORTER`        | `RESULTREPO`   | Save      | `MolgenDB` |
+| `DatasetImporter`                | `DATASETIMPORTER`               | `RESULTREPO`   | Save      | `MolgenDB` |
+| `PersistAllPatientsForAnalysis`  | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO`  | Save      | `MolgenDB` |
 
 `PersistAllPatientsForAnalysis` is routed, but the current `MolgenDB` implementation returns an error stating that the analysis-database feature is not activated.
 

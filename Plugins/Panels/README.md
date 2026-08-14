@@ -6,16 +6,16 @@
 
 ## Status
 
-| Property | Value |
-| --- | --- |
-| Cargo package | `Panels` |
-| Package version | `3.0.14` |
-| Plugin kind | domain plugin |
-| Library type | Rust `cdylib` |
-| Runtime name | `Panels` |
-| Plugin-specific configuration | none |
-| Current `function_modules` mapping | none |
-| Staged by `make.sh` | yes |
+| Property                           | Value         |
+| ---------------------------------- | ------------- |
+| Cargo package                      | `Panels`      |
+| Package version                    | `3.0.16`      |
+| Plugin kind                        | domain plugin |
+| Library type                       | Rust `cdylib` |
+| Runtime name                       | `Panels`      |
+| Plugin-specific configuration      | none          |
+| Current `function_modules` mapping | none          |
+| Staged by `make.sh`                | yes           |
 
 The platform-specific output is normally `libPanels.so` on Linux, `libPanels.dylib` on macOS, or `Panels.dll` on Windows.
 

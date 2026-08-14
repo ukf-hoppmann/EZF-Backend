@@ -6,16 +6,16 @@
 
 ## Status
 
-| Eigenschaft | Wert |
-| --- | --- |
-| Cargo-Paket | `ProcessTracker` |
-| Paketversion | `3.0.14` |
-| Plugin-Art | Domain-/Orchestrierungs-Plugin |
-| Bibliothekstyp | Rust-`cdylib` |
-| Laufzeitname | `ProcessTracker` |
-| Plugin-spezifische Konfigurationsdatei | keine |
-| Aktuelles Mapping | alle Prozess-/Formular-/View-/Import-/Export-Einträge in jeder eingecheckten Hauptkonfiguration |
-| Durch die Builder ausgewählte Datenbank | `MolgenDB` |
+| Eigenschaft                             | Wert                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Cargo-Paket                             | `ProcessTracker`                                                                                |
+| Paketversion                            | `3.0.16`                                                                                        |
+| Plugin-Art                              | Domain-/Orchestrierungs-Plugin                                                                  |
+| Bibliothekstyp                          | Rust-`cdylib`                                                                                   |
+| Laufzeitname                            | `ProcessTracker`                                                                                |
+| Plugin-spezifische Konfigurationsdatei  | keine                                                                                           |
+| Aktuelles Mapping                       | alle Prozess-/Formular-/View-/Import-/Export-Einträge in jeder eingecheckten Hauptkonfiguration |
+| Durch die Builder ausgewählte Datenbank | `MolgenDB`                                                                                      |
 
 ## Architektur
 
@@ -46,22 +46,22 @@ Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese ka
 
 ## Unterstützte Protocol-Funktionen
 
-| Konfigurierte Funktion | Interne User-Funktion | Repository | Operation | Datenbank |
-| --- | --- | --- | --- | --- |
-| `GetTemplateProcessList` | `PROCESSLISTTEMPLATES` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFormListByProcessId` | `FORMLISTBYPROCESSID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFormFieldsByFormId` | `FORMFIELDSBYFORMID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetFieldExtension` | `FIELDEXTENSION` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetProcessListByPatientId` | `PROCESSLISTBYPATIENTID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `GetViewByProcessIdRowCount` | `VIEWBYPROCESSIDROWCOUNT` | `RESULTREPO` | Load | `MolgenDB` |
-| `GetViewByProcessId` | `VIEWBYPROCESSID` | `COREDATAREPO` | Load | `MolgenDB` |
-| `DatasetExporter` | `DATASETEXPORTER` | `RESULTREPO` | Load | `MolgenDB` |
-| `PersistProcessForm` | `FORMBYPATIENTID` | `PERSISTREPO` | Save | `MolgenDB` |
-| `PersistRecursiveProcessForm` | `RECURSIVEFORMBYPATIENTID` | `PERSISTREPO` | Save | `MolgenDB` |
-| `ProcessTemplateImporter` | `PROCSSTEMPLATEIMPORTER` | `RESULTREPO` | Save | `MolgenDB` |
-| `DatasetImporter` | `DATASETIMPORTER` | `RESULTREPO` | Save | `MolgenDB` |
-| `PersistAllPatientsForAnalysis` | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO` | Save | `MolgenDB` |
+| Konfigurierte Funktion           | Interne User-Funktion           | Repository     | Operation | Datenbank  |
+| -------------------------------- | ------------------------------- | -------------- | --------- | ---------- |
+| `GetTemplateProcessList`         | `PROCESSLISTTEMPLATES`          | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFormListByProcessId`         | `FORMLISTBYPROCESSID`           | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFormFieldsByFormId`          | `FORMFIELDSBYFORMID`            | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID`   | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetFieldExtension`              | `FIELDEXTENSION`                | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetProcessListByPatientId`      | `PROCESSLISTBYPATIENTID`        | `COREDATAREPO` | Load      | `MolgenDB` |
+| `GetViewByProcessIdRowCount`     | `VIEWBYPROCESSIDROWCOUNT`       | `RESULTREPO`   | Load      | `MolgenDB` |
+| `GetViewByProcessId`             | `VIEWBYPROCESSID`               | `COREDATAREPO` | Load      | `MolgenDB` |
+| `DatasetExporter`                | `DATASETEXPORTER`               | `RESULTREPO`   | Load      | `MolgenDB` |
+| `PersistProcessForm`             | `FORMBYPATIENTID`               | `PERSISTREPO`  | Save      | `MolgenDB` |
+| `PersistRecursiveProcessForm`    | `RECURSIVEFORMBYPATIENTID`      | `PERSISTREPO`  | Save      | `MolgenDB` |
+| `ProcessTemplateImporter`        | `PROCSSTEMPLATEIMPORTER`        | `RESULTREPO`   | Save      | `MolgenDB` |
+| `DatasetImporter`                | `DATASETIMPORTER`               | `RESULTREPO`   | Save      | `MolgenDB` |
+| `PersistAllPatientsForAnalysis`  | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO`  | Save      | `MolgenDB` |
 
 `PersistAllPatientsForAnalysis` wird geroutet, aber die aktuelle `MolgenDB`-Implementierung liefert einen Fehler, dass das Analyse-Datenbank-Feature nicht aktiviert ist.
 

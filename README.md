@@ -4,7 +4,7 @@
 
 `EZF-Backend` is a modular Rust backend for patient, process, form, and view data. It combines a Rocket REST API, OIDC login through Keycloak, optional identity derivation from a Keycloak-brokered LDAP/ADFS boundary token, server-side sessions, Keycloak UMA authorization, administrative import/export commands, and dynamically loaded domain and database plugins.
 
-This documentation describes the uploaded project state at workspace version **3.0.14** and Rust edition **2024**.
+This documentation describes the uploaded project state at workspace version **3.0.16** and Rust edition **2024**.
 
 > [!CAUTION]
 > **Do not deploy the uploaded archive unchanged.** It contains environment-specific configuration, a generated Rocket secret file, database configuration files, helper files for registry access, log files, and Git metadata. Treat every credential that has ever been stored in the archive or its history as exposed: rotate it, remove it from the repository and image context, and inject it through a protected runtime secret mechanism.
@@ -51,7 +51,7 @@ This documentation describes the uploaded project state at workspace version **3
 
 | Property                             | Current value    |
 | ------------------------------------ | ---------------- |
-| Workspace version                    | `3.0.14`         |
+| Workspace version                    | `3.0.16`         |
 | Rust edition                         | `2024`           |
 | Executable crate                     | `BackendSrv`     |
 | HTTP framework                       | Rocket `0.5.1`   |
@@ -855,6 +855,7 @@ Operational commands are protected by knowledge of Rocket's effective `secret_ke
 ./02-ezf-backend.sh status
 ./02-ezf-backend.sh connect
 ./02-ezf-backend.sh sysuser
+./02-ezf-backend.sh raw -s  #starts server with Swagger UI
 ./02-ezf-backend.sh import patient.json process.json
 ./02-ezf-backend.sh import --dir ./import-data
 ./02-ezf-backend.sh import --template process-template.json
@@ -874,6 +875,7 @@ The secret directory is created with mode `700` and the file with mode `600`. Th
 -e, --export <directory>
 -d, --dir
 -t, --template
+-s, --swagger
 --secret-key-file <file>
 --secret-key-stdin
 ```
