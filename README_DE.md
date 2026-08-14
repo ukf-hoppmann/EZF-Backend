@@ -878,6 +878,7 @@ Operative Kommandos sind durch die Kenntnis des effektiv von Rocket verwendeten 
 ./02-ezf-backend.sh status
 ./02-ezf-backend.sh connect
 ./02-ezf-backend.sh sysuser
+./02-ezf-backend.sh raw -s  #Startet den Server mit der Swagger UI
 ./02-ezf-backend.sh import patient.json process.json
 ./02-ezf-backend.sh import --dir ./import-data
 ./02-ezf-backend.sh import --template process-template.json
@@ -897,6 +898,7 @@ Das Secret-Verzeichnis wird mit Modus `700`, die Datei mit `600` angelegt. Der W
 -e, --export <directory>
 -d, --dir
 -t, --template
+-s, --swagger
 --secret-key-file <file>
 --secret-key-stdin
 ```

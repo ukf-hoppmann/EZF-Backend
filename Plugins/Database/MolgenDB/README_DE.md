@@ -9,7 +9,7 @@
 | Eigenschaft          | Wert                                             |
 | -------------------- | ------------------------------------------------ |
 | Cargo-Paket          | `MolgenDB`                                       |
-| Paketversion         | `3.0.14`                                         |
+| Paketversion         | `3.0.16`                                         |
 | Plugin-Art           | Datenbank-/Data-Source-Plugin                    |
 | Bibliothekstyp       | Rust-`cdylib`                                    |
 | Laufzeitname         | `MolgenDB`                                       |

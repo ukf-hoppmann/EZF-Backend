@@ -878,6 +878,7 @@ Operational commands are protected by knowledge of Rocket's effective `secret_ke
 ./02-ezf-backend.sh status
 ./02-ezf-backend.sh connect
 ./02-ezf-backend.sh sysuser
+./02-ezf-backend.sh raw -s  #starts server with Swagger UI
 ./02-ezf-backend.sh import patient.json process.json
 ./02-ezf-backend.sh import --dir ./import-data
 ./02-ezf-backend.sh import --template process-template.json
@@ -897,6 +898,7 @@ The secret directory is created with mode `700` and the file with mode `600`. Th
 -e, --export <directory>
 -d, --dir
 -t, --template
+-s, --swagger
 --secret-key-file <file>
 --secret-key-stdin
 ```

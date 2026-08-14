@@ -6,17 +6,17 @@
 
 ## Status
 
-| Eigenschaft | Wert |
-| --- | --- |
-| Cargo-Paket | `Onkostar` |
-| Paketversion | `3.0.14` |
-| Plugin-Art | Datenbank-/Data-Source-Plugin |
-| Bibliothekstyp | Rust-`cdylib` |
-| Laufzeitname | `OnkoStar` gemäß `KindOfDatabase` |
-| Datenbank | MySQL-/MariaDB-kompatibler Pfad |
-| Aktive Operation | ausschließlich Load |
-| Aktives Repository | ausschließlich `COREDATAREPO` |
-| Durch aktuelle ProcessTracker-Builder ausgewählt | nein |
+| Eigenschaft                                      | Wert                              |
+| ------------------------------------------------ | --------------------------------- |
+| Cargo-Paket                                      | `Onkostar`                        |
+| Paketversion                                     | `3.0.16`                          |
+| Plugin-Art                                       | Datenbank-/Data-Source-Plugin     |
+| Bibliothekstyp                                   | Rust-`cdylib`                     |
+| Laufzeitname                                     | `OnkoStar` gemäß `KindOfDatabase` |
+| Datenbank                                        | MySQL-/MariaDB-kompatibler Pfad   |
+| Aktive Operation                                 | ausschließlich Load               |
+| Aktives Repository                               | ausschließlich `COREDATAREPO`     |
+| Durch aktuelle ProcessTracker-Builder ausgewählt | nein                              |
 
 Das Plugin wird gebaut und gestaged, die eingecheckten ProcessTracker-Protocol-Builder wählen jedoch immer `MolgenDB`. Onkostar benötigt deshalb einen eigenen Aufrufer oder neue Protocol-Mappings, bevor es Teil eines regulären API-Requests wird.
 

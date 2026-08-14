@@ -9,7 +9,7 @@
 | Eigenschaft                          | Wert          |
 | ------------------------------------ | ------------- |
 | Cargo-Paket                          | `Panels`      |
-| Paketversion                         | `3.0.14`      |
+| Paketversion                         | `3.0.16`      |
 | Plugin-Art                           | Domain-Plugin |
 | Bibliothekstyp                       | Rust-`cdylib` |
 | Laufzeitname                         | `Panels`      |
