@@ -34,12 +34,11 @@
 /// Applies middleware fairings to the Rocket instance, including CORS policy customization.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef::{ self, OidcConfig };
-use Infrastructure::MainSetup::MainConfigFactory;
-use rocket::{ Build, Config, Rocket, Route, routes };
+use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::openapi_get_routes;
-#[cfg(feature = "swagger")]
-use rocket_okapi::swagger_ui::{ SwaggerUIConfig, make_swagger_ui };
+use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, thread };
+use Infrastructure::MainSetup::MainConfigFactory;
 
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
     let routesVec = openapi_get_routes![
@@ -70,10 +69,7 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::persistProcessTemplate,
         ApiDef::persistProcessForm,
         ApiDef::persistRecursiveProcessForm,
-        ApiDef::persistPatient,
-        // Variant filter API functon calls
-        ApiDef::loadSnvData,
-        ApiDef::getSnvCache
+        ApiDef::persistPatient
     ];
 
     let mut openApiRouteMap = HashMap::new();
@@ -87,8 +83,8 @@ pub fn prepareRocketConfig() -> Config {
     return rocketConfig;
 }
 
-pub fn startApi() -> Option<thread::JoinHandle<()>> {
-    let rocketConfig = prepareRocketConfig();
+pub fn startApi(swagger: bool) -> Option<thread::JoinHandle<()>> {
+    let config = prepareRocketConfig();
     let routesMap = prepareRocketRoutes();
     let threadName = "UserApi".to_string();
 
@@ -104,52 +100,30 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 
             let runtime = rocket::tokio::runtime::Builder
                 ::new_current_thread()
-                .worker_threads(rocketConfig.workers)
+                .worker_threads(config.workers)
                 .thread_name(&threadName)
                 .enable_all()
                 .build()
                 .expect(&format!("Creation of thread {} failed", &threadName));
 
             runtime.block_on(async move {
-                let _ = preapreRocketRestApi(rocketConfig, routesMap)
+                let _ = preapreRocketRestApi(swagger, config, routesMap)
                     .manage(oidc_config)
                     .launch().await;
             });
         })
     );
 
-    #[cfg(feature = "login_required")]
-    {
-        Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITH SECURE LOGIN FOR TEST AND PRODUCTIVE USE !!!",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[]
-        );
-    }
-    #[cfg(feature = "no_login_required")]
-    {
-        Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITHOUT SECURE LOGIN FOR DEVELOPMENT PURPOSES !!!",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[]
-        );
-    }
-
-    #[cfg(feature = "noswagger")]
-    {
-        Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[]
-        );
-    }
-    #[cfg(feature = "swagger")]
-    {
+    if swagger {
         Common::Logging::Logger::Log::Dump(
             "BACKEND IS RUNNING WITH SWAGGER UI !!!",
+            Common::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Warn,
+            &[]
+        );
+    } else {
+        Common::Logging::Logger::Log::Dump(
+            "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!",
             Common::Logging::LogConstants::LOGGERDEF,
             log::LevelFilter::Warn,
             &[]
@@ -160,6 +134,7 @@ pub fn startApi() -> Option<thread::JoinHandle<()>> {
 }
 
 pub fn preapreRocketRestApi(
+    swagger: bool,
     config: Config,
     routesMap: HashMap<String, Vec<Route>>
 ) -> Rocket<Build> {
@@ -170,15 +145,12 @@ pub fn preapreRocketRestApi(
     };
 
     let mut api = rocket::custom(config);
-    #[cfg(feature = "login_required")]
-    {
-        api = api.mount("/", routes![ApiDef::login]);
-        api = api.mount("/", routes![ApiDef::logout]);
-        api = api.mount("/", routes![ApiDef::redirect]);
-        api = api.mount("/", routes![ApiDef::isAuthenticated]);
-        api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogout]);
-        api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogoutUrl]);
-    }
+    api = api.mount("/", routes![ApiDef::login]);
+    api = api.mount("/", routes![ApiDef::logout]);
+    api = api.mount("/", routes![ApiDef::redirect]);
+    api = api.mount("/", routes![ApiDef::isAuthenticated]);
+    api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogout]);
+    api = api.mount(format!("{}/", &baseUrlExtension), routes![ApiDef::getLogoutUrl]);
     api = api.mount(&baseUrlExtension, routes![ApiDef::getVersion]);
 
     // add routes to the rocket server
@@ -188,8 +160,7 @@ pub fn preapreRocketRestApi(
             api = api.mount("/", routes![ApiDef::all_options]);
         }
 
-        #[cfg(feature = "swagger")]
-        {
+        if swagger {
             let mut uiConfig = SwaggerUIConfig {
                 url: "../openapi.json".to_owned(),
                 ..Default::default()

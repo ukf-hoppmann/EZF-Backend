@@ -9,7 +9,7 @@
 | Eigenschaft                            | Wert                                   |
 | -------------------------------------- | -------------------------------------- |
 | Cargo-Paket                            | `VariantFilter`                        |
-| Paketversion                           | `3.0.14`                               |
+| Paketversion                           | `3.0.16`                               |
 | Plugin-Art                             | Domain-Plugin mit prozesslokalem Cache |
 | Bibliothekstypen                       | Rust-`rlib` und `cdylib`               |
 | Laufzeitname                           | `VariantFilter`                        |

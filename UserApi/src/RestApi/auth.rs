@@ -50,12 +50,9 @@
 /// # Requires
 ///
 /// This function is only available when the `no_login_required` feature is enabled.
-#[cfg(feature = "login_required")]
-use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
-#[cfg(feature = "login_required")]
-use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 
-#[cfg(feature = "login_required")]
+use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
+use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 pub(crate) fn authenticated_user_id(
     token: Result<&AuthorizeToken<'_>, &NetworkResponse>,
     function_name: &str
@@ -65,7 +62,6 @@ pub(crate) fn authenticated_user_id(
     Ok(authorized.user.user_id.clone())
 }
 
-#[cfg(feature = "login_required")]
 #[allow(dead_code)]
 pub(crate) fn is_authorized(
     token: Result<&AuthorizeToken<'_>, &NetworkResponse>,
@@ -73,9 +69,4 @@ pub(crate) fn is_authorized(
 ) -> Result<(bool, String), NetworkResponse> {
     let user_id = authenticated_user_id(token, function_name)?;
     Ok((true, user_id))
-}
-
-#[cfg(feature = "no_login_required")]
-pub(crate) fn system_user_id() -> String {
-    Infrastructure::MainSetup::MainConfigFactory::get_config().systemuser
 }

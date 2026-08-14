@@ -18,10 +18,10 @@ members = [
 	"Entities",
 	"Infrastructure",
     "Plugins/Panels",
+	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
-	"Plugins/Database/Onkostar",
-	"Plugins/Database/MolgenDB",
-	"Plugins/VariantFilter"
+    "Plugins/Database/Onkostar",
+	"Plugins/Database/MolgenDB"
 ]
 
 resolver = "2"
@@ -29,7 +29,7 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "3.0.14"
+version = "3.0.16"
 
 [profile.dev]
 opt-level = 0

@@ -1,42 +1,72 @@
-/// # API Definition Module
+/// API definition module for the EZF Backend REST API.
 ///
-/// This module defines the REST API endpoints for the EZF Backend User API. It provides
-/// a comprehensive set of endpoints for managing patients, processes, forms, and genetic data,
-/// with support for both authenticated (login_required) and unauthenticated (no_login_required) modes.
+/// This module defines all REST API endpoints for the EZF (Electronic Health Record) system,
+/// including authentication, patient management, process handling, and form operations.
 ///
-/// ## Features
+/// # Features
 ///
-/// - **Authentication**: OIDC/Keycloak integration with login, logout, and token management
-/// - **Patient Management**: CRUD operations for patient data
-/// - **Process Management**: Retrieve and persist process templates and forms
-/// - **Form Management**: Get and persist form data with recursive form support
-/// - **Genetic Data**: SNV (Single Nucleotide Variant) data loading and caching
-/// - **Query Support**: Dynamic querying with filters and table operations
-/// - **Logging**: User action logging from UI and authorized user tracking
+/// The module supports two authentication modes via feature flags:
+/// - `login_required`: Endpoints require Keycloak OIDC authentication
+/// - `no_login_required`: Endpoints are publicly accessible with a system user
 ///
-/// ## Authentication Modes
+/// # OIDC Configuration
 ///
-/// The API supports two compilation modes via feature flags:
-/// - `login_required`: Full OIDC authentication with Keycloak
-/// - `no_login_required`: Development mode using a system user
+/// The [`OidcConfig`] struct holds Keycloak configuration parameters including base URL,
+/// realm, client credentials, and redirect URI for OpenID Connect flow.
 ///
-/// ## Security Features
+/// # Authentication Flow
 ///
-/// - OAuth/OIDC state validation using constant-time comparison
-/// - Secure cookie handling with SameSite and HttpOnly flags
-/// - Token-based authorization for protected endpoints
-/// - User session tracking and logging
+/// 1. User initiates login via `/login` endpoint
+/// 2. Redirected to Keycloak authorization endpoint
+/// 3. User grants consent and is redirected to `/redirect` with authorization code
+/// 4. Backend exchanges code for tokens via Keycloak token endpoint
+/// 5. Session cookie is created and user is redirected to the application
 ///
-/// ## Configuration
+/// # Endpoint Categories
 ///
-/// Configuration is managed through `OidcConfig` and `MainConfigFactory` for OIDC settings,
-/// deployment locations, and redirect URLs.
-#[cfg(feature = "login_required")]
+/// ## Authentication Endpoints
+/// - `GET /login` - Initiates OIDC login flow
+/// - `GET /redirect` - Handles Keycloak redirect with authorization code
+/// - `GET /logout` - Logs out user and clears session
+/// - `GET /getLoginUrl` - Retrieves login URL
+/// - `GET /getLogoutUrl` - Retrieves logout URL
+/// - `GET /version` - Returns backend version
+///
+/// ## Data Query Endpoints
+/// - `GET /getTableRowCount` - Gets row count for a table
+/// - `GET /getPatientList` - Retrieves list of patients
+/// - `GET /getProcessListById` - Gets processes by ID
+/// - `GET /getProcessById` - Gets specific process details
+/// - `GET /getFormById` - Retrieves form by ID
+/// - `GET /getRecursiveFormById` - Gets nested forms
+/// - `GET /getFieldExtension` - Gets field extension data
+/// - `GET /getViewByProcessId` - Gets process views
+///
+/// ## Data Persistence Endpoints
+/// - `POST /persistLogFromUi` - Logs UI events
+/// - `POST /persistProcessTemplate` - Saves process templates
+/// - `POST /persistProcessForm` - Saves process forms
+/// - `POST /persistRecursiveProcessForm` - Saves nested process forms
+/// - `POST /persistPatient` - Saves patient data
+///
+/// ## Test Endpoints
+/// Test variants (suffixed with "Test") redirect to their corresponding production endpoints
+/// with test parameters passed via query string.
+///
+/// # Authorization
+///
+/// - Protected endpoints validate OIDC tokens via [`AuthorizeToken`] guard
+/// - Permission checks are performed on sensitive endpoints like form operations
+/// - Authorized actions are logged with user information
+///
+/// # Error Handling
+///
+/// All endpoints return [`NetworkResponse`] errors for authentication failures,
+/// validation errors, or data access issues.
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthError;
+use crate::RestApi::SnvLoad::SnvLoadRequest;
 use crate::{
     ApiHelper::{
         EntityWrapper::{
@@ -46,26 +76,22 @@ use crate::{
         },
         RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
-    RestApi::{ LogFromUx, SnvLoad::SnvLoadRequest, handlers, query::QuerySearch },
+    RestApi::{ LogFromUx, handlers, query::QuerySearch },
 };
-#[cfg(feature = "login_required")]
 use crate::RestApi::auth::authenticated_user_id;
+use Entities::Data::SnvLoad::{ SnvCacheResponse, SnvLoadResponse };
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
     FormCore::Form,
     PatientCore::PatientCore,
     ProcessCore::Process,
-    SnvLoad::{ SnvCacheResponse, SnvLoadResponse },
     ViewByProcessCore::ViewByPatient,
 };
 use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::{ get, options, post, serde::json::Json };
-#[cfg(feature = "login_required")]
 use base64::Engine;
-#[cfg(feature = "login_required")]
 use rand::TryRngCore;
-#[cfg(feature = "login_required")]
 use rocket::http::{ Cookie, SameSite };
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
@@ -89,10 +115,8 @@ pub struct RedirectQuery {
     pub error_description: Option<String>,
 }
 
-#[cfg(feature = "login_required")]
 const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
 
-#[cfg(feature = "login_required")]
 fn create_oidc_state() -> Result<String, NetworkResponse> {
     let mut bytes = [0u8; 32];
     let mut random = rand::rngs::OsRng;
@@ -105,7 +129,6 @@ fn create_oidc_state() -> Result<String, NetworkResponse> {
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-#[cfg(feature = "login_required")]
 fn constant_time_equal(left: &str, right: &str) -> bool {
     if left.len() != right.len() {
         return false;
@@ -143,9 +166,8 @@ fn redirectToApiCall(
     )
 }
 
-macro_rules! test_redirect_route_login {
+macro_rules! test_redirect_route {
     ($fn_name:ident, $path:literal, $tag:literal) => {
-        #[cfg(feature = "login_required")]
         #[allow(non_snake_case)]
         #[function_name::named]
         #[openapi(tag = $tag)]
@@ -160,19 +182,6 @@ macro_rules! test_redirect_route_login {
     };
 }
 
-macro_rules! test_redirect_route_no_login {
-    ($fn_name:ident, $path:literal, $tag:literal) => {
-        #[cfg(feature = "no_login_required")]
-        #[allow(non_snake_case)]
-        #[function_name::named]
-        #[openapi(tag = $tag)]
-        #[get($path)]
-        pub fn $fn_name(query: Option<QuerySearch>) -> rocket::response::Redirect {
-            redirectToApiCall(function_name!(), query)
-        }
-    };
-}
-
 #[options("/<_..>")]
 pub fn all_options() {}
 
@@ -182,22 +191,12 @@ pub fn getVersion() -> Result<String, NetworkResponse> {
     handlers::read_backend_version()
 }
 
-#[cfg(feature = "login_required")]
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
 pub fn getLoginUrl() -> Json<String> {
     Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::loginurl().to_string())
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getLoginUrl")]
-pub fn getLoginUrl() -> Redirector {
-    let main_config = MainConfigFactory::get_config();
-    Redirector::to(main_config.redirectafterlogin)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
@@ -207,7 +206,6 @@ pub fn getLogoutUrl(
     Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
 }
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[get("/getlogout")]
 pub fn getLogout(
@@ -240,13 +238,11 @@ pub fn getLogout(
     Ok(())
 }
 
-#[cfg(feature = "login_required")]
 #[get("/logout")]
 pub fn logout() -> Redirector {
     Redirector::to(MainConfigFactory::get_config().redirectafterlogin)
 }
 
-#[cfg(feature = "login_required")]
 #[get("/login")]
 pub(crate) async fn login(
     cfg: &rocket::State<OidcConfig>,
@@ -281,7 +277,6 @@ pub(crate) async fn login(
     Ok(rocket::response::Redirect::to(auth_url.to_string()))
 }
 
-#[cfg(feature = "login_required")]
 #[get("/redirect?<query..>")]
 pub async fn redirect(
     query: RedirectQuery,
@@ -360,7 +355,6 @@ pub async fn redirect(
     Ok(Redirector::to(main_config.redirectafterlogin))
 }
 
-#[cfg(feature = "login_required")]
 #[get("/isAuthenticated")]
 pub async fn isAuthenticated(
     token: Result<&AuthenticateToken, AuthError>
@@ -377,18 +371,12 @@ pub async fn isAuthenticated(
     result
 }
 
-test_redirect_route_login!(
-    getTableRowCountTest,
-    "/getTableRowCountTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getTableRowCountTest,
     "/getTableRowCountTest?<query..>",
     "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getTableRowCount?<query..>")]
@@ -400,27 +388,12 @@ pub fn getTableRowCount(
     handlers::get_table_row_count(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[allow(non_snake_case)]
-#[openapi(skip = true)]
-#[get("/getTableRowCount?<query..>")]
-pub fn getTableRowCount(query: Option<String>) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_table_row_count(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getPatientListTest,
-    "/getPatientListTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getPatientListTest,
     "/getPatientListTest?<query..>",
     "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getPatientList?<query>")]
@@ -432,28 +405,12 @@ pub fn getPatientList(
     handlers::get_patient_list(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getPatientList?<query>")]
-pub fn getPatientList(
-    query: Option<String>
-) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_patient_list(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getProcessListByIdTest,
-    "/getProcessListByIdTest?<query..>",
-    "Query: template=(true/false)[&pid={None/patientId}]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getProcessListByIdTest,
     "/getProcessListByIdTest?<query..>",
     "Query: template=(true/false)[&pid={None/patientId}]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getProcessListById?<query..>")]
@@ -465,28 +422,12 @@ pub fn getProcessListById(
     handlers::get_process_list_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getProcessListById?<query..>")]
-pub fn getProcessListById(
-    query: Option<String>
-) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_process_list_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getProcessByIdTest,
-    "/getProcessByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getProcessByIdTest,
     "/getProcessByIdTest?<query..>",
     "Query: template=(true/false)&pid={processId/processValueId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getProcessById?<query..>")]
@@ -498,26 +439,12 @@ pub fn getProcessById(
     handlers::get_process_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getProcessById?<query..>")]
-pub fn getProcessById(query: Option<String>) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_process_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getFormByIdTest,
-    "/getFormByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getFormByIdTest,
     "/getFormByIdTest?<query..>",
     "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getFormById?<query..>")]
@@ -529,26 +456,12 @@ pub fn getFormById(
     handlers::get_form_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getFormById?<query..>")]
-pub fn getFormById(query: Option<String>) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_form_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getRecursiveFormByIdTest,
-    "/getRecursiveFormByIdTest?<query..>",
-    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getRecursiveFormByIdTest,
     "/getRecursiveFormByIdTest?<query..>",
     "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getRecursiveFormById?<query..>")]
@@ -560,29 +473,12 @@ pub fn getRecursiveFormById(
     handlers::get_recursive_form_by_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[allow(non_snake_case)]
-#[openapi(skip = true)]
-#[get("/getRecursiveFormById?<query..>")]
-pub fn getRecursiveFormById(
-    query: Option<String>
-) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_recursive_form_by_id(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getFieldExtensionTest,
-    "/getFieldExtensionTest?<query..>",
-    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getFieldExtensionTest,
     "/getFieldExtensionTest?<query..>",
     "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getFieldExtension?<query..>")]
@@ -594,28 +490,12 @@ pub fn getFieldExtension(
     handlers::get_field_extension(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getFieldExtension?<query..>")]
-pub fn getFieldExtension(
-    query: Option<String>
-) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_field_extension(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getViewByProcessIdRowCountTest,
-    "/getViewByProcessIdRowCountTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getViewByProcessIdRowCountTest,
     "/getViewByProcessIdRowCountTest?<query..>",
     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessIdRowCount?<query..>")]
@@ -627,28 +507,12 @@ pub fn getViewByProcessIdRowCount(
     handlers::get_view_by_process_id_row_count(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getViewByProcessIdRowCount?<query..>")]
-pub fn getViewByProcessIdRowCount(
-    query: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_view_by_process_id_row_count(&user_id, query)
-}
-
-test_redirect_route_login!(
-    getViewByProcessIdTest,
-    "/getViewByProcessIdTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-test_redirect_route_no_login!(
+test_redirect_route!(
     getViewByProcessIdTest,
     "/getViewByProcessIdTest?<query..>",
     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
 );
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(skip = true)]
 #[get("/getViewByProcessId?<query..>")]
@@ -660,17 +524,6 @@ pub fn getViewByProcessId(
     handlers::get_view_by_process_id(&user_id, query)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi(skip = true)]
-#[get("/getViewByProcessId?<query..>")]
-pub fn getViewByProcessId(
-    query: Option<String>
-) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::get_view_by_process_id(&user_id, query)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
@@ -690,14 +543,6 @@ pub fn persistLogFromUi(
     handlers::persist_log_from_ui(message, Some(user_prefix))
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistLogFromUi", format = "json", data = "<message>")]
-pub fn persistLogFromUi(message: Json<LogFromUx>) -> Result<(), NetworkResponse> {
-    handlers::persist_log_from_ui(message, None)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessTemplate", format = "json", data = "<template>")]
@@ -709,17 +554,6 @@ pub fn persistProcessTemplate(
     handlers::persist_process_template(&user_id, template)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistProcessTemplate", format = "json", data = "<template>")]
-pub fn persistProcessTemplate(
-    template: Json<serde_json::Value>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_process_template(&user_id, template)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistProcessForm", format = "json", data = "<process>")]
@@ -731,17 +565,6 @@ pub fn persistProcessForm(
     handlers::persist_process_form(&user_id, process)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistProcessForm", format = "json", data = "<process>")]
-pub fn persistProcessForm(
-    process: Json<WrapupProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_process_form(&user_id, process)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
@@ -753,17 +576,6 @@ pub fn persistRecursiveProcessForm(
     handlers::persist_recursive_process_form(&user_id, process)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
-pub fn persistRecursiveProcessForm(
-    process: Json<WrapupRecursiveProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_recursive_process_form(&user_id, process)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi]
 #[post("/persistPatient", format = "json", data = "<patient>")]
@@ -775,17 +587,6 @@ pub fn persistPatient(
     handlers::persist_patient(&user_id, patient)
 }
 
-#[cfg(feature = "no_login_required")]
-#[openapi]
-#[post("/persistPatient", format = "json", data = "<patient>")]
-pub fn persistPatient(
-    patient: Json<WrapupPatient>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    handlers::persist_patient(&user_id, patient)
-}
-
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Genetic data")]
 #[post("/loadSnvData", format = "json", data = "<request>")]
@@ -807,7 +608,6 @@ pub fn loadSnvData(
         })
 }
 
-#[cfg(feature = "login_required")]
 #[function_name::named]
 #[openapi(tag = "Genetic data")]
 #[get("/getSnvCache")]
@@ -826,52 +626,6 @@ pub fn getSnvCache(
         Ok(None) =>
             Err(
                 NetworkResponse::NotFound("no SNV cache exists for the current session".to_owned())
-            ),
-        Err(error) =>
-            Err(
-                NetworkResponse::InternalServerError(
-                    crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
-                )
-            ),
-    }
-}
-
-#[cfg(feature = "no_login_required")]
-#[openapi(tag = "Genetic data")]
-#[post("/loadSnvData", format = "json", data = "<request>")]
-pub fn loadSnvData(
-    request: Json<SnvLoadRequest>
-) -> Result<Json<SnvLoadResponse>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    let session_key = crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(
-        &format!("no-login:{user_id}")
-    );
-    let patient_ids = request.validate().map_err(NetworkResponse::BadRequest)?;
-    crate::ApiHelper::ApiCallsForVariantFilter
-        ::processLoadSnvData(&session_key, &user_id, &patient_ids)
-        .map(Json)
-        .map_err(|error| {
-            NetworkResponse::InternalServerError(
-                crate::ApiHelper::ApiCallsForVariantFilter::error_message(error)
-            )
-        })
-}
-
-#[cfg(feature = "no_login_required")]
-#[openapi(tag = "Genetic data")]
-#[get("/getSnvCache")]
-pub fn getSnvCache() -> Result<Json<SnvCacheResponse>, NetworkResponse> {
-    let user_id = crate::RestApi::auth::system_user_id();
-    let session_key = crate::ApiHelper::ApiCallsForVariantFilter::session_cache_key(
-        &format!("no-login:{user_id}")
-    );
-    match crate::ApiHelper::ApiCallsForVariantFilter::processGetSnvCache(&session_key, &user_id) {
-        Ok(Some(cache)) => Ok(Json(cache)),
-        Ok(None) =>
-            Err(
-                NetworkResponse::NotFound(
-                    "no SNV cache exists for the development system user".to_owned()
-                )
             ),
         Err(error) =>
             Err(

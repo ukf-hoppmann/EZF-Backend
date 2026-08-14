@@ -72,7 +72,6 @@ pub struct AuthenticateToken {
     pub groups: Vec<String>,
 }
 
-#[cfg(feature = "login_required")]
 impl<'r> OpenApiFromRequest<'r> for &'r AuthenticateToken {
     fn from_request_input(
         _gen: &mut rocket_okapi::r#gen::OpenApiGenerator,

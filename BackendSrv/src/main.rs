@@ -93,7 +93,7 @@ async fn run(args: args::Args) -> i32 {
     }
 
     if args.should_start_api() {
-        return start_api();
+        return start_api(args.swagger);
     }
 
     exit_code
@@ -109,8 +109,8 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
     Ok(MainConfigFactory::get_config().systemuser.clone())
 }
 
-fn start_api() -> i32 {
-    match ApiStartUp::startApi() {
+fn start_api(swagger: bool) -> i32 {
+    match ApiStartUp::startApi(swagger) {
         Some(api_thread) =>
             match api_thread.join() {
                 Ok(()) => EXIT_SUCCESS,

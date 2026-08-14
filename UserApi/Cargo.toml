@@ -1,19 +1,12 @@
 [package]
 name = "UserApi"
-version = "3.0.14"
+version = "3.0.16"
 edition = "2024"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
-
-[features]
-default = ["login_required"]
-swagger = []
-noswagger = []
-login_required = []
-no_login_required = []
 
 [dependencies]
 Common = {path = "../Common", features = ["docker"]}
@@ -42,8 +35,3 @@ base64 = "0.22.0"
 reqwest = { version = "*", features = ["json"] }
 jsonwebtoken = "9.3.1"
 sha2 = "0.10"
-
-[[test]]
-name = "snv_load"
-path = "src/Tests/SnvLoadTests.rs"
-

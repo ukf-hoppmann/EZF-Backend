@@ -1,6 +1,6 @@
 [package]
 name = "BackendSrv"
-version = "3.0.14"
+version = "3.0.16"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
@@ -13,7 +13,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-UserApi = {path = "../UserApi", features = ["swagger"]}
+UserApi = {path = "../UserApi"}
 Common = {path = "../Common", features = ["docker", "db_mssql"]}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}

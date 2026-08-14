@@ -16,12 +16,6 @@
 use std::collections::HashMap;
 use std::env;
 
-macro_rules! p {
-    ($($tokens:tt)*) => {
-        println!("cargo::warning={}", format!($($tokens)*))
-    };
-}
-
 fn main() {
     let feature_enabled_docker_result = env::var("EZFBACKEND_DOCKERIZED");
     let feature_enabled_docker = match feature_enabled_docker_result {
@@ -29,24 +23,7 @@ fn main() {
         Err(_) => false,
     };
 
-    let feature_enabled_login_required_result = env::var("EZFBACKEND_LOGIN_REQUIRED");
-    let feature_enabled_login_required = match feature_enabled_login_required_result {
-        Ok(feature) => 1 == feature.parse::<i32>().unwrap(),
-        Err(_) => true,
-    };
-
-    #[cfg(feature = "login_required")]
-    p!("** [1] User API library with secure login for test or productive use was built");
-    #[cfg(feature = "no_login_required")]
-    p!("** [1] User API library without secure login for development purposes was built");
-
     let mut vars: HashMap<String, String> = HashMap::new();
-
-    if feature_enabled_login_required {
-        vars.insert("LOGIN_PLACEHOLDER".to_string(), "\"login_required\"".to_string());
-    } else {
-        vars.insert("LOGIN_PLACEHOLDER".to_string(), "\"no_login_required\"".to_string());
-    }
 
     if feature_enabled_docker {
         vars.insert("DOCKER_PLACEHOLDER".to_string(), "\"docker\"".to_string());

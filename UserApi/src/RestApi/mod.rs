@@ -36,7 +36,6 @@ pub mod SnvLoad;
 
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-#[cfg(feature = "login_required")]
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -48,7 +47,6 @@ pub struct LogFromUx {
     pub message: Option<String>,
 }
 
-#[cfg(feature = "login_required")]
 #[allow(non_snake_case)]
 pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
     Common::Logging::Logger::Log::Dump(

@@ -3,6 +3,9 @@
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
 
+#TODO adapt SWAGGER_UI
+SWAGGER_UI=${EZFBACKEND_SWAGGERUI}
+
 session="EZF"
 
 case "$1" in
@@ -24,8 +27,19 @@ case "$1" in
 	# return to Service window
 	tmux select-window -t $session:0
 
-	# start the etl software
-	tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
+	# start the backend software
+	case $SWAGGER_UI in
+	'1')
+		tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start -s" C-m
+	;;
+	'0')
+		tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
+	;;
+	*)
+		tmux send-keys $BASE_DIR"/BACKEND_LAUNCHER start" C-m
+	;;
+	esac
+
 	tmux select-pane -t 0
 
 	# Finished setup, attach to the tmux session!

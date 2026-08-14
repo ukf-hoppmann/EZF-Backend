@@ -4,7 +4,7 @@
 
 `EZF-Backend` ist ein modulares Rust-Backend für Patienten-, Prozess-, Formular- und View-Daten. Es kombiniert eine Rocket-REST-API, OIDC-Login über Keycloak, eine optionale Identitätsableitung aus einem von Keycloak vermittelten LDAP-/ADFS-Boundary-Token, serverseitige Sessions, Keycloak-UMA-Autorisierung, administrative Import-/Export-Kommandos sowie dynamisch geladene Domain- und Datenbank-Plugins.
 
-Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Version **3.0.14** und Rust-Edition **2024**.
+Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Version **3.0.16** und Rust-Edition **2024**.
 
 > [!CAUTION]
 > **Das hochgeladene Archiv darf nicht unverändert deployed werden.** Es enthält umgebungsspezifische Konfigurationen, eine erzeugte Rocket-Secret-Datei, Datenbankkonfigurationen, Hilfsdateien für Registry-Zugriffe, Logdateien und Git-Metadaten. Alle Zugangsdaten, die jemals im Archiv oder in dessen Historie gespeichert waren, müssen als offengelegt behandelt werden: widerrufen beziehungsweise rotieren, aus Repository und Image-Build-Kontext entfernen und über einen geschützten Laufzeit-Secret-Mechanismus bereitstellen.
@@ -52,7 +52,7 @@ Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Vers
 
 | Eigenschaft                          | Aktueller Wert                                   |
 | ------------------------------------ | ------------------------------------------------ |
-| Workspace-Version                    | `3.0.14`                                         |
+| Workspace-Version                    | `3.0.16`                                         |
 | Rust-Edition                         | `2024`                                           |
 | Ausführbares Crate                   | `BackendSrv`                                     |
 | HTTP-Framework                       | Rocket `0.5.1`                                   |
@@ -157,9 +157,6 @@ flowchart LR
 | `odbc-rs`                                                             | eingebetteter ODBC-Wrapper                                                                                             |
 
 Alle fünf Plugin-Crates sind Workspace-Mitglieder. Die Laufzeitaktivierung wird davon getrennt über die gestagten Bibliotheken und die `function_modules`-Einträge der ausgewählten Konfiguration gesteuert. `VariantFilter` ist in `config_dev.json`, `config_prod.json` und `config_test.json` gemappt, nicht jedoch in `config.json`, `config_dev_swagger.json` oder der eingecheckten `deployment/config.json`.
-
-> [!NOTE]
-> `VariantFilter` deklariert derzeit Paketversion `3.0.13`, während Workspace und übrige Plugin-Pakete bei `3.0.14` liegen. Vor dem nächsten gemeinsamen Release sollte die Version angeglichen werden.
 
 ### Ablauf einer Domain-Anfrage
 

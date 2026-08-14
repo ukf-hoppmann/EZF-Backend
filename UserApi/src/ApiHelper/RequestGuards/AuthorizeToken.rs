@@ -46,7 +46,6 @@ use Infrastructure::MainSetup::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
-#[cfg(feature = "login_required")]
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
 use crate::ApiHelper::{
@@ -350,7 +349,6 @@ async fn check_permission_with_keycloak(
     Ok(false)
 }
 
-#[cfg(feature = "login_required")]
 impl<'r> OpenApiFromRequest<'r> for AuthorizeToken<'r> {
     fn from_request_input(
         _gen: &mut rocket_okapi::r#gen::OpenApiGenerator,

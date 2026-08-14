@@ -26,8 +26,16 @@ case "$1" in
       echo "#########################################################################"
       echo " Starting backend"
       echo "#########################################################################"
-
-      ${BASE_DIR}/02-ezf-backend.sh server&
+      
+      case "$2" in
+        '-s')
+          ${BASE_DIR}/02-ezf-backend.sh raw -s&
+        ;;
+        *)
+          ${BASE_DIR}/02-ezf-backend.sh server&
+        ;;
+      esac
+      
 		  _pid=$!
 
 	    echo "$_pid" > $PID_FILE

@@ -9,7 +9,7 @@
 | Property                           | Value                                  |
 | ---------------------------------- | -------------------------------------- |
 | Cargo package                      | `VariantFilter`                        |
-| Package version                    | `3.0.14`                               |
+| Package version                    | `3.0.16`                               |
 | Plugin kind                        | domain plugin with an in-process cache |
 | Library types                      | Rust `rlib` and `cdylib`               |
 | Runtime name                       | `VariantFilter`                        |
