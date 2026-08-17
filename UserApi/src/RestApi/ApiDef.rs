@@ -1,91 +1,125 @@
-/// API definition module for the EZF Backend REST API.
+//! REST API route definitions for authentication, authorization, redirects, and core patient-related endpoints.
+//!
+//! This module contains:
+//! - OIDC login/redirect flow helpers and routes
+//! - token-guarded API endpoints
+//! - test redirect helpers for UI/API probing
+//! - logging and persistence endpoints
+
+/// OpenID Connect configuration injected as Rocket state.
 ///
-/// This module defines all REST API endpoints for the EZF (Electronic Health Record) system,
-/// including authentication, patient management, process handling, and form operations.
+/// Contains provider and client metadata required to build authorization URLs
+/// and complete the authorization code exchange.
+
+/// Query parameters accepted by the OIDC redirect callback endpoint.
 ///
-/// # Features
+/// Includes both success parameters (`code`, `state`) and provider error
+/// parameters (`error`, `error_description`).
+
+/// Name of the private cookie used to persist OAuth/OIDC `state` between
+/// login initiation and redirect callback validation.
+
+/// Generates a cryptographically secure, URL-safe OAuth state token.
 ///
-/// The module supports two authentication modes via feature flags:
-/// - `login_required`: Endpoints require Keycloak OIDC authentication
-/// - `no_login_required`: Endpoints are publicly accessible with a system user
+/// Returns:
+/// - `Ok(String)` with a base64url-no-padding encoded random value
+/// - `Err(NetworkResponse)` if OS randomness is unavailable
+
+/// Compares two strings in constant time (for equal-length inputs).
 ///
-/// # OIDC Configuration
+/// Intended to mitigate timing side-channel leakage during sensitive
+/// comparisons such as OAuth state validation.
+
+/// Removes the `Test` suffix from a function name when present.
 ///
-/// The [`OidcConfig`] struct holds Keycloak configuration parameters including base URL,
-/// realm, client credentials, and redirect URI for OpenID Connect flow.
+/// Used to map test endpoints back to their corresponding API endpoint names.
+
+/// Builds a redirect to a UI/API test target using the current function name
+/// and optional encoded query test payload.
 ///
-/// # Authentication Flow
+/// The function name is normalized by removing a trailing `Test` suffix.
+
+/// Defines a token-protected test redirect GET endpoint.
 ///
-/// 1. User initiates login via `/login` endpoint
-/// 2. Redirected to Keycloak authorization endpoint
-/// 3. User grants consent and is redirected to `/redirect` with authorization code
-/// 4. Backend exchanges code for tokens via Keycloak token endpoint
-/// 5. Session cookie is created and user is redirected to the application
+/// Generated endpoint behavior:
+/// - validates authorization token
+/// - redirects to corresponding non-test route with encoded query payload
+
+/// Catch-all OPTIONS handler for CORS preflight requests.
+
+/// Returns the backend version string.
+
+/// Returns the login URL as JSON.
 ///
-/// # Endpoint Categories
+/// This endpoint is excluded from OpenAPI generation.
+
+/// Returns the logout URL as JSON for an authenticated user.
+
+/// Logs out the current authenticated user and invalidates auth cookies/session.
 ///
-/// ## Authentication Endpoints
-/// - `GET /login` - Initiates OIDC login flow
-/// - `GET /redirect` - Handles Keycloak redirect with authorization code
-/// - `GET /logout` - Logs out user and clears session
-/// - `GET /getLoginUrl` - Retrieves login URL
-/// - `GET /getLogoutUrl` - Retrieves logout URL
-/// - `GET /version` - Returns backend version
+/// Emits an audit log entry on successful logout.
+
+/// Redirect endpoint for logout completion.
 ///
-/// ## Data Query Endpoints
-/// - `GET /getTableRowCount` - Gets row count for a table
-/// - `GET /getPatientList` - Retrieves list of patients
-/// - `GET /getProcessListById` - Gets processes by ID
-/// - `GET /getProcessById` - Gets specific process details
-/// - `GET /getFormById` - Retrieves form by ID
-/// - `GET /getRecursiveFormById` - Gets nested forms
-/// - `GET /getFieldExtension` - Gets field extension data
-/// - `GET /getViewByProcessId` - Gets process views
+/// Redirect target is taken from application configuration.
+
+/// Starts the OIDC login flow.
 ///
-/// ## Data Persistence Endpoints
-/// - `POST /persistLogFromUi` - Logs UI events
-/// - `POST /persistProcessTemplate` - Saves process templates
-/// - `POST /persistProcessForm` - Saves process forms
-/// - `POST /persistRecursiveProcessForm` - Saves nested process forms
-/// - `POST /persistPatient` - Saves patient data
+/// Behavior:
+/// - generates and stores a short-lived private state cookie
+/// - constructs provider authorization URL with required query params
+/// - optionally appends preferred identity provider hint
+/// - redirects client to provider login page
+
+/// OIDC redirect/callback endpoint.
 ///
-/// ## Test Endpoints
-/// Test variants (suffixed with "Test") redirect to their corresponding production endpoints
-/// with test parameters passed via query string.
+/// Validates provider response and state cookie, exchanges authorization code
+/// for tokens, creates local authentication cookie, and redirects to the
+/// configured post-login target.
 ///
-/// # Authorization
+/// Returns an error for:
+/// - provider-reported authorization failures
+/// - missing/invalid state or code
+/// - token exchange/authentication failures
+
+/// Returns whether the current request is authenticated.
 ///
-/// - Protected endpoints validate OIDC tokens via [`AuthorizeToken`] guard
-/// - Permission checks are performed on sensitive endpoints like form operations
-/// - Authorized actions are logged with user information
+/// Responds with `true` if a valid authenticated token exists and contains
+/// a non-empty user id; otherwise returns `Unauthorized`.
+
+/// Test endpoint: redirects to `getTableRowCount` with encoded query parameters.
 ///
-/// # Error Handling
+/// Query format:
+/// `table={tablename}[&filter=<base64 encoded filter JSON>]`
+
+/// Returns row count for a table, optionally filtered by query.
+
+/// Test endpoint: redirects to `getPatientList` with encoded query parameters.
 ///
-/// All endpoints return [`NetworkResponse`] errors for authentication failures,
-/// validation errors, or data access issues.
+/// Query format:
+/// `table={tablename}[&filter=<base64 encoded filter JSON>]`
+
+/// Returns a patient list, optionally filtered by query input.
+
+/// Persists a UI log message for an authenticated user.
+///
+/// The stored message is prefixed with user identity metadata for auditing.
+
+/// Persists patient data for an authenticated user.
+///
+/// Returns optional domain error payload details on validation/business failures.
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 use crate::ApiHelper::RequestGuards::AuthError;
 use crate::{
     ApiHelper::{
-        EntityWrapper::{
-            WrapupPatient::WrapupPatient,
-            WrapupProcess::WrapupProcess,
-            WrapupRecursiveProcess::WrapupRecursiveProcess,
-        },
+        EntityWrapper::{ WrapupPatient::WrapupPatient },
         RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
     },
     RestApi::{ LogFromUx, handlers, query::QuerySearch },
 };
 use crate::RestApi::auth::authenticated_user_id;
-use Entities::Data::{
-    Error::ErrorData,
-    FieldExtensions::FieldExtensions,
-    FormCore::Form,
-    PatientCore::PatientCore,
-    ProcessCore::Process,
-    ViewByProcessCore::ViewByPatient,
-};
+use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
 use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::{ get, options, post, serde::json::Json };
 use base64::Engine;
@@ -393,7 +427,7 @@ test_redirect_route!(
 );
 
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
@@ -403,124 +437,47 @@ pub fn getPatientList(
     handlers::get_patient_list(&user_id, query)
 }
 
-test_redirect_route!(
-    getProcessListByIdTest,
-    "/getProcessListByIdTest?<query..>",
-    "Query: template=(true/false)[&pid={None/patientId}]"
-);
+// test_redirect_route!(
+//     getProcessListByIdTest,
+//     "/getProcessListByIdTest?<query..>",
+//     "Query: template=(true/false)[&pid={None/patientId}]"
+// );
 
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getProcessListById?<query..>")]
-pub fn getProcessListById(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_process_list_by_id(&user_id, query)
-}
+// test_redirect_route!(
+//     getProcessByIdTest,
+//     "/getProcessByIdTest?<query..>",
+//     "Query: template=(true/false)&pid={processId/processValueId}"
+// );
 
-test_redirect_route!(
-    getProcessByIdTest,
-    "/getProcessByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}"
-);
+// test_redirect_route!(
+//     getFormByIdTest,
+//     "/getFormByIdTest?<query..>",
+//     "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
+// );
 
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getProcessById?<query..>")]
-pub fn getProcessById(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_process_by_id(&user_id, query)
-}
+// test_redirect_route!(
+//     getRecursiveFormByIdTest,
+//     "/getRecursiveFormByIdTest?<query..>",
+//     "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+// );
 
-test_redirect_route!(
-    getFormByIdTest,
-    "/getFormByIdTest?<query..>",
-    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
-);
+// test_redirect_route!(
+//     getFieldExtensionTest,
+//     "/getFieldExtensionTest?<query..>",
+//     "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+// );
 
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getFormById?<query..>")]
-pub fn getFormById(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_form_by_id(&user_id, query)
-}
+// test_redirect_route!(
+//     getViewByProcessIdRowCountTest,
+//     "/getViewByProcessIdRowCountTest?<query..>",
+//     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+// );
 
-test_redirect_route!(
-    getRecursiveFormByIdTest,
-    "/getRecursiveFormByIdTest?<query..>",
-    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-);
-
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getRecursiveFormById?<query..>")]
-pub fn getRecursiveFormById(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_recursive_form_by_id(&user_id, query)
-}
-
-test_redirect_route!(
-    getFieldExtensionTest,
-    "/getFieldExtensionTest?<query..>",
-    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-);
-
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getFieldExtension?<query..>")]
-pub fn getFieldExtension(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_field_extension(&user_id, query)
-}
-
-test_redirect_route!(
-    getViewByProcessIdRowCountTest,
-    "/getViewByProcessIdRowCountTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getViewByProcessIdRowCount?<query..>")]
-pub fn getViewByProcessIdRowCount(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_view_by_process_id_row_count(&user_id, query)
-}
-
-test_redirect_route!(
-    getViewByProcessIdTest,
-    "/getViewByProcessIdTest?<query..>",
-    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-);
-
-#[function_name::named]
-#[openapi(skip = true)]
-#[get("/getViewByProcessId?<query..>")]
-pub fn getViewByProcessId(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    query: Option<String>
-) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_view_by_process_id(&user_id, query)
-}
+// test_redirect_route!(
+//     getViewByProcessIdTest,
+//     "/getViewByProcessIdTest?<query..>",
+//     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+// );
 
 #[function_name::named]
 #[openapi]
@@ -539,39 +496,6 @@ pub fn persistLogFromUi(
         authorized.user.family_name
     );
     handlers::persist_log_from_ui(message, Some(user_prefix))
-}
-
-#[function_name::named]
-#[openapi]
-#[post("/persistProcessTemplate", format = "json", data = "<template>")]
-pub fn persistProcessTemplate(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    template: Json<serde_json::Value>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::persist_process_template(&user_id, template)
-}
-
-#[function_name::named]
-#[openapi]
-#[post("/persistProcessForm", format = "json", data = "<process>")]
-pub fn persistProcessForm(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    process: Json<WrapupProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::persist_process_form(&user_id, process)
-}
-
-#[function_name::named]
-#[openapi]
-#[post("/persistRecursiveProcessForm", format = "json", data = "<process>")]
-pub fn persistRecursiveProcessForm(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    process: Json<WrapupRecursiveProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::persist_recursive_process_form(&user_id, process)
 }
 
 #[function_name::named]

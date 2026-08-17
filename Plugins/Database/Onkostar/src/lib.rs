@@ -60,6 +60,7 @@ use UseCases::{
         IResponse::IResponse,
     },
     Operation::KindOfOperation,
+    Plugin::ApiContract::{ PluginKind, PluginManifest },
     Protocol::Builder::Protocol,
 };
 
@@ -175,10 +176,28 @@ impl IPlugin for Onkostar {
         KindOfDatabase::OnkoStar.to_string()
     }
 
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest::new(self.name(), env!("CARGO_PKG_VERSION"), PluginKind::DataSource)
+    }
+
     /*
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
+        if self.loaded {
+            return true;
+        }
+
+        if prepareStartup().is_err() {
+            Common::Logging::Logger::Log::Dump(
+                "Internal {} -> plugin-local startup preparation failed",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&"Onkostar::on_load"]
+            );
+            return false;
+        }
+
         let mut result = true;
         if !self.loaded {
             let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
@@ -324,7 +343,6 @@ impl Onkostar {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    let _ = prepareStartup();
     Box::new(Onkostar::new())
 }
 

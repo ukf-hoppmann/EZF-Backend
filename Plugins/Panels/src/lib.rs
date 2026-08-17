@@ -27,6 +27,7 @@ use UseCases::{
         IPlugin::IPlugin,
         IResponse::IResponse,
     },
+    Plugin::ApiContract::{ PluginKind, PluginManifest },
     Protocol::Builder::Protocol,
 };
 
@@ -101,11 +102,15 @@ impl IPlugin for Panels {
         "Panels".to_string()
     }
 
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest::new(self.name(), env!("CARGO_PKG_VERSION"), PluginKind::Domain)
+    }
+
     /*
      * This function is called when the plugin is loaded
      */
     fn on_load(&mut self) -> bool {
-        self.loaded = true;
+        self.loaded = prepareStartup().is_ok();
         self.loaded
     }
 
@@ -198,7 +203,6 @@ impl Panels {
  * This function creates a new instance of the plugin
  */
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    let _ = prepareStartup();
     Box::new(Panels::new())
 }
 

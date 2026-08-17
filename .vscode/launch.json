@@ -86,10 +86,11 @@
         }
       },
       "args": [
-        "-u",
-        "-d",
-        "-i",
-        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases/"
+        "-s"
+        // "-u",
+        // "-d",
+        // "-i",
+        // "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases/"
       ],
       "cwd": "${workspaceFolder}"
     }

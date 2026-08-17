@@ -1,5 +1,71 @@
-//! Operational helper functions for CLI actions.
+//! Utility functions for system-user provisioning, import/export workflows, and database connectivity checks.
+//!
+//! Responsibilities include:
+//! - Creating a deterministic system user from configuration.
+//! - Exporting data using loaded plugins.
+//! - Importing one or many JSON files (or templates) with structured error handling.
+//! - Verifying database connectivity using plugin configuration.
+//! - Emitting consistent log messages for operational visibility.
 
+/// Creates (or ensures) the configured system user exists in the target system.
+///
+/// The user name is derived from `main_config.systemuser` using `<first>_<last>` semantics,
+/// with a fallback to `Common::User::SYSSUSER` and finally `("test", "generator")` if parsing fails.
+///
+/// Returns the resolved username on success, or a human-readable error string on failure.
+
+/// Exports data for `username` to the path provided by CLI arguments.
+///
+/// Validates that an export path is present, attempts to load plugins, then delegates to
+/// the exporter API call. On exporter failure, returns a normalized `ErrorData` including
+/// a UTC timestamp and optional details.
+
+/// Imports data for `username` based on CLI arguments.
+///
+/// Supports:
+/// - Directory mode (`--dir`): imports all `*.json` files sorted lexicographically.
+/// - List mode: imports comma-separated file paths.
+///
+/// Logs per-file success/failure and stops at the first import error.
+
+/// Tests connectivity to the configured database plugin.
+///
+/// Reads the plugin configuration file, derives the plugin directory from the config path,
+/// and invokes the shared database connectivity test.
+///
+/// Returns `true` if the connection test succeeds; otherwise logs the failure and returns `false`.
+
+/// Builds the list of files to import from CLI arguments.
+///
+/// In directory mode, expands `*.json` files via globbing.
+/// Otherwise, parses comma-separated paths from the provided import argument.
+///
+/// Returns a normalized list of file paths or a structured `ErrorData`.
+
+/// Collects all JSON files in the given directory path using a glob pattern.
+///
+/// Returns sorted file paths on success.
+/// Returns `ErrorData` when the glob pattern is invalid or directory entries cannot be read.
+
+/// Imports a single JSON file for `username`.
+///
+/// Steps:
+/// 1. Read file content.
+/// 2. Parse JSON payload.
+/// 3. Load plugins.
+/// 4. Delegate to importer API.
+///
+/// Returns `Ok(())` on success, or `ErrorData` with contextual message/details on failure.
+
+/// Logs the result of an import attempt in a consistent format.
+///
+/// - In template mode, logs without numeric prefix.
+/// - In regular file mode, includes an aligned index prefix.
+/// - Uses `Info` level for success and `Error` level for failures.
+
+/// Creates a standardized `ErrorData` from a user-facing message and optional details.
+
+/// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
 use Common::{
     Database::testConnection,
@@ -8,6 +74,7 @@ use Common::{
 };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
+use UseCases::Plugin::Factory;
 use UserApi::ApiHelper::ApiCalls::{ processExporter, processImporter, processSystemtUser };
 use glob::glob;
 use std::path::Path;
@@ -31,7 +98,9 @@ pub(crate) fn create_system_user() -> Result<String, String> {
         ::to_string(&user)
         .map_err(|error| format!("Failed to serialize system user: {error}"))?;
 
-    processSystemtUser(&username, &user_as_json).map_err(|error| error.userMessage)?;
+    processSystemtUser(&username, &user_as_json, &main_config.systemuser).map_err(
+        |error| error.userMessage
+    )?;
     Ok(username)
 }
 
@@ -44,6 +113,18 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
             )
         );
     };
+
+    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let _ = Factory::load_plugins(&plugin_path)
+        .map_err(|error| {
+            Common::Logging::Logger::Log::Dump(
+                "Failed to load plugins from '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&plugin_path, &error.to_string()]
+            );
+        })
+        .unwrap_or(0);
 
     processExporter(username, path, args.template).map(|error| {
         make_error(
@@ -170,6 +251,18 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
                 Some(&error.to_string())
             )
         })?;
+
+    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let _ = Factory::load_plugins(&plugin_path)
+        .map_err(|error| {
+            Common::Logging::Logger::Log::Dump(
+                "Failed to load plugins from '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&plugin_path, &error.to_string()]
+            );
+        })
+        .unwrap_or(0);
 
     match processImporter(username, &value, template) {
         Some(error) => Err(error),

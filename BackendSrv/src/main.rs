@@ -1,16 +1,88 @@
-//! Main entry point for the EZF backend service.
+//! Entry point for the backend service CLI.
 //!
-//! Exit codes:
-//! * 0 - success
-//! * 1 - system user creation/update failed
-//! * 2 - import failed
-//! * 3 - export failed
-//! * 4 - database connection test failed
-//! * 5 - startup preparation failed
-//! * 6 - API startup failed
-//! * 7 - CLI authorization failed
-//! * 8 - invalid CLI argument combination
+//! This module:
+//! - Parses and validates command-line arguments.
+//! - Performs optional CLI authorization for operational commands.
+//! - Prepares runtime startup dependencies.
+//! - Resolves the effective system user (optionally creating/updating it).
+//! - Executes import/export/database test operations.
+//! - Starts the API server when requested.
+//!
+//! The process exits with explicit numeric exit codes to allow external tooling
+//! to distinguish failure categories.
 
+/// Successful execution.
+////
+/// Returned when all requested operations complete without errors.
+////
+/// Value: `0`.
+
+/// System user creation or resolution failed.
+///
+/// Value: `1`.
+
+/// Import operation failed.
+///
+/// Value: `2`.
+
+/// Export operation failed.
+///
+/// Value: `3`.
+
+/// Database connectivity test failed.
+///
+/// Value: `4`.
+
+/// Application startup preparation failed.
+///
+/// Value: `5`.
+
+/// API startup or API thread execution failed.
+///
+/// Value: `6`.
+
+/// CLI authorization failed for an operational command.
+///
+/// Value: `7`.
+
+/// CLI argument validation failed.
+///
+/// Value: `8`.
+
+/// Program entrypoint.
+///
+/// Parses CLI arguments, delegates execution to [`run`], and terminates the
+/// process with the returned exit code.
+
+/// Executes the CLI workflow and returns a process exit code.
+///
+/// Execution order:
+/// 1. Validate arguments.
+/// 2. Authorize CLI usage for operational commands.
+/// 3. Run startup preparation.
+/// 4. Resolve effective user.
+/// 5. Perform import/export/db-test operations.
+/// 6. Start API if requested.
+///
+/// Returns a specific exit code for each failure category.
+
+/// Resolves the effective username used by operations.
+///
+/// If `--sysuser` is set, attempts to create/update the system user and returns
+/// that username. Otherwise, returns the configured default system user.
+///
+/// Returns an error message when system user creation fails.
+
+/// Starts the API server thread and waits for completion.
+///
+/// Returns:
+/// - `EXIT_SUCCESS` if the API thread exits normally.
+/// - `EXIT_API_START_FAILED` if startup fails or the API thread panics.
+
+/// Prints a user-facing error message and optional detailed diagnostics.
+///
+/// The primary message is always printed. If a non-empty detailed message is
+/// present, it is printed on a separate line.
 use clap::Parser;
 use Infrastructure::MainSetup::{ prepareStartup, MainConfigFactory };
 use UserApi::ApiHelper::ApiStartUp;

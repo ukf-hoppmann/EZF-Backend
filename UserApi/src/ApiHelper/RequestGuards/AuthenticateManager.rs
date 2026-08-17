@@ -1,38 +1,61 @@
-/// Authentication manager for handling OpenID Connect (OIDC) authentication flows with support for both
-/// Keycloak and LDAP boundary verification. This module manages JWT token validation, session creation,
-/// token refresh, and user authentication lifecycle.
-///
-/// # Overview
-/// The `AuthenticateManager` handles:
-/// - JWT token verification using Keycloak and LDAP-boundary OIDC providers
-/// - Session creation and management with server-side token storage
-/// - Token refresh operations with group validation
-/// - User authentication with multiple identity sources (Keycloak, LDAP Boundary, Auto-fallback)
-/// - Cookie-based session management with configurable expiration
-///
-/// # Key Components
-/// - `LdapToken`: OIDC token response from LDAP boundary endpoint
-/// - `AuthenticateManager`: Core authentication manager with token verification and session handling
-/// - `StoredToken`: Server-side session token storage with associated metadata
-/// - `RefreshTokenContext`: Context for token refresh operations
-/// - `AuthenticateTokenFactory`: Thread-safe singleton factory for public API operations
-///
-/// # Features
-/// - **Multi-Source Authentication**: Support for Keycloak, LDAP Boundary, and auto-fallback modes
-/// - **Token Verification**: OIDC-compliant JWT validation with configurable audiences
-/// - **Session Management**: Server-side session tracking with automatic expiration and purging
-/// - **Token Refresh**: Automatic refresh token handling with group re-validation
-/// - **User Extraction**: Claims-based user object creation with configurable field mapping
-/// - **Group Validation**: User group membership validation against configured allowed groups
-/// - **Thread-Safe**: Global singleton with mutex-protected access for concurrent requests
-///
-/// # Configuration
-/// All configuration is driven through environment variables and `MainConfigFactory`:
-/// - OIDC/Keycloak discovery endpoints
-/// - User attributes mapping (ID, username, name fields)
-/// - Group claim path and allowed group list
-/// - Token audiences and lifetimes
-/// - Cookie security settings (domain, secure flag, http-only, expiration)
+//! Authentication and session management for OIDC-based identity flows.
+//!
+//! This module provides:
+//! - Verification of tokens issued by **Keycloak** and/or an **LDAP boundary** OIDC provider.
+//! - Creation and storage of server-side session state keyed by a secure random session token.
+//! - User extraction helpers (`sid`, identifier, first/last name, group membership checks).
+//! - Cookie creation and logout handling for `SID_TOKEN`.
+//! - Access-token refresh with per-session async locking to prevent concurrent refresh races.
+//!
+//! ## Identity modes
+//!
+//! Behavior is controlled by [`IdentitySource`] from configuration:
+//! - `Keycloak`: validate identity directly against Keycloak.
+//! - `LdapBoundary`: exchange Keycloak access token for LDAP boundary token, then validate that token.
+//! - `Auto`: prefer LDAP boundary, then fall back to direct Keycloak identity if needed.
+//!
+//! ## Audience configuration
+//!
+//! Token audience values are resolved from environment with fallback defaults:
+//! - ID token audience: `OIDC_ID_TOKEN_AUDIENCE`, `KEYCLOAK_ID_TOKEN_AUDIENCE`, `AUTH_ID_TOKEN_AUDIENCE`.
+//! - Access token audience: `OIDC_ACCESS_TOKEN_AUDIENCE`, `KEYCLOAK_ACCESS_TOKEN_AUDIENCE`, `AUTH_ACCESS_TOKEN_AUDIENCE`.
+//!
+//! ## Session model
+//!
+//! Each authenticated session stores:
+//! - identity token (`id_token`) and its resource/audience,
+//! - identity source used,
+//! - latest Keycloak access token,
+//! - optional refresh token and expiry metadata,
+//! - absolute session expiry (`session_expires_at`).
+//!
+//! Expired sessions are purged opportunistically on token operations.
+//!
+//! ## Group authorization
+//!
+//! Group validation uses configured claim keys (`oiusergroupkeys`), supports array/string claim forms,
+//! normalizes values (trim + lowercase + leading `/` removal), and requires at least one allowed group match.
+//!
+//! ## Refresh behavior
+//!
+//! Refresh is attempted when access token expiry is near (`REFRESH_SKEW_SECONDS`), with:
+//! - per-session `tokio::Mutex` guard to serialize refresh requests,
+//! - refresh-token expiry checks,
+//! - post-refresh validation of Keycloak access token and user-group membership,
+//! - fallback from LDAP refresh to Keycloak refresh in `Auto` mode.
+//!
+//! On unrecoverable refresh/token-validation failures, the session token is removed.
+//!
+//! ## Public factory surface
+//!
+//! [`AuthenticateTokenFactory`] exposes singleton-backed helpers to:
+//! - authenticate and create cookie/session,
+//! - refresh session tokens,
+//! - read/remove/logout session state,
+//! - validate identity/access tokens,
+//! - derive user metadata and group information.
+//!
+//! The singleton uses poisoning-tolerant lock recovery (`into_inner`) to preserve service availability.
 use base64::Engine;
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
@@ -442,17 +465,17 @@ impl AuthenticateManager {
         firstname: &mut String,
         lastname: &mut String
     ) -> Result<Cookie<'static>, NetworkResponse> {
-        let mainConfig = MainConfigFactory::get_config();
+        let main_config = MainConfigFactory::get_config();
 
         let keycloak_token_data = self
-            .keycloak_access_token_data(kc_token, &mainConfig.oiclientid)
+            .keycloak_access_token_data(kc_token, &main_config.oiclientid)
             .ok_or_else(|| {
                 NetworkResponse::Unauthorized(
                     "Keycloak access token validation has failed".to_string()
                 )
             })?;
 
-        if !self.HasValidUserGroup(&keycloak_token_data, &mainConfig.oiusergroupkeys) {
+        if !self.HasValidUserGroup(&keycloak_token_data, &main_config.oiusergroupkeys) {
             let err_msg = "No valid user group found".to_string();
             Common::Logging::Logger::Log::Dump(
                 "Authentication error: {}",
@@ -477,7 +500,7 @@ impl AuthenticateManager {
             }
         };
 
-        let userAsJson = self.CreateUserObject(user_token_data, &mainConfig.oiuserkeys);
+        let userAsJson = self.CreateUserObject(user_token_data, &main_config.oiuserkeys);
         if userAsJson.is_empty() {
             return Err(
                 NetworkResponse::Unauthorized(
@@ -485,11 +508,11 @@ impl AuthenticateManager {
                 )
             );
         }
-        let userident = self.CreateIdentifier(user_token_data, &mainConfig.oiuserkeys);
+        let userident = self.CreateIdentifier(user_token_data, &main_config.oiuserkeys);
 
         let (given_name, family_name) = self.CreateUserFirstLastName(
             user_token_data,
-            &mainConfig.oiuserkeys
+            &main_config.oiuserkeys
         );
         *firstname = given_name;
         *lastname = family_name;
@@ -497,7 +520,8 @@ impl AuthenticateManager {
         let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
             &userident,
             &userAsJson,
-            false
+            false,
+            main_config.systemuser.as_str()
         );
 
         if let Err(err) = persistingResult {
@@ -519,7 +543,7 @@ impl AuthenticateManager {
             refresh_token: kc_refresh_token.map(|token| token.to_string()),
             access_token_expires_at: expires_at_from_now(kc_access_token_expires_in),
             refresh_token_expires_at: expires_at_from_now(kc_refresh_token_expires_in),
-            session_expires_at: Utc::now().timestamp() + mainConfig.cookieExpireSeconds,
+            session_expires_at: Utc::now().timestamp() + main_config.cookieExpireSeconds,
         };
 
         if !self.addToken(&session_token, stored_token) {
@@ -535,18 +559,18 @@ impl AuthenticateManager {
             &[&format!("\x1b[31m{}\x1b[0m", userident)]
         );
 
-        let expire = Utc::now() + Duration::seconds(mainConfig.cookieExpireSeconds);
+        let expire = Utc::now() + Duration::seconds(main_config.cookieExpireSeconds);
         let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
         let mut cookie = rocket::http::Cookie
             ::build(rocket::http::Cookie::new(SID_TOKEN, session_token))
             .path("/")
             .same_site(SameSite::Lax)
-            .secure(mainConfig.secureCookie)
-            .http_only(mainConfig.httpOnlyCookie)
+            .secure(main_config.secureCookie)
+            .http_only(main_config.httpOnlyCookie)
             .expires(d_offset);
 
         if
-            let Some(domain) = mainConfig.domain
+            let Some(domain) = main_config.domain
                 .as_deref()
                 .map(str::trim)
                 .filter(|domain| !domain.is_empty() && !domain.eq_ignore_ascii_case("localhost"))

@@ -141,119 +141,119 @@ mod tests {
 
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getTableRowCount?query=table%3Dpatients",
+                uri: "/getTableRowCount?query=table%3Dpatients",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getPatientList?query=table%3Dpatients",
+                uri: "/getPatientList?query=table%3Dpatients",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getProcessListById?query=template%3Dfalse%26pid%3D123",
+                uri: "/getProcessListById?query=template%3Dfalse%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getProcessById?query=template%3Dfalse%26pid%3D123",
+                uri: "/getProcessById?query=template%3Dfalse%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getFormById?query=template%3Dfalse%26pid%3D123%26fid%3D456",
+                uri: "/getFormById?query=template%3Dfalse%26pid%3D123%26fid%3D456",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getRecursiveFormById?query=pid%3D123%26fid%3D456%26pfvid%3D789",
+                uri: "/getRecursiveFormById?query=pid%3D123%26fid%3D456%26pfvid%3D789",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getFieldExtension?query=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
+                uri: "/getFieldExtension?query=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getViewByProcessIdRowCount?query=table%3Dpatients%26pid%3D123",
+                uri: "/getViewByProcessIdRowCount?query=table%3Dpatients%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getViewByProcessId?query=table%3Dpatients%26pid%3D123",
+                uri: "/getViewByProcessId?query=table%3Dpatients%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getTableRowCountTest?testparams=table%3Dpatients",
+                uri: "/getTableRowCountTest?testparams=table%3Dpatients",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getPatientListTest?testparams=table%3Dpatients",
+                uri: "/getPatientListTest?testparams=table%3Dpatients",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getProcessListByIdTest?testparams=template%3Dfalse%26pid%3D123",
+                uri: "/getProcessListByIdTest?testparams=template%3Dfalse%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getProcessByIdTest?testparams=template%3Dfalse%26pid%3D123",
+                uri: "/getProcessByIdTest?testparams=template%3Dfalse%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getFormByIdTest?testparams=template%3Dfalse%26pid%3D123%26fid%3D456",
+                uri: "/getFormByIdTest?testparams=template%3Dfalse%26pid%3D123%26fid%3D456",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getRecursiveFormByIdTest?testparams=pid%3D123%26fid%3D456%26pfvid%3D789",
+                uri: "/getRecursiveFormByIdTest?testparams=pid%3D123%26fid%3D456%26pfvid%3D789",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getFieldExtensionTest?testparams=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
+                uri: "/getFieldExtensionTest?testparams=formid%3D1%26fieldid%3D2%26optionnames%3Dvalue",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getViewByProcessIdRowCountTest?testparams=table%3Dpatients%26pid%3D123",
+                uri: "/getViewByProcessIdRowCountTest?testparams=table%3Dpatients%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Get,
-                uri: "/ezfBackend/getViewByProcessIdTest?testparams=table%3Dpatients%26pid%3D123",
+                uri: "/getViewByProcessIdTest?testparams=table%3Dpatients%26pid%3D123",
                 body: None,
             },
             EndpointCase {
                 method: HttpMethod::Post,
-                uri: "/ezfBackend/persistLogFromUi",
+                uri: "/persistLogFromUi",
                 body: Some(
                     r#"{"logObject":null,"logLevel":"Info","element":null,"action":null,"message":"unit test"}"#
                 ),
             },
             EndpointCase {
                 method: HttpMethod::Post,
-                uri: "/ezfBackend/persistProcessTemplate",
+                uri: "/persistProcessTemplate",
                 body: Some(r#"{}"#),
             },
             EndpointCase {
                 method: HttpMethod::Post,
-                uri: "/ezfBackend/persistProcessForm",
+                uri: "/persistProcessForm",
                 body: Some(process_body),
             },
             EndpointCase {
                 method: HttpMethod::Post,
-                uri: "/ezfBackend/persistRecursiveProcessForm",
+                uri: "/persistRecursiveProcessForm",
                 body: Some(recursive_process_body),
             },
             EndpointCase {
                 method: HttpMethod::Post,
-                uri: "/ezfBackend/persistPatient",
+                uri: "/persistPatient",
                 body: Some(patient_body),
             }
         ]
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn public_login_url_endpoint_returns_backend_login_route() {
         let client = client();
-        let response = client.get("/ezfBackend/getLoginUrl").dispatch();
+        let response = client.get("/getLoginUrl").dispatch();
 
         assert_eq!(response.status(), Status::Ok);
         let body = response.into_string().unwrap_or_default();
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn version_endpoint_is_registered() {
         let client = client();
-        let response = client.get("/ezfBackend/version").dispatch();
+        let response = client.get("/version").dispatch();
 
         assert_ne!(response.status(), Status::NotFound);
     }
@@ -347,7 +347,7 @@ mod tests {
     fn cors_preflight_allows_configured_origin() {
         let client = client();
         let response = client
-            .options("/ezfBackend/getPatientList")
+            .options("/getPatientList")
             .header(Header::new("Origin", "https://localhost"))
             .dispatch();
 
@@ -363,7 +363,7 @@ mod tests {
     fn cors_preflight_rejects_unknown_origin() {
         let client = client();
         let response = client
-            .options("/ezfBackend/getPatientList")
+            .options("/getPatientList")
             .header(Header::new("Origin", "https://evil.example"))
             .dispatch();
 

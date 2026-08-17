@@ -34,47 +34,59 @@
 /// Applies middleware fairings to the Rocket instance, including CORS policy customization.
 use super::ApiFairings::ApiCors;
 use crate::RestApi::ApiDef::{ self, OidcConfig };
+use crate::RestApi::PluginApiContract::PluginRouteFactory;
+use UseCases::Plugin::ApiContract::PluginCatalog;
+use UseCases::Plugin::Factory;
 use rocket::{ routes, Build, Config, Rocket, Route };
-use rocket_okapi::openapi_get_routes;
+use rocket_okapi::okapi::openapi3::OpenApi;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
 
 pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
-    let routesVec = openapi_get_routes![
-        // regulary API functions
+    let mut endpoints = Vec::default();
+    let mut openApiRouteMap = HashMap::new();
+    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+
+    let standard_routes = rocket_okapi::openapi_get_routes![
+        // standard API function calls
         ApiDef::getLoginUrl,
-        // new API function calls
-        ApiDef::getTableRowCount,
-        ApiDef::getPatientList,
-        ApiDef::getProcessListById,
-        ApiDef::getProcessById,
-        ApiDef::getFormById,
-        ApiDef::getRecursiveFormById,
-        ApiDef::getFieldExtension,
-        ApiDef::getViewByProcessIdRowCount,
-        ApiDef::getViewByProcessId,
-        // new API function calls as test version for swagger ui
         ApiDef::getTableRowCountTest,
         ApiDef::getPatientListTest,
-        ApiDef::getProcessListByIdTest,
-        ApiDef::getProcessByIdTest,
-        ApiDef::getFormByIdTest,
-        ApiDef::getRecursiveFormByIdTest,
-        ApiDef::getFieldExtensionTest,
-        ApiDef::getViewByProcessIdRowCountTest,
-        ApiDef::getViewByProcessIdTest,
-        // persiting API functon calls
+        ApiDef::getTableRowCount,
+        ApiDef::getPatientList,
         ApiDef::persistLogFromUi,
-        ApiDef::persistProcessTemplate,
-        ApiDef::persistProcessForm,
-        ApiDef::persistRecursiveProcessForm,
         ApiDef::persistPatient
     ];
+    endpoints.extend(standard_routes);
 
-    let mut openApiRouteMap = HashMap::new();
-    openApiRouteMap.insert("/".to_string(), routesVec);
-    return openApiRouteMap;
+    let count = Factory::load_plugins(&plugin_path)
+        .map_err(|error| {
+            Common::Logging::Logger::Log::Dump(
+                "Failed to load plugins from '{}': {}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Error,
+                &[&plugin_path, &error.to_string()]
+            );
+        })
+        .unwrap_or(0);
+
+    if count > 0 {
+        let mut spec = OpenApi::default();
+        let plugins = Factory::plugin_catalog().plugins;
+        for (_, manifest) in plugins {
+            let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+            if PluginRouteFactory::extend_openapi(&mut spec, &catalog).is_ok() {
+                let domain_routes = PluginRouteFactory::routes(&catalog, "/").unwrap();
+                if !domain_routes.is_empty() {
+                    endpoints.extend(domain_routes);
+                }
+            }
+        }
+    }
+
+    openApiRouteMap.insert("/".to_string(), endpoints);
+    openApiRouteMap
 }
 
 pub fn prepareRocketConfig() -> Config {

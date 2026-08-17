@@ -1,72 +1,121 @@
-/// Imports the `IDomain` trait or struct from the `IDomain` module located in the parent (`super`) directory.
+/// Defines the core contract for a dynamically loadable plugin.
 ///
-/// This allows the current module to use the `IDomain` interface for defining domain-specific behavior or contracts.
+/// Implementors are expected to be thread-safe (`Send + Sync`) and have a `'static` lifetime,
+/// making them suitable for long-lived runtime/plugin-host integration.
+///
+/// # Lifecycle
+/// A plugin typically follows this lifecycle:
+/// 1. Construction by the host.
+/// 2. `on_load` initialization.
+/// 3. Request handling via `buildProtocol` and/or `handle_endpoint`.
+/// 4. `domainSetup` configuration updates when required.
+/// 5. `on_unload` cleanup before shutdown/unload.
+///
+/// # Notes
+/// - Default implementations are provided for selected methods.
+/// - Endpoint handling defaults to "not supported".
+/// - Protocol building is unimplemented by default and must be overridden when used.
+///
+/// Returns whether the plugin is currently loaded and operational.
+///
+/// Default: `false`.
+///
+/// Returns the plugin manifest describing metadata and optional API surface.
+///
+/// Default: a manifest without API information, based on `name()`.
+///
+/// Builds a protocol object for a function call with serialized parameters.
+///
+/// # Parameters
+/// - `function`: Logical function/action name to execute.
+/// - `params`: Serialized parameters payload.
+///
+/// # Panics
+/// The default implementation panics via `unimplemented!()`.
+/// Override this method if protocol-based invocation is supported.
+///
+/// Handles a typed endpoint request and returns a typed endpoint response.
+///
+/// # Errors
+/// Default implementation returns `PluginEndpointError::not_supported`
+/// for the requested endpoint id.
+///
+/// Returns the plugin's human-readable unique name/identifier.
+///
+/// Creates a boxed clone/copy of this plugin as a trait object.
+///
+/// Useful for host abstractions that need owned polymorphic plugin instances.
+///
+/// Called when the plugin is being loaded.
+///
+/// Return `true` on successful initialization, `false` otherwise.
+///
+/// Called when the plugin is being unloaded.
+///
+/// Return `true` on successful cleanup, `false` otherwise.
+///
+/// Returns mutable access to the plugin's domain object.
+///
+/// The domain is typically used to expose business-specific capabilities
+/// to the host/runtime.
+///
+/// Applies domain-level setup using an optional path and a protocol reference.
+///
+/// # Parameters
+/// - `path`: Optional setup/configuration path.
+/// - `protocol`: Protocol context used to initialize/configure the domain.
 use super::IDomain::IDomain;
-use crate::Protocol::Builder::Protocol;
+use crate::{
+    Plugin::ApiContract::{
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginManifest,
+    },
+    Protocol::Builder::Protocol,
+};
 
-/*
- * This macro is used to declare the plugin
- */
 #[macro_export]
 macro_rules! declare_plugin {
     ($constructor:path) => {
-        /*
-         * This function is used to instantiate the plugin
-         */
         #[unsafe(no_mangle)]
-        pub unsafe fn Instantiate() -> Box<dyn IPlugin> {
-            let constructor: fn() -> Box<dyn IPlugin> = $constructor;
-            let plugin = constructor();
-            plugin
+        #[allow(improper_ctypes_definitions)]
+        pub unsafe extern "C" fn InstantiateV2() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> {
+            let constructor: fn() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> = $constructor;
+            constructor()
         }
     };
 }
 
-/*
- * This trait represents the IPlugin trait
- */
 pub trait IPlugin: Send + Sync + 'static {
-    /*
-     * This function returns the plugin as a boxed trait object
-     */
-    fn to_box(&self) -> Box<dyn IPlugin>;
-
-    /*
-     * This function returns the status of the plugin
-     */
     fn isLoaded(&self) -> bool {
         false
     }
 
-    /*
-     * This function returns the name of the plugin
-     */
-    fn name(&self) -> String;
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest::without_api(self.name())
+    }
 
-    /*
-     * This function is called when the plugin is loaded
-     */
-    fn on_load(&mut self) -> bool;
-
-    /*
-     * This function is called when the plugin is unloaded
-     */
-    fn on_unload(&mut self) -> bool;
-
-    /*
-     * This function returns the domain of the plugin
-     */
-    fn getDomain(&mut self) -> &mut dyn IDomain;
-
-    /*
-     * This function is used to setup the domain
-     */
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
-
-    /*
-     * This function returns the protocol of the plugin
-     */
     fn buildProtocol(&mut self, _function: &str, _params: &str) -> Protocol {
         unimplemented!()
     }
+
+    fn handle_endpoint(
+        &mut self,
+        request: PluginEndpointRequest
+    ) -> Result<PluginEndpointResponse, PluginEndpointError> {
+        Err(PluginEndpointError::not_supported(&request.endpoint_id))
+    }
+
+    fn name(&self) -> String;
+
+    fn to_box(&self) -> Box<dyn IPlugin>;
+
+    fn on_load(&mut self) -> bool;
+
+    fn on_unload(&mut self) -> bool;
+
+    fn getDomain(&mut self) -> &mut dyn IDomain;
+
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
 }

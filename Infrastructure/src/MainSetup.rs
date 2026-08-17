@@ -1,66 +1,61 @@
-#[allow(non_snake_case)]
 /// Prepares the application startup sequence by loading the main configuration,
-/// validating required settings, initializing the global main configuration instance,
-/// and registering the logger.
+/// initializing the global main-config singleton, and registering the logger.
 ///
-/// # Returns
-///
-/// Returns `Ok(())` when configuration loading and logger registration succeed.
+/// # What it does
+/// 1. Builds a protocol for loading the main configuration file.
+/// 2. Executes the configured use-case pipeline via `ApplyPatientManager`.
+/// 3. Extracts a `ConfigRepository` from the response.
+/// 4. Searches the repository for `KindOfDataType::ConfigCore`.
+/// 5. Stores `mainConfig` in `MainConfigFactory`.
+/// 6. Registers logging using the configured log level.
 ///
 /// # Errors
-///
-/// Returns an [`std::io::Error`] if:
-/// - the main configuration cannot be found,
-/// - no function modules are configured,
-/// - or logger registration fails.
-
-/// Backward-compatible alias for [`prepare_startup`].
+/// Returns `std::io::Error` if:
+/// - the use-case pipeline fails,
+/// - no repository is present or it is not a `ConfigRepository`,
+/// - a valid `ConfigCore` cannot be found,
+/// - logger registration fails.
 ///
 /// # Returns
-///
-/// Returns the same result as [`prepare_startup`].
+/// - `Ok(())` when startup preparation succeeds.
+/// - `Err(io::Error)` when any required startup step fails.
 
-/// Searches the repository for a [`ConfigCore`] entry.
+/// Backward-compatible camelCase alias for [`prepare_startup`].
 ///
-/// # Parameters
-///
-/// - `repository`: The configuration repository to inspect.
+/// Prefer using [`prepare_startup`] in new code.
+
+/// Searches a [`ConfigRepository`] for the first stored [`ConfigCore`] entry.
 ///
 /// # Returns
-///
-/// Returns `Some(&ConfigCore)` if a matching configuration entry is present,
-/// otherwise returns `None`.
+/// - `Some(&ConfigCore)` when a `KindOfDataType::ConfigCore` item is found and
+///   can be downcast successfully.
+/// - `None` otherwise.
 
-/// Utilities for storing and retrieving the process-wide main configuration instance.
+/// Factory module for one-time global storage and access of `MainConfig`.
 ///
-/// This module keeps a single global [`MainConfig`] using [`std::sync::OnceLock`],
-/// allowing configuration to be initialized once and accessed later.
+/// Uses `OnceLock<MainConfig>` to ensure configuration is initialized at most once.
+/// Subsequent calls to initialize are ignored by design.
 
-/// Initializes the global main configuration instance.
+/// Initializes the global `MainConfig` instance once.
 ///
-/// If an instance has already been created, subsequent calls are ignored.
-///
-/// # Parameters
-///
-/// - `config`: The main configuration to store globally.
+/// If the instance is already initialized, this call has no effect.
 
-/// Attempts to retrieve the global main configuration instance.
+/// Attempts to retrieve the initialized global `MainConfig`.
 ///
 /// # Returns
-///
-/// Returns `Some(MainConfig)` if the configuration has been initialized,
-/// otherwise returns `None`.
+/// - `Some(MainConfig)` if initialized.
+/// - `None` if not initialized yet.
 
-/// Retrieves the global main configuration instance.
+/// Retrieves the global `MainConfig`, falling back to `Default` when missing.
 ///
 /// # Returns
+/// - The initialized configuration if present.
+/// - `MainConfig::default()` otherwise.
+
+/// Backward-compatible camelCase alias for [`create_instance`].
 ///
-/// Returns the stored configuration if it has been initialized.
-/// If not, returns a default [`MainConfig`] value.
-
-/// Backward-compatible alias for [`create_instance`].
-
-/// Backward-compatible alias for [`get_config`].
+/// Prefer using [`create_instance`] in new code.
+#[allow(non_snake_case)]
 use Common::Helper::Functions::getHomeDir;
 use Entities::{
     Data::ConfigCore::ConfigCore,
@@ -91,10 +86,6 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         .ok_or_else(||
             io::Error::new(ErrorKind::InvalidData, "correct main configuration is missing")
         )?;
-
-    if config_core.mainConfig.function_modules.is_empty() {
-        return Err(io::Error::new(ErrorKind::InvalidData, "no function modules configured"));
-    }
 
     let loglevel = config_core.mainConfig.loglevel.clone();
     MainConfigFactory::create_instance(&config_core.mainConfig);

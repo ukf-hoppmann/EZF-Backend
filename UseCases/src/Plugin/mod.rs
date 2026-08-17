@@ -1,60 +1,68 @@
-/// Plugin factory module providing a singleton-based plugin management system.
-///
-/// This module manages the lifecycle of dynamically loaded plugins, including loading,
-/// unloading, and accessing installed plugins. It uses a thread-safe singleton pattern
-/// with `OnceLock` and `Mutex` to ensure safe concurrent access to the plugin manager.
-///
-/// # Overview
-///
-/// The factory provides a high-level API for:
-/// - Loading plugins from filesystem paths and glob patterns
-/// - Unloading individual or all plugins
-/// - Querying plugin information and status
-/// - Executing plugin operations with type-safe callbacks
-/// - Applying plugin domain-specific logic with protocol builders
-///
-/// # Architecture
-///
-/// - **SingletonReader**: A thread-safe wrapper around `PluginManager` using `OnceLock` for lazy initialization
-/// - **PluginManagerError**: Comprehensive error type covering all failure scenarios
-/// - **Callback-based API**: Functions like `with_plugin_by_name` and `with_all_plugins` use closures
-///   for safe, flexible plugin interaction without exposing internal state
-///
-/// # Thread Safety
-///
-/// All public functions acquire a mutex lock on the singleton manager. Operations are blocking
-/// but guarantee thread-safe access to the underlying plugin collection.
-///
-/// # Error Handling
-///
-/// The module defines `PluginManagerError` implementing `std::error::Error` with detailed
-/// variants for different failure modes including path validation, library loading,
-/// constructor resolution, and plugin lifecycle issues.
-///
-/// # Examples
-///
-/// Load a plugin if not already loaded:
-/// ```ignore
-/// let loaded = load_plugin_if_missing("my_plugin", "/path/to/plugins")?;
-/// ```
-///
-/// Execute a callback on a named plugin:
-/// ```ignore
-/// let result = with_plugin_by_name("my_plugin", |plugin| {
-///     plugin.execute_operation()
-/// });
-/// ```
-///
-/// Apply a plugin domain operation:
-/// ```ignore
-/// let response = apply_plugin("user123", "plugin_name", Some("/domain/path"), "method", "params")?;
-/// ```
+//! Factory and singleton access layer for runtime plugin management.
+//!
+//! This module provides a thread-safe, process-wide entry point to load, query,
+//! execute, and unload plugins through an internal `PluginManager` guarded by
+//! `Mutex` + `OnceLock`.
+//!
+//! # Responsibilities
+//!
+//! - Lazily initialize a single `PluginManager` instance.
+//! - Load one plugin file or scan/load many plugin files from a directory pattern.
+//! - Check whether a plugin is already loaded (by plugin runtime name).
+//! - Resolve plugin IDs by name.
+//! - Execute plugin operations (`apply_plugin`) and endpoint requests (`handle_endpoint`).
+//! - Expose inspection helpers (loaded names/ids, count, catalog, `has_plugins`).
+//! - Unload a single plugin or all plugins.
+//!
+//! # Error model
+//!
+//! Plugin loading/unloading uses `PluginManagerError`, which captures:
+//!
+//! - catalog validation errors,
+//! - invalid paths and glob patterns,
+//! - dynamic library / constructor symbol loading failures,
+//! - runtime/manifest name mismatches,
+//! - initialization failures,
+//! - already-loaded / not-found / unload failures.
+//!
+//! `PluginManagerError` implements `Display` and `std::error::Error`, forwarding
+//! nested sources where available.
+//!
+//! Endpoint execution maps loading/lookup failures to `PluginEndpointError` with
+//! stable error codes/messages suitable for API responses.
+//!
+//! # Concurrency notes
+//!
+//! All public operations synchronize on a global mutex. Calls are serialized to
+//! guarantee manager consistency.
+//!
+//! # Behavior notes
+//!
+//! - `load_plugin_if_missing` attempts lazy loading from the plugin root path.
+//! - Name-based lookup is the canonical way to select a plugin at runtime.
+//! - `with_plugin_by_name` and `with_all_plugins` provide scoped mutable access
+//!   to plugin instances via closures.
+//! - `apply_plugin` builds protocol, runs domain setup, and applies the domain.
+//!
+//! # Return conventions
+//!
+//! - `is_plugin_loaded` / `load_plugin_if_missing`: `Ok(true)` when plugin is
+//!   available after optional lazy loading.
+//! - `with_*` helpers: `None` when no matching plugin (or no plugins) is present.
+//! - bulk load/unload functions return counts of affected plugins.
+pub mod ApiContract;
 pub(crate) mod PluginManager;
-
 pub mod Factory {
     use super::PluginManager::{ PluginManager };
     use crate::{
         Interfaces::{ IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse },
+        Plugin::ApiContract::{
+            PluginCatalog,
+            PluginCatalogError,
+            PluginEndpointError,
+            PluginEndpointRequest,
+            PluginEndpointResponse,
+        },
         Protocol::Builder::Protocol,
     };
     use Common::Helper::Functions::getPluginRootDir;
@@ -65,6 +73,7 @@ pub mod Factory {
 
     #[derive(Debug)]
     pub enum PluginManagerError {
+        InvalidCatalog(PluginCatalogError),
         InvalidPluginPath(PathBuf),
         InvalidGlobPattern {
             pattern: String,
@@ -78,6 +87,11 @@ pub mod Factory {
             path: PathBuf,
             symbol: &'static str,
             source: libloading::Error,
+        },
+        PluginNameMismatch {
+            path: PathBuf,
+            runtime_name: String,
+            manifest_name: String,
         },
         PluginInitializationFailed {
             path: PathBuf,
@@ -97,6 +111,8 @@ pub mod Factory {
     impl std::fmt::Display for PluginManagerError {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self {
+                PluginManagerError::InvalidCatalog(error) =>
+                    write!(f, "Invalid catalog configuration: {:?}", error),
                 PluginManagerError::InvalidPluginPath(path) =>
                     write!(f, "Invalid plugin path: {:?}", path),
                 PluginManagerError::InvalidGlobPattern { pattern, source } =>
@@ -105,6 +121,14 @@ pub mod Factory {
                     write!(f, "Failed to load library at {:?}: {}", path, source),
                 PluginManagerError::ConstructorLoad { path, symbol, source } =>
                     write!(f, "Failed to load constructor '{}' at {:?}: {}", symbol, path, source),
+                PluginManagerError::PluginNameMismatch { path, runtime_name, manifest_name } =>
+                    write!(
+                        f,
+                        "Failed to match plugin '{:?}' , {:?} : {}",
+                        path,
+                        runtime_name,
+                        manifest_name
+                    ),
                 PluginManagerError::PluginInitializationFailed { path } =>
                     write!(f, "Plugin initialization failed at {:?}", path),
                 PluginManagerError::PluginAlreadyLoaded { path, id } =>
@@ -165,6 +189,16 @@ pub mod Factory {
         Ok(len > 0 && find_id_by_name(plugin_name).is_some())
     }
 
+    pub(crate) fn find_id_by_name(plugin_name: &str) -> Option<i64> {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+
+        manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+    }
+
     pub fn load_plugin_file(path: &Path) -> Result<i64, PluginManagerError> {
         let singleton = instance();
         let mut manager = singleton.inner.lock().unwrap();
@@ -176,16 +210,6 @@ pub mod Factory {
         let mut manager = singleton.inner.lock().unwrap();
         let report = manager.load_plugins(plugin_path)?;
         Ok(report.loaded_count())
-    }
-
-    pub fn find_id_by_name(plugin_name: &str) -> Option<i64> {
-        let singleton = instance();
-        let manager = singleton.inner.lock().unwrap();
-
-        manager
-            .plugin_ids()
-            .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
     }
 
     pub fn load_plugin_if_missing(
@@ -212,6 +236,14 @@ pub mod Factory {
 
         let plugin = manager.get_plugin_mut(id)?;
         Some(func(plugin))
+    }
+
+    pub fn plugin_catalog() -> PluginCatalog {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+
+        let catalog = manager.catalog();
+        catalog
     }
 
     pub fn with_all_plugins<R, F>(func: F) -> Option<Vec<R>> where F: Fn(&mut dyn IPlugin) -> R {
@@ -288,5 +320,55 @@ pub mod Factory {
 
     pub fn has_plugins() -> bool {
         plugin_count() > 0
+    }
+
+    pub fn handle_endpoint(
+        plugin_name: &str,
+        request: PluginEndpointRequest
+    ) -> Result<PluginEndpointResponse, PluginEndpointError> {
+        if
+            !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(|error| {
+                PluginEndpointError::internal(
+                    "plugin_load_failed",
+                    "Failed to load the specified plugin",
+                    &format!("Failed to load plugin '{}': {}", plugin_name, error)
+                )
+            })?
+        {
+            return Err(
+                PluginEndpointError::not_found(
+                    "plugin_not_found",
+                    "The specified plugin could not be found",
+                    &format!("Plugin '{}' is not available in the system", plugin_name)
+                )
+            );
+        }
+
+        let singleton = instance();
+        let mut manager = singleton.inner.lock().unwrap();
+
+        let id = manager
+            .plugin_ids()
+            .into_iter()
+            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+            .ok_or_else(||
+                PluginEndpointError::not_found(
+                    "plugin_not_found",
+                    "The specified plugin could not be found",
+                    &format!("Plugin '{}' is not available in the system", plugin_name)
+                )
+            )?;
+
+        let plugin = manager
+            .get_plugin_mut(id)
+            .ok_or_else(||
+                PluginEndpointError::not_found(
+                    "plugin_not_found",
+                    "The specified plugin could not be found",
+                    &format!("Plugin '{}' is not available in the system", plugin_name)
+                )
+            )?;
+
+        plugin.handle_endpoint(request)
     }
 }

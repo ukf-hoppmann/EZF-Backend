@@ -27,11 +27,11 @@
 /// User information in logs is formatted with ANSI escape codes for terminal color output.
 #[allow(non_snake_case)]
 pub mod ApiDef;
-
 pub(crate) mod auth;
 pub(crate) mod handlers;
 pub(crate) mod query;
 pub(crate) mod response;
+pub(crate) mod PluginApiContract;
 
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };

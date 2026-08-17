@@ -1,63 +1,19 @@
-/// Core configuration module for the EZF-Backend system.
+/// Represents the primary runtime/application configuration.
 ///
-/// This module provides the primary configuration structures used to manage
-/// application settings, authentication, and deployment parameters.
+/// This type contains authentication/identity provider settings, cookie/security flags,
+/// service/deployment metadata, allowed origins, and authorization list mappings.
 ///
-/// # Structures
+/// # Serialization
+/// - Serializable/deserializable via `serde`.
+/// - `authorization_lists` uses a custom `vectorize` serde adapter.
 ///
-/// ## [`MainConfig`]
-/// The main configuration struct holding all runtime settings for the application.
+/// # Notes
+/// - Field names are intentionally aligned with existing external configuration keys.
+/// - Optional values are represented with `Option<String>`.
 ///
-/// ### Fields
-/// - `function_modules` - A serialized HashMap mapping [`MappingKey`] to module strings,
-///   defining available functional modules.
-/// - `allowedOrigins` - List of allowed CORS origins.
-/// - `servicelocation` - The location identifier of the service.
-/// - `deploymentlocation` - The deployment environment location.
-/// - `loglevel` - The logging verbosity level.
-/// - `domain` - Optional domain name for cookie and routing configuration.
-/// - `secureCookie` - Whether cookies should be marked as secure.
-/// - `httpOnlyCookie` - Whether cookies should be marked as HTTP-only.
-/// - `cookieExpireSeconds` - Cookie expiration duration in seconds.
-/// - `baseUrlExtension` - Optional base URL path extension.
-/// - `oisidkey` - OpenID session ID key.
-/// - `oisecretkeys` - OpenID secret keys.
-/// - `oiuserkeys` - OpenID user keys.
-/// - `oiusergroupkeys` - OpenID user group keys.
-/// - `oildapconfigurationendpoint` - LDAP configuration endpoint URL.
-/// - `oikeycloakbase` - Keycloak base URL.
-/// - `oirealm` - Keycloak realm identifier.
-/// - `oiclientid` - OpenID client ID.
-/// - `oiclientsecret` - OpenID client secret.
-/// - `oiredirectendpoint` - OAuth2 redirect endpoint URL.
-/// - `oilogoutendpoint` - Logout endpoint URL.
-/// - `oiauthendpoint` - Authorization endpoint URL.
-/// - `oikeycloaktokenendpoint` - Keycloak token endpoint URL.
-/// - `oildaptokenendpoint` - LDAP token endpoint URL.
-/// - `loginurl` - URL for the login page.
-/// - `redirectafterlogin` - URL to redirect to after successful login.
-/// - `systemuser` - The system user identifier.
-///
-/// ## [`ConfigCore`]
-/// A wrapper struct implementing [`IData`] and [`IDynamic`] for the [`MainConfig`],
-/// providing integration with the application's data and dynamic dispatch systems.
-///
-/// ### Fields
-/// - `id` - A [`Uuid`] uniquely identifying this configuration instance (skipped during serialization).
-/// - `mainConfig` - The wrapped [`MainConfig`] instance.
-///
-/// # Implementations
-///
-/// ## `MainConfig`
-/// - `to_json` - Serializes the configuration to a JSON string.
-/// - `find_mapped_value` - Looks up a mapped value in a provided search map without memory allocation.
-/// - `findMappedValue` - Backwards-compatible wrapper returning a `'static` string slice.
-///   Prefer [`MainConfig::find_mapped_value`] in new code.
-///
-/// ## `ConfigCore`
-/// Implements [`IDynamic`] for dynamic dispatch via `as_any` and `as_any_mut`,
-/// and [`IData`] providing type identification, boxing, and JSON serialization.
-use crate::Data::ConfigMapper::{ find_keys_for_value, MappingKey };
+/// # Methods
+/// - `to_json`: Serializes the full `MainConfig` instance into a JSON string.
+use crate::Data::ConfigMapper::MappingKey;
 use crate::Interfaces::{ IData::IData, KindOfDataType };
 use Common::Helper::vectorize;
 use Common::Interfaces::IDynamic::IDynamic;
@@ -69,8 +25,6 @@ use uuid::Uuid;
 #[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
-    #[serde(with = "vectorize")]
-    pub function_modules: HashMap<MappingKey, String>,
     #[serde(with = "vectorize")]
     pub authorization_lists: HashMap<MappingKey, String>,
     pub allowedOrigins: Vec<String>,
@@ -108,24 +62,6 @@ pub struct MainConfig {
 impl MainConfig {
     pub fn to_json(&self) -> Result<String, Error> {
         serde_json::to_string(self)
-    }
-
-    pub fn find_mapped_value<'a>(
-        &self,
-        inputvalue: &str,
-        searchmap: &'a HashMap<MappingKey, String>
-    ) -> Option<&'a str> {
-        find_keys_for_value(&self.function_modules, inputvalue)
-            .into_iter()
-            .find_map(|key| searchmap.get(key).map(String::as_str))
-    }
-
-    pub fn findMappedValue(
-        &self,
-        inputvalue: &str,
-        searchmap: &HashMap<MappingKey, String>
-    ) -> Option<String> {
-        self.find_mapped_value(inputvalue, searchmap).map(|value| value.to_owned())
     }
 }
 

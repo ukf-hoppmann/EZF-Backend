@@ -1,59 +1,40 @@
-/// Handlers module for REST API endpoints.
-///
-/// This module provides HTTP request handlers for various backend operations including:
-/// - Reading backend version information
-/// - Retrieving patient and process data with optional filtering
-/// - Managing forms (standard and recursive)
-/// - Handling field extensions
-/// - Persisting process templates, forms, and patient data
-/// - Logging UI interactions
-///
-/// All handlers validate query parameters, apply security checks, and return standardized
-/// JSON responses wrapped in `NetworkResponse` for error handling.
+//! REST API handler utilities for patient-related operations and UX logging.
+//!
+//! This module provides helper functions used by route handlers to:
+//! - Read backend service metadata (version string).
+//! - Validate and process patient table queries.
+//! - Fetch patient row counts and patient lists.
+//! - Persist patient changes.
+//! - Persist structured UI-originated logs with validated log levels.
+//!
+//! # Behavior Overview
+//!
+//! - Query-based endpoints validate incoming query strings before forwarding
+//!   them to API processing functions.
+//! - API processing results are wrapped into JSON response helpers for
+//!   consistent network responses.
+//! - Invalid UI log levels are reported to the UI logger and ignored without
+//!   failing the request.
+//! - UI log entries can include optional parts (`action`, `element`, `message`,
+//!   and `logObject`) and an optional user prefix to identify the source user.
+//!
+//! # Error Handling
+//!
+//! - Backend version retrieval returns a `BadRequest`-style network response if:
+//!   - the backend process cannot be executed, or
+//!   - the process output is not valid UTF-8.
+//! - Query validation failures are surfaced through `NetworkResponse` errors.
+//! - Persisting UI logs is intentionally non-failing for invalid log levels
+//!   (returns `Ok(())` after logging an error).
 use std::process::Command;
 use crate::ApiHelper::{
-    ApiCalls::{
-        getProcessListByTemplate,
-        processGetFieldExtension,
-        processGetFormByFormId,
-        processGetPatientCount,
-        processGetPatientList,
-        processGetProcessById,
-        processGetProcessListByPatientId,
-        processGetRecursiveFormByFormId,
-        processGetTemplateForm,
-        processGetTemplateProcess,
-        processGetViewByProcessId,
-        processGetViewByProcessIdRowCount,
-        processImporter,
-        processPersistPatient,
-        processPersistProcessForm,
-        processPersistRecursiveProcessForm,
-    },
-    EntityWrapper::{
-        WrapupPatient::WrapupPatient,
-        WrapupProcess::WrapupProcess,
-        WrapupRecursiveProcess::WrapupRecursiveProcess,
-    },
+    ApiCalls::{ processGetPatientCount, processGetPatientList, processPersistPatient },
+    EntityWrapper::WrapupPatient::WrapupPatient,
     RequestGuards::NetworkResponse::NetworkResponse,
 };
-use Common::{
-    Database::{ UriExtensionQueryKey, UriQueryKey },
-    Helper::Functions::{ create_recursive_pattern, getHomeDir },
-    Logging::Logger::Log,
-};
-use Entities::Data::{
-    Error::ErrorData,
-    FieldExtensions::FieldExtensions,
-    FormCore::Form,
-    PatientCore::PatientCore,
-    ProcessCore::Process,
-    ViewByProcessCore::ViewByPatient,
-};
-use Infrastructure::{
-    Datasource::{ NO_RECURSIVE_VALUE, NO_STEP_NEXT_RECURSIVE_VALUE, RECURSIVE_VALUE },
-    MainSetup::MainConfigFactory,
-};
+use Common::{ Helper::Functions::getHomeDir, Logging::Logger::Log };
+use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
+use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::serde::json::Json;
 use super::{ query, response };
 use crate::RestApi::LogFromUx;
@@ -100,293 +81,6 @@ pub(crate) fn get_patient_list(
     }
 
     Ok(response::json_optional(processGetPatientList(user_ident, query_value.as_ref())))
-}
-
-pub(crate) fn get_process_list_by_id(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<Vec<Process>>>, NetworkResponse> {
-    let Some(filter) = query_value else {
-        return Ok(Json(None));
-    };
-
-    log_query("Process list parameter setting: {}", &filter);
-    let uri = query::lower_query(&filter);
-
-    let is_template = query::required_bool_query_value(
-        &uri,
-        UriQueryKey::Template,
-        "Missing template flag parameter",
-        "Wrong template flag value"
-    )?;
-
-    let result = if is_template {
-        let include_inactives = query::optional_bool_query_value(
-            &uri,
-            UriQueryKey::IncludeInactives,
-            query::DEFAULT_INCLUDE_INACTIVES,
-            "Wrong include inactives flag value"
-        )?;
-        getProcessListByTemplate(user_ident, include_inactives)
-    } else {
-        let patient_id = query::required_query_value(
-            &uri,
-            UriQueryKey::PId,
-            "Missing patient ID parameter"
-        )?;
-        processGetProcessListByPatientId(user_ident, &patient_id)
-    };
-
-    Ok(response::json_optional(result))
-}
-
-pub(crate) fn get_process_by_id(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<Process>>, NetworkResponse> {
-    let Some(filter) = query_value else {
-        return Ok(Json(None));
-    };
-
-    log_query("Process parameter setting: {}", &filter);
-    let uri = query::lower_query(&filter);
-
-    let is_template = query::required_bool_query_value(
-        &uri,
-        UriQueryKey::Template,
-        "Missing template flag parameter",
-        "Wrong template flag value"
-    )?;
-
-    let id = query::required_query_value(&uri, UriQueryKey::PId, "Missing ID parameter")?;
-
-    let result = if is_template {
-        let include_inactives = query::optional_bool_query_value(
-            &uri,
-            UriQueryKey::IncludeInactives,
-            query::DEFAULT_INCLUDE_INACTIVES,
-            "Wrong include inactives flag value"
-        )?;
-        processGetTemplateProcess(user_ident, &id, include_inactives)
-    } else {
-        processGetProcessById(user_ident, &id, false)
-    };
-
-    Ok(response::json_optional(result))
-}
-
-pub(crate) fn get_form_by_id(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<Form>>, NetworkResponse> {
-    let Some(filter) = query_value else {
-        return Ok(Json(None));
-    };
-
-    log_query("Form parameter setting: {}", &filter);
-    let uri = query::lower_query(&filter);
-
-    let is_template = query::required_bool_query_value(
-        &uri,
-        UriQueryKey::Template,
-        "Missing template flag parameter",
-        "Wrong template flag value"
-    )?;
-
-    let id = query::required_query_value(&uri, UriQueryKey::PId, "Missing ID parameter")?;
-    let form_id = query::required_query_value(&uri, UriQueryKey::FId, "Missing form ID parameter")?;
-
-    let result = if is_template {
-        let include_inactives = query::optional_bool_query_value(
-            &uri,
-            UriQueryKey::IncludeInactives,
-            query::DEFAULT_INCLUDE_INACTIVES,
-            "Wrong include inactives flag value"
-        )?;
-        let recursive_pattern = create_recursive_pattern((
-            RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-        processGetTemplateForm(user_ident, &id, &form_id, include_inactives, &recursive_pattern)
-    } else {
-        let recursive_pattern = create_recursive_pattern((
-            NO_RECURSIVE_VALUE,
-            NO_STEP_NEXT_RECURSIVE_VALUE,
-        ));
-        processGetFormByFormId(user_ident, &id, &form_id, false, &recursive_pattern)
-    };
-
-    Ok(response::json_optional(result))
-}
-
-pub(crate) fn get_recursive_form_by_id(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<Vec<Form>>>, NetworkResponse> {
-    let Some(filter) = query_value else {
-        return Ok(Json(None));
-    };
-
-    log_query("Form parameter setting: {}", &filter);
-    let uri = query::lower_query(&filter);
-
-    let id = query::required_query_value(&uri, UriQueryKey::PId, "Missing ID parameter")?;
-    let form_id = query::required_query_value(&uri, UriQueryKey::FId, "Missing form ID parameter")?;
-    let parent_form_value_id = query::required_query_value(
-        &uri,
-        UriQueryKey::PFvId,
-        "Missing parent value Id parameter"
-    )?;
-    let child_form_value_id = query
-        ::optional_query_value(&uri, UriQueryKey::CFvId)
-        .unwrap_or_else(|| "*".to_string());
-
-    let recursive_pattern = create_recursive_pattern((
-        RECURSIVE_VALUE,
-        NO_STEP_NEXT_RECURSIVE_VALUE,
-    ));
-
-    Ok(
-        response::json_optional(
-            processGetRecursiveFormByFormId(
-                user_ident,
-                &id,
-                &form_id,
-                &parent_form_value_id,
-                &child_form_value_id,
-                false,
-                &recursive_pattern
-            )
-        )
-    )
-}
-
-pub(crate) fn get_field_extension(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<FieldExtensions>>, NetworkResponse> {
-    let Some(filter) = query_value else {
-        return Ok(Json(None));
-    };
-
-    log_query("Field extension parameter setting: {}", &filter);
-    let uri = query::lower_query(&filter);
-
-    let form_id = query::required_extension_value(
-        &uri,
-        UriExtensionQueryKey::FormId,
-        "Missing form id parameter"
-    )?;
-    let field_id = query::required_extension_value(
-        &uri,
-        UriExtensionQueryKey::FieldId,
-        "Missing field id parameter"
-    )?;
-    let option_names = query::required_extension_value(
-        &uri,
-        UriExtensionQueryKey::OptionNames,
-        "Missing option name parameter"
-    )?;
-
-    let form_value_id = match
-        query::required_extension_value(&uri, UriExtensionQueryKey::FormValueId, "")
-    {
-        Ok(value) => Some(value),
-        Err(_) => None,
-    };
-
-    Ok(
-        response::json_optional(
-            processGetFieldExtension(
-                user_ident,
-                &form_id,
-                &field_id,
-                &option_names,
-                form_value_id.as_ref()
-            )
-        )
-    )
-}
-
-pub(crate) fn get_view_by_process_id_row_count(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
-    if let Some(query_text) = query_value.as_ref() {
-        query::table_validation(query_text)?;
-        log_query("Table row count parameter setting: {}", query_text);
-    }
-
-    Ok(response::json_optional(processGetViewByProcessIdRowCount(user_ident, query_value.as_ref())))
-}
-
-pub(crate) fn get_view_by_process_id(
-    user_ident: &str,
-    query_value: Option<String>
-) -> Result<Json<Option<Vec<ViewByPatient>>>, NetworkResponse> {
-    if let Some(query_text) = query_value.as_ref() {
-        query::table_validation(query_text)?;
-        log_query("Form parameter setting: {}", query_text);
-    }
-
-    Ok(response::json_optional(processGetViewByProcessId(user_ident, query_value.as_ref())))
-}
-
-fn import_template_error(error: serde_json::Error) -> ErrorData {
-    ErrorData::new(
-        &format!(
-            "{} on {}.",
-            "Failed to load file into database",
-            chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S UTC")
-        ),
-        Some(&error.to_string())
-    )
-}
-
-pub(crate) fn persist_process_template(
-    user_ident: &str,
-    template: Json<serde_json::Value>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let result = match serde_json::from_str(&template.to_string()) {
-        Ok(value) => processImporter(user_ident, &value, true),
-        Err(error) => Some(import_template_error(error)),
-    };
-
-    Ok(Json(result))
-}
-
-pub(crate) fn persist_process_form(
-    user_ident: &str,
-    process: Json<WrapupProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let data = process.into_inner();
-    let result = processPersistProcessForm(
-        user_ident,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.processForm
-    );
-
-    Ok(response::persist_error(result))
-}
-
-pub(crate) fn persist_recursive_process_form(
-    user_ident: &str,
-    process: Json<WrapupRecursiveProcess>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let data = process.into_inner();
-    let result = processPersistRecursiveProcessForm(
-        user_ident,
-        data.isNew,
-        &data.processValueId,
-        &data.patientId,
-        &data.processId,
-        &data.childForm
-    );
-
-    Ok(response::persist_error(result))
 }
 
 pub(crate) fn persist_patient(

@@ -1,0 +1,23 @@
+# Changelog
+
+## Unreleased
+
+- Added a versioned endpoint-aware plugin contract (`InstantiateV2`) with framework-neutral REST endpoint manifests and handlers.
+- Added a validated startup `PluginCatalog`; plugin-owned function mappings now come from manifests instead of `function_modules` in the main configuration.
+- Moved ProcessTracker and VariantFilter REST functionality into their plugins while keeping Rocket startup, Keycloak/LDAP login, sessions, UMA authorization, CORS, OpenAPI publication and patient master-data routes in static `UserApi`.
+- Fixed dynamic-library lifetime handling so each `libloading::Library` outlives its plugin object.
+- Added fail-closed validation for duplicate/reserved routes, function collisions, body limits, media types and incompatible plugin contract versions.
+- Added an atomic, session-scoped SNV load for one or more patients through
+  `POST /loadSnvData`.
+- Added the temporary deterministic `analyses[0]` selection with a descriptive
+  warning containing the selected analysis ID.
+- Added end-to-end load duration to loaded and non-loaded responses.
+- Published the typed SNV load request, response, and HTTP errors in the
+  existing Swagger/OpenAPI UI.
+- Defined missing analyses as `200 OK` with `status: "not_loaded"` while
+  preserving the previously published cache.
+- Added the `VariantFilter` dynamic plugin with an unlimited in-memory cache,
+  session-local generations, stale-load protection, and session cleanup.
+- Added a read-only parameterized MolgenDB SNV reader without schema changes.
+- Fixed the MolgenDB SNV reader so library test builds compile the same
+  database hand-off as production builds.
