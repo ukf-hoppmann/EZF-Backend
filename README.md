@@ -1,10 +1,10 @@
 # EZF-Backend
 
-[Deutsche Dokumentation](README_DE.md)
+[Deutsche Dokumentation](README_DE.md) · [REST API architecture](docs/REST_API_ARCHITECTURE.md)
 
 `EZF-Backend` is a modular Rust backend for patient, process, form, and view data. It combines a Rocket REST API, OIDC login through Keycloak, optional identity derivation from a Keycloak-brokered LDAP/ADFS boundary token, server-side sessions, Keycloak UMA authorization, administrative import/export commands, and dynamically loaded domain and database plugins.
 
-This documentation describes the uploaded project state at workspace version **3.0.16** and Rust edition **2024**.
+This documentation describes the uploaded project state at workspace version **3.1.0** and Rust edition **2024**.
 
 > [!CAUTION]
 > **Do not deploy the uploaded archive unchanged.** It contains environment-specific configuration, a generated Rocket secret file, database configuration files, helper files for registry access, log files, and Git metadata. Treat every credential that has ever been stored in the archive or its history as exposed: rotate it, remove it from the repository and image context, and inject it through a protected runtime secret mechanism.
@@ -13,6 +13,7 @@ This documentation describes the uploaded project state at workspace version **3
 
 - [Overview](#overview)
 - [Architecture](#architecture)
+- [Detailed static and dynamic REST API architecture](docs/REST_API_ARCHITECTURE.md)
 - [Project structure](#project-structure)
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
@@ -44,24 +45,25 @@ This documentation describes the uploaded project state at workspace version **3
 - authenticated group checks and fine-grained Keycloak UMA authorization
 - patient, process, form, recursive-form, field-extension, and view operations
 - JSON import/export and database connection testing from the command line
-- dynamically loaded domain and database plugins for Linux, macOS, and Windows library formats
+- dynamically loaded plugins that export function ownership, REST endpoint descriptors, and OpenAPI metadata
 - Microsoft SQL Server, MySQL/MariaDB, ODBC, and embedded ORM components
 
 ### Reviewed project state
 
-| Property                             | Current value    |
-| ------------------------------------ | ---------------- |
-| Workspace version                    | `3.0.16`         |
-| Rust edition                         | `2024`           |
-| Executable crate                     | `BackendSrv`     |
-| HTTP framework                       | Rocket `0.5.1`   |
-| Default listener                     | `0.0.0.0:8081`   |
-| Current `baseUrlExtension` templates | `/`              |
-| Default login feature                | `login_required` |
-| `BackendSrv` API feature             | `swagger`        |
-| Main database profile                | `db_mssql`       |
-| Main mapped domain plugin            | `ProcessTracker` |
-| Session cookie name                  | `sid_token`      |
+| Property                             | Current value                     |
+| ------------------------------------ | --------------------------------- |
+| Workspace version                    | `3.1.0`                           |
+| Rust edition                         | `2024`                            |
+| Executable crate                     | `BackendSrv`                      |
+| HTTP framework                       | Rocket `0.5.1`                    |
+| Default listener                     | `0.0.0.0:8081`                    |
+| Current `baseUrlExtension` templates | `/`                               |
+| Default login feature                | `login_required`                  |
+| `BackendSrv` API feature             | `swagger`                         |
+| Main database profile                | `db_mssql`                        |
+| API-exporting domain plugins         | `ProcessTracker`, `VariantFilter` |
+| Plugin contract / constructor        | version `3` / `InstantiateV3`     |
+| Session cookie name                  | `sid_token`                       |
 
 The build scripts edit Cargo manifests before compiling. The effective feature selection can therefore differ from the values shown in the checked-in manifests.
 
@@ -77,11 +79,14 @@ flowchart LR
 
     subgraph Backend[BackendSrv process]
         Entry[BackendSrv\nstartup and CLI]
-        Rocket[UserApi\nRocket routes and CORS]
-        Auth[OIDC authentication\nsessions and UMA guards]
-        Calls[ApiCalls and handlers]
-        UC[UseCases\nprotocols and PatientManager]
-        PM[PluginManager\nlibloading]
+        UserApi[UserApi\nRocket and security boundary]
+        Static[StaticApi\nlogin, sessions, patient master data]
+        Dynamic[DynamicApi / PluginRouteFactory\nmanifest to Rocket and OpenAPI]
+        Auth[OIDC authentication\nsessions and UMA authorization]
+        OpenAPI[Combined OpenAPI\nand Swagger UI]
+        PM[PluginManager\nlibrary lifecycle]
+        Catalog[PluginCatalog\nfunctions and endpoints]
+        UC[UseCases\nprotocol and plugin contract]
         Infra[Infrastructure\nconfiguration and data sources]
         Model[Entities\nDTOs and repositories]
         Shared[Common\nlogging, HTTP and DB helpers]
@@ -94,8 +99,9 @@ flowchart LR
     end
 
     subgraph DomainPlugins[Domain plugins]
-        PT[ProcessTracker]
-        Panels[Panels]
+        PT[ProcessTracker\nprocess REST API]
+        VF[VariantFilter\nSNV REST API]
+        Panels[Panels\nno public endpoint]
         SnvCache[(Session-scoped\nSNV cache)]
     end
 
@@ -107,81 +113,120 @@ flowchart LR
     MSSQL[(Microsoft SQL Server)]
     MYSQL[(MySQL / MariaDB)]
 
-    Browser --> Rocket
-    Client --> Rocket
+    Browser --> UserApi
+    Client --> UserApi
     Operator --> Entry
-    Entry --> Rocket
-    Rocket --> Auth
+    Entry --> PM
+    Entry --> UserApi
+    PM --> Catalog
+    PM --> PT
+    PM --> VF
+    PM --> Panels
+    UserApi --> Static
+    UserApi --> Dynamic
+    UserApi --> Auth
+    UserApi --> OpenAPI
+    Catalog --> Dynamic
     Auth <--> KC
     KC <--> External
     Auth --> JWKS
-    Rocket --> Calls
-    Calls --> UC
-    Calls --> Infra
-    UC --> PM
-    PM --> PT
-    PM --> Panels
+    Static --> UC
+    Dynamic --> PT
+    Dynamic --> VF
     PT --> Molgen
-    PM -. available database plugin .-> Onkostar
+    VF --> Molgen
+    VF --> SnvCache
+    PM -. available data-source plugin .-> Onkostar
     Molgen --> MSSQL
     Onkostar --> MYSQL
+    UC --> Infra
     Infra --> Model
-    UC --> Model
-    Shared --> Rocket
+    Shared --> UserApi
     Shared --> UC
     Shared --> Infra
 ```
 
 ### Workspace responsibilities
 
-| Crate or directory                                                 | Responsibility                                                                                                     |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `BackendSrv`                                                       | executable entry point, CLI parsing, CLI secret authorization, startup, import/export, connection test, API launch |
-| `UserApi`                                                          | Rocket routes, request guards, OIDC, sessions, Keycloak UMA authorization, CORS, responses, OpenAPI                |
-| `UseCases`                                                         | protocols, `PatientManager`, plugin interfaces, dynamic plugin manager, operation dispatch                         |
-| `Infrastructure`                                                   | main-configuration loading, data-source creation, concrete operation wiring                                        |
-| `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, errors                        |
-| `Common`                                                           | logging, HTTP helpers, paths, database abstractions, ODBC/MSSQL/MySQL support                                      |
-| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md)       | primary domain router for process, form, view, persistence, import, and export operations                          |
-| [`Plugins/Panels`](Plugins/Panels/README.md)                       | generic domain-operation wrapper; built and staged but not currently mapped                                        |
-| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server database plugin used by ProcessTracker                                                        |
-| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL-backed patient-identifier source; available but not selected by current ProcessTracker builders              |
-| `welds*`                                                           | embedded/adapted ORM and database connection crates                                                                |
-| `odbc-rs`                                                          | embedded ODBC wrapper                                                                                              |
+| Crate or directory                                                 | Responsibility                                                                                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `BackendSrv`                                                       | executable entry point, CLI authorization, configuration, plugin bootstrap, import/export, connection test, and API launch |
+| `UserApi/src/RestApi/StaticApi`                                    | compile-time Rocket handlers for login, logout, sessions, version, UI logging, and patient master data                     |
+| `UserApi/src/RestApi/DynamicApi`                                   | generic authenticated plugin handler, dynamic Rocket route construction, response hardening, and plugin OpenAPI operations |
+| `UserApi/src/ApiHelper/ApiStartUp.rs`                              | preload plugins, obtain the catalog, merge static and dynamic routes/OpenAPI, mount Swagger/CORS, and launch Rocket        |
+| `UseCases`                                                         | protocols, `PatientManager`, `IPlugin`, contract version 3, `PluginManager`, and validated `PluginCatalog`                 |
+| `Infrastructure`                                                   | main-configuration loading, data-source creation, and concrete operation wiring                                            |
+| `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, and errors                            |
+| `Common`                                                           | logging, HTTP helpers, paths, database abstractions, and ODBC/MSSQL/MySQL support                                          |
+| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md)       | owns the dynamic process, form, field-extension, view, and process-persistence endpoints                                   |
+| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md)         | owns `/loadSnvData` and `/getSnvCache` plus the session-scoped SNV cache                                                   |
+| [`Plugins/Panels`](Plugins/Panels/README.md)                       | domain plugin with a manifest but currently no public REST endpoint                                                        |
+| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server data-source plugin used by domain plugins                                                             |
+| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL patient-identifier data-source plugin; no public REST endpoint                                                       |
 
-All five plugin crates are workspace members. Runtime activation is nevertheless controlled separately by the staged library files and the selected configuration's `function_modules` entries.
+The plugin directories contain five plugin crates. The current root workspace member list includes `ProcessTracker`, `Panels`, `MolgenDB`, and `Onkostar`; `VariantFilter` is present as a separate crate but is not listed in the root `Cargo.toml` workspace members. Runtime endpoint and function ownership comes from successfully loaded plugin manifests, not from the legacy `function_modules` JSON field.
 
-### Domain request flow
+> [!IMPORTANT]
+> The current root build and staging scripts do not build or copy `VariantFilter`. Its routes `/loadSnvData` and `/getSnvCache` are available only when the crate is built separately and `libVariantFilter.<ext>` is placed in the plugin directory scanned by `Factory::load_plugins()`.
+
+### Static and dynamic REST API
+
+The API deliberately separates platform HTTP concerns from plugin-owned domain functionality:
+
+| Route category               | Owner                          | Examples                                                                       | Registration                                |
+| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------- |
+| Static platform and identity | `StaticApi`                    | `/login`, `/redirect`, `/logout`, `/isAuthenticated`, `/version`               | compile-time Rocket routes                  |
+| Static patient master data   | `StaticApi`                    | `/getTableRowCount`, `/getPatientList`, `/persistPatient`, `/persistLogFromUi` | `openapi_get_routes_spec!`                  |
+| Dynamic domain API           | plugin manifest + `DynamicApi` | ProcessTracker and VariantFilter endpoints                                     | `PluginCatalog` → `PluginRouteFactory`      |
+| Data-source plugins          | database plugin                | MolgenDB and Onkostar                                                          | internal domain delegation; no public route |
+
+`UserApi` remains the sole HTTP and security boundary. It authenticates and authorizes the request, enforces body and Content-Type constraints, creates a sanitized `PluginPrincipal`, invokes `IPlugin::handle_endpoint()`, validates the plugin response, and publishes one combined OpenAPI document.
+
+> [!NOTE]
+> The complete implementation and extension guide is available in [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md). The [German version](docs/REST_API_ARCHITECTURE_DE.md) is maintained in parallel.
+
+### Request flow
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant C as Client
-    participant R as Rocket route
-    participant G as Authentication / authorization guards
-    participant H as Handler / ApiCalls
-    participant U as UseCases
+    participant R as UserApi / Rocket
+    participant G as AuthorizeToken
+    participant S as StaticApi
+    participant D as DynamicApi handler
+    participant F as Plugin factory
     participant P as Domain plugin
-    participant D as Database plugin
-    participant DB as Database
+    participant DB as Data-source plugin / database
 
-    C->>R: GET or POST with sid_token cookie
-    R->>G: Route, method, path, query
-    G->>G: Validate session, JWTs, groups, and permission
-    G->>H: Authenticated user and validated input
-    H->>U: Build and execute protocol
-    U->>P: Resolve function_modules mapping
-    P->>D: Build database protocol
-    D->>DB: Query or persistence
-    DB-->>D: Result
-    D-->>P: Repository / response
-    P-->>H: OperationResponse or ErrorData
-    H-->>C: JSON and HTTP status
+    C->>R: HTTP request with sid_token
+    R->>G: Validate session, groups, and UMA permission
+    G-->>R: Authenticated user
+
+    alt Static platform or patient route
+        R->>S: Typed query/body
+        S->>DB: Existing ApiCalls / UseCases path
+        DB-->>S: Result or ErrorData
+        S-->>C: Rocket JSON / NetworkResponse
+    else Dynamic plugin route
+        R->>D: Generic plugin endpoint binding
+        D->>D: Validate Content-Type and body limit
+        D->>D: Build sanitized PluginPrincipal and request
+        D->>F: handle_endpoint(plugin, request)
+        F->>P: IPlugin::handle_endpoint
+        P->>DB: Domain/database protocol when required
+        DB-->>P: Domain result
+        P-->>D: PluginEndpointResponse or PluginEndpointError
+        D->>D: Validate status, Content-Type, and headers
+        D-->>C: Rocket response
+    end
 ```
+
+Dynamic route construction happens before Rocket launches. Loading another API plugin after launch does not add routes to the running server; a restart is required. Function ownership for CLI and compatibility calls is resolved through `PluginCatalog.function_owners`.
 
 ### Runtime layout
 
-The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`; plugins are selected by build profile and activated through `function_modules`.
+The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`. API plugins become active when their libraries are staged, loaded successfully through `InstantiateV3`, and accepted by the version-3 manifest/catalog validation.
 
 ```text
 $EZFBACKEND_HOME/
@@ -191,6 +236,7 @@ $EZFBACKEND_HOME/
 │   ├── debug/
 │   │   └── plugins/
 │   │       ├── libProcessTracker.<ext>
+│   │       ├── libVariantFilter.<ext>       # currently build and stage explicitly
 │   │       ├── libPanels.<ext>
 │   │       └── database/
 │   │           ├── MolgenDB/
@@ -207,7 +253,7 @@ $EZFBACKEND_HOME/
     └── rocket.secret-key             # runtime secret; never commit or archive
 ```
 
-Each plugin directory contains its own English `README.md` and German `README_DE.md` with configuration, functions, build commands, tests, and plugin-specific limitations.
+Each plugin directory contains its own English `README.md` and German `README_DE.md` with endpoint ownership, configuration, functions, build commands, tests, and plugin-specific limitations.
 
 ## Project structure
 
@@ -220,16 +266,20 @@ EZF-Backend/
 ├── Entities/                  # models, repositories, configuration schema
 ├── Common/                    # shared networking, logging, and database code
 ├── Plugins/
-│   ├── ProcessTracker/        # domain router; README.md + README_DE.md
-│   ├── Panels/                # generic domain wrapper; README.md + README_DE.md
+│   ├── ProcessTracker/        # dynamic process API; README.md + README_DE.md
+│   ├── VariantFilter/         # dynamic SNV API; README.md + README_DE.md
+│   ├── Panels/                # domain plugin without public routes
 │   └── Database/
-│       ├── MolgenDB/          # MS SQL Server; README.md + README_DE.md
-│       └── Onkostar/          # MySQL; README.md + README_DE.md
+│       ├── MolgenDB/          # MS SQL Server data source
+│       └── Onkostar/          # MySQL data source
 ├── Config/                    # environment-specific main-config templates
 ├── Docker/                    # current development/test/production Dockerfiles
 ├── Queries/                   # SQL maintenance and analysis scripts
 ├── TestData/                  # sample data
-├── docs/                      # diagrams, examples, test cases, Keycloak notes
+├── docs/
+│   ├── REST_API_ARCHITECTURE.md     # detailed English API architecture
+│   ├── REST_API_ARCHITECTURE_DE.md  # detailed German API architecture
+│   └── ...                    # diagrams, examples, test cases, Keycloak notes
 ├── welds*/                    # ORM components
 ├── odbc-rs/                   # ODBC component
 ├── 02-ezf-backend.sh          # secret-aware command wrapper
@@ -330,24 +380,24 @@ Config/config_prod.json
 Config/config_test.json
 ```
 
-`make.sh` copies `Config/config.json` to `deployment/config.json`. Startup itself looks for `deployment/config.json` below `EZFBACKEND_HOME`; `deploymentlocation` is available only after that initial configuration has been loaded.
+`make.sh` copies `Config/config.json` to `deployment/config.json`. Startup itself looks for `deployment/config.json` below `EZFBACKEND_HOME`; `deploymentlocation` is available only after that initial configuration has been loaded. The JSON templates still contain a legacy `function_modules` property, but `MainConfig` no longer deserializes it: function ownership is built from plugin manifests in `PluginCatalog`.
 
 ### General fields
 
-| Field                 | Meaning                                                                 |
-| --------------------- | ----------------------------------------------------------------------- |
-| `function_modules`    | maps application operations to domain plugin names                      |
-| `authorization_lists` | classifies endpoint paths for authentication/UMA behavior               |
-| `allowedOrigins`      | exact CORS origin allowlist; credentials are enabled                    |
-| `servicelocation`     | binary location used by version-related logic                           |
-| `deploymentlocation`  | deployment path used by OIDC HTTP helpers and runtime operations        |
-| `loglevel`            | application log level                                                   |
-| `domain`              | optional cookie domain                                                  |
-| `secureCookie`        | sets the `Secure` flag on session/state cookies                         |
-| `httpOnlyCookie`      | sets the `HttpOnly` flag on the session cookie                          |
-| `cookieExpireSeconds` | server-session and browser-cookie lifetime                              |
-| `baseUrlExtension`    | mount prefix for domain routes and Swagger; current templates use `/`   |
-| `systemuser`          | identity used in `no_login_required` mode and administrative operations |
+| Field                 | Meaning                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `function_modules`    | legacy template field; ignored by current `MainConfig`; remove after all deployments use manifest-based ownership |
+| `authorization_lists` | classifies endpoint paths for authentication/UMA behavior                                                         |
+| `allowedOrigins`      | exact CORS origin allowlist; credentials are enabled                                                              |
+| `servicelocation`     | binary location used by version-related logic                                                                     |
+| `deploymentlocation`  | deployment path used by OIDC HTTP helpers and runtime operations                                                  |
+| `loglevel`            | application log level                                                                                             |
+| `domain`              | optional cookie domain                                                                                            |
+| `secureCookie`        | sets the `Secure` flag on session/state cookies                                                                   |
+| `httpOnlyCookie`      | sets the `HttpOnly` flag on the session cookie                                                                    |
+| `cookieExpireSeconds` | server-session and browser-cookie lifetime                                                                        |
+| `baseUrlExtension`    | mount prefix for domain routes and Swagger; current templates use `/`                                             |
+| `systemuser`          | identity used in `no_login_required` mode and administrative operations                                           |
 
 ### Authentication fields
 
@@ -733,6 +783,12 @@ BASE_URL="$ORIGIN"
 
 If `baseUrlExtension` is changed, append it to `BASE_URL`. `/login`, `/redirect`, `/logout`, and `/isAuthenticated` remain mounted at the server root in login mode.
 
+### Static and dynamic route ownership
+
+Static platform, identity, session, UI-log, and patient master-data handlers remain compiled into `UserApi::StaticApi`. ProcessTracker and VariantFilter publish their domain endpoints through version-3 plugin manifests; `DynamicApi::PluginRouteFactory` converts the validated catalog into Rocket routes and OpenAPI operations. Authentication, Keycloak/LDAP handling, UMA authorization, CORS, and the Rocket startup sequence remain static.
+
+See [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md) for the startup sequence, contracts, request flow, OpenAPI generation, and step-by-step instructions for adding either kind of endpoint.
+
 ### Nested `query` parameter
 
 Many read endpoints expect one outer parameter named `query`, whose value is another query string:
@@ -768,17 +824,18 @@ Without encoding, intermediaries may interpret the inner `&` as a second outer p
 
 Append the paths to `BASE_URL`.
 
-| Method | Path                          | Inner `query` value                                                                            |
-| ------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET`  | `/getTableRowCount`           | `table=patients[&filter=<Base64 JSON>]`                                                        |
-| `GET`  | `/getPatientList`             | `table=patients[&filter=<Base64 JSON>]`                                                        |
-| `GET`  | `/getProcessListById`         | templates: `template=true[&includeinactives=false]`; patient: `template=false&pid=<patientId>` |
-| `GET`  | `/getProcessById`             | `template=<bool>&pid=<processId-or-processValueId>[&includeinactives=false]`                   |
-| `GET`  | `/getFormById`                | `template=<bool>&pid=<processId-or-processValueId>&fid=<formId>[&includeinactives=false]`      |
-| `GET`  | `/getRecursiveFormById`       | `pid=<processValueId>&fid=<formId>&pfvid=<parentFormValueId>[&cfvid=<childFormValueId>]`       |
-| `GET`  | `/getFieldExtension`          | `formid=<formId>&fieldid=<fieldId>&optionnames=<names>[&formvalueid=<formValueId>]`            |
-| `GET`  | `/getViewByProcessIdRowCount` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
-| `GET`  | `/getViewByProcessId`         | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
+| Method | Path                          | Owner                    | Inner `query` value                                                                            |
+| ------ | ----------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `GET`  | `/getTableRowCount`           | static `StaticApi`       | `table=patients[&filter=<Base64 JSON>]`                                                        |
+| `GET`  | `/getPatientList`             | static `StaticApi`       | `table=patients[&filter=<Base64 JSON>]`                                                        |
+| `GET`  | `/getProcessListById`         | dynamic `ProcessTracker` | templates: `template=true[&includeinactives=false]`; patient: `template=false&pid=<patientId>` |
+| `GET`  | `/getProcessById`             | dynamic `ProcessTracker` | `template=<bool>&pid=<processId-or-processValueId>[&includeinactives=false]`                   |
+| `GET`  | `/getFormById`                | dynamic `ProcessTracker` | `template=<bool>&pid=<processId-or-processValueId>&fid=<formId>[&includeinactives=false]`      |
+| `GET`  | `/getRecursiveFormById`       | dynamic `ProcessTracker` | `pid=<processValueId>&fid=<formId>&pfvid=<parentFormValueId>[&cfvid=<childFormValueId>]`       |
+| `GET`  | `/getFieldExtension`          | dynamic `ProcessTracker` | `formid=<formId>&fieldid=<fieldId>&optionnames=<names>[&formvalueid=<formValueId>]`            |
+| `GET`  | `/getViewByProcessIdRowCount` | dynamic `ProcessTracker` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
+| `GET`  | `/getViewByProcessId`         | dynamic `ProcessTracker` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
+| `GET`  | `/getSnvCache`                | dynamic `VariantFilter`  | none; the authenticated session selects the cache                                              |
 
 The current table validator accepts `patients` for table-based operations.
 
@@ -796,15 +853,16 @@ curl --get "$BASE_URL/getFormById" \
   --cookie cookies.txt
 ```
 
-### Persistence routes
+### POST and persistence routes
 
-| Method | Path                           | Body                                                |
-| ------ | ------------------------------ | --------------------------------------------------- |
-| `POST` | `/persistLogFromUi`            | `LogFromUx` object                                  |
-| `POST` | `/persistProcessTemplate`      | process-template JSON expected by the domain plugin |
-| `POST` | `/persistProcessForm`          | `WrapupProcess`                                     |
-| `POST` | `/persistRecursiveProcessForm` | `WrapupRecursiveProcess`                            |
-| `POST` | `/persistPatient`              | `WrapupPatient`                                     |
+| Method | Path                           | Owner                    | Body                                                  |
+| ------ | ------------------------------ | ------------------------ | ----------------------------------------------------- |
+| `POST` | `/persistLogFromUi`            | static `StaticApi`       | `LogFromUx` object                                    |
+| `POST` | `/persistPatient`              | static `StaticApi`       | `WrapupPatient`                                       |
+| `POST` | `/persistProcessTemplate`      | dynamic `ProcessTracker` | process-template JSON expected by the plugin          |
+| `POST` | `/persistProcessForm`          | dynamic `ProcessTracker` | `WrapupProcess`                                       |
+| `POST` | `/persistRecursiveProcessForm` | dynamic `ProcessTracker` | `WrapupRecursiveProcess`                              |
+| `POST` | `/loadSnvData`                 | dynamic `VariantFilter`  | `{ "patient_ids": ["<UUID>", "..."] }`; maximum 2 MiB |
 
 Minimal process-form wrapper:
 
@@ -840,9 +898,11 @@ http://127.0.0.1:8081/docs
 http://127.0.0.1:8081/openapi.json
 ```
 
-Each read operation also has a `Test` redirect route for easier nested-query input in Swagger UI.
+`openapi_get_routes_spec!` creates the static routes and base document. `extend_static_openapi()` adds static summaries and query descriptions, while `PluginRouteFactory::extend_openapi()` adds the operations and declared query parameters from loaded plugins. `mark_query_parameters_as_multiline()` then marks the shared outer `query` parameter, and one final `/openapi.json` route serves the merged document. Project-specific Swagger CSS and JavaScript replace the embedded assets to render long query values in a wider multiline field.
 
 CORS uses an exact `allowedOrigins` match, enables credentials, allows `content-type` and `x-api-key`, and advertises `POST, GET, PATCH, OPTIONS`. A disallowed preflight receives `403`.
+
+The detailed OpenAPI, query-metadata, and Swagger extension flow is documented in [the REST API architecture guide](docs/REST_API_ARCHITECTURE.md).
 
 ## Administrative CLI
 
@@ -962,42 +1022,44 @@ Do not invoke `cargo build -p BackendSrv --features swagger,login_required`; tho
 
 ## Plugin system
 
-EZF-Backend separates domain orchestration from database access through dynamically loaded Rust libraries. Detailed, plugin-specific behavior now lives next to each plugin instead of being duplicated in this document.
+EZF-Backend separates the static HTTP/security platform from dynamically loaded domain and data-source libraries. API-capable domain plugins export a framework-neutral manifest; they do not export Rocket routes and never own login, cookies, Keycloak/LDAP tokens, CORS, or server startup.
+
+The complete contract, startup sequence, endpoint-creation workflow, OpenAPI integration, and test checklist are documented in [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md).
 
 ### Plugin documentation
 
-| Plugin           | Type                 | Current role and activation                                                                                           | Documentation                                                                                     |
-| ---------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `ProcessTracker` | domain/orchestration | primary router for process, form, view, persistence, import, and export; mapped in all checked-in main configurations | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md)       |
-| `Panels`         | domain               | built and staged, but not mapped; normal dispatch requires a `buildProtocol()` implementation first                   | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
-| `MolgenDB`       | database             | Microsoft SQL Server implementation used by ProcessTracker                                                            | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
-| `Onkostar`       | database             | MySQL patient-identifier source; built/staged but not selected by current ProcessTracker builders                     | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
+| Plugin           | Type        | Current API role                                                                                        | Documentation                                                                                     |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ProcessTracker` | domain/API  | exports process, form, field-extension, view, and process-persistence endpoints plus function ownership | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md)       |
+| `VariantFilter`  | domain/API  | exports `/loadSnvData` and `/getSnvCache`; uses an opaque session-derived cache key                     | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md)         |
+| `Panels`         | domain      | exports a version-3 manifest but currently no public REST endpoint                                      | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
+| `MolgenDB`       | data source | Microsoft SQL Server implementation used internally by domain plugins                                   | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
+| `Onkostar`       | data source | MySQL patient-identifier source; no public REST endpoint                                                | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
 
-### Common loading and dispatch contract
+### Version-3 loading, catalog, and endpoint contract
 
-The loader scans the configured plugin directories for the platform-specific dynamic-library extension, resolves the exported `Instantiate` symbol, obtains a boxed `IPlugin`, and calls `on_load()`. A normal domain request then follows this contract:
+1. `UserApi::startApi()` calls `Factory::load_plugins()` before Rocket routes are built.
+2. `PluginManager` opens each platform library, resolves `InstantiateV3`, runs `on_load()`, compares the runtime and manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
+3. `PluginCatalog` validates contract version, names, function ownership, endpoint IDs, `(method, path)` uniqueness, reserved static routes, query metadata, media types, and body limits.
+4. `PluginRouteFactory` converts catalog endpoint descriptors into generic Rocket routes and OpenAPI operations.
+5. The generic handler runs `AuthorizeToken`, validates transport constraints, creates a sanitized `PluginPrincipal`, and calls `IPlugin::handle_endpoint()` through the factory.
+6. CLI and compatibility operations resolve function ownership through `PluginCatalog.function_owners`; the legacy `function_modules` field is no longer authoritative.
 
-1. `function_modules` maps the configured function name to a domain plugin;
-2. the host calls `buildProtocol(function, params)`;
-3. `domainSetup(path, protocol)` creates or selects the operation;
-4. `IDomain::apply(user)` executes it;
-5. a domain plugin may resolve a database plugin and delegate a database protocol.
+A library being present on disk is not sufficient. It must be in the scanned runtime location, export `InstantiateV3`, initialize successfully, and contribute a valid manifest. Dynamic API routes are fixed at Rocket startup; adding or removing an API plugin requires a restart. The current root workspace and `make.sh` omit `VariantFilter`, so that plugin currently needs an explicit build and staging step before its routes can be discovered.
 
-A library being present on disk does not activate its functions. The library must be staged, load successfully, and be selected by the active mapping. Database plugins additionally need their own configuration and secret material in the expected runtime directory.
+### Adding an API-capable plugin
 
-### Adding a plugin
-
-1. add a workspace crate with `[lib] crate-type = ["cdylib"]` (optionally also `"rlib"` for direct tests);
-2. implement `IPlugin` and the required domain/database interfaces;
-3. export `Instantiate` with the project macro;
-4. add the library and any runtime files to the staging scripts;
-5. map domain functions in the selected `function_modules` configuration;
-6. document the plugin in its own `README.md` and `README_DE.md` and link it in the table above;
-7. build host and plugins with a compatible toolchain and dependency graph;
-8. test loading, dispatch, errors, concurrency, and both debug/release layouts.
+1. add a crate with `[lib] crate-type = ["cdylib"]` and optionally `"rlib"` for direct tests;
+2. implement `IPlugin`, keep `CreatePlugin()` side-effect free, and export it through `declare_plugin!`;
+3. return a version-3 `PluginManifest` with unique functions and `PluginEndpointDescriptor` values;
+4. declare query parameters, summaries, Content-Types, and finite body limits in the manifest;
+5. dispatch endpoint IDs in `handle_endpoint()` and return framework-neutral responses/errors;
+6. add the library and runtime files to the staging workflow and update central authorization classification for every path;
+7. document the plugin in its own English and German README;
+8. rebuild the host and all dynamic libraries together and test catalog validation, Rocket routing, OpenAPI, authentication, errors, and real library loading.
 
 > [!WARNING]
-> The current `PluginManager::load_plugin` does not retain the `libloading::Library` handle after returning the plugin object. Dropping the handle can unload code still referenced by the Rust trait object. Fix the loader so the `Library` lives at least as long as the plugin before treating dynamic loading/unloading as production-safe. Rust trait objects also do not provide a stable cross-compiler ABI. Plugin-specific concurrency and implementation risks are documented in the linked READMEs.
+> The current contract crosses the dynamic-library boundary as a Rust `Box<dyn IPlugin>`. Rust trait objects do not provide a stable cross-compiler ABI. Contract version `3` and constructor `InstantiateV3` must match exactly; any ABI-relevant trait or descriptor change requires a new contract/constructor version and a full host/plugin rebuild. In addition, `Factory::handle_endpoint()` currently holds the global plugin-manager mutex while plugin code executes, so long-running or re-entrant plugin calls can serialize or deadlock.
 
 ## Docker, CI, and reverse proxy
 
@@ -1090,7 +1152,7 @@ Tests requiring real databases or identity providers must use disposable environ
 - replace mutable manifest editing with explicit Cargo feature forwarding;
 - pin the Rust toolchain and dependencies and build with a maintained lockfile;
 - stop running `cargo update` inside image builds;
-- retain dynamic-library handles and define a safer plugin ABI;
+- preserve the current dynamic-library handle lifetime and replace the Rust trait-object boundary with a stable plugin ABI;
 - remove the re-entrant ProcessTracker-to-MolgenDB plugin-manager lock path;
 - replace Docker `tail -f /dev/null` with an unprivileged application entrypoint;
 - add compiler/test/security checks to pull requests;
@@ -1156,7 +1218,7 @@ The status function advertises a Cargo fallback, but `run_backend` currently sto
 
 ### Plugin load crashes or behaves unpredictably
 
-Confirm the library layout and extension first. Then address the loader lifetime defect: the `libloading::Library` handle must remain alive for the entire plugin-object lifetime. Rebuild host and plugins together with the same toolchain.
+Confirm the library layout, platform extension, contract version `3`, and exported `InstantiateV3` symbol. Remove stale version-2 libraries and rebuild the host and every plugin with the same toolchain and dependency graph. If a call hangs, inspect the global plugin-manager mutex and re-entrant domain-to-database plugin calls.
 
 ### Docker container stays alive but port 8081 does not respond
 

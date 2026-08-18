@@ -26,12 +26,11 @@
 /// All logging functions utilize the Common logging infrastructure with Debug and Info/Warn level filters.
 /// User information in logs is formatted with ANSI escape codes for terminal color output.
 #[allow(non_snake_case)]
-pub mod ApiDef;
 pub(crate) mod auth;
-pub(crate) mod handlers;
 pub(crate) mod query;
 pub(crate) mod response;
-pub(crate) mod PluginApiContract;
+pub(crate) mod DynamicApi;
+pub mod StaticApi;
 
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };

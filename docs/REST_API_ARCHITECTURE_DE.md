@@ -1,0 +1,923 @@
+# Architektur der statischen und dynamischen REST-API
+
+[Projekt-README](../README_DE.md) · [English version](REST_API_ARCHITECTURE.md)
+
+**Projektstand:** EZF-Backend 3.1.0
+**Geltungsbereich:** Rocket-Startup, statische Routen in `UserApi`, dynamische Plugin-Routen, Pluginvertrag, Authentifizierung und Autorisierung, OpenAPI/Swagger sowie die Erstellung neuer Endpunkte.
+
+> [!IMPORTANT]
+> Der aktuelle Quellstand verwendet bereits `PLUGIN_CONTRACT_VERSION = 3`, den Konstruktor `InstantiateV3` und `PluginQueryParameterDescriptor` im `PluginEndpointDescriptor`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Jede künftige ABI-relevante Änderung an Trait oder Descriptor muss Vertragsversion und Konstruktorsymbol gemeinsam erhöhen; veraltete Bibliotheken der Version 2 sind inkompatibel.
+
+## 1. Zweck und Architekturprinzipien
+
+EZF-Backend kombiniert zwei Arten von REST-Endpunkten:
+
+- **Statische Endpunkte** werden zur Compilezeit in `UserApi` definiert. Sie gehören zur Plattform, zum Login- und Sessionverfahren oder zu den weiterhin statisch betriebenen Patienten-Stammdaten.
+- **Dynamische Endpunkte** werden von fachlichen Plugins über ein frameworkneutrales Manifest beschrieben. `UserApi` erzeugt daraus beim Start echte Rocket-Routen und ergänzt die zentrale OpenAPI-Spezifikation.
+
+Die wichtigste Trennlinie lautet:
+
+```text
+Das Plugin beschreibt und verarbeitet die Fachfunktion.
+UserApi veröffentlicht, authentifiziert und autorisiert den HTTP-Endpunkt.
+```
+
+Daraus folgen fünf verbindliche Regeln:
+
+1. `UserApi` bleibt alleiniger Eigentümer von Rocket, HTTP, CORS, OpenAPI, Swagger, Login, Session und Autorisierung.
+2. Plugins geben keine `rocket::Route`-Objekte zurück und hängen nicht von `UserApi` ab.
+3. Ein fachliches Plugin exportiert `PluginManifest`, `PluginEndpointDescriptor` und `handle_endpoint()`.
+4. Der `PluginManager` lädt API-Plugins vor dem Rocket-Start und erstellt einen validierten `PluginCatalog`.
+5. Patienten-Stammdaten bleiben vorerst statisch; ein `PatientData`-Plugin ist nicht Bestandteil dieser Architektur.
+
+## 2. Komponentenübersicht
+
+```mermaid
+flowchart TB
+    BackendSrv["BackendSrv\nProzessstart und CLI"]
+    Config["MainConfig\nDeployment, OIDC, CORS, Autorisierung"]
+    PluginManager["PluginManager\nBibliotheken und Lifecycle"]
+    Catalog["PluginCatalog\nFunktionen und Endpunkte"]
+
+    UserApi["UserApi\nRocket und Sicherheitsgrenze"]
+    StaticApi["Statische API\nLogin, Session, Stammdaten"]
+    RouteFactory["PluginRouteFactory\nManifest → Rocket/OpenAPI"]
+    Auth["AuthorizeToken\nSession und UMA"]
+    Swagger["OpenAPI + Swagger UI"]
+
+    ProcessTracker["ProcessTracker\nfachliche Prozess-API"]
+    VariantFilter["VariantFilter\nSNV-API"]
+    Panels["Panels\naktuell ohne öffentliche API"]
+    MolgenDB["MolgenDB\nDatenquelle"]
+    Onkostar["Onkostar\nDatenquelle"]
+
+    BackendSrv --> Config
+    BackendSrv --> PluginManager
+    PluginManager --> Catalog
+    PluginManager --> ProcessTracker
+    PluginManager --> VariantFilter
+    PluginManager --> Panels
+    PluginManager --> MolgenDB
+    PluginManager --> Onkostar
+
+    BackendSrv --> UserApi
+    Catalog --> RouteFactory
+    UserApi --> StaticApi
+    UserApi --> RouteFactory
+    UserApi --> Auth
+    UserApi --> Swagger
+
+    RouteFactory --> ProcessTracker
+    RouteFactory --> VariantFilter
+    ProcessTracker --> MolgenDB
+    VariantFilter --> MolgenDB
+```
+
+### Verantwortlichkeiten
+
+| Komponente           | Verantwortung                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `BackendSrv`         | Prozessstart, CLI, Konfiguration, Start von `UserApi`                                                |
+| `UserApi`            | Rocket-Instanz, Mountpunkte, Login, Sessions, Request Guards, CORS, OpenAPI, Swagger, HTTP-Antworten |
+| `StaticApi/mod.rs`   | statische Rocket-Handler, Swagger-Assets und Login-/Sessionrouten                                    |
+| `ApiStartUp.rs`      | Plugin-Vorladen, Katalogübernahme, Routen- und OpenAPI-Erzeugung, Rocket-Launch                      |
+| `PluginRouteFactory` | Übersetzung von Plugin-Endpunktbeschreibungen in Rocket-Routen und OpenAPI-Operationen               |
+| `PluginManager`      | Bibliotheken suchen, laden, initialisieren, halten und entladen; Katalog neu aufbauen                |
+| `PluginCatalog`      | Eindeutige Zuordnung von Funktionen und `(Methode, Pfad)` zu Plugins                                 |
+| Fachplugin           | Manifest, Query-/Body-Validierung, fachlicher Dispatcher und Antwort                                 |
+| Datenbankplugin      | Persistenz und Datenzugriff; normalerweise keine öffentliche REST-API                                |
+
+## 3. Eigentum der Endpunkte
+
+### 3.1 Statische Plattform-, Login- und Sessionrouten
+
+Diese Routen bleiben im statischen Modul `UserApi`:
+
+| Methode   | Pfad               | Mountpunkt         | Zweck                                                      |
+| --------- | ------------------ | ------------------ | ---------------------------------------------------------- |
+| `GET`     | `/login`           | Server-Root        | Start des OIDC Authorization Code Flow                     |
+| `GET`     | `/redirect`        | Server-Root        | OIDC-Callback, State-Prüfung und Tokenaustausch            |
+| `GET`     | `/logout`          | Server-Root        | Redirect nach dem Logout                                   |
+| `GET`     | `/isAuthenticated` | Server-Root        | Prüfung der bestehenden Session                            |
+| `GET`     | `/getLoginUrl`     | `baseUrlExtension` | Rückgabe der Login-URL; aktuell aus OpenAPI ausgeschlossen |
+| `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Provider-Logout-URL                                        |
+| `GET`     | `/getlogout`       | `baseUrlExtension` | Backend-Session und Cookie entfernen                       |
+| `GET`     | `/version`         | `baseUrlExtension` | Backend-Version                                            |
+| `OPTIONS` | `/<_..>`           | Server-Root        | CORS-Preflight                                             |
+| `GET`     | `/openapi.json`    | `baseUrlExtension` | Zusammengeführte OpenAPI-Spezifikation                     |
+| `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                 |
+
+Login, Keycloak-/LDAP-Vermittlung, JWKS-Prüfung, Token-Refresh, Session-Cookies und UMA bleiben vollständig in `UserApi`.
+
+### 3.2 Statische Patienten-Stammdaten
+
+Wie vorgegeben werden die Stammdaten weiterhin statisch geladen:
+
+| Methode | Pfad                | Implementierung                                                                                            |
+| ------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/getTableRowCount` | `StaticApi::getTableRowCount` → privater Validierungs-Helper → `ApiCalls` / bestehender Patientendatenpfad |
+| `GET`   | `/getPatientList`   | `StaticApi::getPatientList` → privater Validierungs-Helper → `ApiCalls` / bestehender Patientendatenpfad   |
+| `POST`  | `/persistPatient`   | `StaticApi::persistPatient` → privater Helper → `ApiCalls`                                                 |
+| `POST`  | `/persistLogFromUi` | `StaticApi::persistLogFromUi` → privater Logging-Helper                                                    |
+
+Diese Pfade sind im Pluginvertrag reserviert, damit kein Plugin sie überschreiben kann.
+
+### 3.3 Dynamische Fachendpunkte
+
+`ProcessTracker` exportiert derzeit:
+
+```text
+GET  /getProcessListById
+GET  /getProcessById
+GET  /getFormById
+GET  /getRecursiveFormById
+GET  /getFieldExtension
+GET  /getViewByProcessIdRowCount
+GET  /getViewByProcessId
+POST /persistProcessTemplate
+POST /persistProcessForm
+POST /persistRecursiveProcessForm
+```
+
+`VariantFilter` exportiert:
+
+```text
+POST /loadSnvData
+GET  /getSnvCache
+```
+
+`Panels`, `MolgenDB` und `Onkostar` exportieren aktuell keine öffentliche REST-API. Datenbankplugins bleiben Infrastruktur und sollen keine Datenbankdetails als HTTP-Vertrag veröffentlichen.
+
+## 4. Startup-Sequenz
+
+```mermaid
+sequenceDiagram
+    participant Main as BackendSrv
+    participant Config as MainConfigFactory
+    participant PM as PluginManager
+    participant PL as Dynamische Plugins
+    participant CAT as PluginCatalog
+    participant API as UserApi
+    participant Rocket
+
+    Main->>Config: Konfiguration laden
+    Main->>API: startApi(swagger)
+    API->>PM: load_plugins(plugin_root)
+    PM->>PL: Bibliothek öffnen
+    PM->>PL: InstantiateV3()
+    PM->>PL: on_load()
+    PM->>PL: manifest()
+    PM->>CAT: Manifeste validieren und katalogisieren
+    CAT-->>API: plugin_catalog()
+    API->>API: statische Routen + statische OpenAPI erzeugen
+    API->>API: Plugin-OpenAPI ergänzen
+    API->>API: Queryparameter als multiline markieren
+    API->>API: Plugin-Routen erzeugen
+    API->>Rocket: statische und dynamische Routen mounten
+    API->>Rocket: CORS, OIDC-State und Swagger konfigurieren
+    Rocket-->>Main: Server läuft
+```
+
+Der aktuelle Ablauf in `ApiStartUp.rs` ist:
+
+1. Rocket-Konfiguration über `Config::figment()` laden.
+2. Hauptkonfiguration lesen.
+3. Pluginverzeichnis mit `Factory::load_plugins()` scannen.
+4. Den vollständig validierten `PluginCatalog` übernehmen.
+5. Mit `openapi_get_routes_spec!` statische Routen und die statische OpenAPI-Spezifikation erzeugen.
+6. Statische Metadaten ergänzen.
+7. Dynamische Plugin-Operationen in dieselbe OpenAPI-Spezifikation einfügen.
+8. Die zusammengeführten Queryparameter als multiline markieren.
+9. Dynamische Rocket-Routen aus dem Katalog erzeugen.
+10. Eine einzige `/openapi.json`-Route erzeugen.
+11. Alle Routen unter `baseUrlExtension` mounten; Loginrouten bleiben am Server-Root.
+12. Swagger UI und CORS anbinden.
+13. Rocket starten.
+
+### Plugin-Ladevorgang
+
+Der `PluginManager` sucht plattformspezifisch nach:
+
+```text
+Linux:   *.so
+macOS:   *.dylib
+Windows: *.dll
+```
+
+Beim Laden werden Konstruktor, `on_load()`, Laufzeitname und Manifest geprüft. Der `libloading::Library`-Handle wird zusammen mit dem Pluginobjekt gehalten, damit die Bibliothek nicht entladen wird, solange VTable oder Pluginmethoden noch verwendet werden.
+
+## 5. Request-Fluss statischer Endpunkte
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Rocket
+    participant Guard as AuthorizeToken
+    participant Static as StaticApi-Handler
+    participant Calls as ApiCalls
+    participant UseCase as UseCases / PatientManager
+
+    Client->>Rocket: HTTP-Request
+    Rocket->>Guard: Session und Berechtigung prüfen
+    Guard-->>Rocket: authentifizierter Benutzer
+    Rocket->>Static: typisierte Parameter und JSON übergeben
+    Static->>Static: Query/Body prüfen und Transportfehler abbilden
+    Static->>Calls: bestehenden Anwendungs-Helper aufrufen
+    Calls->>UseCase: Stammdatenoperation ausführen
+    UseCase-->>Calls: Ergebnis oder ErrorData
+    Calls-->>Static: fachliches Ergebnis
+    Static-->>Client: Rocket-JSON / NetworkResponse
+```
+
+Statische Handler verwenden Rocket-Typen direkt, zum Beispiel:
+
+- `Option<String>` beziehungsweise `FromForm` für Queryparameter,
+- `Json<T>` für Request- und Response-Bodies,
+- `AuthorizeToken` als zentrale Authentifizierungs- und Autorisierungsgrenze,
+- `NetworkResponse` für Transportfehler.
+
+## 6. Request-Fluss dynamischer Endpunkte
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Rocket
+    participant Dynamic as PluginEndpointHandler
+    participant Guard as AuthorizeToken
+    participant Factory as Plugin Factory
+    participant Plugin
+
+    Client->>Rocket: Request auf Pluginpfad
+    Rocket->>Dynamic: generischer Handler
+    Dynamic->>Guard: Session und UMA prüfen
+    Guard-->>Dynamic: AuthenticateToken
+    Dynamic->>Dynamic: Content-Type und Body-Limit prüfen
+    Dynamic->>Dynamic: PluginPrincipal und PluginEndpointRequest erzeugen
+    Dynamic->>Factory: handle_endpoint(plugin_name, request)
+    Factory->>Plugin: IPlugin::handle_endpoint(request)
+    Plugin-->>Factory: PluginEndpointResponse / PluginEndpointError
+    Factory-->>Dynamic: Ergebnis
+    Dynamic->>Dynamic: Status, Content-Type und Header validieren
+    Dynamic-->>Client: Rocket Response
+```
+
+Der generische Handler übergibt dem Plugin nur einen bereinigten Kontext:
+
+```rust
+pub struct PluginEndpointRequest {
+    pub endpoint_id: String,
+    pub method: PluginHttpMethod,
+    pub raw_path: String,
+    pub base_path: String,
+    pub raw_query: Option<String>,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+    pub principal: PluginPrincipal,
+}
+```
+
+Der `PluginPrincipal` enthält Benutzer-ID, Anzeigenamen, Gruppen und eine undurchsichtige, aus dem Sessioncookie abgeleitete ID. JWTs, Keycloak-Secrets, LDAP-Token und der rohe Cookieinhalt werden nicht an Plugins weitergegeben.
+
+## 7. Pluginvertrag
+
+### 7.1 `IPlugin`
+
+Der fachliche Vertrag bleibt frameworkneutral:
+
+```rust
+pub trait IPlugin: Send + Sync + 'static {
+    fn manifest(&self) -> PluginManifest;
+
+    fn handle_endpoint(
+        &mut self,
+        request: PluginEndpointRequest,
+    ) -> Result<PluginEndpointResponse, PluginEndpointError>;
+
+    fn name(&self) -> String;
+    fn to_box(&self) -> Box<dyn IPlugin>;
+    fn on_load(&mut self) -> bool;
+    fn on_unload(&mut self) -> bool;
+
+    // Bestehender protokollbasierter Domainvertrag:
+    fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol;
+    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
+    fn getDomain(&mut self) -> &mut dyn IDomain;
+}
+```
+
+### 7.2 Manifest und Katalog
+
+```rust
+pub struct PluginManifest {
+    pub contract_version: u32,
+    pub name: String,
+    pub version: String,
+    pub kind: PluginKind,
+    pub functions: Vec<String>,
+    pub endpoints: Vec<PluginEndpointDescriptor>,
+}
+```
+
+Der Katalog lehnt unter anderem ab:
+
+- inkompatible Vertragsversionen,
+- leere oder ungültige Plugin-, Funktions- und Endpunktnamen,
+- doppelte Plugin- oder Funktionsnamen,
+- doppelte Kombinationen aus HTTP-Methode und normalisiertem Pfad,
+- reservierte statische Pfade,
+- Querystrings, Fragmente, dynamische Segmente und Traversalteile im Pluginpfad,
+- ungültige Media Types,
+- unbeschränkte Request-Bodies,
+- Request-Bodies bei `GET` und `DELETE`.
+
+### 7.3 Queryparameter in Vertragsversion 3
+
+Dynamische Rocket-Routen besitzen keine typisierte Handler-Signatur wie `query: Option<String>`. Deshalb muss das Plugin Queryparameter explizit deklarieren:
+
+```rust
+pub struct PluginQueryParameterDescriptor {
+    pub name: String,
+    pub required: bool,
+    pub description: Option<String>,
+    pub example: Option<String>,
+    pub multiline: bool,
+}
+
+pub struct PluginEndpointDescriptor {
+    // ...
+    pub query_parameters: Vec<PluginQueryParameterDescriptor>,
+    // ...
+}
+```
+
+Diese Metadaten sind Bestandteil der Vertragsversion 3 und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 3 verwenden und `InstantiateV3` exportieren beziehungsweise laden.
+
+## 8. OpenAPI- und Swagger-Pipeline
+
+```mermaid
+flowchart LR
+    StaticRoutes["openapi_get_routes_spec!\nstatische Rocket-Routen"]
+    StaticSpec["statische OpenAPI"]
+    StaticMeta["extend_static_openapi\nSummary und Beschreibung"]
+    PluginCatalog["PluginCatalog"]
+    PluginSpec["PluginRouteFactory::extend_openapi"]
+    QueryMeta["Queryparameter + multiline"]
+    FinalSpec["gemeinsame OpenAPI"]
+    JsonRoute["get_openapi_route\n/openapi.json"]
+    Swagger["Swagger UI"]
+
+    StaticRoutes --> StaticSpec
+    StaticSpec --> StaticMeta
+    StaticMeta --> PluginSpec
+    PluginCatalog --> PluginSpec
+    PluginSpec --> QueryMeta
+    QueryMeta --> FinalSpec
+    FinalSpec --> JsonRoute
+    JsonRoute --> Swagger
+```
+
+### Wichtige Regeln
+
+- Es wird **eine** OpenAPI-Spezifikation veröffentlicht.
+- `openapi_get_routes_spec!` liefert statische Routen und ein veränderbares `OpenApi`-Objekt.
+- Pluginoperationen werden direkt über Okapi-Typen in `spec.paths` eingefügt.
+- Das vollständige Dokument darf nicht über `serde_json::Value` serialisiert und wieder deserialisiert werden; das kann bei abgeflachten Okapi-Maps doppelte Response-Schlüssel erzeugen.
+- `get_openapi_route()` wird erst nach allen Erweiterungen aufgerufen.
+- `openapi_spec.servers` enthält den normalisierten `baseUrlExtension`-Pfad.
+
+### Mehrzeilige Queryeingabe
+
+Das Projekt markiert String-Queryparameter namens `query` mit:
+
+```yaml
+type: string
+format: multiline
+```
+
+`swagger-initializer.js` registriert dafür die Komponente `JsonSchema_string_multiline`; `swagger-index.css` stellt das Feld als breite, vertikal skalierbare `textarea` dar.
+
+Damit dies für dynamische Routen funktioniert, muss die OpenAPI-Operation zunächst einen echten Parameter unter `Operation.parameters` enthalten. Eine Summary oder Description allein erzeugt kein Swagger-Eingabefeld.
+
+Beim Ersetzen der eingebetteten Swagger-Dateien werden die von `make_swagger_ui()` gelieferten Routen `/index.css` und `/swagger-initializer.js` aus dem Routenvektor entfernt und durch die projektspezifischen Varianten ersetzt. So entstehen keine Rocket-Routenkollisionen.
+
+## 9. Einen statischen Endpunkt erstellen
+
+Ein Endpunkt ist statisch, wenn er zur Plattform, zum Login-/Sessionverfahren oder zu den weiterhin statischen Patienten-Stammdaten gehört.
+
+### Schritt 1: Request- und Responsemodelle definieren
+
+Für JSON-Bodies werden serialisierbare und schematisierbare Typen verwendet:
+
+```rust
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct ExampleRequest {
+    pub value: String,
+}
+```
+
+Für mehrere Queryfelder ist ein eigener `FromForm`-Typ vorzuziehen:
+
+```rust
+#[derive(Debug, rocket::form::FromForm, schemars::JsonSchema)]
+pub struct ExampleQuery {
+    /// Serialisierte fachliche Filterparameter.
+    pub query: Option<String>,
+}
+```
+
+### Schritt 2: Fachlogik aus dem Rocket-Handler auslagern
+
+Die Route sollte nur Transport, Authentifizierung und Typkonvertierung übernehmen. Kleine Transport-Helfer können privat in `StaticApi` verbleiben; wiederverwendbare Anwendungs- und Fachlogik gehört in `ApiCalls`, `UseCases` oder die passende Domain-Schicht.
+
+### Schritt 3: Route in `StaticApi/mod.rs` definieren
+
+```rust
+/// # Beispieldaten laden
+///
+/// Liefert Beispieldaten anhand eines optionalen Filters.
+#[function_name::named]
+#[openapi(
+    tag = "Master data",
+    operation_id = "getExample"
+)]
+#[get("/getExample?<query>")]
+pub fn getExample(
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    query: Option<String>,
+) -> Result<Json<Option<ExampleResponse>>, NetworkResponse> {
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    handlers::get_example(&user_id, query)
+}
+```
+
+Die Rustdoc-Überschrift wird von `rocket_okapi` als Operation-Summary verwendet. `operation_id` ist ein technischer, eindeutiger Bezeichner und wird in Swagger UI nur angezeigt, wenn `display_operation_id` aktiviert ist.
+
+### Schritt 4: Route registrieren
+
+Die Funktion muss in `prepareRocketRoutes()` in das Makro aufgenommen werden:
+
+```rust
+let (mut endpoints, mut openapi_spec) =
+    openapi_get_routes_spec![settings:
+        StaticApi::getLoginUrl,
+        StaticApi::getTableRowCount,
+        StaticApi::getPatientList,
+        StaticApi::getExample,
+        StaticApi::persistLogFromUi,
+        StaticApi::persistPatient
+    ];
+```
+
+Ohne diesen Eintrag wird die Route weder gemountet noch in der statischen OpenAPI-Spezifikation dokumentiert.
+
+### Schritt 5: Parameterbeschreibung ergänzen
+
+Bei einem primitiven `Option<String>` kann die Parameterbeschreibung zentral nachgetragen werden:
+
+```rust
+fn set_query_parameter_description(
+    spec: &mut OpenApi,
+    path: &str,
+    parameter_name: &str,
+    description: &str,
+) -> Result<(), String> {
+    let operation = spec.paths
+        .get_mut(path)
+        .and_then(|item| item.get.as_mut())
+        .ok_or_else(|| format!("GET {path} is missing"))?;
+
+    let parameter = operation.parameters
+        .iter_mut()
+        .find_map(|entry| match entry {
+            RefOr::Object(parameter)
+                if parameter.location.eq_ignore_ascii_case("query")
+                    && parameter.name == parameter_name => Some(parameter),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            format!("Query parameter '{parameter_name}' is missing on GET {path}")
+        })?;
+
+    parameter.description = Some(description.to_owned());
+    Ok(())
+}
+```
+
+Aufruf nach `openapi_get_routes_spec!` und vor `get_openapi_route()`:
+
+```rust
+set_query_parameter_description(
+    &mut openapi_spec,
+    "/getExample",
+    "query",
+    "Serialisierte Filter- und Pagingparameter.",
+)?;
+```
+
+### Schritt 6: Multiline-Format anwenden
+
+```rust
+mark_query_parameters_as_multiline(
+    &mut openapi_spec,
+    "query",
+)?;
+```
+
+Die Funktion kann nur bereits vorhandene Queryparameter markieren.
+
+### Schritt 7: Sicherheits- und Konfigurationslisten pflegen
+
+- Pfad in der Keycloak-/UMA-Autorisierungskonfiguration klassifizieren.
+- Falls der Pfad dauerhaft statisch bleiben muss, in `is_reserved_route()` aufnehmen.
+- CORS-Anforderungen und erlaubte HTTP-Methoden prüfen.
+- Keine Login-/Sessiondaten an nachgelagerte Fachlogik weitergeben.
+
+### Schritt 8: Tests ergänzen
+
+Mindestens prüfen:
+
+- Route ist mit Rocket Local Client erreichbar.
+- Ohne Session wird der Handler nicht ausgeführt.
+- `openapi.json` enthält Pfad, Methode, Summary, Querybeschreibung und Schema.
+- Ungültige Querywerte liefern den erwarteten Status.
+- Der Pfad kann nicht von einem Plugin überschrieben werden.
+
+## 10. Einen dynamischen Plugin-Endpunkt erstellen
+
+Ein Endpunkt ist dynamisch, wenn seine gesamte fachliche Bedeutung einem Plugin gehört und er beim Entfernen des Plugins ebenfalls verschwinden darf.
+
+### Schritt 1: Manifest im Plugin ergänzen
+
+Beispiel für einen GET-Endpunkt mit äußerem `query`-Parameter im Vertrag v3:
+
+```rust
+use UseCases::Plugin::ApiContract::{
+    PluginEndpointDescriptor,
+    PluginQueryParameterDescriptor,
+};
+
+let endpoint = PluginEndpointDescriptor::get(
+    "get-example",
+    "/getExample",
+)
+.query_parameter(
+    PluginQueryParameterDescriptor::required("query")
+        .documented("Query: id={exampleId}[&includeDetails=true]")
+        .example("id=EXAMPLE_ID&includeDetails=true")
+        .multiline(),
+)
+.documented(
+    "Example plugin",
+    "Returns one example",
+    Some("Loads the example through the plugin domain."),
+);
+```
+
+POST-Beispiel:
+
+```rust
+let endpoint = PluginEndpointDescriptor::post(
+    "persist-example",
+    "/persistExample",
+)
+.json_body(2 * 1024 * 1024)
+.documented(
+    "Example plugin",
+    "Persists an example",
+    None::<String>,
+);
+```
+
+### Schritt 2: Endpunkt in das Pluginmanifest aufnehmen
+
+```rust
+pub(crate) fn manifest() -> PluginManifest {
+    let mut manifest = PluginManifest::new(
+        "ExamplePlugin",
+        env!("CARGO_PKG_VERSION"),
+        PluginKind::Domain,
+    );
+
+    manifest.functions = vec!["GetExample".to_owned()];
+    manifest.endpoints = vec![endpoint];
+    manifest
+}
+```
+
+Funktionsnamen werden ebenfalls aus dem Manifest in `PluginCatalog.function_owners` übernommen. Ein zentrales `function_modules`-Mapping ist dafür nicht mehr erforderlich.
+
+### Schritt 3: Dispatcher ergänzen
+
+```rust
+pub(crate) fn handle(
+    plugin: &mut ExamplePlugin,
+    request: PluginEndpointRequest,
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    match request.endpoint_id.as_str() {
+        "get-example" => get_example(plugin, &request),
+        "persist-example" => persist_example(plugin, &request),
+        _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
+    }
+}
+```
+
+### Schritt 4: Query und Body im Plugin validieren
+
+Der generische Rocket-Handler übergibt den rohen Querystring in `raw_query`. Das aktuelle API-Muster verwendet einen äußeren Parameter `query`, dessen Wert selbst eine fachliche Query enthält:
+
+```text
+?query=id%3DEXAMPLE_ID%26includeDetails%3Dtrue
+```
+
+Das Plugin dekodiert den äußeren Wert und validiert alle Pflichtfelder selbst. Für JSON gilt:
+
+```rust
+let input: ExampleRequest = serde_json::from_slice(&request.body)
+    .map_err(|error| {
+        PluginEndpointError::bad_request(
+            "invalid_example_request",
+            "The example request is invalid",
+            error.to_string(),
+        )
+    })?;
+```
+
+### Schritt 5: Fachoperation ausführen
+
+Der Handler kann den bestehenden protokollbasierten Domainpfad verwenden:
+
+```text
+buildProtocol(function, params)
+        ↓
+domainSetup(path, protocol)
+        ↓
+getDomain().apply(user_id)
+```
+
+Als Benutzerkennung wird `request.principal.user_id` verwendet. Sessionbezogene Plugins dürfen `request.principal.session_id` als undurchsichtigen Cache-Schlüssel verwenden.
+
+### Schritt 6: Frameworkneutrale Antwort erzeugen
+
+```rust
+PluginEndpointResponse::json(200, &result)
+```
+
+oder strukturiert fehlschlagen:
+
+```rust
+Err(PluginEndpointError::not_found(
+    "example_not_found",
+    "No example was found",
+    "No data exists for the requested identifier",
+))
+```
+
+Das Plugin setzt keine Rocket-Typen ein. `UserApi` konvertiert die Antwort und validiert Status, Content-Type und erlaubte Header.
+
+### Schritt 7: `IPlugin` verbinden
+
+```rust
+fn manifest(&self) -> PluginManifest {
+    Api::manifest()
+}
+
+fn handle_endpoint(
+    &mut self,
+    request: PluginEndpointRequest,
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    Api::handle(self, request)
+}
+```
+
+Der Constructor bleibt nebenwirkungsarm:
+
+```rust
+pub fn CreatePlugin() -> Box<dyn IPlugin> {
+    Box::new(ExamplePlugin::new())
+}
+
+declare_plugin!(CreatePlugin);
+```
+
+### Schritt 8: ABI und Build aktualisieren
+
+Wird der Pluginvertrag strukturell geändert:
+
+1. `PLUGIN_CONTRACT_VERSION` erhöhen.
+2. Konstruktorsymbol erhöhen, beispielsweise `InstantiateV3`.
+3. Loader auf dasselbe Symbol umstellen.
+4. Host und alle Plugins mit identischem Workspace, Toolchain- und Abhängigkeitsstand neu bauen.
+5. Alte Bibliotheken aus Deployment- und Pluginverzeichnissen entfernen.
+
+### Schritt 9: Plugin-Dokumentation und Tests ergänzen
+
+Im jeweiligen `README.md` und `README_DE.md` dokumentieren:
+
+- Methode und Pfad,
+- Queryparameter,
+- Request- und Responseformat,
+- Authentifizierungsanforderung,
+- fachliche Abhängigkeiten,
+- Fehlercodes,
+- Body-Limit und Nebenläufigkeit.
+
+## 11. Queryparameter-Konvention
+
+Viele GET-Routen verwenden einen **verschachtelten** Parameter:
+
+```text
+äußere HTTP-Query:  query=<kodierter Wert>
+innerer Wert:       table=patients&filter=...
+```
+
+Beispiel:
+
+```bash
+curl --get "$BASE_URL/getProcessById" \
+  --data-urlencode 'query=template=false&pid=PROCESS_VALUE_ID' \
+  --cookie cookies.txt
+```
+
+Swagger UI kodiert den gesamten Wert des äußeren Feldes. Ein unkodiertes inneres `&` kann andernfalls von Client oder Reverse Proxy als zweiter äußerer Parameter interpretiert werden.
+
+### Erforderlich versus optional
+
+- Statische Route: `String` beziehungsweise ein nicht optionales `FromForm`-Feld erzeugt `required: true`; `Option<String>` erzeugt `required: false`.
+- Dynamische Route: `PluginQueryParameterDescriptor::required("query")` beziehungsweise `optional("query")` setzt den Wert explizit.
+
+## 12. Sicherheitsgrenze
+
+### Zentral in `UserApi`
+
+- OIDC Authorization Code Flow,
+- Keycloak und über Keycloak vermittelte LDAP-/ADFS-Identität,
+- JWKS- und JWT-Prüfung,
+- Session-Refresh,
+- Gruppenprüfung,
+- Keycloak-UMA-Autorisierung,
+- CORS,
+- OpenAPI- und Swagger-Veröffentlichung.
+
+### Vor dem Pluginaufruf
+
+`PluginEndpointHandler` prüft:
+
+1. `AuthorizeToken`,
+2. erwarteten Request-Content-Type,
+3. konfiguriertes Body-Limit,
+4. Body-Lesen und Größenüberschreitung,
+5. Erzeugung des bereinigten `PluginPrincipal`.
+
+### Nach dem Pluginaufruf
+
+`UserApi` prüft:
+
+- HTTP-Status liegt im zulässigen Bereich,
+- Response-Content-Type entspricht `produces`,
+- Headerwerte enthalten keine CR/LF-Zeichen,
+- nur erlaubte Header werden übernommen,
+- Redirects zeigen nur auf sichere lokale Pfade.
+
+### Autorisierungskonfiguration
+
+Ein dynamischer Pfad wird nicht allein durch sein Manifest freigegeben. Die zentrale Autorisierung bleibt maßgeblich. `WhiteList` bedeutet im aktuellen Modell, dass die UMA-Prüfung nach erfolgreicher Authentifizierung übersprungen wird; es bedeutet nicht automatisch „öffentlich“.
+
+## 13. Bekannte Grenzen und technische Schulden
+
+- Rocket-Routen werden beim Start aufgebaut. Ein später geladenes Plugin kann ohne Prozessneustart keine neue Route in eine bereits gestartete Rocket-Instanz einfügen.
+- Pluginpfade sind derzeit statisch; `<path_parameter>` wird absichtlich abgelehnt.
+- `VariantFilter` ist kein Member des Root-Workspaces und wird vom aktuellen `make.sh` nicht gestaged; `/loadSnvData` und `/getSnvCache` erfordern daher einen expliziten Build sowie das Kopieren von `libVariantFilter.<ext>` in das gescannte Pluginverzeichnis.
+- Rust-Traitobjekte über eine dynamische Bibliotheksgrenze bilden kein langfristig stabiles ABI. Host und Plugins müssen gemeinsam gebaut werden.
+- Im hochgeladenen Quellstand serialisiert `Factory::handle_endpoint()` Pluginaufrufe über einen globalen `Mutex`. Länger laufende Pluginoperationen können dadurch andere Pluginaufrufe blockieren. Eine spätere Verbesserung sollte unter dem Lock eine request-spezifische Kopie erzeugen und den Lock vor der Fachausführung freigeben.
+- Vertragsversion 3 und `InstantiateV3` müssen atomar ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
+- `openapi_content()` darf Request-/Response-Bodies nicht pauschal als `format: multiline` markieren. Das Multiline-Format gehört ausschließlich an die dafür deklarierten Queryparameter.
+- `PluginEndpointDescriptor.description` existiert, die aktuelle `openapi_operation()` übernimmt jedoch nur `summary`; für ausführliche Swagger-Beschreibungen muss zusätzlich `description: endpoint.description.clone()` gesetzt werden.
+- Die Autorisierungslisten müssen bei jedem neuen statischen oder dynamischen Endpunkt überprüft werden.
+
+## 14. Teststrategie
+
+### Statische API
+
+```text
+StaticApi-Handler
+  + Request-Guard-Test
+  + Queryvalidierung
+  + Handler-/UseCase-Test
+  + OpenAPI-Pfad und Parameter
+  + Rocket Local Client
+```
+
+### Dynamische API
+
+```text
+PluginManifest
+  + PluginCatalog-Validierung
+  + Rocket-Routenerzeugung
+  + OpenAPI-Operation und Queryparameter
+  + Handlerdispatch
+  + Body-/Content-Type-Grenzen
+  + Response-Härtung
+  + Integration mit realer Pluginbibliothek
+```
+
+Empfohlene Befehle:
+
+```bash
+cargo fmt --all -- --check
+cargo check --workspace --locked --all-targets
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
+```
+
+OpenAPI prüfen:
+
+```bash
+curl -fsS "$BASE_URL/openapi.json" -o /tmp/ezf-openapi.json
+jq '.paths | keys' /tmp/ezf-openapi.json
+jq '.paths["/getProcessById"].get.parameters' /tmp/ezf-openapi.json
+```
+
+Doppelte JSON-Schlüssel erkennen:
+
+```bash
+python3 - /tmp/ezf-openapi.json <<'PY'
+import json
+import sys
+
+
+def reject_duplicates(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    document = json.load(source, object_pairs_hook=reject_duplicates)
+
+print(document["openapi"])
+print(len(document.get("paths", {})))
+PY
+```
+
+## 15. Checklisten
+
+### Neuer statischer Endpunkt
+
+- [ ] Zuständigkeit ist Plattform, Login/Session oder statische Stammdaten.
+- [ ] Request-/Responsemodell ist definiert.
+- [ ] Fachlogik ist aus dem Rocket-Handler ausgelagert.
+- [ ] `AuthorizeToken` beziehungsweise der passende statische Guard ist eingebunden.
+- [ ] Route ist in `openapi_get_routes_spec!` registriert.
+- [ ] Summary, Description, Operation-ID und Querybeschreibung sind vorhanden.
+- [ ] Pfad ist bei Bedarf als reservierte Pluginroute eingetragen.
+- [ ] Autorisierungskonfiguration ist aktualisiert.
+- [ ] OpenAPI- und Integrationstests sind vorhanden.
+
+### Neuer dynamischer Endpunkt
+
+- [ ] Zuständigkeit gehört eindeutig zum Plugin.
+- [ ] Endpunkt-ID ist innerhalb des Plugins eindeutig.
+- [ ] `(Methode, Pfad)` kollidiert nicht mit statischen oder anderen Pluginrouten.
+- [ ] Queryparameter sind explizit im Manifest beschrieben.
+- [ ] Body-Content-Type und endliches Größenlimit sind definiert.
+- [ ] `handle()` dispatcht die Endpunkt-ID.
+- [ ] Handler validiert Query/Body und gibt strukturierte Fehler zurück.
+- [ ] Plugin verwendet keine Rocket- oder `UserApi`-Typen.
+- [ ] Plugin-README in Deutsch und Englisch ist aktualisiert.
+- [ ] ABI-Version und Konstruktorsymbol stimmen mit dem Host überein.
+- [ ] Katalog-, OpenAPI-, Handler- und Bibliotheksintegrationstests bestehen.
+
+## 16. Relevante Dateien
+
+| Datei                                                                                               | Rolle                                                               |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`UserApi/src/ApiHelper/ApiStartUp.rs`](../UserApi/src/ApiHelper/ApiStartUp.rs)                     | Startup, statische und dynamische Routen, OpenAPI, Swagger          |
+| [`UserApi/src/RestApi/StaticApi/mod.rs`](../UserApi/src/RestApi/StaticApi/mod.rs)                   | statische Rocket-Routen und Swagger-Assets                          |
+| [`UserApi/src/RestApi/DynamicApi/mod.rs`](../UserApi/src/RestApi/DynamicApi/mod.rs)                 | dynamischer Rocket-Adapter, Request-Handler und OpenAPI-Erweiterung |
+| [`UserApi/src/RestApi/query.rs`](../UserApi/src/RestApi/query.rs)                                   | statische Querymetadata und OpenAPI-Multiline-Markierung            |
+| [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Layout der Queryeingabe                                             |
+| [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger-Textarea-Komponente                                         |
+| [`UseCases/src/Plugin/ApiContract.rs`](../UseCases/src/Plugin/ApiContract.rs)                       | Manifest-, Endpunkt-, Request-, Response- und Katalogtypen          |
+| [`UseCases/src/Interfaces/IPlugin.rs`](../UseCases/src/Interfaces/IPlugin.rs)                       | Plugintrait und exportierter Constructor                            |
+| [`UseCases/src/Plugin/PluginManager.rs`](../UseCases/src/Plugin/PluginManager.rs)                   | Bibliotheks- und Plugin-Lifecycle                                   |
+| [`UseCases/src/Plugin/mod.rs`](../UseCases/src/Plugin/mod.rs)                                       | globale Factory und Dispatch                                        |
+| [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker-Manifest und Handler                                 |
+| [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter-Manifest und Handler                                  |
+
+## 17. Zusammenfassung
+
+Die Architektur trennt HTTP-Plattform und Fachplugins klar:
+
+```text
+Statisch:
+Rocket + Login + Keycloak/LDAP + Session + UMA + CORS
++ OpenAPI/Swagger + Patienten-Stammdaten
+
+Dynamisch:
+Pluginmanifest + fachliche Endpunkte + Funktionsmapping
++ Query-/Body-Validierung + Domainausführung
+```
+
+Ein statischer Endpunkt wird als typisierter Rocket-Handler erstellt und in `openapi_get_routes_spec!` aufgenommen. Ein dynamischer Endpunkt wird im Pluginmanifest beschrieben, über `IPlugin::handle_endpoint()` verarbeitet und beim Start vom `PluginRouteFactory` in Rocket und OpenAPI eingebunden. Die Sicherheitsgrenze bleibt in beiden Fällen vollständig in `UserApi`.

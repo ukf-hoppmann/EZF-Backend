@@ -1,15 +1,40 @@
-//! Unit and route-level tests for the Rocket REST API.
-//!
-//! The tests in this module deliberately avoid external services such as
-//! Keycloak, LDAP and MSSQL. Protected endpoints are verified in a fail-closed
-//! state without an authentication cookie. This gives coverage for route
-//! registration, request-guard wiring and authentication boundaries without
-//! making the test suite dependent on infrastructure.
+/// Integration tests for the REST API endpoints.
+///
+/// This module contains comprehensive tests for API functionality including:
+/// - Authentication and authorization checks on protected endpoints
+/// - OIDC/Keycloak OAuth 2.0 flow (login, redirect, authorization)
+/// - Public endpoint accessibility
+/// - CORS preflight request handling
+///
+/// # Test Coverage
+///
+/// ## Protected Endpoints
+/// Tests that all protected endpoints properly reject unauthenticated requests
+/// with appropriate HTTP status codes (401 Unauthorized, 403 Forbidden, 400 Bad Request, or 404 Not Found).
+/// Protected endpoints include patient data retrieval, process/form management, and persistence operations.
+///
+/// ## Authentication Flow
+/// - `public_login_url_endpoint_returns_backend_login_route`: Verifies the login URL endpoint returns a valid route
+/// - `login_endpoint_redirects_to_keycloak_authorization_endpoint`: Confirms redirect to Keycloak with correct OAuth parameters
+/// - `redirect_endpoint_rejects_missing_oauth_state_cookie`: Validates state cookie requirement for OAuth callback
+/// - `redirect_endpoint_forwards_keycloak_errors_as_bad_request`: Ensures error propagation from Keycloak
+///
+/// ## General API
+/// - `version_endpoint_is_registered`: Verifies version endpoint availability
+///
+/// ## CORS Handling
+/// - `cors_preflight_allows_configured_origin`: Validates CORS preflight for allowed origins
+/// - `cors_preflight_rejects_unknown_origin`: Ensures CORS preflight rejects unauthorized origins
+///
+/// # Configuration
+/// Tests use a test-specific configuration with Keycloak as the identity provider and
+/// secure, HTTP-only cookies for session management.
 #[cfg(test)]
 mod tests {
-    use crate::{ ApiHelper::ApiStartUp, RestApi::ApiDef::OidcConfig };
+    use crate::{ ApiHelper::ApiStartUp, RestApi::StaticApi::OidcConfig };
     use Entities::Data::ConfigCore::MainConfig;
     use Infrastructure::MainSetup::MainConfigFactory;
+    use UseCases::Plugin::Factory;
     use rocket::{
         http::{ ContentType, Header, Status },
         local::blocking::{ Client, LocalResponse },
@@ -68,7 +93,17 @@ mod tests {
         install_test_config();
 
         let rocket_config = ApiStartUp::prepareRocketConfig();
-        let routes = ApiStartUp::prepareRocketRoutes();
+        let plugin_path = Common::Helper::Functions::getPluginRootDir();
+
+        Factory::load_plugins(&plugin_path).expect("Plugin catalog should be loaded for tests");
+
+        let catalog = Factory::plugin_catalog();
+        let main_config = MainConfigFactory::get_config();
+        let base_url_extension = main_config.baseUrlExtension
+            .clone()
+            .unwrap_or_else(|| "/".to_owned());
+
+        let routes = ApiStartUp::prepareRocketRoutes(&catalog, &base_url_extension);
         let oidc_config = OidcConfig {
             keycloak_base: "https://keycloak.localhost".to_string(),
             realm: "ldap-test".to_string(),
@@ -76,7 +111,7 @@ mod tests {
             redirect_uri: "https://localhost/redirect".to_string(),
         };
 
-        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes).manage(
+        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes.unwrap()).manage(
             oidc_config
         );
         Client::tracked(rocket).expect("Rocket test client should be created")

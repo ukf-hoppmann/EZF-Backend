@@ -80,7 +80,7 @@ macro_rules! declare_plugin {
     ($constructor:path) => {
         #[unsafe(no_mangle)]
         #[allow(improper_ctypes_definitions)]
-        pub unsafe extern "C" fn InstantiateV2() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> {
+        pub unsafe extern "C" fn InstantiateV3() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> {
             let constructor: fn() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> = $constructor;
             constructor()
         }

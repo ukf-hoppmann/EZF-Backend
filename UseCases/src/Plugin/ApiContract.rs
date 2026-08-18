@@ -1,45 +1,40 @@
-//! Defines the plugin API contract shared between the host and plugins.
-//!
-//! This module provides:
-//! - **Contract constants** (versioning and request body limits).
-//! - **Manifest types** describing plugin identity, exported functions, and HTTP endpoints.
-//! - **Request/response payload models** used for endpoint invocation.
-//! - **Structured endpoint and catalog errors** for validation and runtime failures.
-//! - **Catalog construction and validation** to safely aggregate multiple plugin manifests.
-//!
-//! # Core responsibilities
-//!
-//! - Enforce a single supported contract version for all loaded plugins.
-//! - Validate plugin identifiers, versions, function names, endpoint IDs, media types, and paths.
-//! - Normalize identifiers and paths for case-insensitive conflict detection.
-//! - Reject ambiguous or unsafe routing (duplicate routes, reserved routes, traversal-like paths).
-//! - Enforce bounded request body contracts and HTTP-method/body compatibility.
-//!
-//! # Security-oriented validation highlights
-//!
-//! - Prevents route hijacking of reserved host endpoints.
-//! - Blocks malformed or injection-prone media types (e.g., CR/LF header injection).
-//! - Disallows query/fragment/dynamic/traversal patterns in static plugin paths.
-//! - Requires explicit finite request size limits when request bodies are declared.
-//!
-//! # Catalog behavior
-//!
-//! During catalog creation, manifests are validated and indexed so that:
-//! - each plugin name is unique (after normalization),
-//! - each exported function has exactly one owner,
-//! - each `(HTTP method, normalized path)` route is unique,
-//! - endpoints are stored in deterministic sorted order.
-//!
-//! # Typical usage
-//!
-//! 1. Build `PluginManifest` values per plugin.
-//! 2. Call `PluginCatalog::from_manifests(...)`.
-//! 3. Resolve function ownership with `plugin_for_function(...)`.
-//! 4. Dispatch endpoint calls using validated `PluginEndpointBinding` entries.
+/// Defines the API contract between the backend and plugins.
+///
+/// This module contains structures and validation logic for plugin manifests, endpoints, and requests/responses.
+/// It enforces versioning, naming conventions, and security constraints for plugin endpoints.
+///
+/// # Plugin Contract Version
+/// - Current version: [`PLUGIN_CONTRACT_VERSION`] (3)
+/// - Maximum request body size: [`MAX_PLUGIN_REQUEST_BODY_BYTES`] (64 MiB)
+///
+/// # Key Types
+/// - [`PluginManifest`]: Describes a plugin's metadata, functions, and endpoints
+/// - [`PluginEndpointDescriptor`]: Defines an individual API endpoint
+/// - [`PluginEndpointRequest`]/[`PluginEndpointResponse`]: Request/response structures
+/// - [`PluginCatalog`]: Aggregates multiple plugins with validation and deduplication
+///
+/// # Validation
+/// The catalog validates:
+/// - No duplicate plugin names (case-insensitive)
+/// - No conflicting routes across plugins
+/// - No duplicate function exports
+/// - Valid identifiers, paths, and media types
+/// - No reserved route collisions
+/// - Proper request body configuration
+///
+/// # Example
+/// ```ignore
+/// let mut plugin = PluginManifest::new("MyPlugin", "1.0.0", PluginKind::Domain);
+/// plugin.endpoints.push(
+///     PluginEndpointDescriptor::get("list", "/items")
+///         .documented("Items", "List all items", Some("Returns a JSON array"))
+/// );
+/// let catalog = PluginCatalog::from_manifests([plugin])?;
+/// ```
 use serde::{ Deserialize, Serialize };
 use std::{ collections::{ BTreeMap, BTreeSet }, fmt };
 
-pub const PLUGIN_CONTRACT_VERSION: u32 = 2;
+pub const PLUGIN_CONTRACT_VERSION: u32 = 3;
 pub const MAX_PLUGIN_REQUEST_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +81,50 @@ impl fmt::Display for PluginHttpMethod {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginQueryParameterDescriptor {
+    pub name: String,
+    pub required: bool,
+    pub description: Option<String>,
+    pub example: Option<String>,
+    pub multiline: bool,
+}
+
+impl PluginQueryParameterDescriptor {
+    pub fn required(name: impl Into<String>) -> Self {
+        Self::new(name, true)
+    }
+
+    pub fn optional(name: impl Into<String>) -> Self {
+        Self::new(name, false)
+    }
+
+    fn new(name: impl Into<String>, required: bool) -> Self {
+        Self {
+            name: name.into(),
+            required,
+            description: None,
+            example: None,
+            multiline: false,
+        }
+    }
+
+    pub fn documented(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    pub fn example(mut self, example: impl Into<String>) -> Self {
+        self.example = Some(example.into());
+        self
+    }
+
+    pub fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginEndpointDescriptor {
     pub id: String,
     pub method: PluginHttpMethod,
@@ -93,6 +132,8 @@ pub struct PluginEndpointDescriptor {
     pub consumes: Option<String>,
     pub produces: String,
     pub max_body_bytes: Option<u64>,
+    #[serde(default)]
+    pub query_parameters: Vec<PluginQueryParameterDescriptor>,
     pub tag: Option<String>,
     pub summary: Option<String>,
     pub description: Option<String>,
@@ -121,6 +162,7 @@ impl PluginEndpointDescriptor {
             consumes: None,
             produces: "application/json".to_owned(),
             max_body_bytes: None,
+            query_parameters: Vec::new(),
             tag: None,
             summary: None,
             description: None,
@@ -133,9 +175,20 @@ impl PluginEndpointDescriptor {
         self
     }
 
-    pub fn documented(mut self, tag: impl Into<String>, summary: impl Into<String>) -> Self {
+    pub fn query_parameter(mut self, parameter: PluginQueryParameterDescriptor) -> Self {
+        self.query_parameters.push(parameter);
+        self
+    }
+
+    pub fn documented(
+        mut self,
+        tag: impl Into<String>,
+        summary: impl Into<String>,
+        descr: Option<impl Into<String>>
+    ) -> Self {
         self.tag = Some(tag.into());
         self.summary = Some(summary.into());
+        self.description = descr.map(|d| d.into());
         self
     }
 }
@@ -461,6 +514,17 @@ pub enum PluginCatalogError {
         endpoint_id: String,
         reason: String,
     },
+    InvalidEndpointQueryParameter {
+        plugin: String,
+        endpoint_id: String,
+        parameter: String,
+        reason: String,
+    },
+    DuplicateEndpointQueryParameter {
+        plugin: String,
+        endpoint_id: String,
+        parameter: String,
+    },
     DuplicateEndpointId {
         plugin: String,
         endpoint_id: String,
@@ -516,6 +580,16 @@ impl fmt::Display for PluginCatalogError {
                 write!(
                     formatter,
                     "plugin '{plugin}' endpoint '{endpoint_id}' has an invalid body contract: {reason}"
+                ),
+            Self::InvalidEndpointQueryParameter { plugin, endpoint_id, parameter, reason } =>
+                write!(
+                    formatter,
+                    "plugin '{plugin}' endpoint '{endpoint_id}' has invalid query parameter '{parameter}': {reason}"
+                ),
+            Self::DuplicateEndpointQueryParameter { plugin, endpoint_id, parameter } =>
+                write!(
+                    formatter,
+                    "plugin '{plugin}' endpoint '{endpoint_id}' declares query parameter '{parameter}' more than once"
                 ),
             Self::DuplicateEndpointId { plugin, endpoint_id } =>
                 write!(
@@ -612,6 +686,46 @@ fn validate_endpoint(
             plugin: plugin_name.to_owned(),
             endpoint_id: endpoint.id.clone(),
             reason: format!("{} endpoints must not declare a request body", endpoint.method),
+        });
+    }
+
+    let mut query_parameter_names = BTreeSet::new();
+    for parameter in &endpoint.query_parameters {
+        validate_query_parameter(plugin_name, endpoint, parameter)?;
+
+        let normalized_name = normalize_identifier(&parameter.name);
+        if !query_parameter_names.insert(normalized_name) {
+            return Err(PluginCatalogError::DuplicateEndpointQueryParameter {
+                plugin: plugin_name.to_owned(),
+                endpoint_id: endpoint.id.clone(),
+                parameter: parameter.name.clone(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_query_parameter(
+    plugin_name: &str,
+    endpoint: &PluginEndpointDescriptor,
+    parameter: &PluginQueryParameterDescriptor
+) -> Result<(), PluginCatalogError> {
+    let name = parameter.name.trim();
+    let valid_name =
+        !name.is_empty() &&
+        name == parameter.name &&
+        name.bytes().all(|byte| {
+            let isOk = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.');
+            isOk
+        });
+
+    if !valid_name {
+        return Err(PluginCatalogError::InvalidEndpointQueryParameter {
+            plugin: plugin_name.to_owned(),
+            endpoint_id: endpoint.id.clone(),
+            parameter: parameter.name.clone(),
+            reason: "name must contain only ASCII letters, digits, '-', '_' or '.'".to_owned(),
         });
     }
 
@@ -827,6 +941,39 @@ mod tests {
 
         let error = PluginCatalog::from_manifests([plugin]).unwrap_err();
         assert!(matches!(error, PluginCatalogError::InvalidEndpointMediaType { .. }));
+    }
+
+    #[test]
+    fn rejects_duplicate_query_parameter_names_case_insensitively() {
+        let mut plugin = manifest("BadPlugin");
+        let endpoint = PluginEndpointDescriptor::get("search", "/search")
+            .query_parameter(PluginQueryParameterDescriptor::required("query"))
+            .query_parameter(PluginQueryParameterDescriptor::optional("QUERY"));
+        plugin.endpoints.push(endpoint);
+
+        let error = PluginCatalog::from_manifests([plugin]).unwrap_err();
+        assert!(matches!(error, PluginCatalogError::DuplicateEndpointQueryParameter { .. }));
+    }
+
+    #[test]
+    fn preserves_valid_query_parameter_contract() {
+        let mut plugin = manifest("SearchPlugin");
+        plugin.endpoints.push(
+            PluginEndpointDescriptor::get("search", "/search").query_parameter(
+                PluginQueryParameterDescriptor::required("query")
+                    .documented("Serialized search expression")
+                    .example("table=patients")
+                    .multiline()
+            )
+        );
+
+        let catalog = PluginCatalog::from_manifests([plugin]).unwrap();
+        let parameter = &catalog.endpoints[0].endpoint.query_parameters[0];
+
+        assert_eq!(parameter.name, "query");
+        assert!(parameter.required);
+        assert!(parameter.multiline);
+        assert_eq!(parameter.example.as_deref(), Some("table=patients"));
     }
 
     #[test]

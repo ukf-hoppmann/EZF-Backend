@@ -26,11 +26,11 @@
 /// configuration is initialized in `on_load()`, while `domainSetup()` creates a request-local
 /// operation handler. REST metadata and handlers are exported through the framework-neutral
 /// plugin contract; Rocket and authentication remain in `UserApi`.
-pub mod Api;
-pub mod Application;
-pub mod Domain;
-pub(crate) mod Functions;
+mod Api;
+mod Application;
+mod Domain;
 mod Operations;
+mod Functions;
 
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfDataAccessType;
@@ -44,7 +44,12 @@ use UseCases::{
         IPlugin::IPlugin,
         IResponse::IResponse,
     },
-    Plugin::ApiContract::{ PluginEndpointError, PluginEndpointRequest, PluginEndpointResponse, PluginManifest },
+    Plugin::ApiContract::{
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginManifest,
+    },
     Protocol::Builder::Protocol,
     declare_plugin,
 };

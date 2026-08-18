@@ -1,24 +1,39 @@
-//! API surface for the `ProcessTracker` plugin.
-//!
-//! This module defines:
-//! - The plugin manifest (`manifest`) with all exported domain functions and HTTP endpoints.
-//! - Endpoint routing (`handle`) from `endpoint_id` to concrete handlers.
-//! - Query parsing/validation helpers for required/optional values and booleans.
-//! - Shared repository execution/parsing helpers to invoke domain protocols and deserialize results.
-//! - HTTP handlers for reading process/form/view data and persisting templates/forms.
-//! - Redirect helpers for test/example routes.
-//!
-//! ## Behavior overview
-//! - Read endpoints return `200` with `Option<T>` payloads (`None` when not found/invalid context).
-//! - Persistence endpoints also return `200`, encoding operation errors in the JSON body (`Option<ErrorData>`).
-//! - Query strings are URL-decoded and normalized (lowercased where required by legacy keys).
-//! - View endpoints enforce `patients` as the only supported table filter target.
-//! - JSON request bodies are limited to `JSON_BODY_LIMIT` for POST endpoints.
-//!
-//! ## Internal conventions
-//! - Domain calls are executed through `ProcessTrackerFuncton` protocol construction.
-//! - Repository responses are serialized to JSON and deserialized into strongly-typed entities.
-//! - Failures are wrapped as `ErrorData` for domain-level consistency or `PluginEndpointError` for HTTP-layer validation errors.
+/// API module for ProcessTracker plugin that handles HTTP endpoint routing and request/response handling.
+///
+/// This module provides:
+/// - Plugin manifest generation with available endpoints and functions
+/// - HTTP endpoint handlers for process template and form operations
+/// - Query parameter parsing and validation utilities
+/// - Integration with the domain layer for business logic execution
+///
+/// # Endpoints
+///
+/// ## GET Endpoints
+/// - `get-process-list-by-id`: Returns process templates or patient processes
+/// - `get-process-by-id`: Returns a single process template or instance
+/// - `get-form-by-id`: Returns a template or process form
+/// - `get-recursive-form-by-id`: Returns recursive child forms
+/// - `get-field-extension`: Returns dynamic field extension values
+/// - `get-view-row-count`: Returns process view row count
+/// - `get-view`: Returns process-oriented patient view
+///
+/// ## POST Endpoints
+/// - `persist-process-template`: Persists a process template
+/// - `persist-process-form`: Persists a process form
+/// - `persist-recursive-process-form`: Persists a recursive process form
+///
+/// # Helper Functions
+///
+/// - Query parsing: `business_query()`, `required_query()`, `optional_query()`
+/// - Type conversion: `required_bool()`, `optional_bool()`
+/// - Validation: `validate_patient_table()`
+/// - Repository operations: `repository_json()`, `parse_result()`
+/// - Response formatting: `json_optional()`, `error_data()`
+///
+/// # Constants
+///
+/// - `JSON_BODY_LIMIT`: Maximum JSON payload size (16 MB)
+/// - `DEFAULT_INCLUDE_INACTIVES`: Default flag for including inactive records (false)
 use base64::{ Engine, engine::general_purpose };
 use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
@@ -55,6 +70,7 @@ use UseCases::{
             PluginEndpointResponse,
             PluginKind,
             PluginManifest,
+            PluginQueryParameterDescriptor,
         },
     },
     Protocol::ProcessTrackerFuncton,
@@ -125,56 +141,104 @@ pub(crate) fn manifest() -> PluginManifest {
         get(
             "get-process-list-by-id",
             "/getProcessListById",
-            "Returns process templates or patient processes"
+            "Returns process templates or patient processes",
+            Some("Query: template=(true/false)[&pid={None/patientId}]"),
+            true
         ),
         get(
             "get-process-by-id",
             "/getProcessById",
-            "Returns one process template or process instance"
+            "Returns one process template or process instance",
+            Some("Query: template=(true/false)&pid={processId/processValueId}"),
+            true
         ),
-        get("get-form-by-id", "/getFormById", "Returns one template or process form"),
-        get("get-recursive-form-by-id", "/getRecursiveFormById", "Returns recursive child forms"),
-        get("get-field-extension", "/getFieldExtension", "Returns dynamic field extension values"),
+        get(
+            "get-form-by-id",
+            "/getFormById",
+            "Returns one template or process form",
+            Some("Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"),
+            true
+        ),
+        get(
+            "get-recursive-form-by-id",
+            "/getRecursiveFormById",
+            "Returns recursive child forms",
+            Some(
+                "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+            ),
+            true
+        ),
+        get(
+            "get-field-extension",
+            "/getFieldExtension",
+            "Returns dynamic field extension values",
+            Some(
+                "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+            ),
+            true
+        ),
         get(
             "get-view-row-count",
             "/getViewByProcessIdRowCount",
-            "Returns the process view row count"
+            "Returns the process view row count",
+            Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
+            false
         ),
-        get("get-view", "/getViewByProcessId", "Returns the process-oriented patient view"),
-        post("persist-process-template", "/persistProcessTemplate", "Persists a process template"),
-        post("persist-process-form", "/persistProcessForm", "Persists a process form"),
+        get(
+            "get-view",
+            "/getViewByProcessId",
+            "Returns the process-oriented patient view",
+            Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
+            false
+        ),
+        post(
+            "persist-process-template",
+            "/persistProcessTemplate",
+            "Persists a process template",
+            None
+        ),
+        post("persist-process-form", "/persistProcessForm", "Persists a process form", None),
         post(
             "persist-recursive-process-form",
             "/persistRecursiveProcessForm",
-            "Persists a recursive process form"
-        ),
-        redirect("get-process-list-by-id-test", "/getProcessListByIdTest"),
-        redirect("get-process-by-id-test", "/getProcessByIdTest"),
-        redirect("get-form-by-id-test", "/getFormByIdTest"),
-        redirect("get-recursive-form-by-id-test", "/getRecursiveFormByIdTest"),
-        redirect("get-field-extension-test", "/getFieldExtensionTest"),
-        redirect("get-view-row-count-test", "/getViewByProcessIdRowCountTest"),
-        redirect("get-view-test", "/getViewByProcessIdTest")
+            "Persists a recursive process form",
+            None
+        )
     ];
 
     manifest
 }
 
-fn get(id: &str, path: &str, summary: &str) -> PluginEndpointDescriptor {
-    PluginEndpointDescriptor::get(id, path).documented("Process tracking", summary)
+fn get(
+    id: &str,
+    path: &str,
+    summary: &str,
+    descr: Option<&str>,
+    query_required: bool
+) -> PluginEndpointDescriptor {
+    let mut endpoint = PluginEndpointDescriptor::get(id, path).documented(
+        "Process tracking",
+        summary,
+        descr
+    );
+
+    if let Some(query_description) = descr {
+        let parameter = if query_required {
+            PluginQueryParameterDescriptor::required("query")
+        } else {
+            PluginQueryParameterDescriptor::optional("query")
+        };
+
+        endpoint = endpoint.query_parameter(parameter.documented(query_description).multiline());
+    }
+
+    endpoint
 }
 
-fn post(id: &str, path: &str, summary: &str) -> PluginEndpointDescriptor {
+fn post(id: &str, path: &str, summary: &str, descr: Option<&str>) -> PluginEndpointDescriptor {
     PluginEndpointDescriptor::post(id, path)
         .json_body(JSON_BODY_LIMIT)
-        .documented("Process tracking", summary)
-}
-
-fn redirect(id: &str, path: &str) -> PluginEndpointDescriptor {
-    PluginEndpointDescriptor::redirect(id, path).documented(
-        "Process tracking examples",
-        "Redirects an example query to the functional endpoint"
-    )
+        .documented("Process tracking", summary, descr)
 }
 
 pub(crate) fn handle(
@@ -192,13 +256,6 @@ pub(crate) fn handle(
         "persist-process-template" => persist_process_template(plugin, &request),
         "persist-process-form" => persist_process_form(plugin, &request),
         "persist-recursive-process-form" => persist_recursive_process_form(plugin, &request),
-        "get-process-list-by-id-test" => example_redirect(&request, "getProcessListById"),
-        "get-process-by-id-test" => example_redirect(&request, "getProcessById"),
-        "get-form-by-id-test" => example_redirect(&request, "getFormById"),
-        "get-recursive-form-by-id-test" => example_redirect(&request, "getRecursiveFormById"),
-        "get-field-extension-test" => example_redirect(&request, "getFieldExtension"),
-        "get-view-row-count-test" => example_redirect(&request, "getViewByProcessIdRowCount"),
-        "get-view-test" => example_redirect(&request, "getViewByProcessId"),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
 }
@@ -782,19 +839,6 @@ fn persist_form(
     PluginEndpointResponse::json(200, &error)
 }
 
-fn example_redirect(
-    request: &PluginEndpointRequest,
-    target: &str
-) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let test_params = request.raw_query
-        .as_deref()
-        .and_then(|raw| get_url_query_value_by_key(raw, "testparams"))
-        .unwrap_or_default();
-    let base = request.base_path.trim_end_matches('/');
-    let location = format!("{base}/{target}?query={}", urlencoding::encode(&test_params));
-    Ok(PluginEndpointResponse::redirect(location))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -804,8 +848,21 @@ mod tests {
         let manifest = manifest();
         assert!(manifest.functions.contains(&"GetProcessListByPatientId".to_owned()));
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
-        assert!(
-            manifest.endpoints.iter().any(|endpoint| endpoint.path == "/getProcessListByIdTest")
-        );
+
+        let process_list = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getProcessListById")
+            .expect("process list endpoint is missing");
+        assert_eq!(process_list.query_parameters.len(), 1);
+        assert_eq!(process_list.query_parameters[0].name, "query");
+        assert!(process_list.query_parameters[0].required);
+        assert!(process_list.query_parameters[0].multiline);
+
+        let process_view = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getViewByProcessId")
+            .expect("process view endpoint is missing");
+        assert_eq!(process_view.query_parameters.len(), 1);
+        assert!(!process_view.query_parameters[0].required);
     }
 }

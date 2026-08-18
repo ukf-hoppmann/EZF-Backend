@@ -1,127 +1,50 @@
-//! REST API route definitions for authentication, authorization, redirects, and core patient-related endpoints.
-//!
-//! This module contains:
-//! - OIDC login/redirect flow helpers and routes
-//! - token-guarded API endpoints
-//! - test redirect helpers for UI/API probing
-//! - logging and persistence endpoints
-
-/// OpenID Connect configuration injected as Rocket state.
+/// Static API endpoints module for handling OIDC authentication, version information,
+/// patient data management, and logging operations.
 ///
-/// Contains provider and client metadata required to build authorization URLs
-/// and complete the authorization code exchange.
-
-/// Query parameters accepted by the OIDC redirect callback endpoint.
+/// This module provides REST API endpoints for:
+/// - OIDC/Keycloak-based login and logout flows with state validation
+/// - Patient data retrieval and persistence with query filtering
+/// - Backend version information retrieval
+/// - UI interaction logging with customizable log levels
+/// - Swagger/OpenAPI documentation assets
 ///
-/// Includes both success parameters (`code`, `state`) and provider error
-/// parameters (`error`, `error_description`).
-
-/// Name of the private cookie used to persist OAuth/OIDC `state` between
-/// login initiation and redirect callback validation.
-
-/// Generates a cryptographically secure, URL-safe OAuth state token.
+/// # Authentication
+/// Most endpoints require an `AuthorizeToken` guard for authorization.
+/// The module implements constant-time comparison for OAuth state validation
+/// to prevent timing attacks.
 ///
-/// Returns:
-/// - `Ok(String)` with a base64url-no-padding encoded random value
-/// - `Err(NetworkResponse)` if OS randomness is unavailable
-
-/// Compares two strings in constant time (for equal-length inputs).
+/// # Features
+/// - OAuth 2.0/OIDC authentication flow with secure state cookie handling
+/// - Patient list retrieval with optional query parameters
+/// - Patient data persistence with error handling
+/// - Structured logging from UI with user context
+/// - Configurable secure cookie settings based on deployment environment
 ///
-/// Intended to mitigate timing side-channel leakage during sensitive
-/// comparisons such as OAuth state validation.
+/// # Security Considerations
+/// - OAuth state is validated using constant-time comparison
+/// - State cookies are HTTP-only, secure, and SameSite=Lax
+/// - State cookies expire after 10 minutes
+/// - Bearer token validation on protected endpoints
+use std::process::Command;
+use crate::ApiHelper::{
+    ApiCalls::{ processGetPatientCount, processGetPatientList, processPersistPatient },
+    EntityWrapper::WrapupPatient::WrapupPatient,
+    RequestGuards::NetworkResponse::NetworkResponse,
+};
+use Common::{ Helper::Functions::getHomeDir, Logging::Logger::Log };
+use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
+use Infrastructure::MainSetup::MainConfigFactory;
+use rocket::serde::json::Json;
+use super::{ query, response };
+use crate::RestApi::LogFromUx;
 
-/// Removes the `Test` suffix from a function name when present.
-///
-/// Used to map test endpoints back to their corresponding API endpoint names.
-
-/// Builds a redirect to a UI/API test target using the current function name
-/// and optional encoded query test payload.
-///
-/// The function name is normalized by removing a trailing `Test` suffix.
-
-/// Defines a token-protected test redirect GET endpoint.
-///
-/// Generated endpoint behavior:
-/// - validates authorization token
-/// - redirects to corresponding non-test route with encoded query payload
-
-/// Catch-all OPTIONS handler for CORS preflight requests.
-
-/// Returns the backend version string.
-
-/// Returns the login URL as JSON.
-///
-/// This endpoint is excluded from OpenAPI generation.
-
-/// Returns the logout URL as JSON for an authenticated user.
-
-/// Logs out the current authenticated user and invalidates auth cookies/session.
-///
-/// Emits an audit log entry on successful logout.
-
-/// Redirect endpoint for logout completion.
-///
-/// Redirect target is taken from application configuration.
-
-/// Starts the OIDC login flow.
-///
-/// Behavior:
-/// - generates and stores a short-lived private state cookie
-/// - constructs provider authorization URL with required query params
-/// - optionally appends preferred identity provider hint
-/// - redirects client to provider login page
-
-/// OIDC redirect/callback endpoint.
-///
-/// Validates provider response and state cookie, exchanges authorization code
-/// for tokens, creates local authentication cookie, and redirects to the
-/// configured post-login target.
-///
-/// Returns an error for:
-/// - provider-reported authorization failures
-/// - missing/invalid state or code
-/// - token exchange/authentication failures
-
-/// Returns whether the current request is authenticated.
-///
-/// Responds with `true` if a valid authenticated token exists and contains
-/// a non-empty user id; otherwise returns `Unauthorized`.
-
-/// Test endpoint: redirects to `getTableRowCount` with encoded query parameters.
-///
-/// Query format:
-/// `table={tablename}[&filter=<base64 encoded filter JSON>]`
-
-/// Returns row count for a table, optionally filtered by query.
-
-/// Test endpoint: redirects to `getPatientList` with encoded query parameters.
-///
-/// Query format:
-/// `table={tablename}[&filter=<base64 encoded filter JSON>]`
-
-/// Returns a patient list, optionally filtered by query input.
-
-/// Persists a UI log message for an authenticated user.
-///
-/// The stored message is prefixed with user identity metadata for auditing.
-
-/// Persists patient data for an authenticated user.
-///
-/// Returns optional domain error payload details on validation/business failures.
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 use crate::ApiHelper::RequestGuards::AuthError;
-use crate::{
-    ApiHelper::{
-        EntityWrapper::{ WrapupPatient::WrapupPatient },
-        RequestGuards::{ NetworkResponse::NetworkResponse, Redirector::Redirector },
-    },
-    RestApi::{ LogFromUx, handlers, query::QuerySearch },
-};
+use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
 use crate::RestApi::auth::authenticated_user_id;
-use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
-use Infrastructure::MainSetup::MainConfigFactory;
-use rocket::{ get, options, post, serde::json::Json };
+use rocket::response::content::{ RawCss, RawJavaScript };
+use rocket::{ get, options, post };
 use base64::Engine;
 use rand::TryRngCore;
 use rocket::http::{ Cookie, SameSite };
@@ -149,6 +72,118 @@ pub struct RedirectQuery {
 
 const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
 
+fn log_query(message: &str, query: &str) {
+    Log::Dump(message, Common::Logging::LogConstants::LOGGERDEF, log::LevelFilter::Debug, &[query]);
+}
+
+fn read_backend_version() -> Result<String, NetworkResponse> {
+    let main_config = MainConfigFactory::get_config();
+    let backend_service = format!("{}{}BackendSrv", getHomeDir(), main_config.servicelocation);
+
+    let output = Command::new(backend_service)
+        .arg("-V")
+        .output()
+        .map_err(|e| {
+            NetworkResponse::BadRequest(format!("Failed to execute backend service: {}", e))
+        })?;
+
+    String::from_utf8(output.stdout).map_err(|e| {
+        NetworkResponse::BadRequest(format!("Backend version output is not valid UTF-8: {}", e))
+    })
+}
+
+fn get_table_row_count(
+    user_ident: &str,
+    query_value: Option<String>
+) -> Result<Json<Option<u32>>, NetworkResponse> {
+    if let Some(query_text) = query_value.as_ref() {
+        query::table_validation(query_text)?;
+        log_query("Table row count parameter setting: {}", query_text);
+    }
+
+    Ok(response::json_optional(processGetPatientCount(user_ident, query_value.as_ref())))
+}
+
+fn get_patient_list(
+    user_ident: &str,
+    query_value: Option<String>
+) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+    if let Some(query_text) = query_value.as_ref() {
+        query::table_validation(query_text)?;
+        log_query("Patient list parameter setting: {}", query_text);
+    }
+
+    Ok(response::json_optional(processGetPatientList(user_ident, query_value.as_ref())))
+}
+
+fn persist_patient(
+    user_ident: &str,
+    patient: Json<WrapupPatient>
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let data = patient.into_inner();
+    let result = processPersistPatient(user_ident, data.isNew, data.patient);
+
+    Ok(response::persist_error(result))
+}
+
+fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
+    match Log::GetLevel(&log_level.to_lowercase()) {
+        Some(log::LevelFilter::Off) | None => None,
+        Some(level) => Some(level),
+    }
+}
+
+fn log_invalid_level(log_level: &str) {
+    Log::Dump(
+        "{}",
+        Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
+        log::LevelFilter::Error,
+        &[&format!("Wrong log level: {}", log_level)]
+    );
+}
+
+fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: Option<&str>) {
+    let message = match user_prefix {
+        Some(prefix) =>
+            format!(
+                "\x1b[34mUX interaction by user\x1b[0m {} - {}: \x1b[33m{}\x1b[0m",
+                prefix,
+                label,
+                value
+            ),
+        None => format!("{}: \x1b[33m{}\x1b[0m", label, value),
+    };
+
+    Log::Dump("{}", Common::Logging::LogConstants::USERINTERFACELOGGERDEF, level, &[&message]);
+}
+
+fn persist_log_from_ui(
+    message: Json<LogFromUx>,
+    user_prefix: Option<String>
+) -> Result<(), NetworkResponse> {
+    let log_objects = message.into_inner();
+
+    let Some(level) = resolve_log_level(&log_objects.logLevel) else {
+        log_invalid_level(&log_objects.logLevel);
+        return Ok(());
+    };
+
+    if let Some(action) = log_objects.action.as_ref() {
+        log_ux_part(level, "Action", action, user_prefix.as_deref());
+    }
+    if let Some(element) = log_objects.element.as_ref() {
+        log_ux_part(level, "Element", element, user_prefix.as_deref());
+    }
+    if let Some(message) = log_objects.message.as_ref() {
+        log_ux_part(level, "Message", message, user_prefix.as_deref());
+    }
+    if let Some(log_object) = log_objects.logObject.as_ref() {
+        log_ux_part(level, "Object", &log_object.to_string(), user_prefix.as_deref());
+    }
+
+    Ok(())
+}
+
 fn create_oidc_state() -> Result<String, NetworkResponse> {
     let mut bytes = [0u8; 32];
     let mut random = rand::rngs::OsRng;
@@ -173,54 +208,23 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
         .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
 }
 
-fn extract_function_name_from_test(function_name: &str) -> &str {
-    const TEST_SUFFIX: &str = "Test";
-    function_name.strip_suffix(TEST_SUFFIX).unwrap_or(function_name)
-}
-
-#[allow(non_snake_case)]
-fn redirectToApiCall(
-    function_name: &str,
-    query: Option<QuerySearch>
-) -> rocket::response::Redirect {
-    let test_query = query.map(|value| value.testparams).unwrap_or_default();
-    let main_config = MainConfigFactory::get_config();
-    let base_url_extension = main_config.baseUrlExtension.unwrap_or_else(|| "/".to_string());
-    let encoded = urlencoding::encode(&test_query);
-
-    rocket::response::Redirect::to(
-        format!(
-            "{}/{}?query={}",
-            base_url_extension,
-            extract_function_name_from_test(function_name),
-            encoded
-        )
-    )
-}
-
-macro_rules! test_redirect_route {
-    ($fn_name:ident, $path:literal, $tag:literal) => {
-        #[allow(non_snake_case)]
-        #[function_name::named]
-        #[openapi(tag = $tag)]
-        #[get($path)]
-        pub fn $fn_name(
-            token: Result<AuthorizeToken<'_>, NetworkResponse>,
-            query: Option<QuerySearch>,
-        ) -> Result<rocket::response::Redirect, NetworkResponse> {
-            let _ = token?;
-            Ok(redirectToApiCall(function_name!(), query))
-        }
-    };
-}
-
 #[options("/<_..>")]
 pub fn all_options() {}
+
+#[get("/index.css")]
+pub fn swagger_index_css() -> RawCss<&'static str> {
+    RawCss(include_str!("../../../swagger_assets/swagger-index.css"))
+}
+
+#[get("/swagger-initializer.js")]
+pub fn swagger_initializer() -> RawJavaScript<&'static str> {
+    RawJavaScript(include_str!("../../../swagger_assets/swagger-initializer.js"))
+}
 
 #[function_name::named]
 #[get("/version")]
 pub fn getVersion() -> Result<String, NetworkResponse> {
-    handlers::read_backend_version()
+    read_backend_version()
 }
 
 #[openapi(skip = true)]
@@ -403,84 +407,41 @@ pub async fn isAuthenticated(
     result
 }
 
-test_redirect_route!(
-    getTableRowCountTest,
-    "/getTableRowCountTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-
 #[function_name::named]
-#[openapi(skip = true)]
+#[openapi(tag = "Master data")]
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_table_row_count(&user_id, query)
+    get_table_row_count(&user_id, query)
 }
 
-test_redirect_route!(
-    getPatientListTest,
-    "/getPatientListTest?<query..>",
-    "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-);
-
 #[function_name::named]
-#[openapi]
+#[openapi(tag = "Master data")]
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::get_patient_list(&user_id, query)
+    get_patient_list(&user_id, query)
 }
 
-// test_redirect_route!(
-//     getProcessListByIdTest,
-//     "/getProcessListByIdTest?<query..>",
-//     "Query: template=(true/false)[&pid={None/patientId}]"
-// );
-
-// test_redirect_route!(
-//     getProcessByIdTest,
-//     "/getProcessByIdTest?<query..>",
-//     "Query: template=(true/false)&pid={processId/processValueId}"
-// );
-
-// test_redirect_route!(
-//     getFormByIdTest,
-//     "/getFormByIdTest?<query..>",
-//     "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"
-// );
-
-// test_redirect_route!(
-//     getRecursiveFormByIdTest,
-//     "/getRecursiveFormByIdTest?<query..>",
-//     "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
-// );
-
-// test_redirect_route!(
-//     getFieldExtensionTest,
-//     "/getFieldExtensionTest?<query..>",
-//     "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
-// );
-
-// test_redirect_route!(
-//     getViewByProcessIdRowCountTest,
-//     "/getViewByProcessIdRowCountTest?<query..>",
-//     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-// );
-
-// test_redirect_route!(
-//     getViewByProcessIdTest,
-//     "/getViewByProcessIdTest?<query..>",
-//     "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
-// );
+#[function_name::named]
+#[openapi(tag = "Master data")]
+#[post("/persistPatient", format = "json", data = "<patient>")]
+pub fn persistPatient(
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    patient: Json<WrapupPatient>
+) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
+    persist_patient(&user_id, patient)
+}
 
 #[function_name::named]
-#[openapi]
+#[openapi(tag = "Master data")]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
@@ -495,16 +456,5 @@ pub fn persistLogFromUi(
         authorized.user.given_name,
         authorized.user.family_name
     );
-    handlers::persist_log_from_ui(message, Some(user_prefix))
-}
-
-#[function_name::named]
-#[openapi]
-#[post("/persistPatient", format = "json", data = "<patient>")]
-pub fn persistPatient(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    patient: Json<WrapupPatient>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    handlers::persist_patient(&user_id, patient)
+    persist_log_from_ui(message, Some(user_prefix))
 }

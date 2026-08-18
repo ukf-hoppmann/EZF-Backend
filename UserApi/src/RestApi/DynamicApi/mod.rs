@@ -1,0 +1,629 @@
+/// Module for handling dynamic API endpoints provided by plugins.
+///
+/// This module implements a dynamic routing system that allows plugins to register custom HTTP endpoints
+/// that are exposed through the REST API. It provides:
+///
+/// - **Dynamic Route Registration**: Creates Rocket routes from plugin endpoint descriptors
+/// - **Request Handling**: Processes incoming HTTP requests and delegates to plugin implementations
+/// - **Authentication & Authorization**: Validates user identity and converts to plugin principals
+/// - **Request Body Validation**: Enforces size limits and content-type validation
+/// - **Response Validation**: Ensures plugin responses conform to declared contracts
+/// - **OpenAPI Integration**: Extends OpenAPI specifications with plugin endpoint definitions
+/// - **Security**: Sanitizes headers, validates redirect locations, and prevents header injection attacks
+///
+/// # Key Components
+///
+/// - [`PluginRouteFactory`]: Factory for creating Rocket routes and OpenAPI specifications from plugin manifests
+/// - [`PluginEndpointHandler`]: Implements the Rocket [`Handler`] trait for executing plugin endpoints
+/// - Helper functions for request/response processing, validation, and security checks
+///
+/// # Request Flow
+///
+/// 1. Incoming request matched to a plugin endpoint route
+/// 2. User authentication via [`authenticated_principal`]
+/// 3. Content-type and request body validation
+/// 4. Plugin execution via [`Factory::handle_endpoint`]
+/// 5. Response validation and sanitization
+/// 6. HTTP response returned to client
+use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
+use UseCases::Plugin::{
+    ApiContract::{
+        PluginCatalog,
+        PluginEndpointDescriptor,
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginHeader,
+        PluginHttpMethod,
+        PluginPrincipal,
+        PluginQueryParameterDescriptor,
+        MAX_PLUGIN_REQUEST_BODY_BYTES,
+    },
+    Factory,
+};
+use Common::User::SID_TOKEN;
+use base64::{ Engine, engine::general_purpose::URL_SAFE_NO_PAD };
+use rocket::{
+    Data,
+    Request,
+    Response,
+    Route,
+    data::ToByteUnit,
+    http::{ Method, Status },
+    request,
+    route::{ self, Handler },
+    tokio::io::AsyncReadExt,
+};
+use rocket_okapi::okapi::{
+    Map as OpenApiMap,
+    openapi3::{
+        MediaType,
+        OpenApi,
+        Operation,
+        Parameter,
+        ParameterValue,
+        PathItem,
+        RefOr,
+        RequestBody,
+        Response as OpenApiResponse,
+        Responses,
+    },
+};
+use schemars::schema::{ InstanceType, SchemaObject };
+use serde_json::Value;
+use sha2::{ Digest, Sha256 };
+use std::{ io::Cursor, panic::{ AssertUnwindSafe, catch_unwind } };
+
+async fn read_request_body<'r>(
+    data: Data<'r>,
+    endpoint: &PluginEndpointDescriptor
+) -> Result<Vec<u8>, route::Outcome<'r>> {
+    let Some(configured_limit) = endpoint.max_body_bytes else {
+        return Ok(Vec::new());
+    };
+
+    if configured_limit == 0 || configured_limit > MAX_PLUGIN_REQUEST_BODY_BYTES {
+        return Err(
+            plugin_error_outcome(
+                PluginEndpointError::internal(
+                    "plugin_body_limit_invalid",
+                    "The plugin endpoint has an invalid request body limit",
+                    format!(
+                        "Configured limit {configured_limit} must be between 1 and {MAX_PLUGIN_REQUEST_BODY_BYTES} bytes"
+                    )
+                )
+            )
+        );
+    }
+
+    let limit = configured_limit;
+    let mut stream = data.open(limit.saturating_add(1).bytes());
+    let mut body = Vec::new();
+    if let Err(error) = stream.read_to_end(&mut body).await {
+        return Err(
+            plugin_error_outcome(
+                PluginEndpointError::internal(
+                    "plugin_request_body_read_failed",
+                    "The request body could not be read",
+                    error.to_string()
+                )
+            )
+        );
+    }
+
+    if (body.len() as u64) > limit {
+        return Err(
+            plugin_error_outcome(
+                PluginEndpointError::new(
+                    413,
+                    "plugin_request_body_too_large",
+                    "The request body is too large",
+                    Some(format!("Maximum accepted size is {limit} bytes"))
+                )
+            )
+        );
+    }
+
+    Ok(body)
+}
+
+async fn authenticated_principal<'r>(
+    request: &'r Request<'_>
+) -> Result<PluginPrincipal, route::Outcome<'r>> {
+    let authorization = match request.guard::<AuthorizeToken<'_>>().await {
+        request::Outcome::Success(authorization) => authorization,
+        request::Outcome::Error((_status, response)) => {
+            return Err(route::Outcome::from(request, response));
+        }
+        request::Outcome::Forward(status) => {
+            return Err(route::Outcome::Error(status));
+        }
+    };
+
+    crate::RestApi::LogAuthorizedUser(request.uri().path().as_str(), authorization.user);
+    let session_value = request
+        .cookies()
+        .get(SID_TOKEN)
+        .map(|cookie| cookie.value().to_owned())
+        .unwrap_or_default();
+
+    Ok(PluginPrincipal {
+        user_id: authorization.user.user_id.clone(),
+        username: authorization.user.username.clone(),
+        given_name: authorization.user.given_name.clone(),
+        family_name: authorization.user.family_name.clone(),
+        groups: authorization.user.groups.clone(),
+        session_id: opaque_session_id(&session_value),
+    })
+}
+
+fn opaque_session_id(value: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(value.as_bytes()))
+}
+
+fn plugin_error_outcome<'r>(mut error: PluginEndpointError) -> route::Outcome<'r> {
+    if !(400..=599).contains(&error.status) {
+        error = PluginEndpointError::internal(
+            "plugin_error_status_invalid",
+            "The plugin returned an invalid error status",
+            error.status.to_string()
+        );
+    }
+
+    let body = serde_json
+        ::to_vec(&error)
+        .unwrap_or_else(|_| {
+            br#"{"status":500,"code":"plugin_error_serialization_failed","user_message":"The plugin error could not be serialized","detailed_message":null}"#.to_vec()
+        });
+    plugin_response_outcome(PluginEndpointResponse {
+        status: error.status,
+        content_type: "application/json".to_owned(),
+        headers: Vec::new(),
+        body,
+    })
+}
+
+fn validate_plugin_response(
+    endpoint: &PluginEndpointDescriptor,
+    response: PluginEndpointResponse
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    if !(200..=599).contains(&response.status) {
+        return Err(
+            PluginEndpointError::internal(
+                "plugin_response_status_invalid",
+                "The plugin returned an invalid HTTP status",
+                response.status.to_string()
+            )
+        );
+    }
+
+    if !response.content_type.eq_ignore_ascii_case(&endpoint.produces) {
+        return Err(
+            PluginEndpointError::internal(
+                "plugin_response_content_type_mismatch",
+                "The plugin returned an undeclared content type",
+                format!(
+                    "Endpoint '{}' declares '{}' but returned '{}'",
+                    endpoint.id,
+                    endpoint.produces,
+                    response.content_type
+                )
+            )
+        );
+    }
+
+    Ok(response)
+}
+
+fn plugin_response_outcome<'r>(response: PluginEndpointResponse) -> route::Outcome<'r> {
+    let status = Status::new(response.status);
+    let mut builder = Response::build();
+    builder.status(status);
+    builder.raw_header("Content-Type", sanitize_header_value(&response.content_type));
+
+    for PluginHeader { name, value } in response.headers {
+        if !header_is_safe(&value) {
+            continue;
+        }
+
+        let canonical_name = match name.trim().to_ascii_lowercase().as_str() {
+            "location" if is_safe_local_location(&value) => Some("Location"),
+            "cache-control" => Some("Cache-Control"),
+            "etag" => Some("ETag"),
+            "last-modified" => Some("Last-Modified"),
+            _ => None,
+        };
+        if let Some(canonical_name) = canonical_name {
+            builder.raw_header(canonical_name, value);
+        }
+    }
+
+    let body_length = response.body.len();
+    builder.sized_body(body_length, Cursor::new(response.body));
+    route::Outcome::Success(builder.finalize())
+}
+
+fn rocket_method(method: PluginHttpMethod) -> Method {
+    match method {
+        PluginHttpMethod::Get => Method::Get,
+        PluginHttpMethod::Post => Method::Post,
+        PluginHttpMethod::Put => Method::Put,
+        PluginHttpMethod::Patch => Method::Patch,
+        PluginHttpMethod::Delete => Method::Delete,
+    }
+}
+
+fn normalize_base_path(base_path: &str) -> String {
+    let trimmed = base_path.trim();
+    if trimmed.is_empty() || trimmed == "/" {
+        "/".to_owned()
+    } else {
+        format!("/{}", trimmed.trim_matches('/'))
+    }
+}
+
+fn sanitize_header_value(value: &str) -> String {
+    if header_is_safe(value) && !value.trim().is_empty() {
+        value.to_owned()
+    } else {
+        "application/octet-stream".to_owned()
+    }
+}
+
+fn header_is_safe(value: &str) -> bool {
+    !value.contains('\r') && !value.contains('\n')
+}
+
+fn is_safe_local_location(value: &str) -> bool {
+    value.starts_with('/') &&
+        !value.starts_with("//") &&
+        !value.contains('\\') &&
+        !value.chars().any(char::is_control) &&
+        !value.chars().any(char::is_whitespace) &&
+        header_is_safe(value)
+}
+
+fn openapi_content(content_type: &str) -> OpenApiMap<String, MediaType> {
+    let mut content = OpenApiMap::new();
+
+    content.insert(content_type.to_owned(), MediaType {
+        schema: Some(SchemaObject::default()),
+        ..Default::default()
+    });
+
+    content
+}
+
+fn openapi_query_parameter(parameter: &PluginQueryParameterDescriptor) -> RefOr<Parameter> {
+    let schema = SchemaObject {
+        instance_type: Some(InstanceType::String.into()),
+        format: parameter.multiline.then(|| super::query::MULTILINE_FORMAT.to_owned()),
+        ..Default::default()
+    };
+
+    RefOr::Object(Parameter {
+        name: parameter.name.clone(),
+        location: "query".to_owned(),
+        description: parameter.description.clone(),
+        required: parameter.required,
+        deprecated: false,
+        allow_empty_value: false,
+        value: ParameterValue::Schema {
+            style: None,
+            explode: None,
+            allow_reserved: false,
+            schema,
+            example: parameter.example.clone().map(Value::String),
+            examples: None,
+        },
+        extensions: Default::default(),
+    })
+}
+
+fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> Operation {
+    let request_body = endpoint.consumes.as_deref().map(|content_type| {
+        RefOr::Object(RequestBody {
+            required: true,
+            content: openapi_content(content_type),
+            ..Default::default()
+        })
+    });
+
+    let mut responses = Responses::default();
+
+    responses.responses.insert(
+        "200".to_owned(),
+        RefOr::Object(OpenApiResponse {
+            description: "Successful plugin response".to_owned(),
+            content: openapi_content(&endpoint.produces),
+            ..Default::default()
+        })
+    );
+
+    for (status, description) in [
+        ("400", "Invalid plugin request"),
+        ("401", "Authentication required or failed"),
+        ("403", "Authenticated user is not authorized"),
+        ("404", "Plugin resource not found"),
+        ("413", "Request body is too large"),
+        ("415", "Unsupported media type"),
+        ("500", "Plugin execution failed"),
+    ] {
+        responses.responses.insert(
+            status.to_owned(),
+            RefOr::Object(OpenApiResponse {
+                description: description.to_owned(),
+                ..Default::default()
+            })
+        );
+    }
+
+    Operation {
+        operation_id: Some(format!("{}_{}", plugin_name, endpoint.id.replace('-', "_"))),
+        tags: vec![endpoint.tag.clone().unwrap_or_else(|| plugin_name.to_owned())],
+        summary: endpoint.summary.clone(),
+        parameters: endpoint.query_parameters.iter().map(openapi_query_parameter).collect(),
+        request_body,
+        responses,
+        ..Default::default()
+    }
+}
+
+#[derive(Clone)]
+struct PluginEndpointHandler {
+    plugin_name: String,
+    endpoint: PluginEndpointDescriptor,
+    base_path: String,
+}
+
+pub(crate) struct PluginRouteFactory;
+
+impl PluginRouteFactory {
+    fn operation_slot(
+        path_item: &mut PathItem,
+        method: PluginHttpMethod
+    ) -> &mut Option<Operation> {
+        match method {
+            PluginHttpMethod::Get => &mut path_item.get,
+            PluginHttpMethod::Post => &mut path_item.post,
+            PluginHttpMethod::Put => &mut path_item.put,
+            PluginHttpMethod::Patch => &mut path_item.patch,
+            PluginHttpMethod::Delete => &mut path_item.delete,
+        }
+    }
+
+    pub(crate) fn routes(catalog: &PluginCatalog, base_path: &str) -> Result<Vec<Route>, String> {
+        catalog.endpoints
+            .iter()
+            .map(|binding| {
+                let handler = PluginEndpointHandler {
+                    plugin_name: binding.plugin_name.clone(),
+                    endpoint: binding.endpoint.clone(),
+                    base_path: normalize_base_path(base_path),
+                };
+                let method = rocket_method(binding.endpoint.method);
+                let path = binding.endpoint.path.clone();
+                let mut route = catch_unwind(
+                    AssertUnwindSafe(|| { Route::new(method, &path, handler) })
+                ).map_err(|_| {
+                    format!(
+                        "Rocket rejected plugin route {} {} from '{}'",
+                        binding.endpoint.method,
+                        binding.endpoint.path,
+                        binding.plugin_name
+                    )
+                })?;
+                route.name = Some(
+                    format!("{}::{}", binding.plugin_name, binding.endpoint.id).into()
+                );
+                Ok(route)
+            })
+            .collect()
+    }
+
+    pub(crate) fn extend_openapi(
+        spec: &mut OpenApi,
+        catalog: &PluginCatalog
+    ) -> Result<(), String> {
+        if spec.openapi.trim().is_empty() {
+            return Err("The base OpenAPI document has no version".to_owned());
+        }
+
+        for binding in &catalog.endpoints {
+            let endpoint = &binding.endpoint;
+            let operation = openapi_operation(&binding.plugin_name, endpoint);
+            let path_item = spec.paths.entry(endpoint.path.clone()).or_default();
+            let slot = PluginRouteFactory::operation_slot(path_item, endpoint.method);
+
+            if slot.is_some() {
+                return Err(
+                    format!("OpenAPI operation collision for {} {}", endpoint.method, endpoint.path)
+                );
+            }
+
+            *slot = Some(operation);
+        }
+
+        Ok(())
+    }
+}
+
+#[rocket::async_trait]
+impl Handler for PluginEndpointHandler {
+    async fn handle<'r>(&self, request: &'r Request<'_>, data: Data<'r>) -> route::Outcome<'r> {
+        let principal = match authenticated_principal(request).await {
+            Ok(principal) => principal,
+            Err(outcome) => {
+                return outcome;
+            }
+        };
+
+        if let Some(expected) = self.endpoint.consumes.as_deref() {
+            let content_type_matches = if expected.eq_ignore_ascii_case("application/json") {
+                request.content_type().is_some_and(|content_type| content_type.is_json())
+            } else {
+                request
+                    .content_type()
+                    .is_some_and(|content_type|
+                        content_type.to_string().eq_ignore_ascii_case(expected)
+                    )
+            };
+
+            if !content_type_matches {
+                return plugin_error_outcome(
+                    PluginEndpointError::new(
+                        415,
+                        "unsupported_media_type",
+                        "The request content type is not supported",
+                        Some(format!("Expected '{expected}'"))
+                    )
+                );
+            }
+        }
+
+        let body = match read_request_body(data, &self.endpoint).await {
+            Ok(body) => body,
+            Err(outcome) => {
+                return outcome;
+            }
+        };
+
+        let plugin_request = PluginEndpointRequest {
+            endpoint_id: self.endpoint.id.clone(),
+            method: self.endpoint.method,
+            raw_path: request.uri().path().as_str().to_owned(),
+            base_path: self.base_path.clone(),
+            raw_query: request
+                .uri()
+                .query()
+                .map(|query| query.as_str().to_owned()),
+            content_type: request.content_type().map(ToString::to_string),
+            body,
+            principal,
+        };
+
+        let plugin_name = self.plugin_name.clone();
+        let execution = rocket::tokio::task::spawn_blocking(move || {
+            Factory::handle_endpoint(&plugin_name, plugin_request)
+        }).await;
+
+        match execution {
+            Ok(Ok(response)) =>
+                match validate_plugin_response(&self.endpoint, response) {
+                    Ok(response) => plugin_response_outcome(response),
+                    Err(error) => plugin_error_outcome(error),
+                }
+            Ok(Err(error)) => plugin_error_outcome(error),
+            Err(error) =>
+                plugin_error_outcome(
+                    PluginEndpointError::internal(
+                        "plugin_endpoint_task_failed",
+                        "The plugin endpoint could not be completed",
+                        error.to_string()
+                    )
+                ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use UseCases::Plugin::ApiContract::{ PluginKind, PluginManifest };
+
+    #[test]
+    fn openapi_extension_does_not_duplicate_response_keys() {
+        let mut manifest = PluginManifest::new("Example", "1.0.0", PluginKind::Domain);
+
+        manifest.endpoints.push(PluginEndpointDescriptor::get("example", "/example"));
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+
+        let mut spec = OpenApi::new();
+
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        assert_eq!(spec.openapi, OpenApi::default_version());
+
+        let operation = spec.paths
+            .get("/example")
+            .and_then(|path| path.get.as_ref())
+            .expect("GET /example is missing");
+
+        assert!(operation.responses.responses.contains_key("200"));
+
+        assert!(
+            operation.responses.extensions.is_empty(),
+            "Response codes were copied into OpenAPI extensions"
+        );
+    }
+
+    #[test]
+    fn factory_builds_one_route_per_catalog_endpoint() {
+        let mut manifest = PluginManifest::new("Example", "1.0.0", PluginKind::Domain);
+        manifest.endpoints.push(PluginEndpointDescriptor::get("example", "/example"));
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        assert_eq!(PluginRouteFactory::routes(&catalog, "/api").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn openapi_is_extended_with_plugin_operation() {
+        let mut manifest = PluginManifest::new("Example", "1.0.0", PluginKind::Domain);
+        manifest.endpoints.push(PluginEndpointDescriptor::get("example", "/example"));
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+        let value = serde_json::to_value(spec).unwrap();
+        assert!(value["paths"]["/example"]["get"].is_object());
+    }
+
+    #[test]
+    fn openapi_includes_declared_plugin_query_parameter() {
+        let mut manifest = PluginManifest::new("Example", "1.0.0", PluginKind::Domain);
+        manifest.endpoints.push(
+            PluginEndpointDescriptor::get("example", "/example").query_parameter(
+                PluginQueryParameterDescriptor::required("query")
+                    .documented("JSON encoded plugin query")
+                    .example("template=true&pid=123")
+                    .multiline()
+            )
+        );
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        let value = serde_json::to_value(spec).unwrap();
+        let parameter = &value["paths"]["/example"]["get"]["parameters"][0];
+
+        assert_eq!(parameter["name"], "query");
+        assert_eq!(parameter["in"], "query");
+        assert_eq!(parameter["required"], true);
+        assert_eq!(parameter["schema"]["type"], "string");
+        assert_eq!(parameter["schema"]["format"], crate::RestApi::query::MULTILINE_FORMAT);
+        assert_eq!(parameter["example"], "template=true&pid=123");
+    }
+
+    #[test]
+    fn rejects_undeclared_plugin_response_content_type() {
+        let endpoint = PluginEndpointDescriptor::get("example", "/example");
+        let response = PluginEndpointResponse {
+            status: 200,
+            content_type: "text/html".to_owned(),
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+
+        let error = validate_plugin_response(&endpoint, response).unwrap_err();
+        assert_eq!(error.code, "plugin_response_content_type_mismatch");
+    }
+
+    #[test]
+    fn accepts_only_local_redirect_locations() {
+        assert!(is_safe_local_location("/api/example?query=value"));
+        assert!(!is_safe_local_location("https://example.org"));
+        assert!(!is_safe_local_location("//example.org"));
+        assert!(!is_safe_local_location("/example\\redirect"));
+        assert!(!is_safe_local_location("/example\nredirect"));
+    }
+}

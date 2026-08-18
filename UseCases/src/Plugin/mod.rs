@@ -79,6 +79,7 @@ pub mod Factory {
             pattern: String,
             source: PatternError,
         },
+        RoutePreparation(String),
         LibraryLoad {
             path: PathBuf,
             source: libloading::Error,
@@ -117,6 +118,8 @@ pub mod Factory {
                     write!(f, "Invalid plugin path: {:?}", path),
                 PluginManagerError::InvalidGlobPattern { pattern, source } =>
                     write!(f, "Invalid glob pattern '{}': {}", pattern, source),
+                PluginManagerError::RoutePreparation(error) =>
+                    write!(f, "Failed to prepare routes for plugin: {}", error),
                 PluginManagerError::LibraryLoad { path, source } =>
                     write!(f, "Failed to load library at {:?}: {}", path, source),
                 PluginManagerError::ConstructorLoad { path, symbol, source } =>

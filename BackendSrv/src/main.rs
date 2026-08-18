@@ -183,7 +183,7 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
 
 fn start_api(swagger: bool) -> i32 {
     match ApiStartUp::startApi(swagger) {
-        Some(api_thread) =>
+        Ok(api_thread) =>
             match api_thread.join() {
                 Ok(()) => EXIT_SUCCESS,
                 Err(_) => {
@@ -191,8 +191,8 @@ fn start_api(swagger: bool) -> i32 {
                     EXIT_API_START_FAILED
                 }
             }
-        None => {
-            eprintln!("Failed to start API thread.");
+        Err(e) => {
+            eprintln!("Failed to start API: {e}");
             EXIT_API_START_FAILED
         }
     }

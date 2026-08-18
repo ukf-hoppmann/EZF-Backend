@@ -1,0 +1,83 @@
+
+html {
+    box-sizing: border-box;
+    overflow-y: scroll;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: inherit;
+}
+
+body {
+    margin: 0;
+    background: #fafafa;
+}
+
+.swagger-ui table.parameters {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.swagger-ui .parameters-col_name {
+    width: 18%;
+}
+
+.swagger-ui .parameters-col_description {
+    width: 82%;
+}
+
+.swagger-ui tr[data-param-in="query"][data-param-name="query"] .parameters-col_description input[type="text"] {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 3.5rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.swagger-ui tr[data-param-in="query"] .parameters-col_description {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.swagger-ui .ezf-query-textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 100%;
+    min-height: 12rem;
+    padding: 0.75rem 0.9rem;
+    resize: vertical;
+
+    border: 1px solid #d8dde7;
+    border-radius: 4px;
+
+    font-family:
+        ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        Monaco,
+        Consolas,
+        "Liberation Mono",
+        monospace;
+
+    font-size: 0.95rem;
+    line-height: 1.45;
+    white-space: pre;
+}
+
+.swagger-ui .ezf-query-textarea.invalid {
+    border-color: #f93e3e;
+    outline-color: #f93e3e;
+}
+
+@media (max-width: 900px) {
+    .swagger-ui table.parameters {
+        table-layout: auto;
+    }
+
+    .swagger-ui .parameters-col_name,
+    .swagger-ui .parameters-col_description {
+        width: auto;
+    }
+}
