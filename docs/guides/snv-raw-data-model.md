@@ -99,11 +99,13 @@ case-insensitively after trimming. Integer and zygosity interpretation also use
 a trimmed view. The stored raw value is always byte-for-byte the original Rust
 string.
 
-MOI is intentionally handled as an unknown string in version 1. This is a
-provisional implementation: once MolgenDB supplies a stable MOI annotation
-name and value vocabulary, a later mapping version can recognize it without
-changing the dynamic storage structure. A filter can therefore treat missing
-MOI as “ignore this criterion” until that contract exists.
+The filter does not derive a candidate mode of inheritance from a database MOI
+annotation. It derives `DOM`, `REC`, and `COMP_HET` from zygosity and the
+selected family constellation. A separate, prepared Gene-MOI checker currently
+returns `not_known` for every gene until a validated source is available.
+Non-stringent filtering keeps `not_known` candidates, while Stringent removes
+them. The planned filter contract, including the later replacement of the
+placeholder checker, is documented in `docs/guides/variant-filter-contract.md`.
 
 ## Derived variant map
 

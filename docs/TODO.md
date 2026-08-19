@@ -14,7 +14,7 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Wichtig.
   - Dependencies: None.
   - Goal: Das EZF-Backend um eine möglichst pluginbasierte Verarbeitung genetischer Varianten erweitern, sodass SNV-Rohdaten ausgewählter Patienten aus MolgenDB geladen, pro Benutzer isoliert gecacht, im Backend gefiltert und tabellarisch über die REST-API bereitgestellt werden können.
-  - Completion criteria: Der gemeinsame API-Integrationsweg sowie alle erforderlichen Stories sind abgeschlossen; SNV-Rohdaten einschließlich dynamischer Annotationen können benutzerisoliert geladen und gecacht werden; kombinierbare Filter werden vollständig im Backend ausgeführt; Ergebnisse sind paginiert und tabellarisch abrufbar; Performance, Speicherbedarf und Nutzen der KI-gestützten Entwicklung sind dokumentiert; die integrierte Backend-Funktionalität wurde vollständig verifiziert.
+  - Completion criteria: Der gemeinsame API-Integrationsweg sowie alle erforderlichen Stories sind abgeschlossen; SNV-Rohdaten einschließlich dynamischer Annotationen können benutzerisoliert geladen und gecacht werden; kombinierbare Filter werden vollständig im Backend ausgeführt; Ergebnisse sind zunächst vollständig und tabellarisch abrufbar, Pagination bleibt ein separates Folgevorhaben; Performance, Speicherbedarf und Nutzen der KI-gestützten Entwicklung sind dokumentiert; die integrierte Backend-Funktionalität wurde vollständig verifiziert.
 
 - `EZF-EFI-T-001` **Minimalen Plugin-zu-REST-Integrationsweg bereitstellen**
   - Type: Task.
@@ -132,10 +132,11 @@ document position and order do not determine lifecycle or hierarchy.
   - Area: VariantFilter / UserApi.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-S-001`.
-  - Goal: Ein API-Nutzer kann seinen aktuellen SNV-Cache mit kombinierbaren Backend-Filtern auswerten und das Ergebnis paginiert in tabellarisch darstellbarer Form abrufen.
-  - Completion criteria: Filterbedingungen können explizit mit AND und OR kombiniert werden; mehrere gewöhnliche Bedingungen verwenden standardmäßig AND; feste SNV-Felder und dynamische Annotationen sind filterbar; MOI wird zunächst provisorisch als dynamische String-Annotation behandelt: Ist die Annotation vorhanden, wird sie mit dem Filterwert verglichen, fehlt sie bei einer Variante, wird der MOI-Filter für diese Variante ignoriert; ausschließlich der Cache des aktuellen Benutzers wird verwendet; Ergebnisse werden nicht gecacht; die Antwort ist paginiert und enthält die für dynamische Tabellenspalten benötigten Informationen.
+  - Goal: Ein API-Nutzer kann seinen aktuellen SNV-Cache mit dem typisierten `FilterSettings`-Vertrag im Backend auswerten und die verbleibenden Varianten vollständig abrufen.
+  - Decisions: `FilterMain` verwaltet als Observer die registrierten `IFilter` und wendet sie ohne Mutation des Rohdaten-Caches an. Alle aktivierten Filter werden in der ersten Ausbaustufe konjunktiv angewandt; eine spätere OR-Verknüpfung darf nicht verbaut werden. Drei getrennte Cache-Ebenen halten Rohdaten, daraus transformierte Variantenzugriffe und genau ein aktuelles Filterergebnis. Roh- und Transformations-Cache werden mit dem nächsten erfolgreichen Load oder der Session beendet; eine neue Filterung ersetzt ausschließlich den kurzlebigen Ergebnis-Cache. Simple Filter prüfen nur Index-Varianten und sollen vor komplexen Prüfungen mit möglichst wenigen Iterationen reduzieren. Complex Filter bewerten Index-only-, Duo- und Trio-Konstellationen nach der testbaren MOI-Matrix. SNVs werden über Chromosom, Position, Referenz- und Alternativallel verglichen; ein fehlender Eltern-Eintrag gilt als Wildtyp. Der erste Genvergleich verwendet `hugo_symbol`, bleibt aber über Spaltenname und Vergleichswerte für eine spätere Umstellung auf `hgnc_id` austauschbar. Genlisten werden als Schnittmenge beider Wertlisten verglichen; vor der Produktivsetzung muss die tatsächliche Speicherform von Gennamen validiert werden. Read depth wird vorläufig beim Laden aus Tumor- bzw. Normal-Ref/Alt-Counts abgeleitet; der kleinere bekannte Wert entscheidet, fehlende Tiefe behält die Variante. `impact_severity` wird vorläufig beim Laden aus `sequence_ontology` abgeleitet und ist hinter einer austauschbaren Resolver-Grenze implementiert. DOM, REC und COMP_HET werden aus Zygosität und Familienkonstellation ausgewertet; LOH gilt dabei als HOM, `unk` wird ignoriert. COMP_HET hält bei einem akzeptierten Paar beide heterozygoten Varianten im selben Gen. Ohne Phasing gilt ein passendes Paar zunächst als COMP_HET. Eine noch nicht angebundene Gen-MOI-Prüfklasse liefert `not_known`: ohne Stringent bleibt der Treffer erhalten, mit Stringent wird er verworfen. Ein aktiver gnomAD-Filter ohne geladene Frequenzspalte und CNV-Filter ohne CNV-Daten liefern einen verständlichen Bad Request. Details stehen in `docs/guides/variant-filter-contract.md`.
+  - Completion criteria: Der REST-Vertrag verwendet `FilterSettings` statt eines allgemeinen AND/OR-Filterbaums; feste Simple Filter, Complex Filter und Custom Filter sind typisiert und validiert; ausschließlich der Cache des aktuellen Benutzers wird verwendet; Filterergebnisse ersetzen nur den aktuellen Filterergebnis-Cache; jede Prüfung entscheidet nur über Behalten oder Verwerfen einer Variante; ein akzeptiertes COMP_HET-Paar behält beide Varianten; die Antwort behält die ungefilterte Variantenform bei und enthält nur die verbleibenden Varianten als vollständige Liste.
 
-- `EZF-EFI-T-007` **Kombinierbaren Filtervertrag definieren**
+- `EZF-EFI-T-007` **FilterSettings-Vertrag definieren**
   - Type: Task.
   - Status: Open.
   - Parent: `EZF-EFI-S-002`.
@@ -144,8 +145,9 @@ document position and order do not determine lifecycle or hierarchy.
   - Area: VariantFilter / API-Vertrag.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-S-001`.
-  - Goal: Einen typisierten Filterbaum für Bedingungen sowie verschachtelte AND- und OR-Gruppen definieren.
-  - Completion criteria: Operatoren für Zahlen, Texte, Wahrheitswerte und fehlende Werte sind definiert; feste Felder und dynamische Annotationen können adressiert werden; mehrere Bedingungen verwenden standardmäßig AND; verschachtelte Gruppen sind eindeutig serialisierbar; ungültige Felder, Typen und Operatoren erzeugen verständliche Fehler; MOI wird ausdrücklich als provisorische dynamische String-Annotation modelliert, bei Vorhandensein verglichen und bei Fehlen für die jeweilige Variante ignoriert; Vertrag und Antwortmetadaten kennzeichnen dieses Verhalten als vorläufig, bis Quelle und fachliche MOI-Regeln feststehen.
+  - Goal: Den typisierten POST-Vertrag `FilterSettings` für registrierte Simple-, Complex- und Custom-Filter definieren.
+  - Context: Der Vertrag hat genau eine kanonische Index-ID. Complex-Filterparameter enthalten optional Vater- und Mutter-ID, `DOM`, `REC` oder `COMP_HET`, De-novo-Optionen sowie die Booleans `paternalDiseaseKnown` und `maternalDiseaseKnown`. Ein aktiviertes Disease-Known-Flag verlangt eine Vererbung vom entsprechend erkrankten Elternteil. Eine für später reservierte CNV-Option bleibt enthalten. Alle aktivierten Filter werden zunächst mit AND verknüpft; der Vertrag muss eine spätere OR-Erweiterung ermöglichen. Explizite UI-Filter wie Panel- oder Lookup-Gene sind keine Custom Filter und vergleichen ihre eigene Genliste als Schnittmenge. Ein Custom Filter adressiert dagegen eine durch die vom Backend gelieferte Spaltenliste auswählbare Spalte, einen Vergleichsoperator und typisierte Vergleichswerte. Der erste Operatorumfang ist `equals`, `in`, `greater_than`, `greater_or_equal`, `less_than`, `less_or_equal` und `between`; String-Vergleiche sind zunächst case-insensitive. `ImpactSeverity` enthält `HIGH`, `MED`, `LOW` und `MODIFIER`.
+  - Completion criteria: `FilterSettings`, Simple- und Complex-Parameter sowie `CustomFilter` sind eindeutig serialisierbar; Elternrollen sind für Index-only, Duo und Trio validiert; komplexe Modi und die Wirkung aller aktivierten Optionen sind beschrieben; Custom Filter definieren Spalte, Datentyp, Operator und dessen Werte; ungültige Felder, Typen, Operatoren und Familienkonstellationen erzeugen verständliche Fehler; der Vertrag begrenzt die erste Ausbaustufe auf SNVs und dokumentiert die vorbereitete Gen-MOI-Prüfung sowie Stringent korrekt.
 
 - `EZF-EFI-T-008` **SNV-Filterengine implementieren**
   - Type: Task.
@@ -156,20 +158,21 @@ document position and order do not determine lifecycle or hierarchy.
   - Area: VariantFilter.
   - Priority: Wichtig.
   - Dependencies: `EZF-EFI-T-007`.
-  - Goal: Den definierten Filterbaum deterministisch und ohne Mutation des Caches auf die SNV-Rohdaten anwenden.
-  - Completion criteria: AND-, OR- und verschachtelte Gruppen liefern korrekte Ergebnisse; dynamische Annotationen werden typgerecht verglichen; fehlende Annotationen besitzen definiertes Verhalten; das provisorische MOI-Verhalten vergleicht vorhandene Werte und ignoriert den MOI-Filter bei fehlender Annotation für die jeweilige Variante; ungültige oder nicht unterstützte Filter werden abgelehnt; der Rohdaten-Cache bleibt unverändert; Filterergebnisse werden nach Verwendung verworfen; Unit-Tests decken Operatoren, Verknüpfungen, Typfälle, MOI vorhanden/passend, MOI vorhanden/nicht passend, MOI fehlend und weitere Randbedingungen ab.
+  - Goal: Die registrierten `FilterSettings`-Filter deterministisch und ohne Mutation des Caches auf SNV-Rohdaten anwenden.
+  - Completion criteria: Simple Filter reduzieren nur Index-Varianten und vermeidbare Wiederholungsscans; VariantMatcher vergleicht SNVs über Chromosom, Position, Referenz- und Alternativallel; fehlende Elternvarianten werden als Wildtyp behandelt; LOH wird als HOM behandelt und `unk` ignoriert; Index-only-, Duo- und Trio-Prüfungen liefern die spezifizierten DOM-, REC- und COMP_HET-Ergebnisse; COMP_HET findet zwei verschiedene heterozygote Varianten im selben Gen und behält beide bei; die Gen-MOI-Prüfklasse liefert zunächst `not_known`, wobei Stringent diesen Status verwirft und der nicht-stringente Modus ihn durchlässt; Rohdaten- und Transformations-Cache bleiben unverändert, während jede neue Filterung den vorherigen Filterergebnis-Cache ersetzt; Unit-Tests decken Variantenvergleich, Zygositätsfälle, Familienfälle, COMP_HET-Paare, Stringent und nicht-stringentes `not_known`, Operatoren sowie Randfälle ab.
 
-- `EZF-EFI-T-009` **Paginierte tabellarische Filter-API bereitstellen**
+- `EZF-EFI-T-009` **Paginierte Filter-API bereitstellen**
   - Type: Task.
   - Status: Open.
   - Parent: `EZF-EFI-S-002`.
-  - Required for parent: Yes.
+  - Required for parent: No.
   - Created: 2026-07-27.
   - Area: UserApi / VariantFilter.
-  - Priority: Wichtig.
+  - Priority: Perspektivisch.
   - Dependencies: `EZF-EFI-T-001`, `EZF-EFI-T-008`.
-  - Goal: Filterbeschreibung, Load-ID und Pagination über einen Backend-Endpunkt verarbeiten und gefilterte SNVs tabellarisch serialisieren.
-  - Completion criteria: Nur der Cache des aktuellen Benutzers wird verwendet; fehlende und veraltete Load-IDs werden erkannt; die Antwort enthält stabile Variantenspalten, dynamische Annotationsspalten oder deren Metadaten, Zeilen, Gesamtzahl und Pagination; unterschiedliche Annotationsstrukturen sind abbildbar; große Ergebnisse müssen nicht als ein einzelnes JSON-Dokument übertragen werden; API-Tests decken Validierung, Pagination und User-Isolation ab.
+  - Goal: Die zunächst vollständige SNV-Filterantwort später um eine paginierte API erweitern.
+  - Context: Pagination ist keine Voraussetzung für die erste Filterausbaustufe. Sie soll später eine Filterauswertung einmal ausführen und deren vollständiges Ergebnis getrennt und benutzerisoliert cachen. Dieser kurzlebige Ergebnis-Snapshot wird durch Load-ID und Filterbeschreibung identifiziert; er darf den unveränderlichen Rohdaten-Cache nicht mit einem „letzten Filter“ vermischen. Offset- oder Cursor-Pagination greift anschließend nur auf diesen Snapshot zu.
+  - Completion criteria: Nur der Cache des aktuellen Benutzers wird verwendet; fehlende und veraltete Load-IDs werden erkannt; die Antwort enthält die ungefilterte Variantenform mit weniger Varianten, Gesamtzahl und Pagination; ein akzeptiertes COMP_HET-Paar enthält beide Varianten; große Ergebnisse müssen nicht als ein einzelnes JSON-Dokument übertragen werden; API-Tests decken Validierung, Pagination, Familienrollen und User-Isolation ab.
 
 - `EZF-EFI-S-003` **Technische und KI-gestützte Weiterentwicklung bewerten**
   - Type: Story.
@@ -207,7 +210,7 @@ document position and order do not determine lifecycle or hierarchy.
   - Goal: Den KI-gestützten Entwicklungsprozess dieses Epics nachvollziehbar anhand vorher festgelegter Kriterien bewerten.
   - Completion criteria: Planungs-, Implementierungs-, Test- und Review-Aufwand sind dokumentiert; fehlerhafte KI-Annahmen und notwendige manuelle Korrekturen sind erfasst; Qualität, Wartbarkeit und Testabdeckung werden bewertet; eine begründete Empfehlung für oder gegen die weitere KI-gestützte Entwicklung liegt vor.
 
-- `EZF-EFI-S-004` **MOI- und Vererbungsfilter unterstützen**
+- `EZF-EFI-S-004` **Stringente Gen-MOI-Prüfung vervollständigen**
   - Type: Story.
   - Status: Open.
   - Parent: `EZF-EFI-001`.
@@ -216,9 +219,9 @@ document position and order do not determine lifecycle or hierarchy.
   - Area: VariantFilter / Genetik.
   - Priority: Perspektivisch.
   - Dependencies: `EZF-EFI-S-002`.
-  - Goal: Das angekündigte, künftig nachgereichte MOI-Annotationsfeld laden und Index-, Duo-, Trio- sowie Vererbungsfilter fachlich auswerten.
-  - Context: Das MOI-Feld wird nachgereicht. Bis Quelle und fachliche Regeln feststehen, gilt ausdrücklich eine provisorische Implementierung als dynamische String-Annotation: Ein vorhandener Wert wird mit dem MOI-Filter abgeglichen; fehlt die Annotation bei einer Variante, wird dieser Filter für die Variante ignoriert. Dieses vorläufige Verhalten muss in Vertrag und Antwortmetadaten sichtbar bleiben und wird durch die spätere fachlich validierte MOI-Auswertung ersetzt. Zygosität bleibt als davon getrennte Varianteninformation für die spätere Vererbungsbewertung relevant.
-  - Completion criteria: Die MOI-Quelle und fachlichen Regeln sind geklärt; unterstützte Vererbungsmodi sind spezifiziert; Index-, Duo- und Trio-Szenarien liefern genetisch validierte Ergebnisse; nicht unterstützte Konstellationen werden eindeutig behandelt.
+  - Goal: Die vorbereitete Gen-MOI-Prüfklasse mit einer fachlich validierten Gen-MOI-Quelle verbinden und den Stringent-Modus vollständig auswerten.
+  - Context: DOM, REC, COMP_HET sowie Index-only-, Duo- und Trio-Logik gehören bereits zur erforderlichen Kernfilterung und leiten sich aus Zygosität und Familienkonstellation ab. Bis eine Gen-MOI-Quelle vorliegt, liefert die vorbereitete Klasse immer `not_known`. Der normale Modus behält diese Treffer; der von Anfang an geplante Stringent-Modus verwirft sie. Diese Story ersetzt später nur die stets `not_known` liefernde Implementierung durch eine echte Prüfung.
+  - Completion criteria: Quelle, Gen-Schlüssel und Regeln für mehrere oder widersprüchliche MOIs sind festgelegt; die Prüfklasse liefert fachlich validierte Ergebnisse statt des Platzhalters; Stringent behandelt bekannte und unbekannte Gene entsprechend der festgelegten Regeln; Tests decken bekannte, unbekannte und mehrdeutige Gen-MOI-Ergebnisse ab.
 
 - `EZF-EFI-S-005` **CNVs laden und filtern**
   - Type: Story.

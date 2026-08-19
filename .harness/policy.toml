@@ -1,5 +1,5 @@
 schema_version = 2
-policy_version = "YYYY.MM.REVISION"
+policy_version = "2026.08.19"
 default_profile = "default"
 
 [execution.container]

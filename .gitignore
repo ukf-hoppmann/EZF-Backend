@@ -1,5 +1,6 @@
 .git
 *.lock
+!.harness/harness.lock
 *.bak
 *.zip
 target
