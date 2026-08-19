@@ -11,6 +11,7 @@
 //! - Check whether a plugin is already loaded (by plugin runtime name).
 //! - Resolve plugin IDs by name.
 //! - Execute plugin operations (`apply_plugin`) and endpoint requests (`handle_endpoint`).
+//! - Broadcast sanitized backend-session lifecycle events to loaded plugins.
 //! - Expose inspection helpers (loaded names/ids, count, catalog, `has_plugins`).
 //! - Unload a single plugin or all plugins.
 //!
@@ -34,7 +35,8 @@
 //! # Concurrency notes
 //!
 //! All public operations synchronize on a global mutex. Calls are serialized to
-//! guarantee manager consistency.
+//! guarantee manager consistency. Session lifecycle callbacks are also invoked
+//! under this lock and therefore must not re-enter the plugin factory.
 //!
 //! # Behavior notes
 //!
@@ -62,14 +64,39 @@ pub mod Factory {
             PluginEndpointError,
             PluginEndpointRequest,
             PluginEndpointResponse,
+            PluginLifecycleError,
+            PluginSessionContext,
         },
         Protocol::Builder::Protocol,
     };
     use Common::Helper::Functions::getPluginRootDir;
     use glob::PatternError;
-    use std::{ io::{ Error, ErrorKind }, path::{ Path, PathBuf }, sync::{ Mutex, OnceLock } };
+    use std::{
+        io::{ Error, ErrorKind },
+        panic::{ AssertUnwindSafe, catch_unwind },
+        path::{ Path, PathBuf },
+        sync::{ Mutex, OnceLock },
+    };
 
     pub(crate) type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct PluginSessionNotificationFailure {
+        pub plugin_name: String,
+        pub error: PluginLifecycleError,
+    }
+
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    pub struct PluginSessionNotificationReport {
+        pub notified_plugins: Vec<String>,
+        pub failures: Vec<PluginSessionNotificationFailure>,
+    }
+
+    impl PluginSessionNotificationReport {
+        pub fn is_success(&self) -> bool {
+            self.failures.is_empty()
+        }
+    }
 
     #[derive(Debug)]
     pub enum PluginManagerError {
@@ -267,6 +294,86 @@ pub mod Factory {
         }
 
         Some(results)
+    }
+
+    /// Notifies all currently loaded plugins that a backend session has been
+    /// discarded.
+    ///
+    /// The callback is intentionally best-effort: one plugin failure does not
+    /// prevent other plugins from releasing their session-scoped state. The
+    /// caller receives a report and can log failures without rolling back
+    /// logout or expired-session removal. Callbacks are synchronous and must
+    /// remain local and fast.
+    pub fn notify_session_closed(
+        context: &PluginSessionContext
+    ) -> PluginSessionNotificationReport {
+        let singleton = instance();
+        let mut manager = match singleton.inner.lock() {
+            Ok(manager) => manager,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let mut report = PluginSessionNotificationReport::default();
+
+        for id in manager.plugin_ids() {
+            let Some(plugin) = manager.get_plugin_mut(id) else {
+                continue;
+            };
+
+            let plugin_name = plugin.name();
+            report.notified_plugins.push(plugin_name.clone());
+
+            let notification = catch_unwind(
+                AssertUnwindSafe(|| plugin.on_session_closed(context))
+            );
+
+            match notification {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    report.failures.push(PluginSessionNotificationFailure {
+                        plugin_name,
+                        error,
+                    });
+                }
+                Err(_) => {
+                    report.failures.push(PluginSessionNotificationFailure {
+                        plugin_name,
+                        error: PluginLifecycleError::new(
+                            "plugin_session_callback_panicked",
+                            "The plugin panicked while processing a closed session"
+                        ),
+                    });
+                }
+            }
+        }
+
+        report
+    }
+
+    /// Executes a plugin on a request-scoped clone.
+    ///
+    /// This variant releases the plugin-manager mutex before protocol setup and
+    /// domain execution. It is intended for domain plugins such as
+    /// `VariantFilter` that delegate to another plugin while handling the same
+    /// request. Holding the manager mutex across `apply()` would otherwise
+    /// deadlock when the nested plugin is resolved.
+    pub fn apply_plugin_request_scoped(
+        user: &str,
+        plugin_name: &str,
+        path: Option<&str>,
+        function: &str,
+        params: &str
+    ) -> anyhow::Result<Box<dyn IResponse>> {
+        if !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(anyhow::Error::from)? {
+            return Err(Error::from(ErrorKind::NotFound).into());
+        }
+
+        let mut plugin = with_plugin_by_name(plugin_name, |plugin| plugin.to_box()).ok_or_else(||
+            Error::from(ErrorKind::NotFound)
+        )?;
+
+        let protocol = plugin.buildProtocol(function, params);
+        plugin.domainSetup(path, &protocol);
+        plugin.getDomain().apply(user)
     }
 
     pub fn apply_plugin(

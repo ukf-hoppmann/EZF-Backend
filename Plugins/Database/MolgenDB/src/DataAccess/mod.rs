@@ -34,6 +34,10 @@ pub(crate) mod SqlAssets {
     struct QuerySpecialAssets;
 
     #[derive(RustEmbed)]
+    #[folder = "sqlscripts/read/genetics/"]
+    struct GeneticAssets;
+
+    #[derive(RustEmbed)]
     #[folder = "sqlscripts/read/values/"]
     struct QueryValueAssets;
 
@@ -103,6 +107,8 @@ pub(crate) mod SqlAssets {
         "initialCreatedAtByFormValueIdResultData.sql";
     const QUERY_INITIALCREATEDATBYPROCESSVALUEIDRESULTDATA: &str =
         "initialCreatedAtByProcessValueIdResultData.sql";
+
+    const QUERY_SNVLOADEDRESULTDATA: &str = "snvLoadedResultData.sql";
 
     // Insert or update ------------------
     const INSERT_USER: &str = "insertuser.sql";
@@ -258,6 +264,9 @@ pub(crate) mod SqlAssets {
             }
             QueryType::QueryUniqueValuesOptionResultData => {
                 read_asset::<QueryOptionValuesAssets>(QUERY_UNIQUEVALUESOPTIONRESULTDATA)
+            }
+            QueryType::QuerySnvLoadedResultData => {
+                read_asset::<GeneticAssets>(QUERY_SNVLOADEDRESULTDATA)
             }
         }
     }

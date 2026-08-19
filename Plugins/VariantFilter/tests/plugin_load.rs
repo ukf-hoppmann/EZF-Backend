@@ -1,12 +1,11 @@
-use VariantFilter::Application::load::{
-    build_not_loaded_response,
-    selection_warnings,
+use Entities::Data::SnvLoad::{
     AnalysisSelection,
     SnvLoadCommand,
     SnvLoadStatus,
     SnvLoadTicket,
     SnvLoadWarningCode,
 };
+use VariantFilter::Application::load::{ build_not_loaded_response, selection_warnings };
 use uuid::Uuid;
 
 #[test]

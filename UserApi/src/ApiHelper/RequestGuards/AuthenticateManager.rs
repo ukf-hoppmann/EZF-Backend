@@ -73,10 +73,13 @@ use Common::{
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 use rand::TryRngCore;
-use crate::ApiHelper::RequestGuards::{
-    IdentitySource,
-    NetworkResponse::NetworkResponse,
-    OidcVerifier::OidcVerifier,
+use crate::ApiHelper::{
+    RequestGuards::{
+        IdentitySource,
+        NetworkResponse::NetworkResponse,
+        OidcVerifier::OidcVerifier,
+    },
+    SessionContext::notify_plugins_session_closed,
 };
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
@@ -790,7 +793,15 @@ impl AuthenticateManager {
 
     fn purge_expired_sessions(&mut self) {
         let now = Utc::now().timestamp();
-        self.tokens.retain(|_, token| token.session_expires_at > now);
+        let expired: Vec<String> = self.tokens
+            .iter()
+            .filter(|(_, token)| token.session_expires_at <= now)
+            .map(|(session_token, _)| session_token.clone())
+            .collect();
+        for session_token in expired {
+            self.tokens.remove(&session_token);
+            notify_plugins_session_closed(&session_token);
+        }
     }
 
     fn addToken(&mut self, session_token: &str, token: StoredToken) -> bool {
@@ -810,8 +821,8 @@ impl AuthenticateManager {
     }
 
     fn removeToken(&mut self, session_token: &str) -> bool {
-        if self.tokens.contains_key(session_token) {
-            self.tokens.remove(session_token);
+        if self.tokens.remove(session_token).is_some() {
+            notify_plugins_session_closed(session_token);
         }
 
         let result = !self.tokens.contains_key(session_token);

@@ -65,3 +65,12 @@ custom_derive! {
         PersistAllPatientsForAnalysis = 0x200,
     }
 }
+
+custom_derive! {
+    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum VariantFilterFuncton {
+        #[default]
+        LoadSnvData = 0x1,
+        GetSnvCache = 0x2,
+    }
+}

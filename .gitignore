@@ -14,4 +14,7 @@ log
 RUNNING_BACKEND_PID
 Docker/ghcr.login
 .secrets
-.harness/
+.harness/runs/
+.agent-harness-worktrees/
+__pycache__/
+*.pyc

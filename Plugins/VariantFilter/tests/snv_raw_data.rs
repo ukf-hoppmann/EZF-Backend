@@ -1,3 +1,4 @@
+use Entities::Data::SnvLoad::{ LoadSnvDataRequest, SnvCacheResponse, SnvLoadStatus };
 use VariantFilter::Domain::{
     AnalysisRecord,
     AnalysisSpecificVariantRecord,
@@ -169,6 +170,39 @@ fn fixture() -> (SnvRawData, Uuid, Uuid, Uuid) {
     }
 
     (raw, variant_id, occurrence_one_id, occurrence_two_id)
+}
+
+#[test]
+fn load_and_cache_transport_contracts_are_typed() {
+    let patient_id = Uuid::from_u128(1);
+    let load = LoadSnvDataRequest {
+        session_key: "session-a".to_owned(),
+        user_id: "user-a".to_owned(),
+        patient_ids: vec![patient_id],
+    };
+    let encoded = serde_json::to_value(load).unwrap();
+    assert_eq!(encoded["session_key"], "session-a");
+    assert_eq!(encoded["user_id"], "user-a");
+    assert_eq!(encoded["patient_ids"][0], serde_json::json!(patient_id));
+}
+
+#[test]
+fn cache_response_preserves_raw_data_and_variant_map() {
+    let response = SnvCacheResponse {
+        status: SnvLoadStatus::Loaded,
+        load_id: Uuid::from_u128(100),
+        generation: 2,
+        patient_ids: vec![Uuid::from_u128(1)],
+        created_at: "2026-08-03 12:00:00".to_owned(),
+        raw_data: serde_json::json!({"patients": {"1": {"id": "1"}}}),
+        variant_map: serde_json::json!({"by_variant": {"2": {"1": ["3"]}}}),
+    };
+
+    let document = serde_json::to_value(response).unwrap();
+    assert_eq!(document["status"], "loaded");
+    assert_eq!(document["generation"], 2);
+    assert!(document["raw_data"]["patients"].is_object());
+    assert!(document["variant_map"]["by_variant"].is_object());
 }
 
 #[test]

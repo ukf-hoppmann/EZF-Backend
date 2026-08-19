@@ -4,13 +4,14 @@
 /// It enforces versioning, naming conventions, and security constraints for plugin endpoints.
 ///
 /// # Plugin Contract Version
-/// - Current version: [`PLUGIN_CONTRACT_VERSION`] (3)
+/// - Current version: [`PLUGIN_CONTRACT_VERSION`] (5)
 /// - Maximum request body size: [`MAX_PLUGIN_REQUEST_BODY_BYTES`] (64 MiB)
 ///
 /// # Key Types
 /// - [`PluginManifest`]: Describes a plugin's metadata, functions, and endpoints
 /// - [`PluginEndpointDescriptor`]: Defines an individual API endpoint
 /// - [`PluginEndpointRequest`]/[`PluginEndpointResponse`]: Request/response structures
+/// - [`PluginSessionContext`]: Sanitized lifecycle context for discarded sessions
 /// - [`PluginCatalog`]: Aggregates multiple plugins with validation and deduplication
 ///
 /// # Validation
@@ -32,10 +33,13 @@
 /// let catalog = PluginCatalog::from_manifests([plugin])?;
 /// ```
 use serde::{ Deserialize, Serialize };
+use serde_json::Value;
 use std::{ collections::{ BTreeMap, BTreeSet }, fmt };
 
-pub const PLUGIN_CONTRACT_VERSION: u32 = 3;
+pub const PLUGIN_CONTRACT_VERSION: u32 = 5;
+pub const JSON_BODY_LIMIT: u64 = 2 * 1024 * 1024;
 pub const MAX_PLUGIN_REQUEST_BODY_BYTES: u64 = 64 * 1024 * 1024;
+pub const MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES: usize = 128 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PluginKind {
@@ -124,6 +128,59 @@ impl PluginQueryParameterDescriptor {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PluginRequestBodyDescriptor {
+    pub description: Option<String>,
+    pub example: Option<Value>,
+}
+
+impl PluginRequestBodyDescriptor {
+    pub fn documented(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    pub fn example(mut self, example: Value) -> Self {
+        self.example = Some(example);
+        self
+    }
+}
+
+pub fn get(
+    tag: &str,
+    id: &str,
+    path: &str,
+    summary: &str,
+    descr: Option<&str>,
+    query_required: bool
+) -> PluginEndpointDescriptor {
+    let mut endpoint = PluginEndpointDescriptor::get(id, path).documented(tag, summary, descr);
+
+    if let Some(query_description) = descr {
+        let parameter = if query_required {
+            PluginQueryParameterDescriptor::required("query")
+        } else {
+            PluginQueryParameterDescriptor::optional("query")
+        };
+
+        endpoint = endpoint.query_parameter(parameter.documented(query_description).multiline());
+    }
+
+    endpoint
+}
+
+pub fn post(
+    tag: &str,
+    id: &str,
+    path: &str,
+    summary: &str,
+    descr: Option<&str>
+) -> PluginEndpointDescriptor {
+    PluginEndpointDescriptor::post(id, path)
+        .json_body(JSON_BODY_LIMIT)
+        .documented(tag, summary, descr)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginEndpointDescriptor {
     pub id: String,
@@ -132,6 +189,8 @@ pub struct PluginEndpointDescriptor {
     pub consumes: Option<String>,
     pub produces: String,
     pub max_body_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_body: Option<PluginRequestBodyDescriptor>,
     #[serde(default)]
     pub query_parameters: Vec<PluginQueryParameterDescriptor>,
     pub tag: Option<String>,
@@ -162,6 +221,7 @@ impl PluginEndpointDescriptor {
             consumes: None,
             produces: "application/json".to_owned(),
             max_body_bytes: None,
+            request_body: None,
             query_parameters: Vec::new(),
             tag: None,
             summary: None,
@@ -172,6 +232,20 @@ impl PluginEndpointDescriptor {
     pub fn json_body(mut self, max_body_bytes: u64) -> Self {
         self.consumes = Some("application/json".to_owned());
         self.max_body_bytes = Some(max_body_bytes);
+        self
+    }
+
+    pub fn request_body_description(mut self, description: impl Into<String>) -> Self {
+        self.request_body
+            .get_or_insert_with(PluginRequestBodyDescriptor::default)
+            .description = Some(description.into());
+        self
+    }
+
+    pub fn request_body_example(mut self, example: Value) -> Self {
+        self.request_body
+            .get_or_insert_with(PluginRequestBodyDescriptor::default)
+            .example = Some(example);
         self
     }
 
@@ -229,6 +303,50 @@ pub struct PluginPrincipal {
     pub groups: Vec<String>,
     pub session_id: String,
 }
+
+/// Sanitized session context sent to loaded plugins when a backend session is
+/// discarded.
+///
+/// The value is an opaque digest created by `UserApi`; it is the same value
+/// exposed to dynamic endpoints through [`PluginPrincipal::session_id`]. The
+/// raw session cookie, JWTs and identity-provider tokens never cross the plugin
+/// boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSessionContext {
+    pub session_id: String,
+}
+
+impl PluginSessionContext {
+    pub fn new(session_id: impl Into<String>) -> Self {
+        Self {
+            session_id: session_id.into(),
+        }
+    }
+}
+
+/// Error returned by a plugin lifecycle callback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginLifecycleError {
+    pub code: String,
+    pub message: String,
+}
+
+impl PluginLifecycleError {
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for PluginLifecycleError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for PluginLifecycleError {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginEndpointRequest {
@@ -689,6 +807,47 @@ fn validate_endpoint(
         });
     }
 
+    if let Some(request_body) = endpoint.request_body.as_ref() {
+        if endpoint.consumes.is_none() || endpoint.max_body_bytes.is_none() {
+            return Err(PluginCatalogError::InvalidEndpointBodyContract {
+                plugin: plugin_name.to_owned(),
+                endpoint_id: endpoint.id.clone(),
+                reason: "request-body documentation requires a consumed media type and a finite body limit".to_owned(),
+            });
+        }
+
+        if request_body.description.as_ref().is_some_and(|description| description.trim().is_empty()) {
+            return Err(PluginCatalogError::InvalidEndpointBodyContract {
+                plugin: plugin_name.to_owned(),
+                endpoint_id: endpoint.id.clone(),
+                reason: "request-body description must not be empty".to_owned(),
+            });
+        }
+
+        if let Some(example) = request_body.example.as_ref() {
+            if example.is_null() {
+                return Err(PluginCatalogError::InvalidEndpointBodyContract {
+                    plugin: plugin_name.to_owned(),
+                    endpoint_id: endpoint.id.clone(),
+                    reason: "request-body example must not be null".to_owned(),
+                });
+            }
+
+            let serialized_size = serde_json::to_vec(example)
+                .map(|value| value.len())
+                .unwrap_or(usize::MAX);
+            if serialized_size > MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES {
+                return Err(PluginCatalogError::InvalidEndpointBodyContract {
+                    plugin: plugin_name.to_owned(),
+                    endpoint_id: endpoint.id.clone(),
+                    reason: format!(
+                        "request-body example is {serialized_size} bytes; the maximum is {MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES} bytes"
+                    ),
+                });
+            }
+        }
+    }
+
     let mut query_parameter_names = BTreeSet::new();
     for parameter in &endpoint.query_parameters {
         validate_query_parameter(plugin_name, endpoint, parameter)?;
@@ -974,6 +1133,42 @@ mod tests {
         assert!(parameter.required);
         assert!(parameter.multiline);
         assert_eq!(parameter.example.as_deref(), Some("table=patients"));
+    }
+
+    #[test]
+    fn preserves_valid_request_body_documentation() {
+        let mut plugin = manifest("UploadPlugin");
+        plugin.endpoints.push(
+            PluginEndpointDescriptor::post("upload", "/upload")
+                .json_body(JSON_BODY_LIMIT)
+                .request_body_description("Structured upload request")
+                .request_body_example(serde_json::json!({
+                    "items": [
+                        {
+                            "id": "example-id",
+                            "enabled": true
+                        }
+                    ]
+                }))
+        );
+
+        let catalog = PluginCatalog::from_manifests([plugin]).unwrap();
+        let body = catalog.endpoints[0].endpoint.request_body.as_ref().unwrap();
+
+        assert_eq!(body.description.as_deref(), Some("Structured upload request"));
+        assert_eq!(body.example.as_ref().unwrap()["items"][0]["id"], "example-id");
+    }
+
+    #[test]
+    fn rejects_request_body_example_without_body_contract() {
+        let mut plugin = manifest("BadPlugin");
+        plugin.endpoints.push(
+            PluginEndpointDescriptor::post("upload", "/upload")
+                .request_body_example(serde_json::json!({ "value": true }))
+        );
+
+        let error = PluginCatalog::from_manifests([plugin]).unwrap_err();
+        assert!(matches!(error, PluginCatalogError::InvalidEndpointBodyContract { .. }));
     }
 
     #[test]

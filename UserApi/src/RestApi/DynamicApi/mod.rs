@@ -41,8 +41,6 @@ use UseCases::Plugin::{
     },
     Factory,
 };
-use Common::User::SID_TOKEN;
-use base64::{ Engine, engine::general_purpose::URL_SAFE_NO_PAD };
 use rocket::{
     Data,
     Request,
@@ -71,7 +69,6 @@ use rocket_okapi::okapi::{
 };
 use schemars::schema::{ InstanceType, SchemaObject };
 use serde_json::Value;
-use sha2::{ Digest, Sha256 };
 use std::{ io::Cursor, panic::{ AssertUnwindSafe, catch_unwind } };
 
 async fn read_request_body<'r>(
@@ -141,24 +138,14 @@ async fn authenticated_principal<'r>(
     };
 
     crate::RestApi::LogAuthorizedUser(request.uri().path().as_str(), authorization.user);
-    let session_value = request
-        .cookies()
-        .get(SID_TOKEN)
-        .map(|cookie| cookie.value().to_owned())
-        .unwrap_or_default();
-
     Ok(PluginPrincipal {
         user_id: authorization.user.user_id.clone(),
         username: authorization.user.username.clone(),
         given_name: authorization.user.given_name.clone(),
         family_name: authorization.user.family_name.clone(),
         groups: authorization.user.groups.clone(),
-        session_id: opaque_session_id(&session_value),
+        session_id: authorization.user.session_key.clone(),
     })
-}
-
-fn opaque_session_id(value: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(value.as_bytes()))
 }
 
 fn plugin_error_outcome<'r>(mut error: PluginEndpointError) -> route::Outcome<'r> {
@@ -283,11 +270,15 @@ fn is_safe_local_location(value: &str) -> bool {
         header_is_safe(value)
 }
 
-fn openapi_content(content_type: &str) -> OpenApiMap<String, MediaType> {
+fn openapi_content(
+    content_type: &str,
+    example: Option<&Value>
+) -> OpenApiMap<String, MediaType> {
     let mut content = OpenApiMap::new();
 
     content.insert(content_type.to_owned(), MediaType {
         schema: Some(SchemaObject::default()),
+        example: example.cloned(),
         ..Default::default()
     });
 
@@ -322,9 +313,15 @@ fn openapi_query_parameter(parameter: &PluginQueryParameterDescriptor) -> RefOr<
 
 fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> Operation {
     let request_body = endpoint.consumes.as_deref().map(|content_type| {
+        let request_body_contract = endpoint.request_body.as_ref();
+
         RefOr::Object(RequestBody {
+            description: request_body_contract.and_then(|body| body.description.clone()),
             required: true,
-            content: openapi_content(content_type),
+            content: openapi_content(
+                content_type,
+                request_body_contract.and_then(|body| body.example.as_ref())
+            ),
             ..Default::default()
         })
     });
@@ -335,7 +332,7 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
         "200".to_owned(),
         RefOr::Object(OpenApiResponse {
             description: "Successful plugin response".to_owned(),
-            content: openapi_content(&endpoint.produces),
+            content: openapi_content(&endpoint.produces, None),
             ..Default::default()
         })
     );
@@ -362,6 +359,7 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
         operation_id: Some(format!("{}_{}", plugin_name, endpoint.id.replace('-', "_"))),
         tags: vec![endpoint.tag.clone().unwrap_or_else(|| plugin_name.to_owned())],
         summary: endpoint.summary.clone(),
+        description: endpoint.description.clone(),
         parameters: endpoint.query_parameters.iter().map(openapi_query_parameter).collect(),
         request_body,
         responses,
@@ -602,6 +600,35 @@ mod tests {
         assert_eq!(parameter["schema"]["type"], "string");
         assert_eq!(parameter["schema"]["format"], crate::RestApi::query::MULTILINE_FORMAT);
         assert_eq!(parameter["example"], "template=true&pid=123");
+    }
+
+    #[test]
+    fn openapi_includes_declared_plugin_request_body_example() {
+        let mut manifest = PluginManifest::new("Example", "1.0.0", PluginKind::Domain);
+        manifest.endpoints.push(
+            PluginEndpointDescriptor::post("upload", "/upload")
+                .json_body(1024)
+                .request_body_description("Example upload payload")
+                .request_body_example(serde_json::json!({
+                    "patient_ids": [
+                        "00000000-0000-0000-0000-000000000001"
+                    ]
+                }))
+        );
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        let value = serde_json::to_value(spec).unwrap();
+        let request_body = &value["paths"]["/upload"]["post"]["requestBody"];
+        let media_type = &request_body["content"]["application/json"];
+
+        assert_eq!(request_body["description"], "Example upload payload");
+        assert_eq!(
+            media_type["example"]["patient_ids"][0],
+            "00000000-0000-0000-0000-000000000001"
+        );
     }
 
     #[test]

@@ -1,0 +1,320 @@
+schema_version = 2
+policy_version = "YYYY.MM.REVISION"
+default_profile = "default"
+
+[execution.container]
+image = "ezf-backend-rust-test:1.0.0"
+uid = 10001
+gid = 10001
+warning_seconds = 30
+heartbeat_seconds = 30
+timeout_seconds = 1800
+memory_bytes = 8589934592
+cpus = 2.0
+pids_limit = 256
+workspace_bytes = 4294967296
+temp_bytes = 1073741824
+export_bytes = 134217728
+export_entries = 10000
+
+[reports]
+root = ".harness/runs"
+
+[rules]
+core = ["governance", "development", "documentation", "testing", "security"]
+modules = ["model-efficiency", "task-decomposition", "tdd"]
+project_rules = ".harness/project-rules.md"
+
+[changes]
+enabled = true
+target_branch = "ansTest"
+branch_prefix = "changes/"
+worktree_directory = ".agent-harness-worktrees"
+worktree_location = "project"
+autonomous_follow_on = true
+approval_mode = "goal"
+goal_default_operations = ["integration", "cleanup"]
+integration_profile = "default"
+
+[changes.companion_scopes]
+tests = ["tests/"]
+documentation = [
+  "README.md",
+  "CHANGELOG.md",
+  "docs/development/",
+  "docs/guides/",
+  "docs/reference/",
+]
+backlog = ["docs/TODO.md"]
+
+[todo]
+enabled = true
+path = "docs/TODO.md"
+format_version = 2
+
+# Optional isolated Docker Compose resources for profiles that require local
+# databases or services. The effective topology must pass Harness safety
+# validation before startup.
+#
+# [test_resources.example]
+# kind = "docker-compose"
+# compose_file = "compose.test.yaml"
+# network = "test"
+# project_name_prefix = "agent-harness-example"
+# startup_timeout_seconds = 60
+# cleanup_timeout_seconds = 5
+
+[runners.fixture_uploader]
+program = "python3"
+arguments = [
+  "-m",
+  "pytest",
+  "tests/test_molgen_fixture_upload.py",
+  "--junitxml={junit_path}",
+]
+affected_arguments = [
+  "-m",
+  "pytest",
+  "{test_paths}",
+  "--junitxml={junit_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.variant_filter_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "VariantFilter",
+  "--source-prefix",
+  "Plugins/VariantFilter/src",
+  "--minimum-lines",
+  "85",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.molgen_snv_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "MolgenDB",
+  "--source-prefix",
+  "Plugins/Database/MolgenDB/src/DataAccess",
+  "--minimum-lines",
+  "70",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.molgen_snv_lib_compile_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "MolgenDB",
+  "--source-prefix",
+  "Plugins/Database/MolgenDB/src/DataAccess/SnvReader.rs",
+  "--minimum-lines",
+  "0",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.variant_filter_plugin_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "VariantFilter",
+  "--features",
+  "--source-prefix",
+  "Plugins/VariantFilter/src/lib.rs",
+  "--minimum-lines",
+  "75",
+  "--test-target",
+  "plugin_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.user_api_snv_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "UserApi",
+  "--features",
+  "swagger",
+  "--source-prefix",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "--line-start",
+  "43",
+  "--line-end",
+  "113",
+  "--minimum-lines",
+  "80",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[runners.user_api_snv_no_login_rust]
+program = "python3"
+arguments = [
+  "tests/rust_coverage_adapter.py",
+  "--package",
+  "UserApi",
+  "--no-default-features",
+  "--features",
+  "no_login_required,swagger",
+  "--source-prefix",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "--line-start",
+  "43",
+  "--line-end",
+  "113",
+  "--minimum-lines",
+  "80",
+  "--test-target",
+  "snv_load",
+  "--junit-path",
+  "{junit_path}",
+  "--coverage-path",
+  "{coverage_path}",
+]
+working_directory = "."
+result_format = "junit"
+junit_required = true
+network = false
+external_services = false
+destructive = false
+filesystem_scope = "repository"
+
+[profiles.default]
+runners = [
+  "fixture_uploader",
+  "variant_filter_rust",
+  "variant_filter_plugin_rust",
+  "molgen_snv_rust",
+  "molgen_snv_lib_compile_rust",
+  "user_api_snv_rust",
+  "user_api_snv_no_login_rust",
+]
+# test_resources = ["example"]
+standard = true
+
+[profiles.variant_plugin]
+runners = ["variant_filter_plugin_rust"]
+standard = true
+
+[profiles.molgen_snv]
+runners = ["molgen_snv_rust", "molgen_snv_lib_compile_rust"]
+standard = true
+
+[profiles.user_api_snv]
+runners = ["user_api_snv_rust"]
+standard = true
+
+[profiles.user_api_snv_no_login]
+runners = ["user_api_snv_no_login_rust"]
+standard = true
+
+[selection]
+fallback_paths = [".harness/", "AGENTS.md"]
+
+[[selection.components]]
+name = "fixture-uploader"
+source_paths = ["docs/TestCases/molgen/"]
+test_paths = ["tests/test_molgen_fixture_upload.py"]
+targets = ["fixture_uploader"]
+
+[[selection.components]]
+name = "variant-filter-rust"
+source_paths = ["Plugins/VariantFilter/"]
+test_paths = ["Plugins/VariantFilter/"]
+targets = ["variant_filter_rust", "variant_filter_plugin_rust"]
+
+[[selection.components]]
+name = "molgen-snv-rust"
+source_paths = [
+  "Entities/src/Data/SnvLoad.rs",
+  "Entities/src/Data/mod.rs",
+  "Entities/src/Interfaces/mod.rs",
+  "Plugins/Database/MolgenDB/src/DataAccess/SnvReader.rs",
+  "Plugins/Database/MolgenDB/src/DataAccess/mod.rs",
+  "Plugins/Database/MolgenDB/src/LoadResponse.rs",
+]
+test_paths = ["Plugins/Database/MolgenDB/tests/snv_load.rs"]
+targets = ["molgen_snv_rust", "molgen_snv_lib_compile_rust"]
+
+[[selection.components]]
+name = "user-api-snv-rust"
+source_paths = [
+  "UserApi/Cargo.toml",
+  "UserApi/src/ApiHelper/SnvLoad.rs",
+  "UserApi/src/ApiHelper/ApiStartUp.rs",
+  "UserApi/src/ApiHelper/RequestGuards/AuthenticateManager.rs",
+  "UserApi/src/ApiHelper/RequestGuards/AuthenticateToken.rs",
+  "UserApi/src/ApiHelper/mod.rs",
+  "UserApi/src/RestApi/ApiDef.rs",
+  "UserApi/src/RestApi/SnvLoad.rs",
+  "UserApi/src/RestApi/mod.rs",
+]
+test_paths = ["UserApi/src/Tests/SnvLoadTests.rs"]
+targets = ["user_api_snv_rust", "user_api_snv_no_login_rust"]

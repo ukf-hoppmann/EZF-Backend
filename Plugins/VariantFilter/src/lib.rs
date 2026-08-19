@@ -27,16 +27,17 @@
 /// operation handler. REST metadata and handlers are exported through the framework-neutral
 /// plugin contract; Rocket and authentication remain in `UserApi`.
 mod Api;
-mod Application;
-mod Domain;
 mod Operations;
 mod Functions;
+pub mod Domain;
+pub mod Application;
 
 use Common::Interfaces::IDynamic::IDynamic;
 use Entities::Interfaces::KindOfDataAccessType;
 use Functions::FunctionFactory;
 use Infrastructure::MainSetup::prepareStartup;
 use Operations::BuildOperationHandler;
+use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use UseCases::{
     Interfaces::{
         IDomain::IDomain,
@@ -48,7 +49,9 @@ use UseCases::{
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
+        PluginLifecycleError,
         PluginManifest,
+        PluginSessionContext,
     },
     Protocol::Builder::Protocol,
     declare_plugin,
@@ -99,10 +102,6 @@ impl IPlugin for VariantFilter {
         "VariantFilter".to_owned()
     }
 
-    fn manifest(&self) -> PluginManifest {
-        Api::manifest()
-    }
-
     fn on_load(&mut self) -> bool {
         self.loaded = prepareStartup().is_ok();
         self.loaded
@@ -111,6 +110,29 @@ impl IPlugin for VariantFilter {
     fn on_unload(&mut self) -> bool {
         self.loaded = false;
         !self.loaded
+    }
+
+    fn on_session_closed(
+        &mut self,
+        context: &PluginSessionContext
+    ) -> Result<(), PluginLifecycleError> {
+        if context.session_id.trim().is_empty() {
+            return Err(
+                PluginLifecycleError::new(
+                    "variant_filter_session_id_missing",
+                    "VariantFilter cannot clear a cache without an opaque session identifier"
+                )
+            );
+        }
+
+        shared_snv_cache()
+            .clear(&context.session_id)
+            .map_err(|error| {
+                PluginLifecycleError::new(
+                    "variant_filter_session_cache_cleanup_failed",
+                    error.to_string()
+                )
+            })
     }
 
     fn getDomain(&mut self) -> &mut dyn IDomain {
@@ -151,6 +173,10 @@ impl IPlugin for VariantFilter {
 
     fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol {
         FunctionFactory::CreateProtocol(function, params)
+    }
+
+    fn manifest(&self) -> PluginManifest {
+        Api::manifest()
     }
 
     fn handle_endpoint(

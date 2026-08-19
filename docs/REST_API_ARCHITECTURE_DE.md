@@ -6,7 +6,7 @@
 **Geltungsbereich:** Rocket-Startup, statische Routen in `UserApi`, dynamische Plugin-Routen, Pluginvertrag, Authentifizierung und Autorisierung, OpenAPI/Swagger sowie die Erstellung neuer Endpunkte.
 
 > [!IMPORTANT]
-> Der aktuelle Quellstand verwendet bereits `PLUGIN_CONTRACT_VERSION = 3`, den Konstruktor `InstantiateV3` und `PluginQueryParameterDescriptor` im `PluginEndpointDescriptor`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Jede künftige ABI-relevante Änderung an Trait oder Descriptor muss Vertragsversion und Konstruktorsymbol gemeinsam erhöhen; veraltete Bibliotheken der Version 2 sind inkompatibel.
+> Der aktuelle Quellstand verwendet `PLUGIN_CONTRACT_VERSION = 5`, den Konstruktor `InstantiateV5`, deklarative Querymetadaten und den generischen Lebenszyklus-Callback `IPlugin::on_session_closed()`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Jede künftige ABI-relevante Änderung an Trait oder Descriptor muss Vertragsversion und Konstruktorsymbol gemeinsam erhöhen; veraltete Bibliotheken der Version 4 und älter sind inkompatibel.
 
 ## 1. Zweck und Architekturprinzipien
 
@@ -164,7 +164,7 @@ sequenceDiagram
     Main->>API: startApi(swagger)
     API->>PM: load_plugins(plugin_root)
     PM->>PL: Bibliothek öffnen
-    PM->>PL: InstantiateV3()
+    PM->>PL: InstantiateV5()
     PM->>PL: on_load()
     PM->>PL: manifest()
     PM->>CAT: Manifeste validieren und katalogisieren
@@ -298,6 +298,13 @@ pub trait IPlugin: Send + Sync + 'static {
     fn on_load(&mut self) -> bool;
     fn on_unload(&mut self) -> bool;
 
+    fn on_session_closed(
+        &mut self,
+        context: &PluginSessionContext,
+    ) -> Result<(), PluginLifecycleError> {
+        Ok(())
+    }
+
     // Bestehender protokollbasierter Domainvertrag:
     fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol;
     fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
@@ -330,7 +337,7 @@ Der Katalog lehnt unter anderem ab:
 - unbeschränkte Request-Bodies,
 - Request-Bodies bei `GET` und `DELETE`.
 
-### 7.3 Queryparameter in Vertragsversion 3
+### 7.3 Queryparameter in Vertragsversion 5
 
 Dynamische Rocket-Routen besitzen keine typisierte Handler-Signatur wie `query: Option<String>`. Deshalb muss das Plugin Queryparameter explizit deklarieren:
 
@@ -350,7 +357,83 @@ pub struct PluginEndpointDescriptor {
 }
 ```
 
-Diese Metadaten sind Bestandteil der Vertragsversion 3 und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 3 verwenden und `InstantiateV3` exportieren beziehungsweise laden.
+Diese Metadaten sind Bestandteil der aktuellen Vertragsversion 5 und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 5 verwenden und `InstantiateV5` exportieren beziehungsweise laden.
+
+### 7.4 Request-Body-Beispiele für dynamische POST-Endpunkte
+
+Statische `Json<T>`-Handler leiten ihr Request-Schema aus Rust-Typen ab. Dynamische Handler besitzen keine typisierte Rocket-Signatur. Deshalb deklariert ein Plugin die Request-Body-Dokumentation und ein konkretes Swagger-Beispiel im Manifest:
+
+```rust
+pub struct PluginRequestBodyDescriptor {
+    pub description: Option<String>,
+    pub example: Option<serde_json::Value>,
+}
+
+pub struct PluginEndpointDescriptor {
+    // ...
+    pub request_body: Option<PluginRequestBodyDescriptor>,
+    // ...
+}
+```
+
+Ein JSON-Endpunkt ergänzt die Metadaten über die Builder-API:
+
+```rust
+post(
+    "Variant filtering",
+    "load-snv-data",
+    "/loadSnvData",
+    "Loads SNV data into the session-related plugin cache",
+    None,
+)
+.request_body_description(
+    "Eine oder mehrere eindeutige Patienten-UUIDs",
+)
+.request_body_example(serde_json::json!({
+    "patient_ids": [
+        "00000000-0000-0000-0000-000000000001"
+    ]
+}));
+```
+
+`PluginRouteFactory` schreibt den Wert nach `requestBody.content[media-type].example`. Swagger UI zeigt damit dasselbe strukturierte Beispiel an und verwendet es zur Vorbelegung von **Try it out**. Das Beispiel dient ausschließlich der Dokumentation; der Plugin-Handler bleibt für Deserialisierung und Validierung des Bodys verantwortlich. Die Katalogvalidierung lehnt Null-Beispiele, Beispiele ohne endlichen Body-Vertrag und serialisierte Beispiele über 128 KiB ab.
+
+Da `request_body` das gemeinsame Descriptor-Layout verändert, gehört diese Funktion zur Vertragsversion 5 und erfordert den passenden Neuaufbau von Host und Plugins mit `InstantiateV5`.
+
+### 7.5 Session-Lebenszyklus-Callbacks
+
+Sessionbezogener Pluginzustand wird über einen generischen Lebenszyklus-Callback freigegeben und nicht mehr über einen pluginspezifischen Helfer in `UserApi`:
+
+```rust
+pub struct PluginSessionContext {
+    pub session_id: String,
+}
+
+fn on_session_closed(
+    &mut self,
+    context: &PluginSessionContext,
+) -> Result<(), PluginLifecycleError>;
+```
+
+Nur die statische API darf den rohen `sid_token` lesen. `UserApi::ApiHelper::SessionContext` hasht dieses Token in denselben undurchsichtigen Identifier, der über `PluginPrincipal.session_id` bereitgestellt wird, und ruft anschließend `Factory::notify_session_closed()` auf. Die Factory benachrichtigt alle geladenen Plugins und sammelt deren Fehler unabhängig voneinander. Plugins ohne sessionbezogenen Zustand verwenden die standardmäßige No-op-Implementierung. `VariantFilter` überschreibt den Callback und entfernt seinen eigenen SNV-Datensatz, das aktive Ladeticket und den Generationszähler aus `shared_snv_cache()`.
+
+```mermaid
+sequenceDiagram
+    participant AM as AuthenticateManager
+    participant SC as SessionContext
+    participant PF as Plugin-Factory
+    participant VF as VariantFilter
+    participant Cache as SNV-Cache
+
+    AM->>AM: sid_token-Session entfernen oder verfallen lassen
+    AM->>SC: notify_plugins_session_closed(rohes Token)
+    SC->>SC: SHA-256 + URL-sicheres Base64
+    SC->>PF: notify_session_closed(opake Session-ID)
+    PF->>VF: IPlugin::on_session_closed(context)
+    VF->>Cache: clear(context.session_id)
+```
+
+Die Benachrichtigung ist Best-effort: Ein Pluginfehler oder Panic wird gemeldet und protokolliert, kann aber eine abgelaufene oder explizit entfernte Backend-Session nicht am Verwerfen hindern. Der Callback wurde mit Vertragsversion 4 eingeführt; die Request-Body-Descriptor-Erweiterung führte zur aktuellen Vertragsversion 5. Beide Änderungen überschreiten die ABI-Grenze, weshalb Host und alle Plugins den passenden Konstruktor `InstantiateV5` verwenden müssen.
 
 ## 8. OpenAPI- und Swagger-Pipeline
 
@@ -362,6 +445,7 @@ flowchart LR
     PluginCatalog["PluginCatalog"]
     PluginSpec["PluginRouteFactory::extend_openapi"]
     QueryMeta["Queryparameter + multiline"]
+    BodyExamples["dynamische POST-Request-Beispiele"]
     FinalSpec["gemeinsame OpenAPI"]
     JsonRoute["get_openapi_route\n/openapi.json"]
     Swagger["Swagger UI"]
@@ -371,7 +455,8 @@ flowchart LR
     StaticMeta --> PluginSpec
     PluginCatalog --> PluginSpec
     PluginSpec --> QueryMeta
-    QueryMeta --> FinalSpec
+    QueryMeta --> BodyExamples
+    BodyExamples --> FinalSpec
     FinalSpec --> JsonRoute
     JsonRoute --> Swagger
 ```
@@ -381,6 +466,7 @@ flowchart LR
 - Es wird **eine** OpenAPI-Spezifikation veröffentlicht.
 - `openapi_get_routes_spec!` liefert statische Routen und ein veränderbares `OpenApi`-Objekt.
 - Pluginoperationen werden direkt über Okapi-Typen in `spec.paths` eingefügt.
+- Dynamische POST-Beispiele werden aus `PluginRequestBodyDescriptor.example` in den Request-Media-Type übernommen.
 - Das vollständige Dokument darf nicht über `serde_json::Value` serialisiert und wieder deserialisiert werden; das kann bei abgeflachten Okapi-Maps doppelte Response-Schlüssel erzeugen.
 - `get_openapi_route()` wird erst nach allen Erweiterungen aufgerufen.
 - `openapi_spec.servers` enthält den normalisierten `baseUrlExtension`-Pfad.
@@ -704,7 +790,7 @@ declare_plugin!(CreatePlugin);
 Wird der Pluginvertrag strukturell geändert:
 
 1. `PLUGIN_CONTRACT_VERSION` erhöhen.
-2. Konstruktorsymbol erhöhen, beispielsweise `InstantiateV3`.
+2. Konstruktorsymbol passend erhöhen, beispielsweise `InstantiateV6`.
 3. Loader auf dasselbe Symbol umstellen.
 4. Host und alle Plugins mit identischem Workspace, Toolchain- und Abhängigkeitsstand neu bauen.
 5. Alte Bibliotheken aus Deployment- und Pluginverzeichnissen entfernen.
@@ -786,12 +872,12 @@ Ein dynamischer Pfad wird nicht allein durch sein Manifest freigegeben. Die zent
 
 - Rocket-Routen werden beim Start aufgebaut. Ein später geladenes Plugin kann ohne Prozessneustart keine neue Route in eine bereits gestartete Rocket-Instanz einfügen.
 - Pluginpfade sind derzeit statisch; `<path_parameter>` wird absichtlich abgelehnt.
-- `VariantFilter` ist kein Member des Root-Workspaces und wird vom aktuellen `make.sh` nicht gestaged; `/loadSnvData` und `/getSnvCache` erfordern daher einen expliziten Build sowie das Kopieren von `libVariantFilter.<ext>` in das gescannte Pluginverzeichnis.
+- Dynamische Routen benötigen eine frisch gebaute und gestagete Pluginbibliothek. Der aktuelle Workspace und `make.sh` enthalten `VariantFilter`; bei einem ABI-Upgrade müssen veraltete Bibliotheken in Deployment-Verzeichnissen dennoch entfernt werden.
 - Rust-Traitobjekte über eine dynamische Bibliotheksgrenze bilden kein langfristig stabiles ABI. Host und Plugins müssen gemeinsam gebaut werden.
 - Im hochgeladenen Quellstand serialisiert `Factory::handle_endpoint()` Pluginaufrufe über einen globalen `Mutex`. Länger laufende Pluginoperationen können dadurch andere Pluginaufrufe blockieren. Eine spätere Verbesserung sollte unter dem Lock eine request-spezifische Kopie erzeugen und den Lock vor der Fachausführung freigeben.
-- Vertragsversion 3 und `InstantiateV3` müssen atomar ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
+- Vertragsversion 5 und `InstantiateV5` müssen atomar ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
 - `openapi_content()` darf Request-/Response-Bodies nicht pauschal als `format: multiline` markieren. Das Multiline-Format gehört ausschließlich an die dafür deklarierten Queryparameter.
-- `PluginEndpointDescriptor.description` existiert, die aktuelle `openapi_operation()` übernimmt jedoch nur `summary`; für ausführliche Swagger-Beschreibungen muss zusätzlich `description: endpoint.description.clone()` gesetzt werden.
+- Dynamische POST-Beispiele dokumentieren repräsentative Payloads, der Host veröffentlicht derzeit jedoch weiterhin ein generisches Request-Body-Schema. Das Manifestbeispiel muss deshalb mit dem tatsächlich deserialisierten Typ synchron gehalten und bei Typänderungen durch einen Deserialisierungstest abgesichert werden.
 - Die Autorisierungslisten müssen bei jedem neuen statischen oder dynamischen Endpunkt überprüft werden.
 
 ## 14. Teststrategie

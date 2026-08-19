@@ -8,8 +8,9 @@
 /// 1. Construction by the host.
 /// 2. `on_load` initialization.
 /// 3. Request handling via `buildProtocol` and/or `handle_endpoint`.
-/// 4. `domainSetup` configuration updates when required.
-/// 5. `on_unload` cleanup before shutdown/unload.
+/// 4. Optional session lifecycle notifications via `on_session_closed`.
+/// 5. `domainSetup` configuration updates when required.
+/// 6. `on_unload` cleanup before shutdown/unload.
 ///
 /// # Notes
 /// - Default implementations are provided for selected methods.
@@ -70,7 +71,9 @@ use crate::{
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
+        PluginLifecycleError,
         PluginManifest,
+        PluginSessionContext,
     },
     Protocol::Builder::Protocol,
 };
@@ -80,7 +83,7 @@ macro_rules! declare_plugin {
     ($constructor:path) => {
         #[unsafe(no_mangle)]
         #[allow(improper_ctypes_definitions)]
-        pub unsafe extern "C" fn InstantiateV3() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> {
+        pub unsafe extern "C" fn InstantiateV5() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> {
             let constructor: fn() -> Box<dyn $crate::Interfaces::IPlugin::IPlugin> = $constructor;
             constructor()
         }
@@ -114,6 +117,20 @@ pub trait IPlugin: Send + Sync + 'static {
     fn on_load(&mut self) -> bool;
 
     fn on_unload(&mut self) -> bool;
+
+    /// Notifies the plugin that a backend session has been discarded.
+    ///
+    /// The host passes only an opaque session identifier. The default
+    /// implementation is a no-op so plugins without session-scoped state do
+    /// not need to implement the callback. The current factory invokes this
+    /// callback while holding its manager lock, so implementations must not
+    /// call back into `UseCases::Plugin::Factory`.
+    fn on_session_closed(
+        &mut self,
+        _context: &PluginSessionContext
+    ) -> Result<(), PluginLifecycleError> {
+        Ok(())
+    }
 
     fn getDomain(&mut self) -> &mut dyn IDomain;
 

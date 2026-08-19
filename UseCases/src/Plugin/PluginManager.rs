@@ -3,7 +3,7 @@
 //!
 //! # Responsibilities
 //! - Scans a plugin directory using OS-specific library patterns (`*.so`, `*.dylib`, `*.dll`).
-//! - Loads plugin libraries and resolves the `InstantiateV3` constructor symbol.
+//! - Loads plugin libraries and resolves the `InstantiateV5` constructor symbol.
 //! - Initializes plugins via `on_load()` and validates runtime/plugin-manifest name consistency.
 //! - Tracks loaded plugins by stable IDs and canonicalized file paths.
 //! - Rebuilds and validates a `PluginCatalog` from loaded plugin manifests after state changes.
@@ -11,7 +11,7 @@
 //!
 //! # Lifecycle
 //! 1. **Discovery**: Files are matched using a glob pattern in the configured plugin directory.
-//! 2. **Load**: A shared library is opened and `InstantiateV3` is invoked to create `Box<dyn IPlugin>`.
+//! 2. **Load**: A shared library is opened and `InstantiateV5` is invoked to create `Box<dyn IPlugin>`.
 //! 3. **Validation**: `on_load()` must succeed and plugin runtime name must match manifest name.
 //! 4. **Registration**: Plugin is inserted into internal maps (`id -> item`, `path -> id`), then catalog is rebuilt.
 //! 5. **Unload**: Plugin receives `on_unload()`, is removed from maps, and catalog is rebuilt.
@@ -307,11 +307,11 @@ impl PluginManager {
         let mut plugin = {
             let constructor: Symbol<PluginCreate> = (
                 unsafe {
-                    library.get(b"InstantiateV3")
+                    library.get(b"InstantiateV5")
                 }
             ).map_err(|source| PluginManagerError::ConstructorLoad {
                 path: path.to_path_buf(),
-                symbol: "InstantiateV3",
+                symbol: "InstantiateV5",
                 source,
             })?;
             unsafe { constructor() }

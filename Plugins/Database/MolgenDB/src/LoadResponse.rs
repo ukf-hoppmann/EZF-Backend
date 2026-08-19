@@ -1,4 +1,3 @@
-use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 /// Represents the response for a database load operation, containing an optional repository.
 ///
 /// # Fields
@@ -29,7 +28,6 @@ use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
 ///
 /// # Usage
 /// This struct is used internally to encapsulate the result of a database load operation, providing a unified interface for accessing repositories and handling errors.
-use crate::{ logErrorMessage };
 #[cfg(feature = "support_cache")]
 use crate::{
     Filtering::CachedFilterManager::cache_factory::SingletonReader,
@@ -41,6 +39,7 @@ use function_name::named;
 use welds::{ connections::mssql::MssqlClient, Client, TransactStart, WeldsError };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use Entities::{
+    Data::Result::ResultData,
     Interfaces::{ IDataRepository::IDataRepository, KindOfRepoType, KindOfUserFunction },
     Repositories::{
         CoreDataRepository::CoreDataRepository,
@@ -48,10 +47,13 @@ use Entities::{
         ResultDataRepository::ResultDataRepository,
     },
 };
+use uuid::Uuid;
 use UseCases::{
     Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
+use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
+use crate::{ Transformation::Query::Genetics::SnvLoader::read_snv_payload, logErrorMessage };
 
 #[repr(C)]
 #[derive(Default)]
@@ -176,6 +178,33 @@ async fn export_dataset(
         repository,
         transaction
     ).await?;
+    Ok(())
+}
+
+async fn load_snv_data(
+    request: &LoadDatabaseRequest,
+    repository: &mut ResultDataRepository,
+    transaction: &dyn Client
+) -> Result<(), WeldsError> {
+    let encoded_patient_ids = request.queries
+        .first()
+        .ok_or_else(|| WeldsError::MigrationError("Missing SNV patient IDs".to_string()))?;
+
+    let patient_ids: Vec<Uuid> = serde_json
+        ::from_str(encoded_patient_ids)
+        .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
+
+    let sql_expression = crate::DataAccess::SqlAssets::get_query_expression(
+        Infrastructure::Datasource::QueryType::QuerySnvLoadedResultData
+    )?;
+
+    let result = read_snv_payload(&sql_expression, &patient_ids, transaction).await?;
+
+    let encoded_result = serde_json
+        ::to_string(&result)
+        .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
+    repository.result = Some(Box::new(ResultData::new(&encoded_result)));
+
     Ok(())
 }
 
@@ -491,6 +520,16 @@ impl LoadResponse {
         request: &LoadDatabaseRequest
     ) -> Option<Box<dyn IDataRepository>> {
         match request.userFunction {
+            KindOfUserFunction::SNVLOAD =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading SNV raw data",
+                    |repository, transaction| load_snv_data(request, &mut repository, &transaction)
+                ),
+
             KindOfUserFunction::DATASETEXPORTER =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),
@@ -547,6 +586,16 @@ impl LoadResponse {
         request: &LoadDatabaseRequest
     ) -> Option<Box<dyn IDataRepository>> {
         match request.userFunction {
+            KindOfUserFunction::SNVLOAD =>
+                Common::run_reading_repo_transaction!(
+                    function_name!(),
+                    connector,
+                    request,
+                    ResultDataRepository,
+                    "Error while loading SNV raw data",
+                    |repository, transaction| load_snv_data(request, &mut repository, &transaction)
+                ),
+
             KindOfUserFunction::DATASETEXPORTER =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),

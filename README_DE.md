@@ -62,7 +62,7 @@ Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Vers
 | API-Feature in `BackendSrv`          | `swagger`                         |
 | Primäres Datenbankprofil             | `db_mssql`                        |
 | API-exportierende Domain-Plugins     | `ProcessTracker`, `VariantFilter` |
-| Pluginvertrag / Konstruktor          | Version `3` / `InstantiateV3`     |
+| Pluginvertrag / Konstruktor          | Version `5` / `InstantiateV5`     |
 | Name des Session-Cookies             | `sid_token`                       |
 
 Die Build-Skripte verändern Cargo-Manifeste vor dem Kompilieren. Die tatsächlich wirksame Feature-Auswahl kann daher von den im Checkout sichtbaren Werten abweichen.
@@ -154,7 +154,7 @@ flowchart LR
 | `UserApi/src/RestApi/StaticApi`                                       | zur Compilezeit definierte Rocket-Handler für Login, Logout, Sessions, Version, UI-Logging und Patienten-Stammdaten                   |
 | `UserApi/src/RestApi/DynamicApi`                                      | generischer authentifizierter Plugin-Handler, dynamische Rocket-Routen, Response-Härtung und Plugin-OpenAPI-Operationen               |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                                 | Plugins vorladen, Katalog übernehmen, statische und dynamische Routen/OpenAPI zusammenführen, Swagger/CORS mounten und Rocket starten |
-| `UseCases`                                                            | Protokolle, `PatientManager`, `IPlugin`, Vertragsversion 3, `PluginManager` und validierter `PluginCatalog`                           |
+| `UseCases`                                                            | Protokolle, `PatientManager`, `IPlugin`, Vertragsversion 5, `PluginManager` und validierter `PluginCatalog`                           |
 | `Infrastructure`                                                      | Laden der Hauptkonfiguration, Erzeugung von Datenquellen und konkrete Operationsverdrahtung                                           |
 | `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper und Fehler                                         |
 | `Common`                                                              | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen und ODBC-/MSSQL-/MySQL-Unterstützung                                              |
@@ -164,10 +164,7 @@ flowchart LR
 | [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README_DE.md) | Microsoft-SQL-Server-Datenquellen-Plugin für Domain-Plugins                                                                           |
 | [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README_DE.md) | MySQL-Patienten-Identifier-Datenquellen-Plugin ohne öffentlichen REST-Endpunkt                                                        |
 
-Die Plugin-Verzeichnisse enthalten fünf Plugin-Crates. Die aktuelle Member-Liste im Root-Workspace enthält `ProcessTracker`, `Panels`, `MolgenDB` und `Onkostar`; `VariantFilter` liegt als separates Crate vor, ist jedoch nicht in den Workspace-Members des Root-`Cargo.toml` eingetragen. Laufzeit-Endpunkte und Funktionszuständigkeiten stammen aus erfolgreich geladenen Pluginmanifesten und nicht aus dem historischen JSON-Feld `function_modules`.
-
-> [!IMPORTANT]
-> Die aktuellen Root-Build- und Staging-Skripte bauen beziehungsweise kopieren `VariantFilter` nicht. Seine Routen `/loadSnvData` und `/getSnvCache` sind nur verfügbar, wenn das Crate separat gebaut und `libVariantFilter.<ext>` in das von `Factory::load_plugins()` gescannte Pluginverzeichnis gelegt wird.
+Die Plugin-Verzeichnisse enthalten fünf Plugin-Crates. `ProcessTracker`, `VariantFilter`, `Panels`, `MolgenDB` und `Onkostar` sind Workspace-Member und werden durch den aktuellen Build-Ablauf gestaged. Laufzeit-Endpunkte und Funktionszuständigkeiten stammen aus erfolgreich geladenen Pluginmanifesten und nicht aus dem historischen JSON-Feld `function_modules`.
 
 ### Statische und dynamische REST-API
 
@@ -226,7 +223,7 @@ Dynamische Routen werden vor dem Rocket-Launch erzeugt. Ein nachträglich gelade
 
 ### Laufzeitstruktur
 
-Der Dienst löst Pfade relativ zu `EZFBACKEND_HOME` auf. Die Hauptkonfiguration wird aus `deployment/config.json` geladen. API-Plugins werden aktiv, wenn ihre Bibliotheken gestaged, erfolgreich über `InstantiateV3` geladen und von der Manifest-/Katalogvalidierung der Vertragsversion 3 akzeptiert wurden.
+Der Dienst löst Pfade relativ zu `EZFBACKEND_HOME` auf. Die Hauptkonfiguration wird aus `deployment/config.json` geladen. API-Plugins werden aktiv, wenn ihre Bibliotheken gestaged, erfolgreich über `InstantiateV5` geladen und von der Manifest-/Katalogvalidierung der Vertragsversion 5 akzeptiert wurden.
 
 ```text
 $EZFBACKEND_HOME/
@@ -785,7 +782,7 @@ Wird `baseUrlExtension` geändert, muss es an `BASE_URL` angehängt werden. `/lo
 
 ### Zuständigkeit statischer und dynamischer Routen
 
-Statische Plattform-, Identitäts-, Session-, UI-Log- und Patienten-Stammdaten-Handler bleiben in `UserApi::StaticApi` kompiliert. ProcessTracker und VariantFilter veröffentlichen ihre Fachendpunkte über Pluginmanifeste der Vertragsversion 3; `DynamicApi::PluginRouteFactory` erzeugt aus dem validierten Katalog Rocket-Routen und OpenAPI-Operationen. Authentifizierung, Keycloak-/LDAP-Verfahren, UMA-Autorisierung, CORS und die Rocket-Startup-Sequenz bleiben statisch.
+Statische Plattform-, Identitäts-, Session-, UI-Log- und Patienten-Stammdaten-Handler bleiben in `UserApi::StaticApi` kompiliert. ProcessTracker und VariantFilter veröffentlichen ihre Fachendpunkte über Pluginmanifeste der Vertragsversion 5; `DynamicApi::PluginRouteFactory` erzeugt aus dem validierten Katalog Rocket-Routen und OpenAPI-Operationen. Authentifizierung, Keycloak-/LDAP-Verfahren, UMA-Autorisierung, CORS und die Rocket-Startup-Sequenz bleiben statisch.
 
 Die [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) beschreibt Startup, Verträge, Request-Flüsse, OpenAPI-Erzeugung und die schrittweise Erstellung beider Endpunkttypen.
 
@@ -1032,34 +1029,38 @@ Vertrag, Startup-Sequenz, Endpunkterstellung, OpenAPI-Integration und Testcheckl
 | ---------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `ProcessTracker` | Domain/API  | exportiert Prozess-, Formular-, Field-Extension-, View- und Prozess-Persistenz-Endpunkte sowie Funktionszuständigkeiten | [Deutsch](Plugins/ProcessTracker/README_DE.md) · [English](Plugins/ProcessTracker/README.md)       |
 | `VariantFilter`  | Domain/API  | exportiert `/loadSnvData` und `/getSnvCache`; verwendet einen opaken, aus der Session abgeleiteten Cache-Schlüssel      | [Deutsch](Plugins/VariantFilter/README_DE.md) · [English](Plugins/VariantFilter/README.md)         |
-| `Panels`         | Domain      | exportiert ein Manifest der Vertragsversion 3, derzeit jedoch keinen öffentlichen REST-Endpunkt                         | [Deutsch](Plugins/Panels/README_DE.md) · [English](Plugins/Panels/README.md)                       |
+| `Panels`         | Domain      | exportiert ein Manifest der Vertragsversion 5, derzeit jedoch keinen öffentlichen REST-Endpunkt                         | [Deutsch](Plugins/Panels/README_DE.md) · [English](Plugins/Panels/README.md)                       |
 | `MolgenDB`       | Datenquelle | Microsoft-SQL-Server-Implementierung für die interne Verwendung durch Domain-Plugins                                    | [Deutsch](Plugins/Database/MolgenDB/README_DE.md) · [English](Plugins/Database/MolgenDB/README.md) |
 | `Onkostar`       | Datenquelle | MySQL-Patienten-Identifier-Quelle ohne öffentlichen REST-Endpunkt                                                       | [Deutsch](Plugins/Database/Onkostar/README_DE.md) · [English](Plugins/Database/Onkostar/README.md) |
 
-### Lade-, Katalog- und Endpunktvertrag der Version 3
+### Lade-, Katalog-, Lebenszyklus- und Endpunktvertrag der Version 5
 
 1. `UserApi::startApi()` ruft `Factory::load_plugins()` auf, bevor Rocket-Routen erzeugt werden.
-2. `PluginManager` öffnet jede Plattformbibliothek, löst `InstantiateV3` auf, ruft `on_load()` auf, vergleicht Runtime- und Manifestnamen und hält `libloading::Library` während der gesamten Lebenszeit des Pluginobjekts.
-3. `PluginCatalog` validiert Vertragsversion, Namen, Funktionszuständigkeiten, Endpunkt-IDs, Eindeutigkeit von `(Methode, Pfad)`, reservierte statische Routen, Querymetadata, Medientypen und Body-Limits.
+2. `PluginManager` öffnet jede Plattformbibliothek, löst `InstantiateV5` auf, ruft `on_load()` auf, vergleicht Runtime- und Manifestnamen und hält `libloading::Library` während der gesamten Lebenszeit des Pluginobjekts.
+3. `PluginCatalog` validiert Vertragsversion, Namen, Funktionszuständigkeiten, Endpunkt-IDs, Eindeutigkeit von `(Methode, Pfad)`, reservierte statische Routen, Querymetadata, Request-Body-Beschreibungen/-Beispiele, Medientypen und Body-Limits.
 4. `PluginRouteFactory` wandelt Katalog-Endpunktbeschreibungen in generische Rocket-Routen und OpenAPI-Operationen um.
 5. Der generische Handler führt `AuthorizeToken` aus, validiert Transportgrenzen, erzeugt einen bereinigten `PluginPrincipal` und ruft `IPlugin::handle_endpoint()` über die Factory auf.
 6. CLI- und Kompatibilitätsoperationen lösen die Funktionszuständigkeit über `PluginCatalog.function_owners` auf; das historische Feld `function_modules` ist nicht mehr maßgeblich.
 
-Das Vorhandensein einer Bibliothek auf dem Dateisystem genügt nicht. Sie muss im gescannten Laufzeitpfad liegen, `InstantiateV3` exportieren, erfolgreich initialisieren und ein gültiges Manifest liefern. Dynamische API-Routen stehen beim Rocket-Startup fest; das Hinzufügen oder Entfernen eines API-Plugins erfordert einen Neustart. Der aktuelle Root-Workspace und `make.sh` lassen `VariantFilter` aus, weshalb dieses Plugin derzeit vor der Routenerkennung explizit gebaut und gestaged werden muss.
+Das Vorhandensein einer Bibliothek auf dem Dateisystem genügt nicht. Sie muss im gescannten Laufzeitpfad liegen, `InstantiateV5` exportieren, erfolgreich initialisieren und ein gültiges Manifest liefern. Dynamische API-Routen stehen beim Rocket-Startup fest; das Hinzufügen oder Entfernen eines API-Plugins erfordert einen Neustart. Der aktuelle Workspace und das Staging-Skript enthalten `VariantFilter`, sodass seine Routen erkannt werden, wenn die frisch gebaute Bibliothek im gescannten Deployment-Pluginverzeichnis liegt.
+
+Dynamische POST-Endpunkte können einen `PluginRequestBodyDescriptor` mit Beschreibung und strukturiertem `serde_json::Value`-Beispiel hinterlegen. Das gemeinsame OpenAPI-Dokument veröffentlicht diesen Wert als Beispiel des Request-Media-Types. Swagger UI zeigt dadurch einen realistischen Payload an und befüllt **Try it out**, ohne dass die generische Pluginroute eine typisierte Rocket-Handler-Signatur benötigt.
+
+Wenn eine Backend-Session explizit entfernt wird oder abläuft, erzeugt `UserApi` denselben undurchsichtigen Session-Identifier wie in `PluginPrincipal.session_id` und verteilt `IPlugin::on_session_closed()` über die Plugin-Factory. `VariantFilter` führt die daraus resultierende Cache-Bereinigung vollständig im Plugin aus; in `UserApi` existiert kein VariantFilter-spezifischer Cache-Adapter mehr und der rohe `sid_token` wird niemals an Plugins übergeben. Fehler eines Lebenszyklus-Callbacks werden protokolliert und verhindern nicht das Verwerfen der Backend-Session.
 
 ### API-fähiges Plugin ergänzen
 
 1. Crate mit `[lib] crate-type = ["cdylib"]` und optional `"rlib"` für direkte Tests ergänzen;
 2. `IPlugin` implementieren, `CreatePlugin()` nebenwirkungsfrei halten und über `declare_plugin!` exportieren;
-3. ein eindeutiges `PluginManifest` der Vertragsversion 3 mit Funktionen und `PluginEndpointDescriptor`-Werten zurückgeben;
-4. Queryparameter, Summaries, Content-Types und endliche Body-Limits im Manifest deklarieren;
+3. ein eindeutiges `PluginManifest` der Vertragsversion 5 mit Funktionen und `PluginEndpointDescriptor`-Werten zurückgeben;
+4. Queryparameter, Summaries, Content-Types, endliche Body-Limits und strukturierte Request-Beispiele für dynamische POST-Endpunkte im Manifest deklarieren;
 5. Endpunkt-IDs in `handle_endpoint()` dispatchen und frameworkneutrale Responses/Fehler zurückgeben;
 6. Bibliothek und Laufzeitdateien in das Staging aufnehmen und jeden Pfad zentral autorisierungsseitig klassifizieren;
 7. das Plugin in eigener deutscher und englischer README dokumentieren;
 8. Host und alle dynamischen Bibliotheken gemeinsam neu bauen und Katalogvalidierung, Rocket-Routing, OpenAPI, Authentifizierung, Fehler sowie echtes Library-Laden testen.
 
 > [!WARNING]
-> Der aktuelle Vertrag überschreitet die Dynamic-Library-Grenze als Rust-`Box<dyn IPlugin>`. Rust-Trait-Objekte besitzen keine stabile compilerübergreifende ABI. Vertragsversion `3` und Konstruktor `InstantiateV3` müssen exakt übereinstimmen; jede ABI-relevante Änderung an Trait oder Descriptor erfordert eine neue Vertrags-/Konstruktorversion und einen vollständigen Neuaufbau von Host und Plugins. Zusätzlich hält `Factory::handle_endpoint()` den globalen Plugin-Manager-Mutex während der Pluginausführung, sodass lang laufende oder re-entrante Pluginaufrufe serialisieren oder deadlocken können.
+> Der aktuelle Vertrag überschreitet die Dynamic-Library-Grenze als Rust-`Box<dyn IPlugin>`. Rust-Trait-Objekte besitzen keine stabile compilerübergreifende ABI. Vertragsversion `5` und Konstruktor `InstantiateV5` müssen exakt übereinstimmen; jede ABI-relevante Änderung an Trait oder Descriptor erfordert eine neue Vertrags-/Konstruktorversion und einen vollständigen Neuaufbau von Host und Plugins. Zusätzlich hält `Factory::handle_endpoint()` den globalen Plugin-Manager-Mutex während der Pluginausführung, sodass lang laufende oder re-entrante Pluginaufrufe serialisieren oder deadlocken können.
 
 ## Docker, CI und Reverse Proxy
 
@@ -1218,7 +1219,7 @@ Die Statusfunktion kündigt einen Cargo-Fallback an, `run_backend` endet jedoch 
 
 ### Plugin-Load crasht oder verhält sich unvorhersehbar
 
-Bibliotheksstruktur, Plattform-Erweiterung, Vertragsversion `3` und das exportierte Symbol `InstantiateV3` prüfen. Veraltete Bibliotheken der Version 2 entfernen und Host sowie sämtliche Plugins mit derselben Toolchain und demselben Abhängigkeitsgraphen neu bauen. Bei hängenden Aufrufen den globalen Plugin-Manager-Mutex und re-entrante Domain-zu-Datenbank-Pluginaufrufe untersuchen.
+Bibliotheksstruktur, Plattform-Erweiterung, Vertragsversion `5` und das exportierte Symbol `InstantiateV5` prüfen. Veraltete Bibliotheken der Version 4 und älter entfernen und Host sowie sämtliche Plugins mit derselben Toolchain und demselben Abhängigkeitsgraphen neu bauen. Bei hängenden Aufrufen den globalen Plugin-Manager-Mutex und re-entrante Domain-zu-Datenbank-Pluginaufrufe untersuchen.
 
 ### Docker-Container bleibt aktiv, aber Port 8081 antwortet nicht
 

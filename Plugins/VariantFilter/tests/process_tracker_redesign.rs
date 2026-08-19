@@ -1,10 +1,8 @@
 use Entities::{
     Data::SnvLoad::{
         AnalysisSelection,
-        ClearSnvCacheRequest,
         GetSnvCacheRequest,
         LoadSnvDataRequest,
-        SnvCacheCommand,
         SnvCacheResponse,
         SnvLoadReadResult,
         SnvLoadStatus,
@@ -13,7 +11,7 @@ use Entities::{
     Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
 };
 use std::sync::atomic::{ AtomicUsize, Ordering };
-use UseCases::Operation::KindOfOperation;
+use UseCases::{ Operation::KindOfOperation, Plugin::ApiContract::PluginSessionContext };
 use uuid::Uuid;
 use VariantFilter::{
     Application::{
@@ -110,10 +108,10 @@ fn plugin_lifecycle_and_operation_cloning_match_process_tracker() {
     assert!(plugin.on_load());
     assert!(plugin.to_box().isLoaded());
 
-    let command = SnvCacheCommand::Get(GetSnvCacheRequest {
+    let command = GetSnvCacheRequest {
         session_key: "process-tracker-operation-clone".to_owned(),
         user_id: "user-a".to_owned(),
-    });
+    };
     let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&command).unwrap());
     plugin.domainSetup(None, &protocol);
 
@@ -222,23 +220,25 @@ fn load_rejects_invalid_owner_empty_and_duplicate_patient_lists() {
 }
 
 #[test]
-fn get_cache_enforces_the_owner_and_internal_clear_remains_available() {
+fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
     let session_key = "process-tracker-cache-command".to_owned();
+    let other_session_key = "process-tracker-other-cache".to_owned();
     let patient_id = Uuid::from_u128(5);
     let cache = shared_snv_cache();
     publish_empty_dataset(cache, &session_key, "user-cache", patient_id);
+    publish_empty_dataset(cache, &other_session_key, "user-cache", patient_id);
 
     let current = current_cache_response(cache, &session_key, "user-cache").unwrap().unwrap();
     assert_eq!(current.patient_ids, vec![patient_id]);
     assert!(current_cache_response(cache, &session_key, "other-user").is_err());
 
     let mut plugin = VariantFilter::CreatePlugin();
-    plugin.on_load();
+    assert!(plugin.on_load());
 
-    let get = SnvCacheCommand::Get(GetSnvCacheRequest {
+    let get = GetSnvCacheRequest {
         session_key: session_key.clone(),
         user_id: "user-cache".to_owned(),
-    });
+    };
     let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&get).unwrap());
     plugin.domainSetup(None, &protocol);
     let response = plugin.getDomain().apply("user-cache").unwrap();
@@ -247,15 +247,22 @@ fn get_cache_enforces_the_owner_and_internal_clear_remains_available() {
         .unwrap();
     assert_eq!(response.unwrap().patient_ids, vec![patient_id]);
 
-    let clear = SnvCacheCommand::Clear(ClearSnvCacheRequest {
-        session_key: session_key.clone(),
-    });
-    let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&clear).unwrap());
-    plugin.domainSetup(None, &protocol);
-    let response = plugin.getDomain().apply("session-cache-cleanup").unwrap();
-    let acknowledgement: serde_json::Value = serde_json
-        ::from_str(&result_payload(response.as_ref()))
+    plugin
+        .on_session_closed(&PluginSessionContext::new(session_key.clone()))
         .unwrap();
-    assert_eq!(acknowledgement["status"], "cleared");
+
     assert!(cache.current(&session_key).unwrap().is_none());
+    assert!(cache.current(&other_session_key).unwrap().is_some());
+    cache.clear(&other_session_key).unwrap();
+}
+
+#[test]
+fn session_close_rejects_an_empty_opaque_identifier() {
+    let mut plugin = VariantFilter::CreatePlugin();
+
+    let error = plugin
+        .on_session_closed(&PluginSessionContext::new("   "))
+        .unwrap_err();
+
+    assert_eq!(error.code, "variant_filter_session_id_missing");
 }

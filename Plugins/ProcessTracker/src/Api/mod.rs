@@ -61,25 +61,23 @@ use Infrastructure::Datasource::{
     WriteToDBType,
 };
 use UseCases::{
-    Interfaces::{ IPlugin::IPlugin },
-    Plugin::{
-        ApiContract::{
-            PluginEndpointDescriptor,
-            PluginEndpointError,
-            PluginEndpointRequest,
-            PluginEndpointResponse,
-            PluginKind,
-            PluginManifest,
-            PluginQueryParameterDescriptor,
-        },
+    Interfaces::IPlugin::IPlugin,
+    Plugin::ApiContract::{
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginKind,
+        PluginManifest,
+        get,
+        post,
     },
     Protocol::ProcessTrackerFuncton,
 };
 use serde::{ Deserialize, de::DeserializeOwned };
-use serde_json::Value;
+use serde_json::{ json, Value };
 use crate::ProcessTracker;
 
-const JSON_BODY_LIMIT: u64 = 16 * 1024 * 1024;
+const TITLE: &'static str = "Process tracking";
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +106,79 @@ struct WrapupRecursiveProcess {
     process_id: String,
     #[serde(rename = "child_form")]
     child_form: Form,
+}
+
+fn process_form_example(
+    form_name: &str,
+    form_value_id: Option<&str>,
+    parent_form_value_id: Option<&str>
+) -> Value {
+    json!({
+        "form_id": "11111111-1111-1111-1111-111111111111",
+        "form_name": form_name,
+        "form_label": "Example form",
+        "parent_form_value_id": parent_form_value_id,
+        "form_value_id": form_value_id,
+        "form_position": 0,
+        "active": true,
+        "created_at": null,
+        "form_fields": [
+            {
+                "field_id": "22222222-2222-2222-2222-222222222222",
+                "field_name": "Diagnosis",
+                "field_abbreviation": "DX",
+                "field_label": "Diagnosis",
+                "field_type": "str",
+                "field_value": "Example value",
+                "field_order": 0,
+                "active": true
+            }
+        ]
+    })
+}
+
+fn process_template_request_example() -> Value {
+    json!([
+        {
+            "process_id": "33333333-3333-3333-3333-333333333333",
+            "process_name": "Example process",
+            "process_value_id": null,
+            "current_step": 0,
+            "active": true,
+            "created_at": null,
+            "forms": [
+                process_form_example("Example process|$|Example form", None, None)
+            ]
+        }
+    ])
+}
+
+fn persist_process_form_request_example() -> Value {
+    json!({
+        "is_new": true,
+        "process_value_id": "44444444-4444-4444-4444-444444444444",
+        "patient_id": "55555555-5555-5555-5555-555555555555",
+        "process_id": "33333333-3333-3333-3333-333333333333",
+        "process_form": process_form_example(
+            "Example process|$|Example form",
+            Some("66666666-6666-6666-6666-666666666666"),
+            None
+        )
+    })
+}
+
+fn persist_recursive_process_form_request_example() -> Value {
+    json!({
+        "is_new": true,
+        "process_value_id": "44444444-4444-4444-4444-444444444444",
+        "patient_id": "55555555-5555-5555-5555-555555555555",
+        "process_id": "33333333-3333-3333-3333-333333333333",
+        "child_form": process_form_example(
+            "Example process|$|Parent form|$|Child form",
+            Some("77777777-7777-7777-7777-777777777777"),
+            Some("66666666-6666-6666-6666-666666666666")
+        )
+    })
 }
 
 pub(crate) fn manifest() -> PluginManifest {
@@ -139,6 +210,7 @@ pub(crate) fn manifest() -> PluginManifest {
 
     manifest.endpoints = vec![
         get(
+            TITLE,
             "get-process-list-by-id",
             "/getProcessListById",
             "Returns process templates or patient processes",
@@ -146,6 +218,7 @@ pub(crate) fn manifest() -> PluginManifest {
             true
         ),
         get(
+            TITLE,
             "get-process-by-id",
             "/getProcessById",
             "Returns one process template or process instance",
@@ -153,6 +226,7 @@ pub(crate) fn manifest() -> PluginManifest {
             true
         ),
         get(
+            TITLE,
             "get-form-by-id",
             "/getFormById",
             "Returns one template or process form",
@@ -160,6 +234,7 @@ pub(crate) fn manifest() -> PluginManifest {
             true
         ),
         get(
+            TITLE,
             "get-recursive-form-by-id",
             "/getRecursiveFormById",
             "Returns recursive child forms",
@@ -169,6 +244,7 @@ pub(crate) fn manifest() -> PluginManifest {
             true
         ),
         get(
+            TITLE,
             "get-field-extension",
             "/getFieldExtension",
             "Returns dynamic field extension values",
@@ -178,6 +254,7 @@ pub(crate) fn manifest() -> PluginManifest {
             true
         ),
         get(
+            TITLE,
             "get-view-row-count",
             "/getViewByProcessIdRowCount",
             "Returns the process view row count",
@@ -185,6 +262,7 @@ pub(crate) fn manifest() -> PluginManifest {
             false
         ),
         get(
+            TITLE,
             "get-view",
             "/getViewByProcessId",
             "Returns the process-oriented patient view",
@@ -192,53 +270,35 @@ pub(crate) fn manifest() -> PluginManifest {
             false
         ),
         post(
+            TITLE,
             "persist-process-template",
             "/persistProcessTemplate",
             "Persists a process template",
             None
-        ),
-        post("persist-process-form", "/persistProcessForm", "Persists a process form", None),
+        )
+            .request_body_description(
+                "A JSON array containing one or more process templates with their forms and fields"
+            )
+            .request_body_example(process_template_request_example()),
+        post(TITLE, "persist-process-form", "/persistProcessForm", "Persists a process form", None)
+            .request_body_description(
+                "Process and patient identifiers together with the form values to persist"
+            )
+            .request_body_example(persist_process_form_request_example()),
         post(
+            TITLE,
             "persist-recursive-process-form",
             "/persistRecursiveProcessForm",
             "Persists a recursive process form",
             None
         )
+            .request_body_description(
+                "Process and patient identifiers together with the recursive child form values to persist"
+            )
+            .request_body_example(persist_recursive_process_form_request_example())
     ];
 
     manifest
-}
-
-fn get(
-    id: &str,
-    path: &str,
-    summary: &str,
-    descr: Option<&str>,
-    query_required: bool
-) -> PluginEndpointDescriptor {
-    let mut endpoint = PluginEndpointDescriptor::get(id, path).documented(
-        "Process tracking",
-        summary,
-        descr
-    );
-
-    if let Some(query_description) = descr {
-        let parameter = if query_required {
-            PluginQueryParameterDescriptor::required("query")
-        } else {
-            PluginQueryParameterDescriptor::optional("query")
-        };
-
-        endpoint = endpoint.query_parameter(parameter.documented(query_description).multiline());
-    }
-
-    endpoint
-}
-
-fn post(id: &str, path: &str, summary: &str, descr: Option<&str>) -> PluginEndpointDescriptor {
-    PluginEndpointDescriptor::post(id, path)
-        .json_body(JSON_BODY_LIMIT)
-        .documented("Process tracking", summary, descr)
 }
 
 pub(crate) fn handle(
@@ -864,5 +924,42 @@ mod tests {
             .expect("process view endpoint is missing");
         assert_eq!(process_view.query_parameters.len(), 1);
         assert!(!process_view.query_parameters[0].required);
+
+        let template_endpoint = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/persistProcessTemplate")
+            .expect("process template endpoint is missing");
+        let template_example = template_endpoint.request_body
+            .as_ref()
+            .and_then(|body| body.example.as_ref())
+            .expect("process template example is missing");
+        let templates: Vec<Process> = serde_json
+            ::from_value(template_example.clone())
+            .expect("process template example does not match Vec<Process>");
+        assert_eq!(templates.len(), 1);
+
+        let process_endpoint = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/persistProcessForm")
+            .expect("process form endpoint is missing");
+        let process_example = process_endpoint.request_body
+            .as_ref()
+            .and_then(|body| body.example.as_ref())
+            .expect("process form example is missing");
+        serde_json
+            ::from_value::<WrapupProcess>(process_example.clone())
+            .expect("process form example does not match WrapupProcess");
+
+        let recursive_endpoint = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/persistRecursiveProcessForm")
+            .expect("recursive process form endpoint is missing");
+        let recursive_example = recursive_endpoint.request_body
+            .as_ref()
+            .and_then(|body| body.example.as_ref())
+            .expect("recursive process form example is missing");
+        serde_json
+            ::from_value::<WrapupRecursiveProcess>(recursive_example.clone())
+            .expect("recursive process form example does not match WrapupRecursiveProcess");
     }
 }

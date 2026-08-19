@@ -71,7 +71,6 @@ pub(crate) async fn create_process_list_by_patient_id(
         .map(|process| (process.id.clone(), process))
         .collect();
 
-    // TODO GKO We need initialCreatedAt in the process value query to be able to set it here in the process, otherwise we would need to fetch it for each process separately which would be a performance issue.
     for process_value in &process_values {
         let Some(found_process) = processes_by_id.get(&process_value.processId) else {
             continue;

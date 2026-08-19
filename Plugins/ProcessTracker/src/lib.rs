@@ -207,11 +207,7 @@ impl IDomain for ProcessTracker {
     }
 
     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        if let Some(operation) = self.operation.as_ref() {
-            return Some(operation.to_op_box());
-        }
-
-        None
+        self.operation.as_ref().map(|operation| operation.to_op_box())
     }
 }
 

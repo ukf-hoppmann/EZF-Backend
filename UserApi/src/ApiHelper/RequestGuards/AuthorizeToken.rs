@@ -135,6 +135,7 @@ fn get_process_id_from_query(
         Ok(data) => data.process_id.map(|id| id.to_uppercase()),
         Err(_) => None,
     };
+
     result
 }
 
@@ -281,7 +282,7 @@ async fn check_permission_with_keycloak(
     if
         get_white_list(&main_config.authorization_lists)
             .iter()
-            .any(|endpoint| resource.eq(&endpoint.key))
+            .any(|endpoint| resource.eq(&endpoint.key.to_ascii_lowercase()))
     {
         return Ok(true);
     }

@@ -19,7 +19,7 @@ if cargo "$@"; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++      Running some post build steps for debug...     ++"
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
-    
+
         mkdir $DEPLOYMENT_DIR/debug > /dev/null 2>&1 &
         sleep 0.1
         mkdir $DEPLOYMENT_DIR/debug/plugins > /dev/null 2>&1 &
@@ -40,6 +40,7 @@ if cargo "$@"; then
         mv $PWD/target/debug/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/Onkostar/.
         mv $PWD/target/debug/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
         mv $PWD/target/debug/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
     elif [ "$#" -ne 3 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
@@ -65,6 +66,7 @@ if cargo "$@"; then
         mv $PWD/target/release/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/Onkostar/.
         mv $PWD/target/release/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
         mv $PWD/target/release/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
 
     fi
 fi
