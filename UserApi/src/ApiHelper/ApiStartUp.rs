@@ -69,7 +69,10 @@ pub fn prepareRocketRoutes() -> HashMap<String, Vec<Route>> {
         ApiDef::persistProcessTemplate,
         ApiDef::persistProcessForm,
         ApiDef::persistRecursiveProcessForm,
-        ApiDef::persistPatient
+        ApiDef::persistPatient,
+        // MolgendData
+        ApiDef::getSnvCache,
+        ApiDef::loadSnvData
     ];
 
     let mut openApiRouteMap = HashMap::new();
