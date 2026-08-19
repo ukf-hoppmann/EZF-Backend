@@ -185,6 +185,33 @@ pub(crate) fn test_database_connection() -> bool {
     testConnection(&plugin_dir, &json)
 }
 
+pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
+    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let has_catalog = Factory::load_plugins(&plugin_path);
+
+    has_catalog.map_err(|error| {
+        make_error("Failed to load plugins for catalog.", Some(&error.to_string()))
+    })?;
+
+    let mut count = 0;
+    let catalog = Factory::plugin_catalog();
+    for (name, manifest) in &catalog.plugins {
+        count += if !manifest.endpoints.is_empty() { 1 } else { 0 };
+        for endpoint in &manifest.endpoints {
+            println!(
+                "{}\tv{}/{}:\tmethod: {:?},\tendpoint: {}",
+                name,
+                manifest.version,
+                manifest.contract_version,
+                endpoint.method,
+                endpoint.path
+            );
+        }
+    }
+
+    Ok(count)
+}
+
 fn import_file_list(args: &Args) -> Result<Vec<String>, ErrorData> {
     let Some(path) = args.import_path.as_ref() else {
         return Err(

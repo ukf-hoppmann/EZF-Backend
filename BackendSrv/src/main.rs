@@ -100,6 +100,7 @@ const EXIT_PREPARE_FAILED: i32 = 5;
 const EXIT_API_START_FAILED: i32 = 6;
 const EXIT_CLI_AUTH_FAILED: i32 = 7;
 const EXIT_CLI_ARGUMENTS_INVALID: i32 = 8;
+const EXIT_CATALOG_FAILED: i32 = 9;
 
 #[tokio::main]
 async fn main() {
@@ -161,6 +162,16 @@ async fn run(args: args::Args) -> i32 {
         } else {
             eprintln!("DB connection test has failed.");
             exit_code = EXIT_DBTEST_FAILED;
+        }
+    }
+
+    if args.plugins_catalog {
+        match functions::get_plugins_catalog() {
+            Ok(c) => println!("{:?} plugin manifests successfully read", c),
+            Err(error) => {
+                print_error("Catalog error", &error);
+                exit_code = EXIT_CATALOG_FAILED;
+            }
         }
     }
 
