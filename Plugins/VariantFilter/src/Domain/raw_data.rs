@@ -47,7 +47,7 @@ pub enum PatientSex {
     Undefined,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Chromosome {
     #[serde(rename = "1")]
     One,
@@ -503,5 +503,38 @@ impl SnvRawData {
             values.sort_by_key(|value| value.annotation_id);
         }
         Ok(grouped)
+    }
+
+    /// Groups every annotation by occurrence in one pass, instead of calling
+    /// [`Self::annotations_for_occurrence`] (which revalidates the whole dataset) once per
+    /// occurrence. Used by the filter engine, which needs annotations for many occurrences at
+    /// once and must avoid rescanning the cache per filter (see "Evaluation order" in
+    /// `docs/guides/variant-filter-contract.md`). Callers are expected to have already
+    /// validated the dataset once (e.g. via `SnvDataset::try_from_raw_data`).
+    pub fn annotations_by_occurrence(&self) -> HashMap<Uuid, AnnotationValuesByName> {
+        let mut grouped: HashMap<Uuid, AnnotationValuesByName> = HashMap::new();
+        for annotation_map in self.annotation_maps.values() {
+            let Some(annotation) = self.annotations.get(&annotation_map.annotation_id) else {
+                continue;
+            };
+            grouped
+                .entry(annotation_map.analysis_specific_variant_id)
+                .or_default()
+                .entry(annotation.annotation_name.clone())
+                .or_default()
+                .push(
+                    interpret_annotation(
+                        annotation.id,
+                        &annotation.annotation_name,
+                        &annotation.annotation_value
+                    )
+                );
+        }
+        for by_name in grouped.values_mut() {
+            for values in by_name.values_mut() {
+                values.sort_by_key(|value| value.annotation_id);
+            }
+        }
+        grouped
     }
 }

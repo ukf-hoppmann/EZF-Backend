@@ -48,6 +48,7 @@ pub mod PatientCore;
 pub mod PersistCore;
 pub mod ProcessCore;
 pub mod Result;
+pub mod SnvFilter;
 pub mod SnvLoad;
 pub mod UserCore;
 pub mod ViewByProcessCore;
