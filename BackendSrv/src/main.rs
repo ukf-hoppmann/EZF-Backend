@@ -167,7 +167,7 @@ async fn run(args: args::Args) -> i32 {
 
     if args.plugins_catalog {
         match functions::get_plugins_catalog() {
-            Ok(c) => println!("{:?} plugin manifests successfully read", c),
+            Ok(c) => println!("<{:?}> plugin manifests successfully read", c),
             Err(error) => {
                 print_error("Catalog error", &error);
                 exit_code = EXIT_CATALOG_FAILED;

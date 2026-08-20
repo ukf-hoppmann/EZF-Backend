@@ -70,12 +70,15 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE)
     );
 
-    let response = UseCases::ApplyPatientManager(
+    let callback =
+        crate::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+    let response = UseCases::apply_patient_manager(
         "",
         "",
         Some(getHomeDir()),
         &protocol,
-        crate::BuildOperationHandler
+        callback
     )?;
 
     let config_core = response

@@ -148,10 +148,7 @@ use Entities::{
     },
     Interfaces::IData::IData,
 };
-use Infrastructure::{
-    BuildOperationHandler,
-    Datasource::{ KindOfDatabase, QueryType, WriteToDBType },
-};
+use Infrastructure::{ Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
 use UseCases::Interfaces::IResponse::IResponse;
 
 fn plugin_for_function(function: &str) -> Option<String> {
@@ -357,12 +354,15 @@ pub(crate) fn processPersistUser(
         )
     );
 
-    let responseResult = UseCases::ApplyPatientManager(
+    let callback =
+        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+    let responseResult = UseCases::apply_patient_manager(
         username,
         &database,
         None,
         &protocol,
-        BuildOperationHandler
+        callback
     );
 
     let response = (match responseResult {
@@ -423,12 +423,15 @@ pub(crate) fn processGetPatientCount(
         )
     );
 
-    let responseResult = UseCases::ApplyPatientManager(
+    let callback =
+        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+    let responseResult = UseCases::apply_patient_manager(
         userIdent,
         &database,
         None,
         &protocol,
-        BuildOperationHandler
+        callback
     );
 
     if let Ok(response) = responseResult.as_ref() {
@@ -477,12 +480,15 @@ pub(crate) fn processGetPatientList(
         )
     );
 
-    let responseResult = UseCases::ApplyPatientManager(
+    let callback =
+        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+    let responseResult = UseCases::apply_patient_manager(
         userIdent,
         &database,
         None,
         &protocol,
-        BuildOperationHandler
+        callback
     );
     if let Ok(response) = responseResult.as_ref() {
         if response.hasRepository() {
@@ -588,12 +594,15 @@ pub(crate) fn processPersistPatient(
             )
         );
 
-        let response = UseCases::ApplyPatientManager(
+        let callback =
+            Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+        let response = UseCases::apply_patient_manager(
             username,
             &database,
             None,
             &protocol,
-            BuildOperationHandler
+            callback
         );
         if let Ok(response) = response.as_ref() {
             if response.hasRepository() {

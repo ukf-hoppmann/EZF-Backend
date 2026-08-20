@@ -33,7 +33,6 @@ pub mod Domain;
 pub mod Application;
 
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::KindOfDataAccessType;
 use Functions::FunctionFactory;
 use Infrastructure::MainSetup::prepareStartup;
 use Operations::BuildOperationHandler;
@@ -45,13 +44,16 @@ use UseCases::{
         IPlugin::IPlugin,
         IResponse::IResponse,
     },
-    Plugin::ApiContract::{
-        PluginEndpointError,
-        PluginEndpointRequest,
-        PluginEndpointResponse,
-        PluginLifecycleError,
-        PluginManifest,
-        PluginSessionContext,
+    Plugin::{
+        ApiContract::{
+            PluginEndpointError,
+            PluginEndpointRequest,
+            PluginEndpointResponse,
+            PluginLifecycleError,
+            PluginManifest,
+            PluginSessionContext,
+        },
+        Factory::{ BuildOperationHandling, database_domain_setup },
     },
     Protocol::Builder::Protocol,
     declare_plugin,
@@ -140,31 +142,8 @@ impl IPlugin for VariantFilter {
     }
 
     fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        if protocol.accesstype == KindOfDataAccessType::DATABASE {
-            let paramsRef = protocol.params.split_once('|');
-            if let Some(params) = paramsRef {
-                self.database = params.0.to_string();
-
-                let plugin_dir = UseCases::GetPluginDatabaseConfigPath(&self.database)
-                    .to_string_lossy()
-                    .to_string();
-
-                let _ = UseCases::Plugin::Factory
-                    ::load_plugin_if_missing(&self.database, &plugin_dir)
-                    .is_ok();
-
-                let _ = UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
-                    if plugin.isLoaded() {
-                        let mut protocol = protocol.clone();
-                        protocol.params = params.1.to_string();
-                        plugin.domainSetup(None, &protocol);
-                    }
-                });
-            }
-        } else {
-            let operation = BuildOperationHandler(path, protocol);
-            self.operation = Some(operation);
-        }
+        let callback = BuildOperationHandler as BuildOperationHandling;
+        database_domain_setup(path, protocol, &mut self.database, &mut self.operation, &callback);
     }
 
     fn isLoaded(&self) -> bool {

@@ -23,7 +23,7 @@ use Entities::{
     Data::{ Error::ErrorData, Result::ResultData, SnvLoad::SnvLoadReadResult },
     Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
 };
-use Infrastructure::{ BuildOperationHandler, Datasource::KindOfDatabase };
+use Infrastructure::{ Datasource::KindOfDatabase };
 use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
 use uuid::Uuid;
 
@@ -63,13 +63,18 @@ impl SnvLoadSource for MolgenSnvSource {
             KindOfOperation::Load,
             &format!("{database}|{encoded_patient_ids}")
         ).build();
-        let response = UseCases::ApplyPatientManager(
+
+        let callback =
+            Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+        let response = UseCases::apply_patient_manager(
             user_id,
             &database,
             None,
             &protocol,
-            BuildOperationHandler
+            callback
         ).map_err(|error| error.to_string())?;
+
         let payload = result_payload(response)?;
         serde_json::from_str(&payload).map_err(|error| error.to_string())
     }

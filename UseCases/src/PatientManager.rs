@@ -29,13 +29,12 @@
 /// - Implements `IDomain` for domain operation execution
 use crate::{
     Interfaces::{ IDomain::IDomain, IOperation::IOperation, IResponse::IResponse },
-    Plugin::Factory::BuildOperationHandling,
+    Plugin::Factory::{ BuildOperationHandling, database_domain_setup },
     Protocol::Builder::Protocol,
 };
 use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
-use Entities::Interfaces::KindOfDataAccessType;
 
 #[derive(Default)]
 pub(crate) struct PaatientManager {
@@ -116,7 +115,7 @@ impl PaatientManager {
         database: &str,
         path: Option<&str>,
         protocol: &Protocol,
-        callbackHandler: BuildOperationHandling
+        callback: &BuildOperationHandling
     ) -> Self {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
@@ -127,7 +126,7 @@ impl PaatientManager {
 
         let mut this = Self::default();
         this.database = database.to_string();
-        this.domainSetup(path, protocol, callbackHandler);
+        this.domainSetup(path, protocol, callback);
         this
     }
 
@@ -136,7 +135,7 @@ impl PaatientManager {
         &mut self,
         path: Option<&str>,
         protocol: &Protocol,
-        callbackHandler: BuildOperationHandling
+        callback: &BuildOperationHandling
     ) {
         Common::Logging::Logger::Log::Dump(
             "{} invoked ...",
@@ -145,31 +144,6 @@ impl PaatientManager {
             &[&("PatientManager::".to_string() + function_name!())]
         );
 
-        if protocol.accesstype == KindOfDataAccessType::DATABASE {
-            let paramsRef = protocol.params.split_once('|');
-            if let Some(params) = paramsRef {
-                self.database = params.0.to_string();
-
-                let plugin_dir = crate
-                    ::GetPluginDatabaseConfigPath(&self.database)
-                    .to_string_lossy()
-                    .to_string();
-
-                let _ = crate::Plugin::Factory
-                    ::load_plugin_if_missing(&self.database, &plugin_dir)
-                    .is_ok();
-
-                let _ = crate::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
-                    if plugin.isLoaded() {
-                        let mut protocol = protocol.clone();
-                        protocol.params = params.1.to_string();
-                        plugin.domainSetup(None, &protocol);
-                    }
-                });
-            }
-        } else {
-            let operation = callbackHandler(path, protocol);
-            self.operation = Some(operation);
-        }
+        database_domain_setup(path, protocol, &mut self.database, &mut self.operation, callback);
     }
 }

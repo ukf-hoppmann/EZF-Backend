@@ -25,10 +25,7 @@
 
 #[cfg(test)]
 mod infrastructure_integration_tests {
-    use crate::{
-        BuildOperationHandler,
-        Datasource::{ KindOfDatabase, QueryType, PLUGIN_CONFIGFILE },
-    };
+    use crate::{ Datasource::{ KindOfDatabase, QueryType, PLUGIN_CONFIGFILE } };
     use Common::{
         Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
         Helper::Functions::getHomeDir,
@@ -195,12 +192,15 @@ mod infrastructure_integration_tests {
             &format!("{}|{}", database, query_parameter)
         ).build();
 
-        let response = UseCases::ApplyPatientManager(
+        let callback =
+            crate::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+        let response = UseCases::apply_patient_manager(
             &test_user(),
             &database,
             None,
             &protocol,
-            BuildOperationHandler
+            callback
         )?;
 
         anyhow::ensure!(response.hasRepository(), "database response did not contain a repository");
