@@ -2,7 +2,7 @@
 
 [English documentation](README.md) · [Hauptdokumentation](../../README_DE.md)
 
-`VariantFilter` besitzt das sessionbezogene Laden von SNV-Daten und den Cache-Abruf. Endpunkt- und Funktionsmanifest werden aus `src/Api/mod.rs` exportiert; HTTP- und Login-Aufgaben bleiben in `UserApi`.
+`VariantFilter` besitzt das sessionbezogene Laden, den Cache-Abruf und die Filterung von SNV-Daten. Endpunkt- und Funktionsmanifest werden aus `src/Api/mod.rs` exportiert; HTTP- und Login-Aufgaben bleiben in `UserApi`.
 
 ## Datenfluss
 
@@ -21,8 +21,17 @@ flowchart LR
 |---|---|---|
 | POST | `/loadSnvData` | JSON `{ "patient_ids": [UUID, ...] }`, maximal 2 MiB; das Manifest veröffentlicht ein Swagger-Request-Beispiel |
 | GET | `/getSnvCache` | liefert den Cache der authentifizierten Session |
+| POST | `/filterSnvData` | typisiertes `FilterSettings`-JSON; wertet Simple-, Complex-/MOI- und Custom-Filter gegen den aktuellen Session-Cache aus |
 
-Leere und doppelte Patienten-ID-Listen werden abgelehnt. Ein Cache-Miss liefert `404`, ohne den rohen Session-Cookie offenzulegen.
+Leere und doppelte Patienten-ID-Listen werden abgelehnt. Ein Cache-Miss liefert `404`, ohne den rohen Session-Cookie offenzulegen. Die Filterung liefert eine vollständige, referenziell gültige Teilmenge der SNV-Rohdatenform und speichert ein erfolgreiches Ergebnis im kurzlebigen sessionbezogenen Filterergebnis-Cache. Pagination folgt später.
+
+`/filterSnvData` akzeptiert den Vertrag `FilterSettings` aus dem
+[`docs/guides/variant-filter-contract.md`](../../docs/guides/variant-filter-contract.md).
+JSON-Feldnamen verwenden `snake_case`. Aktive Filter werden mit `AND` verknüpft;
+Simple Filter gelten für Index-Varianten, optionale Eltern-IDs wählen Index-only-,
+Duo- oder Trio-MOI-Prüfungen. Die Antwort enthält `kept_variant_count` und ein
+gefiltertes `raw_data`-Objekt. CNV- und gnomAD-Filter liefern derzeit eine
+verständliche `400`-Antwort, weil die Quelldaten noch nicht geladen werden.
 
 ## Funktionen
 

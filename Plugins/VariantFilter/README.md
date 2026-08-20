@@ -2,7 +2,7 @@
 
 [Deutsche Dokumentation](README_DE.md) · [Main documentation](../../README.md)
 
-`VariantFilter` owns session-related SNV loading and cache retrieval. It exports its endpoint and function manifest from `src/Api/mod.rs`; HTTP and login concerns remain in `UserApi`.
+`VariantFilter` owns session-related SNV loading, cache retrieval, and filtering. It exports its endpoint and function manifest from `src/Api/mod.rs`; HTTP and login concerns remain in `UserApi`.
 
 ## Data flow
 
@@ -21,8 +21,17 @@ flowchart LR
 |---|---|---|
 | POST | `/loadSnvData` | JSON `{ "patient_ids": [UUID, ...] }`, maximum 2 MiB; the manifest publishes a Swagger request example |
 | GET | `/getSnvCache` | returns the cache for the authenticated session |
+| POST | `/filterSnvData` | typed `FilterSettings` JSON; evaluates simple, complex/MOI, and custom filters against the current session cache |
 
-The plugin rejects empty and duplicate patient-ID lists. A cache miss returns `404` without exposing the raw session cookie.
+The plugin rejects empty and duplicate patient-ID lists. A cache miss returns `404` without exposing the raw session cookie. Filtering returns a complete, referentially valid subset of the cached SNV raw-data shape and stores the successful result in the short-lived session-scoped filtered-result cache. Pagination is a later follow-up.
+
+`/filterSnvData` accepts the `FilterSettings` contract from
+[`docs/guides/variant-filter-contract.md`](../../docs/guides/variant-filter-contract.md).
+JSON field names use `snake_case`. Active filters are combined with `AND`; simple
+filters apply to index variants, while optional parent IDs select index-only,
+Duo, or Trio MOI evaluation. The response contains `kept_variant_count` and a
+filtered `raw_data` object. CNV and gnomAD filters currently return a readable
+`400` response because their source data is not loaded yet.
 
 ## Functions
 

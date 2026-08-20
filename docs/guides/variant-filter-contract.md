@@ -3,9 +3,9 @@
 ## Scope
 
 The first filtered-data release evaluates cached SNVs only. It does not load
-or filter CNVs, fusions, or phase information. `FilterMain` is the observer
-that applies registered `IFilter` implementations without mutating the
-session-scoped raw-data cache.
+or filter CNVs, fusions, or phase information. The application-layer
+`filter_engine::run_filter` applies one typed `FilterSettings` request without
+mutating the session-scoped SNV cache.
 
 The first release returns a complete subset of the unfiltered variant
 representation. A filter only keeps or removes variants; a successful
@@ -23,14 +23,14 @@ both parents select Trio.
 
 ```text
 FilterSettings {
-  indexUuid
-  simpleFilterParameter
-  complexFilterParameter
-  customFilter[]
+  index_uuid
+  simple_filter_parameter
+  complex_filter_parameter
+  custom_filters[]
 }
 ```
 
-`simpleFilterParameter` contains explicit UI settings such as panel genes,
+`simple_filter_parameter` contains explicit UI settings such as panel genes,
 lookup genes, read depth, public frequency, impact, and future CNV settings.
 Explicit gene filters own a list of gene values and are not `CustomFilter`
 instances. They initially compare `hugo_symbol`, but the field name remains
@@ -42,39 +42,40 @@ of the gene annotation must be verified before release.
 type, comparison operator, and the typed value or values required by that
 operator. The first operator set is `equals`, `in`, `greater_than`,
 `greater_or_equal`, `less_than`, `less_or_equal`, and `between`. The UI may
-only select a column from the known-column list supplied by the backend; the
+only select a column from the annotation names present in the loaded cache; the
 backend still validates that the selected column exists. String comparisons are
 case-insensitive in the first release. Missing values do not satisfy a normal
 comparison; a later explicit `is_missing` operator may add that capability.
 
-The POST schema is fixed as follows. `maxFrequency` is a fractional frequency
+The POST schema is fixed as follows. Field names use `snake_case`, matching the
+existing Rust/Serde API contracts. `max_frequency` is a fractional frequency
 in the inclusive range `0.0..=1.0`; the request is rejected if it is outside
 that range. `stringent` is a complex-filter option, not a Simple filter.
 
 ```text
 FilterSettings {
-  indexUuid: Uuid,
-  simpleFilterParameter: {
-    isCnvChangeFilter: bool, minCnvGain?: int, minCnvLoss?: int,
-    isPanelFilter: bool, panelGeneSet: [string],
-    isLookupFilter: bool, lookupGeneSet: [string],
-    isReadDepthFilter: bool, minReadDepth?: int,
-    isGnomadFilter: bool, maxFrequency?: float,
-    isImpactFilter: bool, impactSet: [HIGH | MED | LOW | MODIFIER]
+  index_uuid: Uuid,
+  simple_filter_parameter: {
+    is_cnv_change_filter: bool, min_cnv_gain?: int, min_cnv_loss?: int,
+    is_panel_filter: bool, panel_gene_set: [string],
+    is_lookup_filter: bool, lookup_gene_set: [string],
+    is_read_depth_filter: bool, min_read_depth?: int,
+    is_gnomad_filter: bool, max_frequency?: float,
+    is_impact_filter: bool, impact_set: [HIGH | MED | LOW | MODIFIER]
   },
-  complexFilterParameter: {
-    paternalUuid?: Uuid, maternalUuid?: Uuid,
-    modeOfInheritance: DOM | REC | COMP_HET,
-    checkForDenovo: bool,
-    paternalDiseaseKnown: bool, maternalDiseaseKnown: bool,
+  complex_filter_parameter: {
+    paternal_uuid?: Uuid, maternal_uuid?: Uuid,
+    mode_of_inheritance: DOM | REC | COMP_HET,
+    check_for_denovo: bool,
+    paternal_disease_known: bool, maternal_disease_known: bool,
     stringent: bool,
-    includeCnvs: bool
+    include_cnvs: bool
   },
-  customFilters: [CustomFilter]
+  custom_filters: [CustomFilter]
 }
 
 CustomFilter {
-  filterColumn: string, dataType: Integer | Float | String | Boolean,
+  filter_column: string, data_type: Integer | Float | String | Boolean,
   operator: equals | in | greater_than | greater_or_equal |
             less_than | less_or_equal | between,
   values: [typed value]
@@ -84,33 +85,34 @@ CustomFilter {
 `equals` requires exactly one value, `in` one or more values, every ordered
 numeric operator exactly one numeric value, and `between` exactly two numeric
 values with inclusive bounds (`lower <= value <= upper`). Boolean filters only
-allow `equals` or `in`. Every value must have the declared `dataType`.
-`paternalUuid` and `maternalUuid` must name loaded patients; an unavailable
+allow `equals` or `in`. Every value must have the declared `data_type`.
+`paternal_uuid` and `maternal_uuid` must name loaded patients; an unavailable
 parent is a bad request. Selecting the index as a parent, or the same patient
 twice as parents, is tolerated without a backend crash but remains a
 semantically invalid UI selection.
 
 ## Cache layers
 
-The filter system has three distinct session-scoped cache layers:
+The current implementation has a session-scoped SNV cache and a separate,
+short-lived filtered-result cache:
 
-1. `RawDataCache` stores the original, database-aligned `SnvRawData` records.
-   It is the provenance source and must not be mutated by filtering.
-2. `TransformedVariantCache` is deterministically built from raw data at load
-   publication. It contains the patient-to-variant lookup required for simple
-   filters and MOI evidence, plus loading-time derived values such as depth and
-   impact severity. It keeps raw record IDs for reconstruction and provenance.
-   MOI filtering uses this cache; it does not rescan raw relational records.
-3. `FilteredResultCache` stores one complete filtered result for the active
-   session, identified by the raw-load generation and a canonical
-   `FilterSettings` fingerprint. It supports a later paginated response
+1. `SnvCache` stores the original, database-aligned `raw_data` together with
+   the derived `variant_map`. `raw_data` is authoritative; `variant_map`
+   contains stable occurrence IDs for patient/variant lookups and is rebuilt
+   from the same dataset before atomic publication. Filtering must not mutate
+   either part.
+2. `FilteredResultCache` stores one successful complete filtered result for
+   the active session, identified by the raw-load generation and a canonical
+   `FilterSettings` fingerprint. It is prepared for a later paginated response
    without reevaluating complex filters.
 
-`RawDataCache` and `TransformedVariantCache` are atomically replaced by a
-successful new load and removed when the session ends. Starting a new filter
-evaluation removes the prior `FilteredResultCache`; a successful evaluation
-publishes its replacement atomically. A failed filter request leaves no
-filtered result for that newly started evaluation.
+`SnvCache` is atomically replaced by a successful new load and cleared when the
+session ends. A successful filter evaluation atomically replaces the prior
+`FilteredResultCache` entry. A failed evaluation publishes no new result, so
+an older filtered-result entry remains until a later successful evaluation or
+explicit cleanup. The current session-lifecycle callback clears the SNV cache;
+filtered-result cleanup is not yet wired because no endpoint consumes that
+snapshot yet.
 
 ## Derived simple-filter values
 
@@ -118,19 +120,20 @@ Panel and lookup filters compare against `hugo_symbol`; users work with gene
 names rather than HGNC identifiers. The current loader must verify how a real
 multi-gene annotation is represented before production use.
 
-Until a dedicated depth column is supplied, read depth is derived once while
-loading a variant: tumor depth is `t_ref_count + t_alt_count`, normal depth is
+Until a dedicated depth column is supplied, read depth is derived during filter
+evaluation: tumor depth is `t_ref_count + t_alt_count`, normal depth is
 `n_ref_count + n_alt_count`. When both depths are known, the smaller depth is
-compared with `minReadDepth`. When only one is known, that known depth is used.
-When neither can be derived, the variant is retained: missing evidence must
-never exclude a variant. A later native depth annotation replaces this
-loading-time derivation behind the same value-provider boundary.
+compared with `min_read_depth`. When only one is known, that known depth is
+used. When neither can be derived, the variant is retained: missing evidence
+must never exclude a variant. The resolver is isolated in `Domain/derived.rs`
+so a later native depth annotation can replace it without changing filter
+orchestration.
 
-Until a source supplies `impact_severity`, the loader derives it once from
-`sequence_ontology`. If a variant has several consequences, the highest known
-severity wins. The initial mapping is deliberately isolated in an
-impact-severity resolver so a supplied column can replace it without changing
-filter evaluation:
+Until a source supplies `impact_severity`, the filter engine derives it from
+`sequence_ontology` during evaluation. If a variant has several consequences,
+the highest known severity wins. The initial mapping is deliberately isolated
+in an impact-severity resolver so a supplied column can replace it without
+changing filter evaluation:
 
 | Severity | Sequence Ontology terms |
 | --- | --- |

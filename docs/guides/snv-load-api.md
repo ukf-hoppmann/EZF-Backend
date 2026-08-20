@@ -104,7 +104,7 @@ In login mode the endpoint uses the authenticated session. In no-login mode it
 uses the development system-user cache. If the current session has no
 published dataset, it returns `404 Not Found`. This endpoint is temporary and
 is intended to be removed once the cache has been verified independently of
-the future filtered-data API.
+the filtered-data API.
 
 ## Missing analysis is a non-load result
 

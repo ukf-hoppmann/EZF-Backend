@@ -144,7 +144,12 @@ POST /persistRecursiveProcessForm
 ```text
 POST /loadSnvData
 GET  /getSnvCache
+POST /filterSnvData
 ```
+
+`POST /filterSnvData` accepts the typed `FilterSettings` payload documented in
+[`guides/variant-filter-contract.md`](guides/variant-filter-contract.md) and
+returns a complete filtered subset of the current session's SNV cache.
 
 `Panels`, `MolgenDB`, and `Onkostar` currently expose no public REST endpoints. Database plugins remain infrastructure and should not publish database details as an HTTP contract.
 

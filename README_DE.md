@@ -159,7 +159,7 @@ flowchart LR
 | `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper und Fehler                                         |
 | `Common`                                                              | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen und ODBC-/MSSQL-/MySQL-Unterstützung                                              |
 | [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README_DE.md)       | besitzt die dynamischen Prozess-, Formular-, Field-Extension-, View- und Prozess-Persistenz-Endpunkte                                 |
-| [`Plugins/VariantFilter`](Plugins/VariantFilter/README_DE.md)         | besitzt `/loadSnvData`, `/getSnvCache` und den sessionbezogenen SNV-Cache                                                             |
+| [`Plugins/VariantFilter`](Plugins/VariantFilter/README_DE.md)         | besitzt `/loadSnvData`, `/getSnvCache` und `/filterSnvData` sowie SNV- und Filterergebnis-Cache                                      |
 | [`Plugins/Panels`](Plugins/Panels/README_DE.md)                       | Domain-Plugin mit Manifest, derzeit jedoch ohne öffentlichen REST-Endpunkt                                                            |
 | [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README_DE.md) | Microsoft-SQL-Server-Datenquellen-Plugin für Domain-Plugins                                                                           |
 | [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README_DE.md) | MySQL-Patienten-Identifier-Datenquellen-Plugin ohne öffentlichen REST-Endpunkt                                                        |
@@ -860,6 +860,7 @@ curl --get "$BASE_URL/getFormById" \
 | `POST`  | `/persistProcessForm`          | dynamischer `ProcessTracker` | `WrapupProcess`                                       |
 | `POST`  | `/persistRecursiveProcessForm` | dynamischer `ProcessTracker` | `WrapupRecursiveProcess`                              |
 | `POST`  | `/loadSnvData`                 | dynamischer `VariantFilter`  | `{ "patient_ids": ["<UUID>", "..."] }`; maximal 2 MiB |
+| `POST`  | `/filterSnvData`               | dynamischer `VariantFilter`  | typisiertes `FilterSettings`; vollständige gefilterte SNV-Teilmenge |
 
 Minimaler Prozessformular-Wrapper:
 
@@ -1028,7 +1029,7 @@ Vertrag, Startup-Sequenz, Endpunkterstellung, OpenAPI-Integration und Testcheckl
 | Plugin           | Typ         | Aktuelle API-Rolle                                                                                                      | Dokumentation                                                                                      |
 | ---------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `ProcessTracker` | Domain/API  | exportiert Prozess-, Formular-, Field-Extension-, View- und Prozess-Persistenz-Endpunkte sowie Funktionszuständigkeiten | [Deutsch](Plugins/ProcessTracker/README_DE.md) · [English](Plugins/ProcessTracker/README.md)       |
-| `VariantFilter`  | Domain/API  | exportiert `/loadSnvData` und `/getSnvCache`; verwendet einen opaken, aus der Session abgeleiteten Cache-Schlüssel      | [Deutsch](Plugins/VariantFilter/README_DE.md) · [English](Plugins/VariantFilter/README.md)         |
+| `VariantFilter`  | Domain/API  | exportiert `/loadSnvData`, `/getSnvCache` und `/filterSnvData`; verwendet opake, aus der Session abgeleitete Cache-Schlüssel | [Deutsch](Plugins/VariantFilter/README_DE.md) · [English](Plugins/VariantFilter/README.md)         |
 | `Panels`         | Domain      | exportiert ein Manifest der Vertragsversion 5, derzeit jedoch keinen öffentlichen REST-Endpunkt                         | [Deutsch](Plugins/Panels/README_DE.md) · [English](Plugins/Panels/README.md)                       |
 | `MolgenDB`       | Datenquelle | Microsoft-SQL-Server-Implementierung für die interne Verwendung durch Domain-Plugins                                    | [Deutsch](Plugins/Database/MolgenDB/README_DE.md) · [English](Plugins/Database/MolgenDB/README.md) |
 | `Onkostar`       | Datenquelle | MySQL-Patienten-Identifier-Quelle ohne öffentlichen REST-Endpunkt                                                       | [Deutsch](Plugins/Database/Onkostar/README_DE.md) · [English](Plugins/Database/Onkostar/README.md) |

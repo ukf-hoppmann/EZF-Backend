@@ -14,6 +14,8 @@
 - Added end-to-end load duration to loaded and non-loaded responses.
 - Published the typed SNV load request, response, and HTTP errors in the
   existing Swagger/OpenAPI UI.
+- Added the typed `POST /filterSnvData` endpoint for simple, complex/MOI, and
+  custom SNV filtering, including a session-scoped filtered-result cache.
 - Defined missing analyses as `200 OK` with `status: "not_loaded"` while
   preserving the previously published cache.
 - Added the `VariantFilter` dynamic plugin with an unlimited in-memory cache,
