@@ -249,7 +249,7 @@ document position and order do not determine lifecycle or hierarchy.
 
 - `EZF-EFI-S-007` **REST-Funktionen allgemein durch Plugins deklarieren**
   - Type: Story.
-  - Status: Open.
+  - Status: Completed.
   - Parent: `EZF-EFI-001`.
   - Required for parent: No.
   - Created: 2026-07-27.
@@ -257,7 +257,10 @@ document position and order do not determine lifecycle or hierarchy.
   - Priority: Perspektivisch.
   - Dependencies: `EZF-EFI-T-001`.
   - Goal: Plugins sollen freigegebene REST-Funktionen deklarieren können, ohne für jede Funktion eine individuelle Änderung der statischen UserApi-Routen zu benötigen.
-  - Completion criteria: Ein geeigneter Deklarations- oder Dispatchvertrag ist definiert; Plugins können Pfad, Methode, interne Funktion und Berechtigungsanforderung beschreiben; nur explizit freigegebene Funktionen werden veröffentlicht; Routen werden rechtzeitig vor Rocket-Ignition bereitgestellt oder über einen sicheren generischen Dispatcher aufgelöst; ein Beispielplugin sowie Routing- und Sicherheitstests verifizieren die Erweiterbarkeit.
+  - Implementation: Implementiert via `PluginManifest` / `PluginEndpointDescriptor` und `IPlugin::handle_endpoint()`. Plugins deklarieren ihre REST-Endpunkte (Pfad, Methode, Query-Parameter, Request-/Response-Typen) vollständig im Manifest; `PluginManager` lädt Manifeste beim Start, `PluginCatalog` validiert Kollisionen und reservierte Routen, `PluginRouteFactory` erzeugt echte Rocket-Routen und OpenAPI-Operationen. Alle Rocket-, HTTP-, CORS-, Auth- und OpenAPI-Anliegen bleiben in `UserApi`; Plugins sind frameworkneutral.
+  - Verification: Beide Beispiel-Plugins (`ProcessTracker`, `VariantFilter`) deklarieren ihre gesamten Endpunkte im Manifest und implementieren `handle_endpoint()`. Die Katalog-, Routen-, OpenAPI- und Integrationstests verifizieren die dynamische Registrierung, Kollisionserkennung, Request-Validierung, Response-Härtung und Session-Lifecycle-Callbacks. Die Architektur ist in `docs/REST_API_ARCHITECTURE_DE.md` (Abschnitte 1-10) vollständig dokumentiert.
+  - Completion criteria: Ein geeigneter Deklarations- oder Dispatchvertrag ist definiert ✓; Plugins können Pfad, Methode, interne Funktion und Berechtigungsanforderung beschreiben ✓; nur explizit freigegebene Funktionen werden veröffentlicht ✓; Routen werden rechtzeitig vor Rocket-Ignition bereitgestellt ✓; ein Beispielplugin sowie Routing- und Sicherheitstests verifizieren die Erweiterbarkeit ✓.
+  - Resolution: Implementierung im Code umgesetzt und konfiguriert; Architektur-Regeln in `.harness/project-rules.md` (Abschnitt `ARCH-API-*`) definiert.
 
 - `EZF-EFI-S-008` **Mehrere Caller je Analyse auswerten**
   - Type: Story.
