@@ -30,35 +30,39 @@ use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ModeOfInheritance {
+    #[default]
     Dom,
     Rec,
     CompHet,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum ImpactSeverity {
+    #[default]
     High,
     Med,
     Low,
     Modifier,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CustomFilterDataType {
+    #[default]
     Integer,
     Float,
     String,
     Boolean,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CustomFilterOperator {
+    #[default]
     Equals,
     In,
     GreaterThan,
@@ -84,7 +88,7 @@ pub enum CustomFilterValue {
 /// its flag set to `false` is inactive regardless of the value fields. Panel/lookup gene lists
 /// are compared against `hugo_symbol` (see the contract's "Derived simple-filter values"
 /// section) as a set intersection, not `CustomFilter` instances.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SimpleFilterParameter {
     pub is_cnv_change_filter: bool,
     pub min_cnv_gain: Option<i64>,
@@ -111,7 +115,7 @@ pub struct SimpleFilterParameter {
 /// selects Index-only, one parent selects Duo, both select Trio. `stringent` gates the
 /// gene-MOI check (`docs/guides/variant-filter-contract.md`, "Gene-MOI and Stringent") and is a
 /// complex-filter option, not a simple filter.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ComplexFilterParameter {
     #[schemars(with = "Option<String>")]
     pub paternal_uuid: Option<Uuid>,
@@ -129,7 +133,7 @@ pub struct ComplexFilterParameter {
 /// A generic column comparison. The UI may only select `filter_column` from the known-column
 /// list supplied by the backend; the backend still validates that the selected column exists.
 /// String comparisons are case-insensitive in the first release.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CustomFilter {
     pub filter_column: String,
     pub data_type: CustomFilterDataType,
@@ -141,7 +145,7 @@ pub struct CustomFilter {
 /// to index variants. All active filters (simple, custom, complex) are combined with AND in
 /// this first release; the contract must permit a later OR extension without breaking this
 /// shape (see `docs/guides/variant-filter-contract.md`, "Evaluation order").
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FilterSettings {
     #[schemars(with = "String")]
     pub index_uuid: Uuid,
@@ -153,7 +157,7 @@ pub struct FilterSettings {
 /// The filter response. Keeps the unfiltered variant *shape* (`raw_data` has the same structure
 /// `SnvCacheResponse::raw_data` does) but contains only the variants that survived filtering;
 /// pagination over this result is a separate later concern (`EZF-EFI-T-009`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FilterResultResponse {
     pub kept_variant_count: usize,
     pub raw_data: Value,

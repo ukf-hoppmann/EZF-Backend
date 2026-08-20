@@ -4,7 +4,6 @@ use Entities::{
     Data::{
         Error::ErrorData,
         Result::ResultData,
-        SnvFilter::{ FilterResultResponse, FilterSettings },
         SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse, SnvLoadResponse },
     },
     Interfaces::KindOfRepoType,
@@ -33,6 +32,7 @@ use crate::{
             shared_filtered_result_cache,
         },
     },
+    Entities::SnvFilter::{ FilterResultResponse, FilterSettings },
     VariantFilter,
 };
 use serde::{ Deserialize, Serialize, de::DeserializeOwned };
@@ -42,18 +42,17 @@ use uuid::Uuid;
 
 const TITLE: &'static str = "Variant filtering";
 
-#[derive(Debug, Deserialize)]
+#[derive(Default, Debug, Deserialize, Serialize)]
 struct LoadRequest {
     patient_ids: Vec<Uuid>,
 }
 
 fn load_snv_data_request_example() -> Value {
-    json!({
-        "patient_ids": [
-            "00000000-0000-0000-0000-000000000001",
-            "00000000-0000-0000-0000-000000000002"
-        ]
-    })
+    json!(LoadRequest::default())
+}
+
+fn filter_snv_data_request_example() -> Value {
+    json!(FilterSettings::default())
 }
 
 pub(crate) fn manifest() -> PluginManifest {
@@ -81,17 +80,6 @@ pub(crate) fn manifest() -> PluginManifest {
         ),
         post(
             TITLE,
-            "load-snv-data",
-            "/loadSnvData",
-            "Loads SNV data into the session-related plugin cache",
-            None
-        )
-            .request_body_description(
-                "One or more unique patient UUIDs whose SNV data should be loaded into the current session cache"
-            )
-            .request_body_example(load_snv_data_request_example()),
-        post(
-            TITLE,
             "filter-snv-data",
             "/filterSnvData",
             "Filters the SNV data cached for the current session",
@@ -100,7 +88,18 @@ pub(crate) fn manifest() -> PluginManifest {
             .request_body_description(
                 "A typed FilterSettings payload (simple, complex, and custom filters) evaluated against the current session's SNV cache"
             )
-            .request_body_example(filter_snv_data_request_example())
+            .request_body_example(filter_snv_data_request_example()),
+        post(
+            TITLE,
+            "load-snv-data",
+            "/loadSnvData",
+            "Loads SNV data into the session-related plugin cache",
+            None
+        )
+            .request_body_description(
+                "One or more unique patient UUIDs whose SNV data should be loaded into the current session cache"
+            )
+            .request_body_example(load_snv_data_request_example())
     ];
 
     manifest
@@ -201,7 +200,9 @@ fn get_snv_cache(
 /// dynamic REST contract (`handle_endpoint` only requires returning a `PluginEndpointResponse`),
 /// so this endpoint stays entirely inside the plugin crate with no `Entities`/`UseCases` enum
 /// additions.
-fn filter_snv_data(request: &PluginEndpointRequest) -> Result<PluginEndpointResponse, PluginEndpointError> {
+fn filter_snv_data(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let settings: FilterSettings = serde_json
         ::from_slice(&request.body)
         .map_err(|error| {
@@ -284,33 +285,6 @@ fn filter_engine_error(error: FilterEngineError) -> PluginEndpointError {
         "The filter request could not be evaluated",
         error.to_string()
     )
-}
-
-fn filter_snv_data_request_example() -> Value {
-    json!({
-        "index_uuid": "00000000-0000-0000-0000-000000000001",
-        "simple_filter_parameter": {
-            "is_cnv_change_filter": false,
-            "is_panel_filter": true,
-            "panel_gene_set": ["BRCA1", "BRCA2"],
-            "is_lookup_filter": false,
-            "lookup_gene_set": [],
-            "is_read_depth_filter": true,
-            "min_read_depth": 20,
-            "is_gnomad_filter": false,
-            "is_impact_filter": true,
-            "impact_set": ["HIGH", "MED"]
-        },
-        "complex_filter_parameter": {
-            "mode_of_inheritance": "DOM",
-            "check_for_denovo": true,
-            "paternal_disease_known": false,
-            "maternal_disease_known": false,
-            "stringent": false,
-            "include_cnvs": false
-        },
-        "custom_filters": []
-    })
 }
 
 fn call_variant_filter<T, R>(
@@ -415,7 +389,9 @@ mod tests {
         let filter_request_body = filter_endpoint.request_body
             .as_ref()
             .expect("filter request body is missing");
-        let filter_example = filter_request_body.example.as_ref().expect("filter request example is missing");
+        let filter_example = filter_request_body.example
+            .as_ref()
+            .expect("filter request example is missing");
         let parsed_filter_settings: FilterSettings = serde_json
             ::from_value(filter_example.clone())
             .expect("filter request example does not match FilterSettings");

@@ -236,16 +236,14 @@ impl PluginEndpointDescriptor {
     }
 
     pub fn request_body_description(mut self, description: impl Into<String>) -> Self {
-        self.request_body
-            .get_or_insert_with(PluginRequestBodyDescriptor::default)
-            .description = Some(description.into());
+        self.request_body.get_or_insert_with(PluginRequestBodyDescriptor::default).description =
+            Some(description.into());
         self
     }
 
     pub fn request_body_example(mut self, example: Value) -> Self {
-        self.request_body
-            .get_or_insert_with(PluginRequestBodyDescriptor::default)
-            .example = Some(example);
+        self.request_body.get_or_insert_with(PluginRequestBodyDescriptor::default).example =
+            Some(example);
         self
     }
 
@@ -816,7 +814,11 @@ fn validate_endpoint(
             });
         }
 
-        if request_body.description.as_ref().is_some_and(|description| description.trim().is_empty()) {
+        if
+            request_body.description
+                .as_ref()
+                .is_some_and(|description| description.trim().is_empty())
+        {
             return Err(PluginCatalogError::InvalidEndpointBodyContract {
                 plugin: plugin_name.to_owned(),
                 endpoint_id: endpoint.id.clone(),
@@ -833,7 +835,8 @@ fn validate_endpoint(
                 });
             }
 
-            let serialized_size = serde_json::to_vec(example)
+            let serialized_size = serde_json
+                ::to_vec(example)
                 .map(|value| value.len())
                 .unwrap_or(usize::MAX);
             if serialized_size > MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES {
@@ -1142,14 +1145,16 @@ mod tests {
             PluginEndpointDescriptor::post("upload", "/upload")
                 .json_body(JSON_BODY_LIMIT)
                 .request_body_description("Structured upload request")
-                .request_body_example(serde_json::json!({
+                .request_body_example(
+                    serde_json::json!({
                     "items": [
                         {
                             "id": "example-id",
                             "enabled": true
                         }
                     ]
-                }))
+                })
+                )
         );
 
         let catalog = PluginCatalog::from_manifests([plugin]).unwrap();
@@ -1163,8 +1168,9 @@ mod tests {
     fn rejects_request_body_example_without_body_contract() {
         let mut plugin = manifest("BadPlugin");
         plugin.endpoints.push(
-            PluginEndpointDescriptor::post("upload", "/upload")
-                .request_body_example(serde_json::json!({ "value": true }))
+            PluginEndpointDescriptor::post("upload", "/upload").request_body_example(
+                serde_json::json!({ "value": true })
+            )
         );
 
         let error = PluginCatalog::from_manifests([plugin]).unwrap_err();

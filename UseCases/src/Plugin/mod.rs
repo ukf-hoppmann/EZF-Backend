@@ -70,6 +70,7 @@ pub mod Factory {
         Protocol::Builder::Protocol,
     };
     use Common::Helper::Functions::getPluginRootDir;
+    use Entities::Interfaces::KindOfDataAccessType;
     use glob::PatternError;
     use std::{
         io::{ Error, ErrorKind },
@@ -78,7 +79,7 @@ pub mod Factory {
         sync::{ Mutex, OnceLock },
     };
 
-    pub(crate) type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
+    pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct PluginSessionNotificationFailure {
@@ -242,6 +243,41 @@ pub mod Factory {
         Ok(report.loaded_count())
     }
 
+    pub fn database_domain_setup(
+        path: Option<&str>,
+        protocol: &Protocol,
+        database: &mut String,
+        operation: &mut Option<Box<dyn IOperation>>,
+        callback: &BuildOperationHandling
+    ) {
+        if protocol.accesstype == KindOfDataAccessType::DATABASE {
+            let paramsRef = protocol.params.split_once('|');
+            if let Some(params) = paramsRef {
+                *database = params.0.into();
+
+                let plugin_dir = crate
+                    ::GetPluginDatabaseConfigPath(database)
+                    .to_string_lossy()
+                    .to_string();
+
+                let _ = crate::Plugin::Factory
+                    ::load_plugin_if_missing(database, &plugin_dir)
+                    .is_ok();
+
+                let _ = crate::Plugin::Factory::with_plugin_by_name(database, |plugin| {
+                    if plugin.isLoaded() {
+                        let mut protocol = protocol.clone();
+                        protocol.params = params.1.to_string();
+                        plugin.domainSetup(None, &protocol);
+                    }
+                });
+            }
+        } else {
+            let op = callback(path, protocol);
+            *operation = Some(op);
+        }
+    }
+
     pub fn load_plugin_if_missing(
         plugin_name: &str,
         plugin_path: &str
@@ -296,14 +332,6 @@ pub mod Factory {
         Some(results)
     }
 
-    /// Notifies all currently loaded plugins that a backend session has been
-    /// discarded.
-    ///
-    /// The callback is intentionally best-effort: one plugin failure does not
-    /// prevent other plugins from releasing their session-scoped state. The
-    /// caller receives a report and can log failures without rolling back
-    /// logout or expired-session removal. Callbacks are synchronous and must
-    /// remain local and fast.
     pub fn notify_session_closed(
         context: &PluginSessionContext
     ) -> PluginSessionNotificationReport {
@@ -322,9 +350,7 @@ pub mod Factory {
             let plugin_name = plugin.name();
             report.notified_plugins.push(plugin_name.clone());
 
-            let notification = catch_unwind(
-                AssertUnwindSafe(|| plugin.on_session_closed(context))
-            );
+            let notification = catch_unwind(AssertUnwindSafe(|| plugin.on_session_closed(context)));
 
             match notification {
                 Ok(Ok(())) => {}
@@ -349,13 +375,6 @@ pub mod Factory {
         report
     }
 
-    /// Executes a plugin on a request-scoped clone.
-    ///
-    /// This variant releases the plugin-manager mutex before protocol setup and
-    /// domain execution. It is intended for domain plugins such as
-    /// `VariantFilter` that delegate to another plugin while handling the same
-    /// request. Holding the manager mutex across `apply()` would otherwise
-    /// deadlock when the nested plugin is resolved.
     pub fn apply_plugin_request_scoped(
         user: &str,
         plugin_name: &str,

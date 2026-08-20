@@ -221,12 +221,12 @@ fn getInstance() -> &'static SingletonReader {
     })
 }
 
-pub fn ApplyPatientManager(
+pub fn apply_patient_manager(
     user: &str,
     database: &str,
     path: Option<&str>,
     protocol: &Protocol::Builder::Protocol,
-    callbackHandler: BuildOperationHandling
+    callback: BuildOperationHandling
 ) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
     let s = getInstance();
     let seq_manager = s.inner
@@ -235,7 +235,7 @@ pub fn ApplyPatientManager(
             Error::new(ErrorKind::Other, format!("patient manager mutex poisoned: {}", error))
         })?;
 
-    let mut domain = seq_manager.setup(database, path, protocol, callbackHandler);
+    let mut domain = seq_manager.setup(database, path, protocol, &callback);
     domain
         .apply(user)
         .map_err(|error| {

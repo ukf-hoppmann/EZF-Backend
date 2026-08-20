@@ -18,7 +18,13 @@
 /// selecting the index as a parent or the same patient twice is tolerated but semantically
 /// invalid) is out of scope here and belongs to the filter engine (`EZF-EFI-T-008`), which has
 /// access to the cache.
-use Entities::Data::SnvFilter::{ CustomFilter, CustomFilterDataType, CustomFilterOperator, CustomFilterValue, FilterSettings };
+use crate::Entities::SnvFilter::{
+    CustomFilter,
+    CustomFilterDataType,
+    CustomFilterOperator,
+    CustomFilterValue,
+    FilterSettings,
+};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -76,7 +82,10 @@ impl fmt::Display for FilterSettingsError {
                     "custom filter on '{column}' uses 'equals' and requires exactly one value, found {actual}"
                 ),
             Self::InRequiresAtLeastOneValue { column } =>
-                write!(formatter, "custom filter on '{column}' uses 'in' and requires at least one value"),
+                write!(
+                    formatter,
+                    "custom filter on '{column}' uses 'in' and requires at least one value"
+                ),
             Self::OrderedOperatorRequiresExactlyOneValue { column, actual } =>
                 write!(
                     formatter,
@@ -156,11 +165,12 @@ fn validate_custom_filter(
     if filter.data_type == CustomFilterDataType::Boolean {
         match filter.operator {
             CustomFilterOperator::Equals | CustomFilterOperator::In => {}
-            _ =>
+            _ => {
                 return Err(FilterSettingsError::BooleanOnlyAllowsEqualsOrIn {
                     column: filter.filter_column.clone(),
                     operator: filter.operator,
-                }),
+                });
+            }
         }
     }
 
@@ -185,7 +195,7 @@ fn validate_custom_filter(
                 });
             }
         }
-        CustomFilterOperator::GreaterThan
+        | CustomFilterOperator::GreaterThan
         | CustomFilterOperator::GreaterOrEqual
         | CustomFilterOperator::LessThan
         | CustomFilterOperator::LessOrEqual => {
@@ -253,7 +263,11 @@ fn numeric_value(value: &CustomFilterValue) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Entities::Data::SnvFilter::{ ComplexFilterParameter, ModeOfInheritance, SimpleFilterParameter };
+    use crate::Entities::SnvFilter::{
+        ComplexFilterParameter,
+        ModeOfInheritance,
+        SimpleFilterParameter,
+    };
     use uuid::Uuid;
 
     fn base_settings() -> FilterSettings {
