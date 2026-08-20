@@ -38,6 +38,8 @@
 /// - [`annotation_kind`]: Determines the kind of an annotation
 /// - [`interpret_annotation`]: Interprets annotation values
 pub mod annotation;
+pub mod derived;
+pub mod moi;
 pub(crate) mod raw_data;
 pub(crate) mod variant_map;
 

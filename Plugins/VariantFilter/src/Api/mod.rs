@@ -4,6 +4,7 @@ use Entities::{
     Data::{
         Error::ErrorData,
         Result::ResultData,
+        SnvFilter::{ FilterResultResponse, FilterSettings },
         SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse, SnvLoadResponse },
     },
     Interfaces::KindOfRepoType,
@@ -21,11 +22,23 @@ use UseCases::{
     },
     Protocol::VariantFilterFuncton,
 };
+use crate::{
+    Application::{
+        cache::{ SnvCacheError, SnvCacheStore, shared_snv_cache },
+        filter_engine::{ FilterEngineError, run_filter },
+        filtered_cache::{
+            FilteredResultCacheStore,
+            FilteredResultEntry,
+            settings_fingerprint,
+            shared_filtered_result_cache,
+        },
+    },
+    VariantFilter,
+};
 use serde::{ Deserialize, Serialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::VariantFilter;
 
 const TITLE: &'static str = "Variant filtering";
 
@@ -76,7 +89,18 @@ pub(crate) fn manifest() -> PluginManifest {
             .request_body_description(
                 "One or more unique patient UUIDs whose SNV data should be loaded into the current session cache"
             )
-            .request_body_example(load_snv_data_request_example())
+            .request_body_example(load_snv_data_request_example()),
+        post(
+            TITLE,
+            "filter-snv-data",
+            "/filterSnvData",
+            "Filters the SNV data cached for the current session",
+            None
+        )
+            .request_body_description(
+                "A typed FilterSettings payload (simple, complex, and custom filters) evaluated against the current session's SNV cache"
+            )
+            .request_body_example(filter_snv_data_request_example())
     ];
 
     manifest
@@ -89,6 +113,7 @@ pub(crate) fn handle(
     match request.endpoint_id.as_str() {
         "load-snv-data" => load_snv_data(plugin, &request),
         "get-snv-cache" => get_snv_cache(plugin, &request),
+        "filter-snv-data" => filter_snv_data(&request),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
 }
@@ -167,6 +192,125 @@ fn get_snv_cache(
                 )
             ),
     }
+}
+
+/// Filters the current session's cached SNV data. Unlike `load_snv_data`/`get_snv_cache`, this
+/// calls straight into `Application::filter_engine` instead of going through the internal
+/// Protocol/`IOperation` dispatch (`buildProtocol`/`domainSetup`/`getDomain().apply()`): that
+/// detour is an implementation choice of the two older endpoints, not a requirement of the
+/// dynamic REST contract (`handle_endpoint` only requires returning a `PluginEndpointResponse`),
+/// so this endpoint stays entirely inside the plugin crate with no `Entities`/`UseCases` enum
+/// additions.
+fn filter_snv_data(request: &PluginEndpointRequest) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let settings: FilterSettings = serde_json
+        ::from_slice(&request.body)
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_filter_settings",
+                "The filter settings are invalid",
+                error.to_string()
+            )
+        })?;
+
+    let cache_entry = shared_snv_cache()
+        .current(&request.principal.session_id)
+        .map_err(cache_error)?
+        .ok_or_else(|| {
+            PluginEndpointError::not_found(
+                "snv_cache_not_found",
+                "No SNV cache exists for the current session",
+                "Load SNV data before filtering it"
+            )
+        })?;
+
+    if cache_entry.user_id != request.principal.user_id {
+        return Err(
+            PluginEndpointError::internal(
+                "snv_cache_owner_mismatch",
+                "The SNV cache does not belong to the authenticated user",
+                "session owner mismatch"
+            )
+        );
+    }
+
+    let result = run_filter(&cache_entry.dataset, &settings).map_err(filter_engine_error)?;
+
+    let fingerprint = settings_fingerprint(&settings).unwrap_or_default();
+    shared_filtered_result_cache()
+        .publish(FilteredResultEntry {
+            session_key: request.principal.session_id.clone(),
+            user_id: request.principal.user_id.clone(),
+            raw_load_generation: cache_entry.generation,
+            settings_fingerprint: fingerprint,
+            raw_data: result.raw_data.clone(),
+            kept_variant_count: result.kept_variant_count,
+            created_at: crate::Application::filtered_cache::now(),
+        })
+        .map_err(|error| {
+            PluginEndpointError::internal(
+                "variant_filter_result_cache_failed",
+                "The filtered result could not be cached",
+                error.to_string()
+            )
+        })?;
+
+    let response = FilterResultResponse {
+        kept_variant_count: result.kept_variant_count,
+        raw_data: serde_json
+            ::to_value(&result.raw_data)
+            .map_err(|error| {
+                PluginEndpointError::internal(
+                    "variant_filter_response_serialization_failed",
+                    "The filtered result could not be serialized",
+                    error.to_string()
+                )
+            })?,
+    };
+
+    PluginEndpointResponse::json(200, &response)
+}
+
+fn cache_error(error: SnvCacheError) -> PluginEndpointError {
+    PluginEndpointError::internal(
+        "variant_filter_cache_failed",
+        "The SNV cache could not be read",
+        error.to_string()
+    )
+}
+
+fn filter_engine_error(error: FilterEngineError) -> PluginEndpointError {
+    PluginEndpointError::bad_request(
+        "invalid_filter_request",
+        "The filter request could not be evaluated",
+        error.to_string()
+    )
+}
+
+fn filter_snv_data_request_example() -> Value {
+    json!({
+        "index_uuid": "00000000-0000-0000-0000-000000000001",
+        "simple_filter_parameter": {
+            "is_cnv_change_filter": false,
+            "is_panel_filter": true,
+            "panel_gene_set": ["BRCA1", "BRCA2"],
+            "is_lookup_filter": false,
+            "lookup_gene_set": [],
+            "is_read_depth_filter": true,
+            "min_read_depth": 20,
+            "is_gnomad_filter": false,
+            "is_impact_filter": true,
+            "impact_set": ["HIGH", "MED"]
+        },
+        "complex_filter_parameter": {
+            "mode_of_inheritance": "DOM",
+            "check_for_denovo": true,
+            "paternal_disease_known": false,
+            "maternal_disease_known": false,
+            "stringent": false,
+            "include_cnvs": false
+        },
+        "custom_filters": []
+    })
 }
 
 fn call_variant_filter<T, R>(
@@ -257,12 +401,25 @@ mod tests {
         let manifest = manifest();
 
         assert_eq!(manifest.functions, vec!["LoadSnvData".to_owned(), "GetSnvCache".to_owned()]);
-        assert_eq!(manifest.endpoints.len(), 2);
+        assert_eq!(manifest.endpoints.len(), 3);
         let load_endpoint = manifest.endpoints
             .iter()
             .find(|endpoint| endpoint.path == "/loadSnvData")
             .expect("load endpoint is missing");
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/getSnvCache"));
+
+        let filter_endpoint = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/filterSnvData")
+            .expect("filter endpoint is missing");
+        let filter_request_body = filter_endpoint.request_body
+            .as_ref()
+            .expect("filter request body is missing");
+        let filter_example = filter_request_body.example.as_ref().expect("filter request example is missing");
+        let parsed_filter_settings: FilterSettings = serde_json
+            ::from_value(filter_example.clone())
+            .expect("filter request example does not match FilterSettings");
+        assert_eq!(parsed_filter_settings.custom_filters.len(), 0);
 
         let request_body = load_endpoint.request_body.as_ref().expect("request body is missing");
         let example = request_body.example.as_ref().expect("request example is missing");
