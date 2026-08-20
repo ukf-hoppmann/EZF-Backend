@@ -159,7 +159,7 @@ flowchart LR
 | `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, and errors                            |
 | `Common`                                                           | logging, HTTP helpers, paths, database abstractions, and ODBC/MSSQL/MySQL support                                          |
 | [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README.md)       | owns the dynamic process, form, field-extension, view, and process-persistence endpoints                                   |
-| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md)         | owns `/loadSnvData` and `/getSnvCache` plus the session-scoped SNV cache                                                   |
+| [`Plugins/VariantFilter`](Plugins/VariantFilter/README.md)         | owns `/loadSnvData`, `/getSnvCache`, and `/filterSnvData` plus the session-scoped SNV and filtered-result caches             |
 | [`Plugins/Panels`](Plugins/Panels/README.md)                       | domain plugin with a manifest but currently no public REST endpoint                                                        |
 | [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README.md) | Microsoft SQL Server data-source plugin used by domain plugins                                                             |
 | [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README.md) | MySQL patient-identifier data-source plugin; no public REST endpoint                                                       |
@@ -860,6 +860,7 @@ curl --get "$BASE_URL/getFormById" \
 | `POST` | `/persistProcessForm`          | dynamic `ProcessTracker` | `WrapupProcess`                                       |
 | `POST` | `/persistRecursiveProcessForm` | dynamic `ProcessTracker` | `WrapupRecursiveProcess`                              |
 | `POST` | `/loadSnvData`                 | dynamic `VariantFilter`  | `{ "patient_ids": ["<UUID>", "..."] }`; maximum 2 MiB |
+| `POST` | `/filterSnvData`               | dynamic `VariantFilter`  | typed `FilterSettings`; complete filtered SNV subset returned |
 
 Minimal process-form wrapper:
 
@@ -1028,7 +1029,7 @@ The complete contract, startup sequence, endpoint-creation workflow, OpenAPI int
 | Plugin           | Type        | Current API role                                                                                        | Documentation                                                                                     |
 | ---------------- | ----------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `ProcessTracker` | domain/API  | exports process, form, field-extension, view, and process-persistence endpoints plus function ownership | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md)       |
-| `VariantFilter`  | domain/API  | exports `/loadSnvData` and `/getSnvCache`; uses an opaque session-derived cache key                     | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md)         |
+| `VariantFilter`  | domain/API  | exports `/loadSnvData`, `/getSnvCache`, and `/filterSnvData`; uses opaque session-derived cache keys  | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md)         |
 | `Panels`         | domain      | exports a version-5 manifest but currently no public REST endpoint                                      | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
 | `MolgenDB`       | data source | Microsoft SQL Server implementation used internally by domain plugins                                   | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
 | `Onkostar`       | data source | MySQL patient-identifier source; no public REST endpoint                                                | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |

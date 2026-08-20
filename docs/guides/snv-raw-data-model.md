@@ -104,8 +104,9 @@ annotation. It derives `DOM`, `REC`, and `COMP_HET` from zygosity and the
 selected family constellation. A separate, prepared Gene-MOI checker currently
 returns `not_known` for every gene until a validated source is available.
 Non-stringent filtering keeps `not_known` candidates, while Stringent removes
-them. The planned filter contract, including the later replacement of the
-placeholder checker, is documented in `docs/guides/variant-filter-contract.md`.
+them. The implemented first-release filter contract, including the later
+replacement of the placeholder checker, is documented in
+`docs/guides/variant-filter-contract.md`.
 
 ## Derived variant map
 
