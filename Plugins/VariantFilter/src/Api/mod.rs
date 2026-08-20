@@ -80,17 +80,6 @@ pub(crate) fn manifest() -> PluginManifest {
         ),
         post(
             TITLE,
-            "load-snv-data",
-            "/loadSnvData",
-            "Loads SNV data into the session-related plugin cache",
-            None
-        )
-            .request_body_description(
-                "One or more unique patient UUIDs whose SNV data should be loaded into the current session cache"
-            )
-            .request_body_example(load_snv_data_request_example()),
-        post(
-            TITLE,
             "filter-snv-data",
             "/filterSnvData",
             "Filters the SNV data cached for the current session",
@@ -99,7 +88,18 @@ pub(crate) fn manifest() -> PluginManifest {
             .request_body_description(
                 "A typed FilterSettings payload (simple, complex, and custom filters) evaluated against the current session's SNV cache"
             )
-            .request_body_example(filter_snv_data_request_example())
+            .request_body_example(filter_snv_data_request_example()),
+        post(
+            TITLE,
+            "load-snv-data",
+            "/loadSnvData",
+            "Loads SNV data into the session-related plugin cache",
+            None
+        )
+            .request_body_description(
+                "One or more unique patient UUIDs whose SNV data should be loaded into the current session cache"
+            )
+            .request_body_example(load_snv_data_request_example())
     ];
 
     manifest
