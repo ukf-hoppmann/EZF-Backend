@@ -29,6 +29,7 @@
 mod Api;
 mod Operations;
 mod Functions;
+mod Entities;
 pub mod Domain;
 pub mod Application;
 

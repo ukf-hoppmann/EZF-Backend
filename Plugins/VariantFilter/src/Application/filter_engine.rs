@@ -22,20 +22,17 @@ use crate::{
     Application::filter_settings::{ FilterSettingsError, validate_filter_settings },
     Domain::{
         annotation::{ AnnotationValuesByName, TypedAnnotationValue, Zygosity },
-        derived::{ ImpactSeverity as DomainImpactSeverity, resolve_impact_severity, resolve_read_depth },
-        moi::{
-            self,
-            FamilyEvidence,
-            MoiOptions,
-            SnvKey,
-            ZygosityCall,
-            classify_presence,
+        derived::{
+            ImpactSeverity as DomainImpactSeverity,
+            resolve_impact_severity,
+            resolve_read_depth,
         },
+        moi::{ self, FamilyEvidence, MoiOptions, SnvKey, ZygosityCall, classify_presence },
         raw_data::{ SimpleVariantRecord, SnvRawData },
         variant_map::{ SnvDataset, VariantMap },
     },
 };
-use Entities::Data::SnvFilter::{
+use crate::Entities::SnvFilter::{
     ComplexFilterParameter,
     CustomFilter,
     CustomFilterDataType,
@@ -71,7 +68,9 @@ impl std::fmt::Display for FilterEngineError {
                     "the gnomAD filter is active, but no supported frequency column is loaded yet"
                 ),
             Self::CnvFilterUnavailable =>
-                formatter.write_str("a CNV filter setting is active, but no CNV data is loaded yet"),
+                formatter.write_str(
+                    "a CNV filter setting is active, but no CNV data is loaded yet"
+                ),
             Self::UnknownIndexPatient =>
                 formatter.write_str("the index patient is not part of the loaded SNV cache"),
             Self::UnknownParentPatient { role } =>
@@ -98,7 +97,10 @@ pub fn run_filter(
     if settings.simple_filter_parameter.is_gnomad_filter {
         return Err(FilterEngineError::GnomadFilterUnavailable);
     }
-    if settings.simple_filter_parameter.is_cnv_change_filter || settings.complex_filter_parameter.include_cnvs {
+    if
+        settings.simple_filter_parameter.is_cnv_change_filter ||
+        settings.complex_filter_parameter.include_cnvs
+    {
         return Err(FilterEngineError::CnvFilterUnavailable);
     }
 
@@ -109,19 +111,22 @@ pub fn run_filter(
         return Err(FilterEngineError::UnknownIndexPatient);
     }
     if
-        let Some(paternal) = settings.complex_filter_parameter.paternal_uuid
-        && !dataset.raw_data.patients.contains_key(&paternal)
+        let Some(paternal) = settings.complex_filter_parameter.paternal_uuid &&
+        !dataset.raw_data.patients.contains_key(&paternal)
     {
         return Err(FilterEngineError::UnknownParentPatient { role: "paternal" });
     }
     if
-        let Some(maternal) = settings.complex_filter_parameter.maternal_uuid
-        && !dataset.raw_data.patients.contains_key(&maternal)
+        let Some(maternal) = settings.complex_filter_parameter.maternal_uuid &&
+        !dataset.raw_data.patients.contains_key(&maternal)
     {
         return Err(FilterEngineError::UnknownParentPatient { role: "maternal" });
     }
 
-    let simple_variant_by_variant_id: HashMap<Uuid, &SimpleVariantRecord> = dataset.raw_data.simple_variants
+    let simple_variant_by_variant_id: HashMap<
+        Uuid,
+        &SimpleVariantRecord
+    > = dataset.raw_data.simple_variants
         .values()
         .map(|simple_variant| (simple_variant.variant_id, simple_variant))
         .collect();
@@ -162,7 +167,10 @@ pub fn run_filter(
 }
 
 fn known_custom_filter_columns(raw: &SnvRawData) -> BTreeSet<String> {
-    raw.annotations.values().map(|annotation| annotation.annotation_name.clone()).collect()
+    raw.annotations
+        .values()
+        .map(|annotation| annotation.annotation_name.clone())
+        .collect()
 }
 
 /// One index variant surviving simple+custom reduction, ready for MOI evaluation.
@@ -183,7 +191,9 @@ fn reduce_index_variants(
 ) -> Vec<ReducedVariant> {
     let mut reduced = Vec::new();
     for (&variant_id, patients) in &dataset.variant_map.by_variant {
-        let Some(occurrence_id) = patients.get(index_uuid).and_then(|occurrences| occurrences.first()) else {
+        let Some(occurrence_id) = patients
+            .get(index_uuid)
+            .and_then(|occurrences| occurrences.first()) else {
             continue;
         };
         let Some(&simple_variant) = simple_variant_by_variant_id.get(&variant_id) else {
@@ -219,7 +229,10 @@ fn passes_simple_filters(
     annotations: &AnnotationValuesByName,
     params: &SimpleFilterParameter
 ) -> bool {
-    if params.is_panel_filter && !gene_lists_intersect(&extract_genes(annotations), &params.panel_gene_set) {
+    if
+        params.is_panel_filter &&
+        !gene_lists_intersect(&extract_genes(annotations), &params.panel_gene_set)
+    {
         return false;
     }
     if
@@ -276,9 +289,11 @@ fn extract_genes(annotations: &AnnotationValuesByName) -> Vec<String> {
         .map(|values| {
             values
                 .iter()
-                .filter_map(|value| match &value.interpreted_value {
-                    Some(TypedAnnotationValue::String(gene)) => Some(gene.clone()),
-                    _ => None,
+                .filter_map(|value| {
+                    match &value.interpreted_value {
+                        Some(TypedAnnotationValue::String(gene)) => Some(gene.clone()),
+                        _ => None,
+                    }
                 })
                 .collect()
         })
@@ -289,9 +304,11 @@ fn extract_zygosity(annotations: &AnnotationValuesByName) -> Option<Zygosity> {
     annotations
         .get("zygosity")?
         .first()
-        .and_then(|value| match value.interpreted_value {
-            Some(TypedAnnotationValue::Zygosity(zygosity)) => Some(zygosity),
-            _ => None,
+        .and_then(|value| {
+            match value.interpreted_value {
+                Some(TypedAnnotationValue::Zygosity(zygosity)) => Some(zygosity),
+                _ => None,
+            }
         })
 }
 
@@ -299,9 +316,11 @@ fn annotation_integer(annotations: &AnnotationValuesByName, name: &str) -> Optio
     annotations
         .get(name)?
         .first()
-        .and_then(|value| match value.interpreted_value {
-            Some(TypedAnnotationValue::Integer(number)) => Some(number),
-            _ => None,
+        .and_then(|value| {
+            match value.interpreted_value {
+                Some(TypedAnnotationValue::Integer(number)) => Some(number),
+                _ => None,
+            }
         })
 }
 
@@ -310,9 +329,11 @@ fn sequence_ontology_terms(annotations: &AnnotationValuesByName) -> impl Iterato
         .get("sequence_ontology")
         .into_iter()
         .flatten()
-        .filter_map(|value| match &value.interpreted_value {
-            Some(TypedAnnotationValue::String(term)) => Some(term.as_str()),
-            _ => None,
+        .filter_map(|value| {
+            match &value.interpreted_value {
+                Some(TypedAnnotationValue::String(term)) => Some(term.as_str()),
+                _ => None,
+            }
         })
 }
 
@@ -391,7 +412,9 @@ fn custom_filter_matches_raw_value(raw_value: &str, filter: &CustomFilter) -> bo
                 CustomFilterOperator::In =>
                     filter.values
                         .iter()
-                        .any(|value| as_str(value).is_some_and(|value| value.eq_ignore_ascii_case(trimmed))),
+                        .any(|value|
+                            as_str(value).is_some_and(|value| value.eq_ignore_ascii_case(trimmed))
+                        ),
                 // Already rejected by `validate_filter_settings` for non-numeric data types.
                 _ => false,
             }
@@ -493,7 +516,11 @@ fn parse_bool(value: &str) -> Option<bool> {
 /// candidate's genes must have known gene-MOI evidence (`moi::gene_moi_status` != `NotKnown`);
 /// a candidate with no gene annotation at all is rejected under `stringent` (nothing is known
 /// about a gene that cannot even be named).
-fn passes_gene_moi_gate(genes: &[String], outcome: Option<moi::MoiOutcome>, stringent: bool) -> bool {
+fn passes_gene_moi_gate(
+    genes: &[String],
+    outcome: Option<moi::MoiOutcome>,
+    stringent: bool
+) -> bool {
     if outcome.is_none() {
         return false;
     }
@@ -534,7 +561,9 @@ fn parent_zygosity_call(
     parent_id: Uuid,
     key: &SnvKey
 ) -> ZygosityCall {
-    let Some(&occurrence_id) = patient_snv_index.get(&parent_id).and_then(|index| index.get(key)) else {
+    let Some(&occurrence_id) = patient_snv_index
+        .get(&parent_id)
+        .and_then(|index| index.get(key)) else {
         return ZygosityCall::Wt;
     };
     match annotations_by_occurrence.get(&occurrence_id).and_then(extract_zygosity) {
@@ -669,19 +698,25 @@ fn evaluate_complex_filter(
                                         &b.key
                                     ),
                                 );
-                                moi
-                                    ::comp_het_trio_outcome(component_a, component_b, options)
-                                    .filter(|_|
-                                        moi::comp_het_disease_known_satisfied(
-                                            component_a,
-                                            component_b,
-                                            options
-                                        )
+                                moi::comp_het_trio_outcome(
+                                    component_a,
+                                    component_b,
+                                    options
+                                ).filter(|_|
+                                    moi::comp_het_disease_known_satisfied(
+                                        component_a,
+                                        component_b,
+                                        options
                                     )
+                                )
                             }
                         };
 
-                        if moi::apply_gene_moi_gate(outcome, gene, complex_params.stringent).is_some() {
+                        if
+                            moi
+                                ::apply_gene_moi_gate(outcome, gene, complex_params.stringent)
+                                .is_some()
+                        {
                             kept.insert(a.occurrence_id);
                             kept.insert(b.occurrence_id);
                         }
@@ -713,7 +748,9 @@ fn trim_to_occurrences(raw: &SnvRawData, kept_occurrence_ids: &BTreeSet<Uuid>) -
                 .values()
                 .find(|simple_variant| simple_variant.variant_id == occurrence.variant_id)
         {
-            result.simple_variants.entry(simple_variant.id).or_insert_with(|| simple_variant.clone());
+            result.simple_variants
+                .entry(simple_variant.id)
+                .or_insert_with(|| simple_variant.clone());
         }
         if let Some(analysis) = raw.analyses.get(&occurrence.analysis_id) {
             result.analyses.entry(occurrence.analysis_id).or_insert_with(|| analysis.clone());
@@ -856,7 +893,13 @@ mod tests {
             (patient_id, analysis_id)
         }
 
-        fn add_variant(&mut self, chromosome: Chromosome, position: i64, reference: &str, alt: &str) -> Uuid {
+        fn add_variant(
+            &mut self,
+            chromosome: Chromosome,
+            position: i64,
+            reference: &str,
+            alt: &str
+        ) -> Uuid {
             let variant_id = self.next();
             self.raw.variants.insert(variant_id, VariantRecord {
                 id: variant_id,
@@ -893,15 +936,18 @@ mod tests {
         ) -> Uuid {
             let occurrence_id = self.next();
             let tool_id = self.next();
-            self.raw.analysis_specific_variants.insert(occurrence_id, AnalysisSpecificVariantRecord {
-                id: occurrence_id,
-                variant_id,
-                tool_id,
-                analysis_id,
-                changed_at: timestamp(),
-                created_at: timestamp(),
-                created_by: occurrence_id,
-            });
+            self.raw.analysis_specific_variants.insert(
+                occurrence_id,
+                AnalysisSpecificVariantRecord {
+                    id: occurrence_id,
+                    variant_id,
+                    tool_id,
+                    analysis_id,
+                    changed_at: timestamp(),
+                    created_at: timestamp(),
+                    created_by: occurrence_id,
+                }
+            );
             self.add_annotation(occurrence_id, "zygosity", zygosity);
             for (name, value) in extra_annotations {
                 self.add_annotation(occurrence_id, name, value);
@@ -919,7 +965,10 @@ mod tests {
                 created_at: timestamp(),
                 created_by: annotation_id,
             });
-            let key = AnnotationMapKey { annotation_id, analysis_specific_variant_id: occurrence_id };
+            let key = AnnotationMapKey {
+                annotation_id,
+                analysis_specific_variant_id: occurrence_id,
+            };
             self.raw.annotation_maps.insert(key, AnnotationMapRecord {
                 annotation_id,
                 analysis_specific_variant_id: occurrence_id,
@@ -968,9 +1017,12 @@ mod tests {
         let mut builder = FixtureBuilder::default();
         let (index_id, index_analysis) = builder.add_patient_with_analysis();
         let variant_id = builder.add_variant(Chromosome::Seven, 100, "A", "G");
-        let occurrence_id = builder.add_occurrence(variant_id, index_analysis, "het", &[
-            ("hugo_symbol", "BRCA1"),
-        ]);
+        let occurrence_id = builder.add_occurrence(
+            variant_id,
+            index_analysis,
+            "het",
+            &[("hugo_symbol", "BRCA1")]
+        );
         let dataset = builder.build();
 
         let mut settings = minimal_settings(index_id);
@@ -1114,12 +1166,18 @@ mod tests {
         let (index_id, index_analysis) = builder.add_patient_with_analysis();
         let variant_a = builder.add_variant(Chromosome::Seven, 100, "A", "G");
         let variant_b = builder.add_variant(Chromosome::Seven, 200, "C", "T");
-        let occurrence_a = builder.add_occurrence(variant_a, index_analysis, "het", &[
-            ("hugo_symbol", "BRCA1"),
-        ]);
-        let occurrence_b = builder.add_occurrence(variant_b, index_analysis, "het", &[
-            ("hugo_symbol", "BRCA1"),
-        ]);
+        let occurrence_a = builder.add_occurrence(
+            variant_a,
+            index_analysis,
+            "het",
+            &[("hugo_symbol", "BRCA1")]
+        );
+        let occurrence_b = builder.add_occurrence(
+            variant_b,
+            index_analysis,
+            "het",
+            &[("hugo_symbol", "BRCA1")]
+        );
         let dataset = builder.build();
 
         let mut settings = minimal_settings(index_id);
@@ -1180,7 +1238,10 @@ mod tests {
 
         let mut settings = minimal_settings(index_id);
         settings.simple_filter_parameter.is_gnomad_filter = true;
-        assert_eq!(run_filter(&dataset, &settings), Err(FilterEngineError::GnomadFilterUnavailable));
+        assert_eq!(
+            run_filter(&dataset, &settings),
+            Err(FilterEngineError::GnomadFilterUnavailable)
+        );
     }
 
     #[test]
