@@ -1260,4 +1260,76 @@ mod tests {
         let result = run_filter(&dataset, &settings).expect("filter should succeed");
         assert_eq!(result.kept_variant_count, 1);
     }
+
+    #[test]
+    fn impact_filter_keeps_a_variant_matching_the_selected_severity() {
+        let mut builder = FixtureBuilder::default();
+        let (index_id, index_analysis) = builder.add_patient_with_analysis();
+        let variant_id = builder.add_variant(Chromosome::Seven, 100, "A", "G");
+        builder.add_occurrence(variant_id, index_analysis, "het", &[
+            ("sequence_ontology", "stop_gained"),
+        ]);
+        let dataset = builder.build();
+
+        let mut settings = minimal_settings(index_id);
+        settings.simple_filter_parameter.is_impact_filter = true;
+        settings.simple_filter_parameter.impact_set = vec![ImpactSeverity::High];
+
+        let result = run_filter(&dataset, &settings).expect("filter should succeed");
+        assert_eq!(result.kept_variant_count, 1);
+    }
+
+    #[test]
+    fn impact_filter_uses_the_highest_of_several_consequences() {
+        let mut builder = FixtureBuilder::default();
+        let (index_id, index_analysis) = builder.add_patient_with_analysis();
+        let variant_id = builder.add_variant(Chromosome::Seven, 100, "A", "G");
+        let occurrence_id = builder.add_occurrence(variant_id, index_analysis, "het", &[]);
+        // Two consequences on the same occurrence: synonymous (LOW) and missense (MED).
+        builder.add_annotation(occurrence_id, "sequence_ontology", "synonymous_variant");
+        builder.add_annotation(occurrence_id, "sequence_ontology", "missense_variant");
+        let dataset = builder.build();
+
+        let mut settings = minimal_settings(index_id);
+        settings.simple_filter_parameter.is_impact_filter = true;
+        settings.simple_filter_parameter.impact_set = vec![ImpactSeverity::Med];
+
+        let result = run_filter(&dataset, &settings).expect("filter should succeed");
+        assert_eq!(result.kept_variant_count, 1);
+    }
+
+    #[test]
+    fn impact_filter_excludes_a_variant_with_a_different_severity() {
+        let mut builder = FixtureBuilder::default();
+        let (index_id, index_analysis) = builder.add_patient_with_analysis();
+        let variant_id = builder.add_variant(Chromosome::Seven, 100, "A", "G");
+        builder.add_occurrence(variant_id, index_analysis, "het", &[
+            ("sequence_ontology", "synonymous_variant"),
+        ]);
+        let dataset = builder.build();
+
+        let mut settings = minimal_settings(index_id);
+        settings.simple_filter_parameter.is_impact_filter = true;
+        settings.simple_filter_parameter.impact_set = vec![ImpactSeverity::High];
+
+        let result = run_filter(&dataset, &settings).expect("filter should succeed");
+        assert_eq!(result.kept_variant_count, 0);
+    }
+
+    #[test]
+    fn impact_filter_excludes_a_variant_with_no_recognizable_consequence() {
+        let mut builder = FixtureBuilder::default();
+        let (index_id, index_analysis) = builder.add_patient_with_analysis();
+        let variant_id = builder.add_variant(Chromosome::Seven, 100, "A", "G");
+        // No sequence_ontology annotation at all.
+        builder.add_occurrence(variant_id, index_analysis, "het", &[]);
+        let dataset = builder.build();
+
+        let mut settings = minimal_settings(index_id);
+        settings.simple_filter_parameter.is_impact_filter = true;
+        settings.simple_filter_parameter.impact_set = vec![ImpactSeverity::High];
+
+        let result = run_filter(&dataset, &settings).expect("filter should succeed");
+        assert_eq!(result.kept_variant_count, 0);
+    }
 }
