@@ -4,7 +4,7 @@
 
 `EZF-Backend` ist ein modulares Rust-Backend für Patienten-, Prozess-, Formular- und View-Daten. Es kombiniert eine Rocket-REST-API, OIDC-Login über Keycloak, eine optionale Identitätsableitung aus einem von Keycloak vermittelten LDAP-/ADFS-Boundary-Token, serverseitige Sessions, Keycloak-UMA-Autorisierung, administrative Import-/Export-Kommandos sowie dynamisch geladene Domain- und Datenbank-Plugins.
 
-Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Version **3.1.0** und Rust-Edition **2024**.
+Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Version **3.2.1** und Rust-Edition **2024**.
 
 > [!CAUTION]
 > **Das hochgeladene Archiv darf nicht unverändert deployed werden.** Es enthält umgebungsspezifische Konfigurationen, eine erzeugte Rocket-Secret-Datei, Datenbankkonfigurationen, Hilfsdateien für Registry-Zugriffe, Logdateien und Git-Metadaten. Alle Zugangsdaten, die jemals im Archiv oder in dessen Historie gespeichert waren, müssen als offengelegt behandelt werden: widerrufen beziehungsweise rotieren, aus Repository und Image-Build-Kontext entfernen und über einen geschützten Laufzeit-Secret-Mechanismus bereitstellen.
@@ -52,7 +52,7 @@ Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Vers
 
 | Eigenschaft                          | Aktueller Wert                    |
 | ------------------------------------ | --------------------------------- |
-| Workspace-Version                    | `3.1.0`                           |
+| Workspace-Version                    | `3.2.1`                           |
 | Rust-Edition                         | `2024`                            |
 | Ausführbares Crate                   | `BackendSrv`                      |
 | HTTP-Framework                       | Rocket `0.5.1`                    |

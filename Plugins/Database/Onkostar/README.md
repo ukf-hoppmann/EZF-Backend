@@ -9,7 +9,7 @@
 | Property                                    | Value                                      |
 | ------------------------------------------- | ------------------------------------------ |
 | Cargo package                               | `Onkostar`                                 |
-| Package version                             | `3.0.16`                                   |
+| Package version                             | `0.1.0`                                    |
 | Plugin kind                                 | database/data-source plugin                |
 | Library type                                | Rust `cdylib`                              |
 | Runtime name                                | `OnkoStar` as produced by `KindOfDatabase` |

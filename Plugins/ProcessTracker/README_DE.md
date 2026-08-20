@@ -9,7 +9,7 @@
 | Eigenschaft                             | Wert                                                                                            |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Cargo-Paket                             | `ProcessTracker`                                                                                |
-| Paketversion                            | `3.0.16`                                                                                        |
+| Paketversion                            | `1.0.2`                                                                                         |
 | Plugin-Art                              | Domain-/Orchestrierungs-Plugin                                                                  |
 | Bibliothekstyp                          | Rust-`cdylib`                                                                                   |
 | Laufzeitname                            | `ProcessTracker`                                                                                |

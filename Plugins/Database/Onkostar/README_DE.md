@@ -9,7 +9,7 @@
 | Eigenschaft                                      | Wert                              |
 | ------------------------------------------------ | --------------------------------- |
 | Cargo-Paket                                      | `Onkostar`                        |
-| Paketversion                                     | `3.0.16`                          |
+| Paketversion                                     | `0.1.0`                           |
 | Plugin-Art                                       | Datenbank-/Data-Source-Plugin     |
 | Bibliothekstyp                                   | Rust-`cdylib`                     |
 | Laufzeitname                                     | `OnkoStar` gemäß `KindOfDatabase` |
