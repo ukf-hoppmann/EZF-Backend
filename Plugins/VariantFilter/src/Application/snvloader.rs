@@ -21,13 +21,11 @@
 /// - `WeldsError::MigrationError` if patient IDs contain duplicates or JSON serialization fails
 /// - `WeldsError::InsertFailed` if no payload is returned from the database query
 /// - `WeldsError::MigrationError` if payload normalization encounters invalid data format
-use Common::Database::MsSqlWorker::fetchDataAsync;
-use Entities::Data::SnvLoad::{ AnalysisSelection, SnvLoadReadResult };
 use serde_json::{ Map, Value };
-use std::{ collections::{ HashMap, HashSet }, error::Error, fmt };
+use std::{ collections::{ HashMap, HashSet }, fmt };
 use uuid::Uuid;
-use welds::{ Client, WeldsError };
-use crate::InternalData::Scheme::GeneticModels::SnvLoadJsonRowResultData;
+
+use crate::Entities::SnvLoad::{ AnalysisSelection, SnvLoadReadResult };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnvLoadReadError {
@@ -48,8 +46,6 @@ impl fmt::Display for SnvLoadReadError {
         }
     }
 }
-
-impl Error for SnvLoadReadError {}
 
 fn ensure_unique_patient_ids(patient_ids: &[Uuid]) -> Result<(), SnvLoadReadError> {
     let mut seen = HashSet::new();
@@ -241,29 +237,4 @@ pub fn normalize_snv_payload(payload: &str) -> Result<SnvLoadReadResult, SnvLoad
         raw_data: Some(Value::Object(normalized)),
         selections,
     })
-}
-
-pub(crate) async fn read_snv_payload(
-    sql_expression: &str,
-    patient_ids: &[Uuid],
-    connector: &dyn Client
-) -> Result<SnvLoadReadResult, WeldsError> {
-    ensure_unique_patient_ids(patient_ids).map_err(|error|
-        WeldsError::MigrationError(error.to_string())
-    )?;
-    let encoded = serde_json
-        ::to_string(patient_ids)
-        .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
-
-    let rows = fetchDataAsync::<SnvLoadJsonRowResultData>(
-        sql_expression,
-        &[&encoded],
-        connector
-    ).await?;
-
-    let payload = rows
-        .first()
-        .map(|row| row.payload.as_str())
-        .ok_or(WeldsError::InsertFailed("Paylaod not detected".into()))?;
-    normalize_snv_payload(payload).map_err(|error| WeldsError::MigrationError(error.to_string()))
 }

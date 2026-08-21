@@ -36,11 +36,9 @@ use crate::{
     Application::cache::{ SnvCacheError, SnvCacheStore },
     Domain::{ SnvDataset, SnvRawData },
 };
-pub use Entities::Data::SnvLoad::{
-    AnalysisSelection,
+use crate::Entities::SnvLoad::{
     LoadSnvDataRequest,
     SnvLoadCommand,
-    SnvLoadReadResult,
     SnvLoadResponse,
     SnvLoadStatus,
     SnvLoadTicket,
@@ -52,7 +50,7 @@ use std::{ collections::{ BTreeSet, HashSet }, time::Instant };
 use uuid::Uuid;
 
 pub trait SnvLoadSource: Send + Sync {
-    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<SnvLoadReadResult, String>;
+    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<String, String>;
 }
 
 #[derive(Debug)]
@@ -120,14 +118,14 @@ fn validate_request(
     Ok(())
 }
 
-fn elapsed_millis(started: Instant) -> u64 {
+pub(crate) fn elapsed_millis(started: Instant) -> u64 {
     started
         .elapsed()
         .as_millis()
         .min(u64::MAX as u128) as u64
 }
 
-fn abort_with_error(
+pub(crate) fn abort_with_error(
     cache: &dyn SnvCacheStore,
     ticket: &SnvLoadTicket,
     error: SnvLoadError
@@ -144,53 +142,19 @@ fn abort_with_error(
 
 pub fn load_snvs_with(
     source: &dyn SnvLoadSource,
-    cache: &dyn SnvCacheStore,
     request: &LoadSnvDataRequest,
     authenticated_user: &str
-) -> Result<SnvLoadResponse, SnvLoadError> {
+) -> Result<String, SnvLoadError> {
     validate_request(request, authenticated_user)?;
-    let started = Instant::now();
-    let ticket = cache
-        .begin_load(&request.session_key, &request.user_id, request.patient_ids.clone())
-        .map_err(SnvLoadError::Cache)?;
 
     let read_result = match source.load(authenticated_user, &request.patient_ids) {
         Ok(result) => result,
         Err(source) => {
-            return Err(abort_with_error(cache, &ticket, SnvLoadError::Source(source)));
+            return Err(SnvLoadError::Source(source));
         }
     };
 
-    let command = SnvLoadCommand {
-        ticket,
-        raw_data: read_result.raw_data,
-        selections: read_result.selections,
-    };
-
-    if command.selections.iter().any(|selection| selection.analysis_id.is_none()) {
-        cache.abort_load(&command.ticket).map_err(SnvLoadError::Cache)?;
-        let mut response = build_not_loaded_response(&command);
-        response.duration_ms = elapsed_millis(started);
-        return Ok(response);
-    }
-
-    let selected_patients: Vec<_> = command.selections
-        .iter()
-        .map(|selection| selection.patient_id)
-        .collect();
-    if selected_patients != command.ticket.patient_ids {
-        return Err(abort_with_error(cache, &command.ticket, SnvLoadError::SelectionMismatch));
-    }
-
-    let ticket = command.ticket.clone();
-    let mut response = match publish_loaded(cache, command) {
-        Ok(response) => response,
-        Err(error) => {
-            return Err(abort_with_error(cache, &ticket, error));
-        }
-    };
-    response.duration_ms = elapsed_millis(started);
-    Ok(response)
+    Ok(read_result)
 }
 
 pub fn selection_warnings(command: &SnvLoadCommand) -> Vec<SnvLoadWarning> {

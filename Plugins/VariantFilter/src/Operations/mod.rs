@@ -36,7 +36,7 @@ use UseCases::{
 };
 use serde::Serialize;
 
-struct VariantFilterResponse {
+pub(crate) struct VariantFilterResponse {
     repository: ResultDataRepository,
 }
 
@@ -50,7 +50,7 @@ impl IResponse for VariantFilterResponse {
     }
 }
 
-pub(crate) fn result<T: Serialize>(value: &T) -> anyhow::Result<Box<dyn IResponse>> {
+fn result<T: Serialize>(value: &T) -> anyhow::Result<Box<dyn IResponse>> {
     let payload = serde_json::to_string(value)?;
     Ok(
         Box::new(VariantFilterResponse {

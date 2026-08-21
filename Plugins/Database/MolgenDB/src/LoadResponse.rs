@@ -52,8 +52,11 @@ use UseCases::{
     Interfaces::{ IRequest::IRequest, IResponse::IResponse },
     Requests::LoadDatabaseRequest::LoadDatabaseRequest,
 };
-use crate::DataAccess::ProcessReader::ProcessReader::read_process_table;
-use crate::{ Transformation::Query::Genetics::SnvLoader::read_snv_payload, logErrorMessage };
+use crate::{
+    DataAccess::ProcessReader::ProcessReader::read_process_table,
+    Transformation::Query::Genetics::SnvValue::read_snv_payload,
+};
+use crate::{ logErrorMessage };
 
 #[repr(C)]
 #[derive(Default)]
@@ -199,11 +202,7 @@ async fn load_snv_data(
     )?;
 
     let result = read_snv_payload(&sql_expression, &patient_ids, transaction).await?;
-
-    let encoded_result = serde_json
-        ::to_string(&result)
-        .map_err(|error| WeldsError::MigrationError(error.to_string()))?;
-    repository.result = Some(Box::new(ResultData::new(&encoded_result)));
+    repository.result = Some(Box::new(ResultData::new(&result)));
 
     Ok(())
 }

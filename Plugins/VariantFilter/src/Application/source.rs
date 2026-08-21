@@ -18,14 +18,14 @@
 /// - `response.hasRepository()` returns false
 /// - The response repository type is `ERRORREPO`
 /// - JSON encoding/decoding operations fail
-use crate::Application::load::SnvLoadSource;
 use Entities::{
-    Data::{ Error::ErrorData, Result::ResultData, SnvLoad::SnvLoadReadResult },
+    Data::{ Error::ErrorData, Result::ResultData },
     Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction },
 };
 use Infrastructure::{ Datasource::KindOfDatabase };
 use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
 use uuid::Uuid;
+use crate::Application::load::SnvLoadSource;
 
 fn result_payload(
     response: Box<dyn UseCases::Interfaces::IResponse::IResponse>
@@ -51,7 +51,7 @@ fn result_payload(
 pub struct MolgenSnvSource;
 
 impl SnvLoadSource for MolgenSnvSource {
-    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<SnvLoadReadResult, String> {
+    fn load(&self, user_id: &str, patient_ids: &[Uuid]) -> Result<String, String> {
         let database = KindOfDatabase::MolgenDB.to_string();
         let encoded_patient_ids = serde_json
             ::to_string(patient_ids)
@@ -76,6 +76,6 @@ impl SnvLoadSource for MolgenSnvSource {
         ).map_err(|error| error.to_string())?;
 
         let payload = result_payload(response)?;
-        serde_json::from_str(&payload).map_err(|error| error.to_string())
+        Ok(payload)
     }
 }

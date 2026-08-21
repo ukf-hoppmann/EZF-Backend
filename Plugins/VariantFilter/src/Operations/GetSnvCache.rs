@@ -5,9 +5,9 @@
 /// and `VariantFilter` clears its own session state in that callback.
 use crate::{
     Application::cache::{ current_cache_response, shared_snv_cache },
+    Entities::SnvLoad::GetSnvCacheRequest,
     Operations::result,
 };
-use Entities::Data::SnvLoad::GetSnvCacheRequest;
 use UseCases::{
     Interfaces::{ IDataSource::IDataSource, IOperation::IOperation, IResponse::IResponse },
     Protocol::Builder::Protocol,
@@ -34,9 +34,7 @@ impl IOperation for GetSnvCacheOperation {
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         let request = self.request()?;
         if request.user_id != user {
-            return Err(
-                anyhow::anyhow!("SNV load session owner does not match authenticated user")
-            );
+            return Err(anyhow::anyhow!("SNV load session owner does not match authenticated user"));
         }
 
         let cache = current_cache_response(

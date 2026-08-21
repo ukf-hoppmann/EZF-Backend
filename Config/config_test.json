@@ -16,6 +16,7 @@
     [{ "key": "/persistpatient" }, "WhiteList"],
     [{ "key": "/loadSnvData" }, "WhiteList"],
     [{ "key": "/getSnvCache" }, "WhiteList"],
+    [{ "key": "/filtersnvdata" }, "WhiteList"],
     [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
     [
       { "key": "/getviewbyprocessidrowcount" },

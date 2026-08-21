@@ -22,11 +22,8 @@
 /// - The SNV data loading fails
 /// - The response serialization fails
 use crate::{
-    Application::{
-        cache::shared_snv_cache,
-        load::{ load_snvs_with, LoadSnvDataRequest },
-        source::MolgenSnvSource,
-    },
+    Application::{ load::load_snvs_with, source::MolgenSnvSource },
+    Entities::SnvLoad::LoadSnvDataRequest,
     Operations::result,
 };
 use UseCases::{
@@ -50,7 +47,7 @@ impl LoadSnvDataOperation {
 impl IOperation for LoadSnvDataOperation {
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
         let request = serde_json::from_str::<LoadSnvDataRequest>(&self.params)?;
-        let response = load_snvs_with(&MolgenSnvSource, shared_snv_cache(), &request, user)?;
+        let response = load_snvs_with(&MolgenSnvSource, &request, user)?;
         result(&response)
     }
 

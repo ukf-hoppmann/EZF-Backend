@@ -1,13 +1,33 @@
-//! REST endpoint manifest and framework-neutral handlers for VariantFilter.
-
-use Entities::{
-    Data::{
-        Error::ErrorData,
-        Result::ResultData,
-        SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse, SnvLoadResponse },
-    },
-    Interfaces::KindOfRepoType,
-};
+use Common::Helper::Functions::format_json_without_escape_sequences;
+/// API module for the VariantFilter plugin.
+///
+/// This module handles the HTTP endpoints for variant filtering operations, including:
+/// - Loading SNV (Single Nucleotide Variant) data into session cache
+/// - Retrieving cached SNV data
+/// - Filtering SNV data based on provided settings
+///
+/// The module exposes a plugin manifest with endpoint definitions and routes incoming
+/// requests to the appropriate handler functions. It manages interaction with internal
+/// caches (SNV cache and filtered result cache) and the filter engine, while providing
+/// appropriate error handling and validation for all operations.
+///
+/// # Public Functions
+///
+/// - `manifest()` - Returns the plugin manifest with endpoint definitions and supported functions
+/// - `handle()` - Routes incoming endpoint requests to the appropriate handler function
+///
+/// # Private Functions
+///
+/// - `load_snv_data()` - Loads SNV data for specified patients into session cache
+/// - `get_snv_cache()` - Retrieves the current session's cached SNV data
+/// - `filter_snv_data()` - Filters cached SNV data based on provided filter settings
+/// - `cache_error()` - Converts cache errors to plugin endpoint errors
+/// - `filter_engine_error()` - Converts filter engine errors to plugin endpoint errors
+/// - `call_variant_filter()` - Invokes internal variant filter operations via the protocol layer
+/// - `result_payload()` - Extracts and validates response payload from filter operations
+/// - `error_data()` - Creates error data objects with user and detailed messages
+/// - `plugin_operation_error()` - Converts internal operation errors to plugin endpoint errors
+use Entities::{ Data::{ Error::ErrorData, Result::ResultData }, Interfaces::KindOfRepoType };
 use UseCases::{
     Interfaces::{ IPlugin::IPlugin, IResponse::IResponse },
     Plugin::ApiContract::{
@@ -31,16 +51,21 @@ use crate::{
             settings_fingerprint,
             shared_filtered_result_cache,
         },
+        snvloader::normalize_snv_payload,
     },
-    Entities::SnvFilter::{ FilterResultResponse, FilterSettings },
+    Entities::{
+        SnvFilter::{ FilterResultResponse, FilterSettings },
+        SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse, SnvLoadResponse },
+    },
     VariantFilter,
 };
 use serde::{ Deserialize, Serialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
+use std::any::Any;
 use std::collections::HashSet;
 use uuid::Uuid;
 
-const TITLE: &'static str = "Variant filtering";
+const TITLE: &str = "Variant filtering";
 
 #[derive(Default, Debug, Deserialize, Serialize)]
 struct LoadRequest {
@@ -48,7 +73,12 @@ struct LoadRequest {
 }
 
 fn load_snv_data_request_example() -> Value {
-    json!(LoadRequest::default())
+    json!(LoadRequest {
+        patient_ids: vec![
+            Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap(),
+            Uuid::parse_str("00000000-0000-0000-0000-000000000002").unwrap()
+        ],
+    })
 }
 
 fn filter_snv_data_request_example() -> Value {
@@ -287,6 +317,95 @@ fn filter_engine_error(error: FilterEngineError) -> PluginEndpointError {
     )
 }
 
+fn call_variant_filter_post_processing<T>(
+    request: &T,
+    response: &Box<dyn IResponse>
+) -> Result<String, ErrorData>
+    where T: Serialize + Any + Sized
+{
+    let kind_of_request = (request as &dyn Any).downcast_ref::<LoadSnvDataRequest>();
+
+    let payload = if let Some(load_snv_request) = kind_of_request {
+        let raw = result_payload(response)?;
+
+        let read_result = format_json_without_escape_sequences(&raw).map_err(|error| {
+            error_data("Conversion error", error.to_string())
+        })?;
+
+        let normalized_payload = normalize_snv_payload(&read_result).map_err(|error| {
+            error_data("Migration error", error.to_string())
+        })?;
+
+        let started = std::time::Instant::now();
+        let cache = shared_snv_cache();
+        let ticket = cache
+            .begin_load(
+                &load_snv_request.session_key,
+                &load_snv_request.user_id,
+                load_snv_request.patient_ids.clone()
+            )
+            .map_err(|error| { error_data("Cache error", error.to_string()) })?;
+
+        let command = crate::Entities::SnvLoad::SnvLoadCommand {
+            ticket,
+            raw_data: normalized_payload.raw_data,
+            selections: normalized_payload.selections,
+        };
+
+        if command.selections.iter().any(|selection| selection.analysis_id.is_none()) {
+            cache
+                .abort_load(&command.ticket)
+                .map_err(|error| { error_data("Cache error", error.to_string()) })?;
+            let mut response = crate::Application::load::build_not_loaded_response(&command);
+            response.duration_ms = crate::Application::load::elapsed_millis(started);
+        }
+
+        let selected_patients: Vec<_> = command.selections
+            .iter()
+            .map(|selection| selection.patient_id)
+            .collect();
+        if selected_patients != command.ticket.patient_ids {
+            return Err(
+                error_data(
+                    "Selection mismatch",
+                    crate::Application::load
+                        ::abort_with_error(
+                            cache,
+                            &command.ticket,
+                            crate::Application::load::SnvLoadError::SelectionMismatch
+                        )
+                        .to_string()
+                )
+            );
+        }
+
+        let ticket = command.ticket.clone();
+        let mut response = match crate::Application::load::publish_loaded(cache, command) {
+            Ok(response) => response,
+            Err(error) => {
+                return Err(
+                    error_data(
+                        "Selection mismatch",
+                        crate::Application::load
+                            ::abort_with_error(cache, &ticket, error)
+                            .to_string()
+                    )
+                );
+            }
+        };
+
+        response.duration_ms = crate::Application::load::elapsed_millis(started);
+
+        serde_json
+            ::to_string(&response)
+            .map_err(|error| error_data("Migration error", error.to_string()))?
+    } else {
+        result_payload(response)?
+    };
+
+    Ok(payload)
+}
+
 fn call_variant_filter<T, R>(
     plugin: &mut VariantFilter,
     user_id: &str,
@@ -294,7 +413,7 @@ fn call_variant_filter<T, R>(
     request: &T
 )
     -> Result<R, ErrorData>
-    where T: Serialize + ?Sized, R: DeserializeOwned
+    where T: Serialize + Any + Sized, R: DeserializeOwned
 {
     let function_name = function.to_string();
     let params = serde_json
@@ -304,19 +423,20 @@ fn call_variant_filter<T, R>(
         })?;
     let protocol = plugin.buildProtocol(&function_name, &params);
     plugin.domainSetup(None, &protocol);
-    let response = plugin
+
+    let ref response = plugin
         .getDomain()
         .apply(user_id)
         .map_err(|error| { error_data("VariantFilter operation failed", error.to_string()) })?;
-    let payload = result_payload(response)?;
+
     serde_json
-        ::from_str::<R>(&payload)
+        ::from_str::<R>(&call_variant_filter_post_processing(request, response)?)
         .map_err(|error| {
             error_data("VariantFilter result has an unexpected format", error.to_string())
         })
 }
 
-fn result_payload(response: Box<dyn IResponse>) -> Result<String, ErrorData> {
+fn result_payload(response: &Box<dyn IResponse>) -> Result<String, ErrorData> {
     if !response.hasRepository() {
         return Err(
             error_data("VariantFilter returned no result", "plugin response has no repository")

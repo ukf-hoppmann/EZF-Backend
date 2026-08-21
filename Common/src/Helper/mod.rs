@@ -67,8 +67,37 @@ pub mod Functions {
     use base64::{ engine::general_purpose, DecodeError, Engine };
     use std::{ collections::HashMap, env, fs, io, path::{ Path, PathBuf }, sync::OnceLock };
     use strfmt::strfmt;
+    use serde_json::{ Error, Value };
 
     static HOME_DIR: OnceLock<String> = OnceLock::new();
+
+    pub fn format_json_without_escape_sequences(raw: &str) -> Result<String, Error> {
+        let trimmed = raw.trim();
+
+        let normalized = if
+            trimmed.len() >= 4 &&
+            trimmed.starts_with("\"\"") &&
+            trimmed.ends_with("\"\"")
+        {
+            &trimmed[1..trimmed.len() - 1]
+        } else {
+            trimmed
+        };
+
+        let mut value: Value = serde_json::from_str(normalized)?;
+
+        loop {
+            match value {
+                Value::String(inner_json) => {
+                    value = serde_json::from_str(&inner_json)?;
+                }
+
+                actual_json => {
+                    return serde_json::to_string_pretty(&actual_json);
+                }
+            }
+        }
+    }
 
     pub fn create_recursive_pattern(combi: (bool, bool)) -> String {
         let (full, step) = combi;

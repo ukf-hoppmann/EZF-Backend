@@ -77,7 +77,7 @@ use serde::{ Deserialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
 use crate::ProcessTracker;
 
-const TITLE: &'static str = "Process tracking";
+const TITLE: &str = "Process tracking";
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
 
 #[derive(Debug, Deserialize)]
