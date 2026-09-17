@@ -34,6 +34,7 @@
 /// - Model validation fails
 use crate::{
     Application::cache::{ SnvCacheError, SnvCacheStore },
+    Application::snvloader::normalize_snv_payload,
     Domain::{ SnvDataset, SnvRawData },
 };
 use crate::Entities::SnvLoad::{
@@ -142,19 +143,52 @@ pub(crate) fn abort_with_error(
 
 pub fn load_snvs_with(
     source: &dyn SnvLoadSource,
+    cache: &dyn SnvCacheStore,
     request: &LoadSnvDataRequest,
     authenticated_user: &str
-) -> Result<String, SnvLoadError> {
+) -> Result<SnvLoadResponse, SnvLoadError> {
     validate_request(request, authenticated_user)?;
 
-    let read_result = match source.load(authenticated_user, &request.patient_ids) {
+    let started = Instant::now();
+    let ticket = cache
+        .begin_load(&request.session_key, &request.user_id, request.patient_ids.clone())
+        .map_err(SnvLoadError::Cache)?;
+
+    let payload = match source.load(authenticated_user, &request.patient_ids) {
         Ok(result) => result,
         Err(source) => {
-            return Err(SnvLoadError::Source(source));
+            return Err(abort_with_error(cache, &ticket, SnvLoadError::Source(source)));
         }
     };
 
-    Ok(read_result)
+    let read_result = normalize_snv_payload(&payload)
+        .map_err(|error| abort_with_error(cache, &ticket, SnvLoadError::Source(error.to_string())))?;
+    let command = SnvLoadCommand {
+        ticket,
+        raw_data: read_result.raw_data,
+        selections: read_result.selections,
+    };
+
+    if command.selections.iter().any(|selection| selection.analysis_id.is_none()) {
+        cache.abort_load(&command.ticket).map_err(SnvLoadError::Cache)?;
+        let mut response = build_not_loaded_response(&command);
+        response.duration_ms = elapsed_millis(started);
+        return Ok(response);
+    }
+
+    let selected_patients: Vec<_> = command.selections
+        .iter()
+        .map(|selection| selection.patient_id)
+        .collect();
+    if selected_patients != command.ticket.patient_ids {
+        return Err(abort_with_error(cache, &command.ticket, SnvLoadError::SelectionMismatch));
+    }
+
+    let ticket = command.ticket.clone();
+    let mut response = publish_loaded(cache, command)
+        .map_err(|error| abort_with_error(cache, &ticket, error))?;
+    response.duration_ms = elapsed_millis(started);
+    Ok(response)
 }
 
 pub fn selection_warnings(command: &SnvLoadCommand) -> Vec<SnvLoadWarning> {

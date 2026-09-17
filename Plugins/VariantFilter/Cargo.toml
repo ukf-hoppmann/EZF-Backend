@@ -15,7 +15,6 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [features]
 default = [
     "dep:Common",
-    "dep:Entities",
     "dep:Infrastructure",
     "dep:UseCases",
     "dep:anyhow",
@@ -24,8 +23,8 @@ default = [
 ]
 
 [dependencies]
+DatabaseContracts = { path = "../../DatabaseContracts" }
 Common = { path = "../../Common", features = ["docker"], optional = true }
-Entities = { path = "../../Entities", optional = true }
 Infrastructure = { path = "../../Infrastructure", optional = true }
 UseCases = { path = "../../UseCases", optional = true }
 anyhow = { version = "1.0.80", optional = true }
@@ -35,6 +34,7 @@ log = { version = "0.4.20", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 schemars = "0.8"
+rust-embed = "8.2.0"
 uuid = { version = "1", features = ["serde", "v4"] }
 
 [lib]

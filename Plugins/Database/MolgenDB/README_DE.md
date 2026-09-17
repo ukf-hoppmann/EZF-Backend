@@ -107,7 +107,7 @@ Der aktive `LoadResponse`-Dispatch unterstützt:
 | Repository     | User-Funktionen                                                                                                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                         |
+| `RESULTREPO`   | `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
 
 Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfad speichert zusätzlich ausgewählte Patient-Count- und Complex-Patient-Row-Filterergebnisse.
 
@@ -122,18 +122,12 @@ Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfa
 
 Schreiboperationen laufen über Repository-Transaktionsmakros und rufen Transformationsmodule für Insert-/Update-Verhalten auf.
 
-## SNV-Source-Pfad
+## Generische Datenbank-Capability
 
-Für `SNVLOAD`:
-
-1. übernimmt das Plugin die angeforderten Patienten-UUIDs;
-2. ermittelt es nach der aktuellen temporären Logik eine Analyseauswahl pro Patient;
-3. führt es parameterisiertes, read-only SQL gegen die SNV-Tabellen aus;
-4. normalisiert es Zeilen in ID-basierte JSON-Maps und Hashwerte fester Breite;
-5. liefert es `SnvLoadReadResult { raw_data, selections }` an `VariantFilter`;
-6. unterdrückt es `raw_data`, wenn bei einem Patienten keine Analyse gefunden wurde, damit VariantFilter die vorige Cache-Generation erhalten kann.
-
-Die plugin-lokalen Tests prüfen Parametrisierung, read-only SQL-Absicht, deterministische Auswahlreihenfolge, JSON-Normalisierung und Ablehnung ungültiger Hashwerte. Sie öffnen keine reale Datenbankverbindung.
+MolgenDB stellt über `DatabaseContracts` domänenneutrale Query- und Execute-Operationen bereit.
+Aufrufer übergeben typisierte Parameter und ein erwartetes Ergebnisschema; MolgenDB liefert
+typisierte Zeilen oder die Anzahl betroffener Zeilen zurück. SNV-SQL und Interpretation des
+SNV-Payloads gehören nun dem Molgen-Adapter des VariantFilter-Plugins.
 
 ## Cache-Features
 

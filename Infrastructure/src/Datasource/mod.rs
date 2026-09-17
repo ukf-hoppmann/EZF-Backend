@@ -148,7 +148,6 @@ pub enum QueryType {
     QueryInitialCreatedAtByFormValueIdResultData = 0x225,
     QueryInitialCreatedAtByProcessValueIdResultData = 0x226,
     QueryUniqueValuesOptionResultData = 0x330,
-    QuerySnvLoadedResultData = 0x400,
 }
 
 impl Default for QueryType {
@@ -197,7 +196,6 @@ impl_display_and_from_str!(QueryType {
     QueryInitialCreatedAtByFormValueIdResultData,
     QueryInitialCreatedAtByProcessValueIdResultData,
     QueryUniqueValuesOptionResultData,
-    QuerySnvLoadedResultData,
 });
 
 #[repr(u32)]

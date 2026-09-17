@@ -41,7 +41,6 @@
 /// - [`has_errors`]: Validates form hierarchy for structural errors
 pub(crate) mod DBExport;
 pub(crate) mod Entities;
-pub(crate) mod Genetics;
 pub(crate) mod FormFieldsByFormId;
 pub(crate) mod FormListByProcessId;
 pub(crate) mod Patientlist;

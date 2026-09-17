@@ -36,6 +36,7 @@ mod tests;
 mod EnumHelpers;
 mod LoadResponse;
 mod SaveResponse;
+mod GenericDatabase;
 pub(crate) mod DataAccess;
 pub(crate) mod Filtering;
 pub(crate) mod InternalData;
@@ -47,6 +48,7 @@ use crate::Filtering::CachedFilterManager::{
     raw_cache_factory::SingletonRawReader,
 };
 use function_name::named;
+use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
 use std::{ any::Any, path::PathBuf };
@@ -182,6 +184,17 @@ impl IDomain for MolgenDb {
 }
 
 impl IPlugin for MolgenDb {
+    fn execute_database(
+        &mut self,
+        request: DatabaseRequest
+    ) -> Result<DatabaseResponse, DatabaseError> {
+        let runtime = runtime().map_err(|error| {
+            DatabaseError::new(DatabaseContracts::DatabaseErrorKind::Connection, error.to_string())
+        })?;
+
+        GenericDatabase::execute(&self.config, request, runtime)
+    }
+
     fn to_box(&self) -> Box<dyn IPlugin> {
         Box::new(self.clone())
     }
@@ -321,7 +334,7 @@ impl IDataSource for MolgenDb {
                 );
             }
         };
-        let _entered = runtime.enter();
+        let _guard = runtime.enter();
 
         let mut connector_result = establishConnector(&self.config);
 

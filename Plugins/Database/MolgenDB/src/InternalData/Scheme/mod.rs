@@ -41,7 +41,6 @@
 //! extraction of data from ODBC cursors and integration with the `welds` ORM for Rust.
 pub(crate) mod ProcessViewModels;
 pub(crate) mod PatientViewModel;
-pub(crate) mod GeneticModels;
 
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;

@@ -53,6 +53,7 @@ pub mod Odbc;
 pub mod TransactionMacros;
 
 use chrono::{ NaiveDateTime, Timelike };
+use rust_embed::RustEmbed;
 use serde::{ Deserialize, Serialize };
 use welds::{ Client, WeldsError };
 use welds_connections::{ Param };
@@ -234,6 +235,10 @@ pub(crate) async fn check_connection<C>(client: &C) -> Result<(), welds_connecti
     where C: Client + ?Sized
 {
     client.execute("SELECT 1;", &[]).await.map(|_| ())
+}
+
+pub fn read_sql_asset<T: RustEmbed>(path: &str) -> Option<String> {
+    T::get(path).and_then(|resource| { String::from_utf8(resource.data.into_owned()).ok() })
 }
 
 pub async fn is_connection_healthy<C>(client: &C) -> bool where C: Client + ?Sized {

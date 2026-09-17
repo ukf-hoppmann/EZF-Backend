@@ -1,4 +1,3 @@
-use Common::Helper::Functions::format_json_without_escape_sequences;
 /// API module for the VariantFilter plugin.
 ///
 /// This module handles the HTTP endpoints for variant filtering operations, including:
@@ -27,9 +26,7 @@ use Common::Helper::Functions::format_json_without_escape_sequences;
 /// - `result_payload()` - Extracts and validates response payload from filter operations
 /// - `error_data()` - Creates error data objects with user and detailed messages
 /// - `plugin_operation_error()` - Converts internal operation errors to plugin endpoint errors
-use Entities::{ Data::{ Error::ErrorData, Result::ResultData }, Interfaces::KindOfRepoType };
 use UseCases::{
-    Interfaces::{ IPlugin::IPlugin, IResponse::IResponse },
     Plugin::ApiContract::{
         PluginEndpointError,
         PluginEndpointRequest,
@@ -39,11 +36,11 @@ use UseCases::{
         get,
         post,
     },
-    Protocol::VariantFilterFuncton,
 };
 use crate::{
+    Adapters::Molgen::MolgenSnvSource,
     Application::{
-        cache::{ SnvCacheError, SnvCacheStore, shared_snv_cache },
+        cache::{ SnvCacheError, SnvCacheStore, current_cache_response, shared_snv_cache },
         filter_engine::{ FilterEngineError, run_filter },
         filtered_cache::{
             FilteredResultCacheStore,
@@ -51,17 +48,16 @@ use crate::{
             settings_fingerprint,
             shared_filtered_result_cache,
         },
-        snvloader::normalize_snv_payload,
+        load::load_snvs_with,
     },
     Entities::{
         SnvFilter::{ FilterResultResponse, FilterSettings },
-        SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse, SnvLoadResponse },
+        SnvLoad::{ LoadSnvDataRequest, SnvCacheResponse },
     },
     VariantFilter,
 };
-use serde::{ Deserialize, Serialize, de::DeserializeOwned };
+use serde::{ Deserialize, Serialize };
 use serde_json::{ json, Value };
-use std::any::Any;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -91,13 +87,7 @@ pub(crate) fn manifest() -> PluginManifest {
         env!("CARGO_PKG_VERSION"),
         PluginKind::Domain
     );
-    manifest.functions = [
-        VariantFilterFuncton::LoadSnvData.to_string(),
-        VariantFilterFuncton::GetSnvCache.to_string(),
-    ]
-        .into_iter()
-        .map(|function| function.to_string())
-        .collect();
+    manifest.functions = Vec::new();
 
     manifest.endpoints = vec![
         get(
@@ -136,19 +126,18 @@ pub(crate) fn manifest() -> PluginManifest {
 }
 
 pub(crate) fn handle(
-    plugin: &mut VariantFilter,
+    _plugin: &mut VariantFilter,
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {
-        "load-snv-data" => load_snv_data(plugin, &request),
-        "get-snv-cache" => get_snv_cache(plugin, &request),
+        "load-snv-data" => load_snv_data(&request),
+        "get-snv-cache" => get_snv_cache(&request),
         "filter-snv-data" => filter_snv_data(&request),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
 }
 
 fn load_snv_data(
-    plugin: &mut VariantFilter,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let input: LoadRequest = serde_json
@@ -182,33 +171,41 @@ fn load_snv_data(
         );
     }
 
-    let response: SnvLoadResponse = call_variant_filter(
-        plugin,
-        &request.principal.user_id,
-        VariantFilterFuncton::LoadSnvData,
-        &(LoadSnvDataRequest {
-            session_key: request.principal.session_id.clone(),
-            user_id: request.principal.user_id.clone(),
-            patient_ids: input.patient_ids,
-        })
-    ).map_err(plugin_operation_error)?;
+    let load_request = LoadSnvDataRequest {
+        session_key: request.principal.session_id.clone(),
+        user_id: request.principal.user_id.clone(),
+        patient_ids: input.patient_ids,
+    };
+    let response = load_snvs_with(
+        &MolgenSnvSource,
+        shared_snv_cache(),
+        &load_request,
+        &request.principal.user_id
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "variant_filter_load_failed",
+            "The SNV data could not be loaded",
+            error.to_string()
+        )
+    })?;
 
     PluginEndpointResponse::json(200, &response)
 }
 
 fn get_snv_cache(
-    plugin: &mut VariantFilter,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let cache: Option<SnvCacheResponse> = call_variant_filter(
-        plugin,
-        &request.principal.user_id,
-        VariantFilterFuncton::GetSnvCache,
-        &(GetSnvCacheRequest {
-            session_key: request.principal.session_id.clone(),
-            user_id: request.principal.user_id.clone(),
-        })
-    ).map_err(plugin_operation_error)?;
+    let cache: Option<SnvCacheResponse> = current_cache_response(
+        shared_snv_cache(),
+        &request.principal.session_id,
+        &request.principal.user_id
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "variant_filter_cache_failed",
+            "The SNV cache could not be read",
+            error.to_string()
+        )
+    })?;
 
     match cache {
         Some(cache) => PluginEndpointResponse::json(200, &cache),
@@ -224,12 +221,8 @@ fn get_snv_cache(
 }
 
 /// Filters the current session's cached SNV data. Unlike `load_snv_data`/`get_snv_cache`, this
-/// calls straight into `Application::filter_engine` instead of going through the internal
-/// Protocol/`IOperation` dispatch (`buildProtocol`/`domainSetup`/`getDomain().apply()`): that
-/// detour is an implementation choice of the two older endpoints, not a requirement of the
-/// dynamic REST contract (`handle_endpoint` only requires returning a `PluginEndpointResponse`),
-/// so this endpoint stays entirely inside the plugin crate with no `Entities`/`UseCases` enum
-/// additions.
+/// Calls the application service directly, matching the other endpoint-local VariantFilter
+/// services. No global protocol or user-function enum is involved.
 fn filter_snv_data(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
@@ -317,175 +310,6 @@ fn filter_engine_error(error: FilterEngineError) -> PluginEndpointError {
     )
 }
 
-fn call_variant_filter_post_processing<T>(
-    request: &T,
-    response: &Box<dyn IResponse>
-) -> Result<String, ErrorData>
-    where T: Serialize + Any + Sized
-{
-    let kind_of_request = (request as &dyn Any).downcast_ref::<LoadSnvDataRequest>();
-
-    let payload = if let Some(load_snv_request) = kind_of_request {
-        let raw = result_payload(response)?;
-
-        let read_result = format_json_without_escape_sequences(&raw).map_err(|error| {
-            error_data("Conversion error", error.to_string())
-        })?;
-
-        let normalized_payload = normalize_snv_payload(&read_result).map_err(|error| {
-            error_data("Migration error", error.to_string())
-        })?;
-
-        let started = std::time::Instant::now();
-        let cache = shared_snv_cache();
-        let ticket = cache
-            .begin_load(
-                &load_snv_request.session_key,
-                &load_snv_request.user_id,
-                load_snv_request.patient_ids.clone()
-            )
-            .map_err(|error| { error_data("Cache error", error.to_string()) })?;
-
-        let command = crate::Entities::SnvLoad::SnvLoadCommand {
-            ticket,
-            raw_data: normalized_payload.raw_data,
-            selections: normalized_payload.selections,
-        };
-
-        if command.selections.iter().any(|selection| selection.analysis_id.is_none()) {
-            cache
-                .abort_load(&command.ticket)
-                .map_err(|error| { error_data("Cache error", error.to_string()) })?;
-            let mut response = crate::Application::load::build_not_loaded_response(&command);
-            response.duration_ms = crate::Application::load::elapsed_millis(started);
-        }
-
-        let selected_patients: Vec<_> = command.selections
-            .iter()
-            .map(|selection| selection.patient_id)
-            .collect();
-        if selected_patients != command.ticket.patient_ids {
-            return Err(
-                error_data(
-                    "Selection mismatch",
-                    crate::Application::load
-                        ::abort_with_error(
-                            cache,
-                            &command.ticket,
-                            crate::Application::load::SnvLoadError::SelectionMismatch
-                        )
-                        .to_string()
-                )
-            );
-        }
-
-        let ticket = command.ticket.clone();
-        let mut response = match crate::Application::load::publish_loaded(cache, command) {
-            Ok(response) => response,
-            Err(error) => {
-                return Err(
-                    error_data(
-                        "Selection mismatch",
-                        crate::Application::load
-                            ::abort_with_error(cache, &ticket, error)
-                            .to_string()
-                    )
-                );
-            }
-        };
-
-        response.duration_ms = crate::Application::load::elapsed_millis(started);
-
-        serde_json
-            ::to_string(&response)
-            .map_err(|error| error_data("Migration error", error.to_string()))?
-    } else {
-        result_payload(response)?
-    };
-
-    Ok(payload)
-}
-
-fn call_variant_filter<T, R>(
-    plugin: &mut VariantFilter,
-    user_id: &str,
-    function: VariantFilterFuncton,
-    request: &T
-)
-    -> Result<R, ErrorData>
-    where T: Serialize + Any + Sized, R: DeserializeOwned
-{
-    let function_name = function.to_string();
-    let params = serde_json
-        ::to_string(request)
-        .map_err(|error| {
-            error_data("VariantFilter request could not be created", error.to_string())
-        })?;
-    let protocol = plugin.buildProtocol(&function_name, &params);
-    plugin.domainSetup(None, &protocol);
-
-    let ref response = plugin
-        .getDomain()
-        .apply(user_id)
-        .map_err(|error| { error_data("VariantFilter operation failed", error.to_string()) })?;
-
-    serde_json
-        ::from_str::<R>(&call_variant_filter_post_processing(request, response)?)
-        .map_err(|error| {
-            error_data("VariantFilter result has an unexpected format", error.to_string())
-        })
-}
-
-fn result_payload(response: &Box<dyn IResponse>) -> Result<String, ErrorData> {
-    if !response.hasRepository() {
-        return Err(
-            error_data("VariantFilter returned no result", "plugin response has no repository")
-        );
-    }
-
-    let repository = response.getRepository();
-    let encoded = repository
-        .to_json(true)
-        .map_err(|error| {
-            error_data("VariantFilter result could not be read", error.to_string())
-        })?;
-
-    if repository.getType() == KindOfRepoType::ERRORREPO {
-        return Err(
-            serde_json
-                ::from_str::<ErrorData>(&encoded)
-                .unwrap_or_else(|error| {
-                    error_data(
-                        "VariantFilter returned an invalid error response",
-                        error.to_string()
-                    )
-                })
-        );
-    }
-
-    serde_json
-        ::from_str::<ResultData>(&encoded)
-        .map(|result| result.result)
-        .map_err(|error|
-            error_data("VariantFilter returned an invalid result response", error.to_string())
-        )
-}
-
-fn error_data(message: &str, details: impl Into<String>) -> ErrorData {
-    ErrorData {
-        userMessage: message.to_owned(),
-        detailedMessage: Some(details.into()),
-    }
-}
-
-fn plugin_operation_error(error: ErrorData) -> PluginEndpointError {
-    PluginEndpointError::internal(
-        "variant_filter_operation_failed",
-        error.userMessage,
-        error.detailedMessage.unwrap_or_default()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,7 +318,7 @@ mod tests {
     fn manifest_exports_only_the_public_snv_routes_and_functions() {
         let manifest = manifest();
 
-        assert_eq!(manifest.functions, vec!["LoadSnvData".to_owned(), "GetSnvCache".to_owned()]);
+        assert!(manifest.functions.is_empty());
         assert_eq!(manifest.endpoints.len(), 3);
         let load_endpoint = manifest.endpoints
             .iter()

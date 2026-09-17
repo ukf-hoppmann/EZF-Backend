@@ -1,6 +1,5 @@
-use Entities::{ Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction } };
 use std::sync::atomic::{ AtomicUsize, Ordering };
-use UseCases::{ Operation::KindOfOperation, Plugin::ApiContract::PluginSessionContext };
+use UseCases::Plugin::ApiContract::PluginSessionContext;
 use uuid::Uuid;
 use VariantFilter::{
     Application::{
@@ -8,7 +7,7 @@ use VariantFilter::{
         load::{ SnvLoadSource, load_snvs_with },
     },
     Domain::{ SnvDataset, SnvRawData },
-    Entities::SnvLoad::{ GetSnvCacheRequest, LoadSnvDataRequest, SnvCacheResponse },
+    Entities::SnvLoad::{ LoadSnvDataRequest, SnvLoadStatus },
 };
 
 struct Source {
@@ -32,12 +31,6 @@ impl SnvLoadSource for Source {
     }
 }
 
-fn result_payload(response: &dyn UseCases::Interfaces::IResponse::IResponse) -> String {
-    assert!(response.hasRepository());
-    let json = response.getRepository().to_json(true).unwrap();
-    serde_json::from_str::<Entities::Data::Result::ResultData>(&json).unwrap().result
-}
-
 fn publish_empty_dataset(
     cache: &dyn SnvCacheStore,
     session_key: &str,
@@ -57,51 +50,24 @@ fn publish_empty_dataset(
 }
 
 #[test]
-fn protocol_factory_matches_the_process_tracker_shape() {
-    let mut plugin = VariantFilter::CreatePlugin();
+fn manifest_uses_endpoint_local_services_without_protocol_functions() {
+    let plugin = VariantFilter::CreatePlugin();
+    let manifest = plugin.manifest();
 
-    let load = plugin.buildProtocol("LoadSnvData", "load-params");
-    assert_eq!(load.userfunction, KindOfUserFunction::SNVLOAD);
-    assert_eq!(load.repoType, KindOfRepoType::RESULTREPO);
-    assert_eq!(load.accesstype, KindOfDataAccessType::Unknown);
-    assert_eq!(load.operation, KindOfOperation::Load);
-    assert_eq!(load.params, "load-params");
-
-    let cache = plugin.buildProtocol("GetSnvCache", "cache-params");
-    assert_eq!(cache.userfunction, KindOfUserFunction::SNVCACHE);
-    assert_eq!(cache.repoType, KindOfRepoType::RESULTREPO);
-    assert_eq!(cache.accesstype, KindOfDataAccessType::Unknown);
-    assert_eq!(cache.operation, KindOfOperation::Load);
-    assert_eq!(cache.params, "cache-params");
-
-    let unsupported = plugin.buildProtocol("BeginSnvLoad", "{}");
-    assert_eq!(unsupported.userfunction, KindOfUserFunction::Unknown);
-    plugin.domainSetup(None, &unsupported);
-    assert!(plugin.getDomain().apply("user-a").is_err());
+    assert!(manifest.functions.is_empty());
+    assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/loadSnvData"));
+    assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/getSnvCache"));
 }
 
 #[test]
-fn plugin_lifecycle_and_operation_cloning_match_process_tracker() {
+fn plugin_lifecycle_has_no_protocol_operation() {
     let mut plugin = VariantFilter::CreatePlugin();
     assert_eq!(plugin.name(), "VariantFilter");
     assert!(!plugin.isLoaded());
     assert!(plugin.on_load());
     assert!(plugin.to_box().isLoaded());
 
-    let command = GetSnvCacheRequest {
-        session_key: "process-tracker-operation-clone".to_owned(),
-        user_id: "user-a".to_owned(),
-    };
-    let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&command).unwrap());
-    plugin.domainSetup(None, &protocol);
-
-    let mut operation = plugin.getDomain().getOperation().unwrap();
-    assert!(operation.getDatasource().is_none());
-    let response = operation.apply("user-a").unwrap();
-    let cache: Option<SnvCacheResponse> = serde_json
-        ::from_str(&result_payload(response.as_ref()))
-        .unwrap();
-    assert!(cache.is_none());
+    assert!(plugin.getDomain().getOperation().is_none());
 
     assert!(plugin.on_unload());
     assert!(!plugin.isLoaded());
@@ -116,9 +82,40 @@ fn source_failure_aborts_the_attempt_and_does_not_publish() {
         patient_ids: vec![Uuid::from_u128(3)],
     };
 
-    let error = load_snvs_with(&source, &request, "user-error").unwrap_err();
+    let cache = shared_snv_cache();
+    cache.clear(&request.session_key).unwrap();
+    let error = load_snvs_with(&source, cache, &request, "user-error").unwrap_err();
 
     assert!(error.to_string().contains("database unavailable"));
+    assert!(cache.current(&request.session_key).unwrap().is_none());
+}
+
+#[test]
+fn missing_analysis_returns_not_loaded_without_publishing() {
+    let patient_id = Uuid::from_u128(4);
+    let source = Source::returning(
+        Ok(
+            serde_json::json!({
+            "selections": [{
+                "patient_id": patient_id,
+                "analysis_id": null
+            }]
+        }).to_string()
+        )
+    );
+    let request = LoadSnvDataRequest {
+        session_key: "session-no-analysis".to_owned(),
+        user_id: "user-no-analysis".to_owned(),
+        patient_ids: vec![patient_id],
+    };
+    let cache = shared_snv_cache();
+    cache.clear(&request.session_key).unwrap();
+
+    let response = load_snvs_with(&source, cache, &request, &request.user_id).unwrap();
+
+    assert_eq!(response.status, SnvLoadStatus::NotLoaded);
+    assert_eq!(response.warnings.len(), 1);
+    assert!(cache.current(&request.session_key).unwrap().is_none());
 }
 
 #[test]
@@ -136,18 +133,6 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
 
     let mut plugin = VariantFilter::CreatePlugin();
     assert!(plugin.on_load());
-
-    let get = GetSnvCacheRequest {
-        session_key: session_key.clone(),
-        user_id: "user-cache".to_owned(),
-    };
-    let protocol = plugin.buildProtocol("GetSnvCache", &serde_json::to_string(&get).unwrap());
-    plugin.domainSetup(None, &protocol);
-    let response = plugin.getDomain().apply("user-cache").unwrap();
-    let response: Option<SnvCacheResponse> = serde_json
-        ::from_str(&result_payload(response.as_ref()))
-        .unwrap();
-    assert_eq!(response.unwrap().patient_ids, vec![patient_id]);
 
     plugin.on_session_closed(&PluginSessionContext::new(session_key.clone())).unwrap();
 

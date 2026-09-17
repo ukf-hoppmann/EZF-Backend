@@ -27,16 +27,13 @@
 /// operation handler. REST metadata and handlers are exported through the framework-neutral
 /// plugin contract; Rocket and authentication remain in `UserApi`.
 mod Api;
-mod Operations;
-mod Functions;
+mod Adapters;
 pub mod Entities;
 pub mod Domain;
 pub mod Application;
 
 use Common::Interfaces::IDynamic::IDynamic;
-use Functions::FunctionFactory;
 use Infrastructure::MainSetup::prepareStartup;
-use Operations::BuildOperationHandler;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use UseCases::{
     Interfaces::{
@@ -54,7 +51,6 @@ use UseCases::{
             PluginManifest,
             PluginSessionContext,
         },
-        Factory::{ BuildOperationHandling, database_domain_setup },
     },
     Protocol::Builder::Protocol,
     declare_plugin,
@@ -67,8 +63,6 @@ use std::{ any::Any, io::{ Error, ErrorKind } };
 #[derive(Default)]
 pub struct VariantFilter {
     loaded: bool,
-    database: String,
-    operation: Option<Box<dyn IOperation>>,
 }
 
 pub type VariantFilterPlugin = VariantFilter;
@@ -80,8 +74,6 @@ impl Clone for VariantFilter {
     fn clone(&self) -> Self {
         Self {
             loaded: self.loaded,
-            database: self.database.clone(),
-            operation: self.operation.as_ref().map(|operation| operation.to_op_box()),
         }
     }
 }
@@ -142,17 +134,10 @@ impl IPlugin for VariantFilter {
         self
     }
 
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        let callback = BuildOperationHandler as BuildOperationHandling;
-        database_domain_setup(path, protocol, &mut self.database, &mut self.operation, &callback);
-    }
+    fn domainSetup(&mut self, _path: Option<&str>, _protocol: &Protocol) {}
 
     fn isLoaded(&self) -> bool {
         self.loaded
-    }
-
-    fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol {
-        FunctionFactory::CreateProtocol(function, params)
     }
 
     fn manifest(&self) -> PluginManifest {
@@ -177,20 +162,12 @@ impl IDomain for VariantFilter {
             &[&("VariantFilter::".to_string() + function_name!())]
         );
 
-        match self.operation.as_mut() {
-            Some(operation) => operation.apply(user),
-            None =>
-                Err(
-                    Error::new(
-                        ErrorKind::Other,
-                        "VariantFilter domainSetup() was not called"
-                    ).into()
-                ),
-        }
+        let _ = user;
+        Err(Error::new(ErrorKind::Unsupported, "VariantFilter uses endpoint-local services").into())
     }
 
     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        self.operation.as_ref().map(|operation| operation.to_op_box())
+        None
     }
 }
 

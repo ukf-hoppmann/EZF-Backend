@@ -107,7 +107,7 @@ The active `LoadResponse` dispatch supports these user functions:
 | Repository     | User functions                                                                                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                         |
+| `RESULTREPO`   | `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
 
 Both cache modes implement the same public dispatch; the cache-enabled path additionally stores selected patient-count and complex-patient-row filter results.
 
@@ -122,18 +122,12 @@ Both cache modes implement the same public dispatch; the cache-enabled path addi
 
 Write operations run through repository transaction macros and invoke transformation modules for insert/update behavior.
 
-## SNV source path
+## Generic database capability
 
-For `SNVLOAD`, the plugin:
-
-1. accepts the requested patient UUIDs;
-2. resolves one current analysis selection per patient using the current temporary selection logic;
-3. executes parameterized, read-only SQL against the SNV tables;
-4. normalizes rows into ID-keyed JSON maps and fixed-width hash values;
-5. returns `SnvLoadReadResult { raw_data, selections }` to `VariantFilter`;
-6. suppresses `raw_data` when any patient has no selected analysis, allowing VariantFilter to preserve the previous cache generation.
-
-The plugin-local tests verify parameterization, read-only SQL intent, deterministic selection order, JSON normalization, and malformed hash rejection. They do not establish a live database connection.
+MolgenDB exposes domain-neutral query and execute operations through `DatabaseContracts`.
+Callers provide typed parameters and an expected result-column schema; MolgenDB returns typed
+rows or an affected-row count. SNV SQL and SNV payload interpretation are owned by the
+VariantFilter Molgen adapter rather than this database plugin.
 
 ## Cache features
 

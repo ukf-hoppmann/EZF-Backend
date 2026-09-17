@@ -14,6 +14,7 @@ support_cache = []
 no_cache_support = []
 
 [dependencies]
+DatabaseContracts = {path = "../../../DatabaseContracts"}
 odbc = { path = "../../../odbc-rs"}
 Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
 Entities = {path = "../../../Entities"}
@@ -30,7 +31,7 @@ ordermap = "1.0.0"
 rust-embed = "8.2.0"
 serde = { version = "1.0.197", features = ["derive"] }
 serde_json = "1.0.114"
-sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono"] }
+sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }
 string-builder = "0.2.0"
 async-std = { version = "1", features = ["attributes"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }

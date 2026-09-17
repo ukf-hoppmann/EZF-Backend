@@ -9,6 +9,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
+DatabaseContracts = {path = "../DatabaseContracts"}
 odbc = { path = "../odbc-rs"}
 Common = {path = "../Common", features = ["docker"]}
 Entities = {path = "../Entities"}
@@ -25,4 +26,3 @@ serde_json = "*"
 serde_derive = "*"
 downcast-rs = "2.0.1"
 log4rs = { version ="1.2.0", features = ["gzip"] }
-

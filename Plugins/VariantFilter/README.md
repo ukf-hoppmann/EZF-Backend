@@ -2,7 +2,7 @@
 
 [Deutsche Dokumentation](README_DE.md) · [Main documentation](../../README.md)
 
-`VariantFilter` owns session-related SNV loading, cache retrieval, and filtering. It exports its endpoint and function manifest from `src/Api/mod.rs`; HTTP and login concerns remain in `UserApi`.
+`VariantFilter` owns session-related SNV loading, cache retrieval, and filtering. It exports its endpoint manifest from `src/Api/mod.rs`; HTTP and login concerns remain in `UserApi`.
 
 ## Data flow
 
@@ -11,7 +11,8 @@ flowchart LR
     Client --> UserApi
     UserApi -->|sanitized principal + opaque session digest| VF[VariantFilter]
     VF --> Cache[(session-related SNV cache)]
-    VF --> MDB[MolgenDB]
+    VF --> Adapter[VariantFilter Molgen adapter]
+    Adapter -->|DatabaseContracts| MDB[MolgenDB]
     MDB --> SQL[(Microsoft SQL Server)]
 ```
 
@@ -33,10 +34,8 @@ Duo, or Trio MOI evaluation. The response contains `kept_variant_count` and a
 filtered `raw_data` object. CNV and gnomAD filters currently return a readable
 `400` response because their source data is not loaded yet.
 
-## Functions
-
-- `LoadSnvData`
-- `GetSnvCache`
+The endpoints invoke plugin-local application services directly. VariantFilter does not publish
+global protocol functions and does not add variants to `KindOfUserFunction`.
 
 ## Session boundary
 
