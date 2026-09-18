@@ -45,9 +45,10 @@ Alle plugin-spezifischen Builder im aktuellen Quellstand verwenden `KindOfDataAc
 ### Bezug zur neutralen Datenbankarchitektur
 
 Dies bleibt der aktive Legacy-Pfad für alle Use Cases außer den beiden Prozesslisten-Reads, dem
-Prozess-/Formularlisten-Read, beiden Formularfeld-Reads, dem Field-Extension-Read und dem
-Process-View-Row-Count-Read. `/getProcessListById`, `/getProcessById`, `/getFormById`,
-`/getRecursiveFormById`, `/getFieldExtension` und `/getViewByProcessIdRowCount` rufen nun
+Prozess-/Formularlisten-Read, beiden Formularfeld-Reads, dem Field-Extension-Read und beiden
+Process-View-Reads. `/getProcessListById`, `/getProcessById`, `/getFormById`,
+`/getRecursiveFormById`, `/getFieldExtension`, `/getViewByProcessIdRowCount` und
+`/getViewByProcessId` rufen nun
 ProcessTracker-lokale Application Services und Molgen-Adapter auf. Die Adapter besitzen die
 zugehörigen SQL-Assets, fordert typisierte Spalten über `DatabaseContracts` an und ruft
 `IPlugin::execute_database` auf. Patienten-, Prozess- und Prozesswert-IDs werden als `Uuid`
@@ -56,7 +57,7 @@ validiert und transportiert. Alle anderen Use Cases hängen weiterhin von global
 
 Die alten Protocol-Dispatches `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
 `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION` und
-`VIEWBYPROCESSIDROWCOUNT` bleiben
+`VIEWBYPROCESSIDROWCOUNT` und `VIEWBYPROCESSID` bleiben
 vorübergehend für funktionsbasierte
 Kompatibilitätsaufrufe verfügbar;
 ihre REST-Endpunkte verwenden sie nicht mehr. Die weitere Migration soll dasselbe inkrementelle
@@ -88,7 +89,7 @@ Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese ka
 
 `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
 `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension` und
-`GetViewByProcessIdRowCount` in dieser Tabelle
+`GetViewByProcessIdRowCount` und `GetViewByProcessId` in dieser Tabelle
 beschreiben vorübergehende Funktions-/Protocol-Kompatibilitätspfade. Ihre REST-Pfade verwenden
 stattdessen neutrale ProcessTracker-Adapter.
 

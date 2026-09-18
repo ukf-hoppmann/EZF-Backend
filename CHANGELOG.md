@@ -26,6 +26,10 @@
   ProcessTracker-owned filter compilation and SQL; process ID and filter JSON are now bound through
   `DatabaseContracts`, while the legacy `VIEWBYPROCESSIDROWCOUNT` dispatch remains available for
   compatibility calls.
+- Migrated the ProcessTracker process-view REST read to a typed application port and a
+  ProcessTracker-owned normalized query. Patient, form, field, value, and identifier rows are now
+  assembled in the domain adapter instead of MolgenDB's dynamic pivot model; the legacy
+  `VIEWBYPROCESSID` dispatch remains available for compatibility calls.
 - Added a versioned endpoint-aware plugin contract (`InstantiateV2`) with framework-neutral REST endpoint manifests and handlers.
 - Added a validated startup `PluginCatalog`; plugin-owned function mappings now come from manifests instead of `function_modules` in the main configuration.
 - Moved ProcessTracker and VariantFilter REST functionality into their plugins while keeping Rocket startup, Keycloak/LDAP login, sessions, UMA authorization, CORS, OpenAPI publication and patient master-data routes in static `UserApi`.

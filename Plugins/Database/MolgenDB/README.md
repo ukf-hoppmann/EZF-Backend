@@ -107,6 +107,8 @@ The active `LoadResponse` dispatch supports these user functions:
 Both cache modes implement the same public dispatch; the cache-enabled path additionally stores selected patient-count and complex-patient-row filter results.
 `VIEWBYPROCESSIDROWCOUNT` remains here only as a compatibility route; the ProcessTracker REST
 endpoint now uses its plugin-local adapter through the generic database capability.
+The same applies to `VIEWBYPROCESSID`: its REST endpoint now requests a stable normalized result
+schema and assembles the domain view inside ProcessTracker.
 
 ## Supported save functions
 

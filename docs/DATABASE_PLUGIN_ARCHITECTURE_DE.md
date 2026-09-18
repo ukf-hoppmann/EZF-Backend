@@ -20,7 +20,7 @@ Der migrierte SNV-Pfad folgt dieser Regel:
 - der Application Service von `VariantFilter` besitzt Validierung, Normalisierung und Cache-Publish.
 
 Beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, der direkte und der
-rekursive Formularfeld-Read, der Field-Extension-Read sowie der Process-View-Row-Count-Read nutzen
+rekursive Formularfeld-Read, der Field-Extension-Read sowie beide Process-View-Reads nutzen
 nun ebenfalls die neutrale Capability. Die übrigen Use Cases verwenden weiterhin den vorhandenen
 Protocol-/Repository-Pfad.
 Beide Pfade bestehen während der Migration in vertikalen Slices bewusst parallel.
@@ -143,12 +143,14 @@ routet den SNV-Load nicht mehr über `KindOfUserFunction`.
 | ProcessTracker-Read der rekursiven Formularfelder | neutraler Adapter aktiv |
 | ProcessTracker-Read der Field-Extensions | neutraler Adapter aktiv |
 | ProcessTracker-Read des Process-View-Row-Counts | neutraler Adapter aktiv |
+| ProcessTracker-Read der Process-View | neutraler Adapter aktiv |
 | Übrige ProcessTracker-Umstellung | offen; Legacy-Pfad bleibt aktiv |
 | Alle inaktiven SNV-Legacy-Dateien physisch löschen | offen |
 
 Die migrierten REST-Endpunkte verwenden weder `PROCESSLISTTEMPLATES` noch
 `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`,
-`RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION` oder `VIEWBYPROCESSIDROWCOUNT`; alle sieben alten
+`RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSIDROWCOUNT` oder
+`VIEWBYPROCESSID`; alle acht alten
 Dispatches bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Im
 Repository liegen außerdem weiterhin inaktive Dateien der früheren VariantFilter-Implementierung,
 darunter

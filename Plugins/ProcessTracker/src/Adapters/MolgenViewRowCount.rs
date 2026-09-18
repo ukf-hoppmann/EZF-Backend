@@ -124,7 +124,7 @@ fn compile_conditions(
     Ok(conditions)
 }
 
-fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String> {
+pub(crate) fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String> {
     let Some(filtering) = root.and_then(|root| {
         root.tablefilterquery.properties.filtering.as_ref()
     }) else {

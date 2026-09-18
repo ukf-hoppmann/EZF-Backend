@@ -48,11 +48,11 @@ use Entities::{
         PersistCore::PersistData,
         ProcessCore::Process,
         Result::ResultData,
-        ViewByProcessCore::{ ViewByPatient, ViewByProcess },
+        ViewByProcessCore::ViewByPatient,
     },
     Interfaces::IData::IData,
 };
-use Infrastructure::Datasource::{ QueryType, VerifiedTables, WriteToDBType };
+use Infrastructure::Datasource::{ VerifiedTables, WriteToDBType };
 use UseCases::{
     Interfaces::IPlugin::IPlugin,
     Plugin::ApiContract::{
@@ -81,6 +81,7 @@ use crate::{
             GetRecursiveFormFieldsRequest,
             get_recursive_form_fields_with,
         },
+        process_view::{ GetProcessViewRequest, get_process_view_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
     },
     ProcessTracker,
@@ -321,7 +322,7 @@ pub(crate) fn handle(
         "get-recursive-form-by-id" => get_recursive_form_by_id(&request),
         "get-field-extension" => get_field_extension(&request),
         "get-view-row-count" => get_view_row_count(&request),
-        "get-view" => get_view(plugin, &request),
+        "get-view" => get_view(&request),
         "persist-process-template" => persist_process_template(plugin, &request),
         "persist-process-form" => persist_process_form(plugin, &request),
         "persist-recursive-process-form" => persist_recursive_process_form(plugin, &request),
@@ -761,37 +762,45 @@ fn get_view_row_count(
 }
 
 fn get_view(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let query = business_query(request);
-    if let Some(query) = query.as_deref() {
-        validate_patient_table(query)?;
-    }
-    let filter = query
-        .as_ref()
-        .map(|value| format!(";{value}"))
-        .unwrap_or_default();
-    let params = format!(
-        "{};{};{}{}",
-        request.principal.user_id,
-        QueryType::QueryProcessViewPivotColumns,
-        QueryType::QueryProcessViewPivotTable,
-        filter
-    );
-    let result = parse_result::<Vec<ViewByProcess>>(
-        plugin,
+    let Some(query) = business_query(request) else {
+        return PluginEndpointResponse::json(200, &Option::<Vec<ViewByPatient>>::None);
+    };
+    validate_patient_table(&query)?;
+    let process_id = required_query(&query, UriQueryKey::PId, "Missing process ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let filter = optional_query(&query, UriQueryKey::Filter)
+        .map(|encoded| {
+            let decoded = DecodeBase64(&encoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must be Base64-encoded JSON",
+                    error.to_string()
+                )
+            })?;
+            serde_json::from_slice(&decoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must contain valid JSON",
+                    error.to_string()
+                )
+            })
+        })
+        .transpose()?;
+
+    let result = get_process_view_with(
+        &MolgenProcessSource,
         &request.principal.user_id,
-        ProcessTrackerFuncton::GetViewByProcessId,
-        &params,
-        "Failed to parse view by process data"
-    ).and_then(|values| {
-        values
-            .into_iter()
-            .next()
-            .map(|value| value.patientsByProcess)
-            .ok_or_else(|| error_data("Not found", "empty process view"))
-    });
+        &GetProcessViewRequest { process_id, filter }
+    ).map_err(|error| error_data("Failed to load view by process data", error.to_string()));
     json_optional::<Vec<ViewByPatient>>(result)
 }
 

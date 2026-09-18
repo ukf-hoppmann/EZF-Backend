@@ -109,6 +109,8 @@ Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfa
 `VIEWBYPROCESSIDROWCOUNT` bleibt hier nur als Kompatibilitätspfad bestehen; der
 ProcessTracker-REST-Endpunkt verwendet nun seinen pluginlokalen Adapter über die generische
 Datenbank-Capability.
+Dasselbe gilt für `VIEWBYPROCESSID`: Der REST-Endpunkt fordert nun ein stabiles normalisiertes
+Result-Schema an und setzt die Domain-View innerhalb von ProcessTracker zusammen.
 
 ## Unterstützte Save-Funktionen
 
