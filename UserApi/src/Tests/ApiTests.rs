@@ -383,13 +383,13 @@ mod tests {
         let client = client();
         let response = client
             .options("/getPatientList")
-            .header(Header::new("Origin", "https://localhost"))
+            .header(Header::new("Origin", "https://et.localhost"))
             .dispatch();
 
         assert_eq!(response.status(), Status::Ok);
         assert_eq!(
             response.headers().get_one("Access-Control-Allow-Origin"),
-            Some("https://localhost")
+            Some("https://et.localhost")
         );
         assert_eq!(response.headers().get_one("Vary"), Some("Origin"));
     }

@@ -19,9 +19,9 @@ The migrated SNV path follows this rule:
 - the `VariantFilter` Molgen adapter owns the SNV query and payload extraction.
 - the `VariantFilter` application service owns validation, normalization, and cache publication.
 
-Both ProcessTracker process-list reads and the process/form-list read now use the same neutral
-capability. Its remaining use cases still use the existing Protocol/Repository path, so both paths
-intentionally coexist while migration proceeds one vertical slice at a time.
+Both ProcessTracker process-list reads, the process/form-list read, and the form-field read now use
+the same neutral capability. Its remaining use cases still use the existing Protocol/Repository
+path, so both paths intentionally coexist while migration proceeds one vertical slice at a time.
 
 ## Current topology
 
@@ -135,12 +135,13 @@ routes SNV loading through `KindOfUserFunction`.
 | ProcessTracker template-list read | active neutral adapter |
 | ProcessTracker patient-process-list read | active neutral adapter |
 | ProcessTracker process/form-list read | active neutral adapter |
+| ProcessTracker form-field read | active neutral adapter |
 | Remaining ProcessTracker conversion | pending; legacy path remains active |
 | Physical deletion of every dormant SNV legacy source file | pending |
 
-The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, or
-`FORMLISTBYPROCESSID`; all three legacy dispatches remain temporarily compiled for function-based
-compatibility calls. The repository also contains dormant
+The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
+`FORMLISTBYPROCESSID`, or `FORMFIELDSBYFORMID`; all four legacy dispatches remain temporarily
+compiled for function-based compatibility calls. The repository also contains dormant
 files from the previous VariantFilter implementation, including
 `VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,
 `VariantFilter/src/Operations/`, MolgenDB's `Genetics/` transformation directory, its genetic row
@@ -200,5 +201,5 @@ contract against a dedicated non-production MSSQL database.
 | VariantFilter Molgen adapter | `Plugins/VariantFilter/src/Adapters/Molgen.rs` |
 | VariantFilter-owned SQL | `Plugins/VariantFilter/sql/snv_loaded.sql` |
 | ProcessTracker read ports and services | `Plugins/ProcessTracker/src/Application/` |
-| ProcessTracker Molgen adapter | `Plugins/ProcessTracker/src/Adapters/Molgen.rs` |
+| ProcessTracker Molgen adapters | `Plugins/ProcessTracker/src/Adapters/` |
 | ProcessTracker-owned SQL | `Plugins/ProcessTracker/sql/` |

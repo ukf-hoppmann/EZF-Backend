@@ -11,6 +11,10 @@
 - Migrated the ProcessTracker process/form-list REST read to a typed template-or-process-value
   request and one neutral query that returns the process together with its ordered forms; the
   legacy `FORMLISTBYPROCESSID` dispatch remains available for compatibility calls.
+- Migrated the ProcessTracker form-field REST read, including enum options, field options,
+  persisted scalar values, and immediate child-form metadata, to ProcessTracker-owned SQL and
+  neutral database requests; the legacy `FORMFIELDSBYFORMID` dispatch remains available for
+  compatibility calls.
 - Added a versioned endpoint-aware plugin contract (`InstantiateV2`) with framework-neutral REST endpoint manifests and handlers.
 - Added a validated startup `PluginCatalog`; plugin-owned function mappings now come from manifests instead of `function_modules` in the main configuration.
 - Moved ProcessTracker and VariantFilter REST functionality into their plugins while keeping Rocket startup, Keycloak/LDAP login, sessions, UMA authorization, CORS, OpenAPI publication and patient master-data routes in static `UserApi`.

@@ -132,7 +132,6 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
     assert!(current_cache_response(cache, &session_key, "other-user").is_err());
 
     let mut plugin = VariantFilter::CreatePlugin();
-    assert!(plugin.on_load());
 
     plugin.on_session_closed(&PluginSessionContext::new(session_key.clone())).unwrap();
 

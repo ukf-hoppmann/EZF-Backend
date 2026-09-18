@@ -53,7 +53,6 @@ use Entities::{
     Interfaces::IData::IData,
 };
 use Infrastructure::Datasource::{
-    NO_RECURSIVE_VALUE,
     NO_STEP_NEXT_RECURSIVE_VALUE,
     QueryType,
     RECURSIVE_VALUE,
@@ -79,6 +78,7 @@ use uuid::Uuid;
 use crate::{
     Adapters::Molgen::MolgenProcessSource,
     Application::{
+        form_fields::{ FormFieldTarget, GetFormFieldsRequest, get_form_fields_with },
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
         patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
         process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
@@ -317,7 +317,7 @@ pub(crate) fn handle(
     match request.endpoint_id.as_str() {
         "get-process-list-by-id" => get_process_list_by_id(&request),
         "get-process-by-id" => get_process_by_id(&request),
-        "get-form-by-id" => get_form_by_id(plugin, &request),
+        "get-form-by-id" => get_form_by_id(&request),
         "get-recursive-form-by-id" => get_recursive_form_by_id(plugin, &request),
         "get-field-extension" => get_field_extension(plugin, &request),
         "get-view-row-count" => get_view_row_count(plugin, &request),
@@ -550,7 +550,6 @@ fn get_process_by_id(
 }
 
 fn get_form_by_id(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
@@ -562,8 +561,24 @@ fn get_form_by_id(
         "Missing template flag parameter",
         "Wrong template flag value"
     )?;
-    let process_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?;
-    let form_id = required_query(&query, UriQueryKey::FId, "Missing form ID parameter")?;
+    let process_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process or process-value ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let form_id = required_query(&query, UriQueryKey::FId, "Missing form ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_form_id",
+                "Form ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let include = if is_template {
         optional_bool(
             &query,
@@ -574,45 +589,16 @@ fn get_form_by_id(
     } else {
         false
     };
-    let recursion = create_recursive_pattern((
-        if is_template { RECURSIVE_VALUE } else { NO_RECURSIVE_VALUE },
-        NO_STEP_NEXT_RECURSIVE_VALUE,
-    ));
-    let params = if is_template {
-        format!(
-            "{};{};*;{};{}:{}:{}:{}",
-            request.principal.user_id,
-            recursion,
-            process_id,
-            form_id,
-            include,
-            QueryType::QueryFormListByProcessIdResultData,
-            QueryType::QueryFieldListResultData
-        )
+    let target = if is_template {
+        FormFieldTarget::Template { process_id }
     } else {
-        format!(
-            "{};{};{};*;{}:{}:{}:{}",
-            request.principal.user_id,
-            recursion,
-            process_id,
-            form_id,
-            include,
-            QueryType::QueryFormListByProcessIdResultData,
-            QueryType::QueryFieldListResultData
-        )
+        FormFieldTarget::ProcessValue { process_value_id: process_id }
     };
-    let result = parse_result::<Vec<Form>>(
-        plugin,
+    let result = get_form_fields_with(
+        &MolgenProcessSource,
         &request.principal.user_id,
-        ProcessTrackerFuncton::GetFormFieldsByFormId,
-        &params,
-        "Failed to parse form"
-    ).and_then(|values|
-        values
-            .into_iter()
-            .next()
-            .ok_or_else(|| error_data("Not found", form_id))
-    );
+        &GetFormFieldsRequest { target, form_id, include_inactive: include }
+    ).map_err(|error| error_data("Failed to load form fields", error.to_string()));
     json_optional(result)
 }
 

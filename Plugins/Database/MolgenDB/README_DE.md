@@ -5,7 +5,7 @@
 `MolgenDB` ist das Microsoft-SQL-Server-Plugin für `ProcessTracker` und `VariantFilter`. Es stellt
 derzeit zwei Pfade bereit: den vorhandenen Protocol-/Repository-Dispatch für die meisten
 ProcessTracker-Use-Cases und eine domänenneutrale Query-/Execute-Capability für die Adapter von
-VariantFilter sowie die ProcessTracker-Adapter für Prozess- und Formularlisten.
+VariantFilter sowie die migrierten Read-Adapter von ProcessTracker.
 
 ## Status
 
@@ -123,7 +123,8 @@ Schreiboperationen laufen über Repository-Transaktionsmakros und rufen Transfor
 MolgenDB stellt über `DatabaseContracts` domänenneutrale Query- und Execute-Operationen bereit.
 Aufrufer übergeben typisierte Parameter und ein erwartetes Ergebnisschema; MolgenDB liefert
 typisierte Zeilen oder die Anzahl betroffener Zeilen zurück. SNV-SQL bleibt in VariantFilter;
-SQL und Row-Mapping für Prozess- und Formularlisten gehören nun zu ProcessTracker. Diese Fachlogik
+SQL und Row-Mapping für Prozess- und Formularlisten sowie Formularfeld-, Options- und Value-Queries
+gehören nun zu ProcessTracker. Diese Fachlogik
 gehört nicht in das Datenbank-Plugin.
 
 Die Capability wird als `IPlugin::execute_database` bereitgestellt. Ihre Implementierung in

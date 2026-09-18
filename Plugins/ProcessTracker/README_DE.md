@@ -44,16 +44,18 @@ Alle plugin-spezifischen Builder im aktuellen Quellstand verwenden `KindOfDataAc
 
 ### Bezug zur neutralen Datenbankarchitektur
 
-Dies bleibt der aktive Legacy-Pfad für alle Use Cases außer den beiden Prozesslisten-Reads und dem
-Prozess-/Formularlisten-Read. `/getProcessListById` und `/getProcessById` rufen nun
-ProcessTracker-lokale Application Services und den Molgen-Adapter auf. Der Adapter besitzt die
+Dies bleibt der aktive Legacy-Pfad für alle Use Cases außer den beiden Prozesslisten-Reads, dem
+Prozess-/Formularlisten-Read und dem Formularfeld-Read. `/getProcessListById`, `/getProcessById`
+und `/getFormById` rufen nun ProcessTracker-lokale Application Services und Molgen-Adapter auf.
+Die Adapter besitzen die
 zugehörigen SQL-Assets, fordert typisierte Spalten über `DatabaseContracts` an und ruft
 `IPlugin::execute_database` auf. Patienten-, Prozess- und Prozesswert-IDs werden als `Uuid`
 validiert und transportiert. Alle anderen Use Cases hängen weiterhin von globalem
 `KindOfUserFunction`, Repository-Auswahl und fachlichen MolgenDB-Transformationen ab.
 
-Die alten Protocol-Dispatches `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID` und
-`FORMLISTBYPROCESSID` bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe verfügbar;
+Die alten Protocol-Dispatches `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
+`FORMLISTBYPROCESSID` und `FORMFIELDSBYFORMID` bleiben vorübergehend für funktionsbasierte
+Kompatibilitätsaufrufe verfügbar;
 ihre REST-Endpunkte verwenden sie nicht mehr. Die weitere Migration soll dasselbe inkrementelle
 Muster verwenden und Kompatibilitäts-Dispatches erst nach dem letzten Konsumenten entfernen. Siehe
 [Domänenneutrale Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md).
@@ -81,9 +83,10 @@ Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese ka
 
 `PersistAllPatientsForAnalysis` wird geroutet, aber die aktuelle `MolgenDB`-Implementierung liefert einen Fehler, dass das Analyse-Datenbank-Feature nicht aktiviert ist.
 
-`GetTemplateProcessList`, `GetProcessListByPatientId` und `GetFormListByProcessId` in dieser Tabelle
-beschreiben vorübergehende funktions-/Protocol-Kompatibilitätspfade. Ihre REST-Pfade verwenden
-stattdessen den neutralen ProcessTracker-Adapter.
+`GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId` und
+`GetFormFieldsByFormId` in dieser Tabelle beschreiben vorübergehende
+Funktions-/Protocol-Kompatibilitätspfade. Ihre REST-Pfade verwenden stattdessen neutrale
+ProcessTracker-Adapter.
 
 ## Mapping in der Hauptkonfiguration
 
@@ -128,7 +131,7 @@ Das vorhandene `make.sh` verschiebt die erzeugte Bibliothek aus `target/<profil>
 ## Tests
 
 Pluginlokale Unit-Tests decken beide Prozesslisten-Application-Services, den
-Prozess-/Formularlisten-Service, leere
+Prozess-/Formularlisten- und den Formularfeld-Service, leere
 Patientenergebnisse, neutrales Row-Mapping, typisierte Parameter und erwartete Ergebnisschemas ab.
 Die reale Datenbankausführung benötigt weiterhin eine Integrationsumgebung. Zusätzliche Abdeckung
 fehlt noch für die verbleibende Function-Factory, den Legacy-Protocol-Pfad, Fehlerweitergabe und

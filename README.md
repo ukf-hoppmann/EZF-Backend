@@ -1035,7 +1035,7 @@ EZF-Backend separates the static HTTP/security platform from dynamically loaded 
 
 The complete contract, startup sequence, endpoint-creation workflow, OpenAPI integration, and test checklist are documented in [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md).
 
-Database-backed domain plugins should use the [domain-neutral database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md). `VariantFilter`, both ProcessTracker process-list reads, and the process/form-list read already use `DatabaseContracts` and `IPlugin::execute_database`; the remaining ProcessTracker use cases stay on the Protocol/Repository path until they are migrated one by one.
+Database-backed domain plugins should use the [domain-neutral database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md). `VariantFilter`, both ProcessTracker process-list reads, the process/form-list read, and the form-field read already use `DatabaseContracts` and `IPlugin::execute_database`; the remaining ProcessTracker use cases stay on the Protocol/Repository path until they are migrated one by one.
 
 ### Plugin documentation
 

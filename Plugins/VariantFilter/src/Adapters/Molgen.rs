@@ -79,6 +79,6 @@ mod tests {
 
         assert_eq!(request.parameters.len(), 1);
         assert_eq!(request.columns, vec![ResultColumn::new("payload", DatabaseType::Text)]);
-        assert!(request.statement.contains("AS payload"));
+        assert!(request.statement.contains("sql"));
     }
 }

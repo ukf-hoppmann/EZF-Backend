@@ -19,10 +19,10 @@ Der migrierte SNV-Pfad folgt dieser Regel:
 - der Molgen-Adapter von `VariantFilter` besitzt SNV-Query und Payload-Extraktion.
 - der Application Service von `VariantFilter` besitzt Validierung, Normalisierung und Cache-Publish.
 
-Beide ProcessTracker-Reads für Prozesslisten sowie der Prozess-/Formularlisten-Read nutzen nun
-ebenfalls die neutrale Capability. Die übrigen Use Cases verwenden weiterhin den vorhandenen
-Protocol-/Repository-Pfad. Beide Pfade bestehen während der Migration in vertikalen Slices bewusst
-parallel.
+Beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read und der
+Formularfeld-Read nutzen nun ebenfalls die neutrale Capability. Die übrigen Use Cases verwenden
+weiterhin den vorhandenen Protocol-/Repository-Pfad. Beide Pfade bestehen während der Migration in
+vertikalen Slices bewusst parallel.
 
 ## Aktuelle Topologie
 
@@ -138,12 +138,13 @@ routet den SNV-Load nicht mehr über `KindOfUserFunction`.
 | ProcessTracker-Read der Template-Liste | neutraler Adapter aktiv |
 | ProcessTracker-Read der Patientenprozessliste | neutraler Adapter aktiv |
 | ProcessTracker-Read der Prozess-/Formularliste | neutraler Adapter aktiv |
+| ProcessTracker-Read der Formularfelder | neutraler Adapter aktiv |
 | Übrige ProcessTracker-Umstellung | offen; Legacy-Pfad bleibt aktiv |
 | Alle inaktiven SNV-Legacy-Dateien physisch löschen | offen |
 
 Die migrierten REST-Endpunkte verwenden weder `PROCESSLISTTEMPLATES` noch
-`PROCESSLISTBYPATIENTID` oder `FORMLISTBYPROCESSID`; alle drei alten Dispatches bleiben
-vorübergehend für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Im
+`PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID` oder `FORMFIELDSBYFORMID`; alle vier alten
+Dispatches bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Im
 Repository liegen außerdem weiterhin inaktive Dateien der früheren VariantFilter-Implementierung,
 darunter
 `VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,
@@ -204,5 +205,5 @@ gegen eine dedizierte Nicht-Produktions-MSSQL-Datenbank prüfen.
 | VariantFilter-Molgen-Adapter | `Plugins/VariantFilter/src/Adapters/Molgen.rs` |
 | VariantFilter-eigenes SQL | `Plugins/VariantFilter/sql/snv_loaded.sql` |
 | ProcessTracker-Ports und -Services für Reads | `Plugins/ProcessTracker/src/Application/` |
-| ProcessTracker-Molgen-Adapter | `Plugins/ProcessTracker/src/Adapters/Molgen.rs` |
+| ProcessTracker-Molgen-Adapter | `Plugins/ProcessTracker/src/Adapters/` |
 | ProcessTracker-eigenes SQL | `Plugins/ProcessTracker/sql/` |

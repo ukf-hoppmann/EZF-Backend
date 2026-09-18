@@ -68,15 +68,14 @@ fn required_i32(row: &DatabaseRow, name: &str) -> Result<i32, String> {
     }
 }
 
-fn required_datetime_value(
-    row: &DatabaseRow,
-    name: &str
-) -> Result<serde_json::Value, String> {
+fn required_datetime_value(row: &DatabaseRow, name: &str) -> Result<serde_json::Value, String> {
     match row.get(name) {
         Some(DatabaseValue::DateTime(value)) => {
-            Ok(serde_json::Value::from(
-                value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
-            ))
+            Ok(
+                serde_json::Value::from(
+                    value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                )
+            )
         }
         Some(DatabaseValue::Null(_)) => Err(format!("process column '{name}' is NULL")),
         Some(_) => Err(format!("process column '{name}' has an unexpected type")),
@@ -99,9 +98,13 @@ fn optional_datetime_value(
 ) -> Result<Option<serde_json::Value>, String> {
     match row.get(name) {
         Some(DatabaseValue::DateTime(value)) => {
-            Ok(Some(serde_json::Value::from(
-                value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
-            )))
+            Ok(
+                Some(
+                    serde_json::Value::from(
+                        value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                    )
+                )
+            )
         }
         Some(DatabaseValue::Null(DatabaseType::DateTime)) => Ok(None),
         Some(_) => Err(format!("process column '{name}' has an unexpected type")),
@@ -125,8 +128,9 @@ fn map_result_set(result_set: ResultSet) -> Result<Vec<Process>, String> {
 }
 
 fn build_query(request: &ListProcessTemplatesRequest) -> Result<QueryRequest, String> {
-    let statement = read_sql_asset::<SqlAssets>(PROCESS_TEMPLATE_QUERY)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{PROCESS_TEMPLATE_QUERY}' is missing"))?;
+    let statement = read_sql_asset::<SqlAssets>(PROCESS_TEMPLATE_QUERY).ok_or_else(||
+        format!("ProcessTracker SQL asset '{PROCESS_TEMPLATE_QUERY}' is missing")
+    )?;
 
     Ok(QueryRequest {
         statement,
@@ -134,7 +138,7 @@ fn build_query(request: &ListProcessTemplatesRequest) -> Result<QueryRequest, St
         columns: vec![
             ResultColumn::new("process_id", DatabaseType::Uuid),
             ResultColumn::new("process_name", DatabaseType::Text),
-            ResultColumn::new("active", DatabaseType::Bool),
+            ResultColumn::new("active", DatabaseType::Bool)
         ],
     })
 }
@@ -159,8 +163,9 @@ fn map_patient_process_result_set(result_set: ResultSet) -> Result<Vec<Process>,
 fn build_patient_process_query(
     request: &ListPatientProcessesRequest
 ) -> Result<QueryRequest, String> {
-    let statement = read_sql_asset::<SqlAssets>(PATIENT_PROCESS_QUERY)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{PATIENT_PROCESS_QUERY}' is missing"))?;
+    let statement = read_sql_asset::<SqlAssets>(PATIENT_PROCESS_QUERY).ok_or_else(||
+        format!("ProcessTracker SQL asset '{PATIENT_PROCESS_QUERY}' is missing")
+    )?;
 
     Ok(QueryRequest {
         statement,
@@ -171,7 +176,7 @@ fn build_patient_process_query(
             ResultColumn::new("process_value_id", DatabaseType::Uuid),
             ResultColumn::new("current_step", DatabaseType::I32),
             ResultColumn::new("active", DatabaseType::Bool),
-            ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+            ResultColumn::new("initial_created_at", DatabaseType::DateTime)
         ],
     })
 }
@@ -208,20 +213,23 @@ fn map_process_forms_result_set(result_set: ResultSet) -> Result<Option<Process>
         });
     }
 
-    Ok(Some(Process {
-        process_id: Some(process_id),
-        process_name,
-        process_value_id,
-        current_step: Some(current_step),
-        active: Some(process_active),
-        initial_created_at,
-        forms: Some(forms),
-    }))
+    Ok(
+        Some(Process {
+            process_id: Some(process_id),
+            process_name,
+            process_value_id,
+            current_step: Some(current_step),
+            active: Some(process_active),
+            initial_created_at,
+            forms: Some(forms),
+        })
+    )
 }
 
 fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRequest, String> {
-    let statement = read_sql_asset::<SqlAssets>(PROCESS_FORMS_QUERY)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{PROCESS_FORMS_QUERY}' is missing"))?;
+    let statement = read_sql_asset::<SqlAssets>(PROCESS_FORMS_QUERY).ok_or_else(||
+        format!("ProcessTracker SQL asset '{PROCESS_FORMS_QUERY}' is missing")
+    )?;
     let (is_template, target_id) = match request.target {
         ProcessFormTarget::Template { process_id } => (true, process_id),
         ProcessFormTarget::ProcessValue { process_value_id } => (false, process_value_id),
@@ -232,7 +240,7 @@ fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRe
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Bool(is_template)),
             DatabaseParameter::new(DatabaseValue::Uuid(target_id)),
-            DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive)),
+            DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive))
         ],
         columns: vec![
             ResultColumn::new("process_id", DatabaseType::Uuid),
@@ -245,7 +253,7 @@ fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRe
             ResultColumn::new("form_name", DatabaseType::Text),
             ResultColumn::new("form_label", DatabaseType::Text),
             ResultColumn::new("form_position", DatabaseType::I32),
-            ResultColumn::new("form_active", DatabaseType::Bool),
+            ResultColumn::new("form_active", DatabaseType::Bool)
         ],
     })
 }
@@ -329,16 +337,13 @@ mod tests {
                     DatabaseColumn {
                         name: "active".to_owned(),
                         value: DatabaseValue::Bool(true),
-                    },
+                    }
                 ],
             }],
         }).expect("valid result set should map");
 
         assert_eq!(result.len(), 1);
-        assert_eq!(
-            result[0].process_id.as_deref(),
-            Some("11111111-1111-1111-1111-111111111111")
-        );
+        assert_eq!(result[0].process_id.as_deref(), Some("11111111-1111-1111-1111-111111111111"));
         assert_eq!(result[0].process_name, "Example");
         assert_eq!(result[0].current_step, Some(1));
         assert_eq!(result[0].active, Some(true));
@@ -355,20 +360,17 @@ mod tests {
 
     #[test]
     fn query_uses_one_typed_flag_and_an_explicit_result_schema() {
-        let query = build_query(
-            &ListProcessTemplatesRequest { include_inactive: true }
-        ).expect("embedded process-template SQL must exist");
-
-        assert_eq!(
-            query.parameters,
-            vec![DatabaseParameter::new(DatabaseValue::Bool(true))]
+        let query = build_query(&(ListProcessTemplatesRequest { include_inactive: true })).expect(
+            "embedded process-template SQL must exist"
         );
+
+        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Bool(true))]);
         assert_eq!(
             query.columns,
             vec![
                 ResultColumn::new("process_id", DatabaseType::Uuid),
                 ResultColumn::new("process_name", DatabaseType::Text),
-                ResultColumn::new("active", DatabaseType::Bool),
+                ResultColumn::new("active", DatabaseType::Bool)
             ]
         );
         assert!(query.statement.contains("ROW_NUMBER()"));
@@ -379,7 +381,7 @@ mod tests {
     fn maps_neutral_rows_to_patient_processes() {
         let process_id = "11111111-1111-1111-1111-111111111111".parse().unwrap();
         let process_value_id = "22222222-2222-2222-2222-222222222222".parse().unwrap();
-        let initial_created_at = "2024-01-02 03:04:05".parse().unwrap();
+        let initial_created_at = "2024-01-02T03:04:05".parse().unwrap();
         let result = map_patient_process_result_set(ResultSet {
             rows: vec![DatabaseRow {
                 columns: vec![
@@ -406,7 +408,7 @@ mod tests {
                     DatabaseColumn {
                         name: "initial_created_at".to_owned(),
                         value: DatabaseValue::DateTime(initial_created_at),
-                    },
+                    }
                 ],
             }],
         }).expect("valid patient-process row should map");
@@ -430,13 +432,10 @@ mod tests {
     fn patient_process_query_uses_a_uuid_and_explicit_schema() {
         let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
         let query = build_patient_process_query(
-            &ListPatientProcessesRequest { patient_id }
+            &(ListPatientProcessesRequest { patient_id })
         ).expect("embedded patient-process SQL must exist");
 
-        assert_eq!(
-            query.parameters,
-            vec![DatabaseParameter::new(DatabaseValue::Uuid(patient_id))]
-        );
+        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Uuid(patient_id))]);
         assert_eq!(query.columns.len(), 6);
         assert!(query.statement.contains("INNER JOIN processes"));
         assert!(query.statement.contains("@p1"));
@@ -492,15 +491,14 @@ mod tests {
                     DatabaseColumn {
                         name: "form_active".to_owned(),
                         value: DatabaseValue::Bool(true),
-                    },
+                    }
                 ],
             }],
-        }).expect("valid process-form result should map").expect("process should exist");
+        })
+            .expect("valid process-form result should map")
+            .expect("process should exist");
 
-        assert_eq!(
-            result.process_id.as_deref(),
-            Some("11111111-1111-1111-1111-111111111111")
-        );
+        assert_eq!(result.process_id.as_deref(), Some("11111111-1111-1111-1111-111111111111"));
         assert_eq!(result.current_step, Some(1));
         assert_eq!(result.process_value_id, None);
         assert_eq!(result.forms.as_ref().map(Vec::len), Some(1));
@@ -510,17 +508,19 @@ mod tests {
     #[test]
     fn process_forms_query_uses_typed_target_parameters() {
         let process_value_id = "55555555-5555-5555-5555-555555555555".parse().unwrap();
-        let query = build_process_forms_query(&GetProcessFormsRequest {
-            target: ProcessFormTarget::ProcessValue { process_value_id },
-            include_inactive: false,
-        }).expect("embedded process-form SQL must exist");
+        let query = build_process_forms_query(
+            &(GetProcessFormsRequest {
+                target: ProcessFormTarget::ProcessValue { process_value_id },
+                include_inactive: false,
+            })
+        ).expect("embedded process-form SQL must exist");
 
         assert_eq!(
             query.parameters,
             vec![
                 DatabaseParameter::new(DatabaseValue::Bool(false)),
                 DatabaseParameter::new(DatabaseValue::Uuid(process_value_id)),
-                DatabaseParameter::new(DatabaseValue::Bool(false)),
+                DatabaseParameter::new(DatabaseValue::Bool(false))
             ]
         );
         assert_eq!(query.columns.len(), 11);
