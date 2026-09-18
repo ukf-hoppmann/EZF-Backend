@@ -1,3 +1,4 @@
 pub(crate) mod Molgen;
 pub(crate) mod MolgenFieldExtensions;
 pub(crate) mod MolgenFormFields;
+pub(crate) mod MolgenViewRowCount;

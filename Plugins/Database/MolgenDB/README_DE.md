@@ -106,6 +106,9 @@ Der aktive `LoadResponse`-Dispatch unterstützt:
 | `RESULTREPO`   | `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
 
 Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfad speichert zusätzlich ausgewählte Patient-Count- und Complex-Patient-Row-Filterergebnisse.
+`VIEWBYPROCESSIDROWCOUNT` bleibt hier nur als Kompatibilitätspfad bestehen; der
+ProcessTracker-REST-Endpunkt verwendet nun seinen pluginlokalen Adapter über die generische
+Datenbank-Capability.
 
 ## Unterstützte Save-Funktionen
 

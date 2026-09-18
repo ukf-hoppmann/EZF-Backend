@@ -37,6 +37,7 @@
 use base64::{ Engine, engine::general_purpose };
 use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
+    Helper::Functions::DecodeBase64,
     Net::get_url_query_value_by_key,
 };
 use Entities::{
@@ -80,6 +81,7 @@ use crate::{
             GetRecursiveFormFieldsRequest,
             get_recursive_form_fields_with,
         },
+        view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
     },
     ProcessTracker,
 };
@@ -318,7 +320,7 @@ pub(crate) fn handle(
         "get-form-by-id" => get_form_by_id(&request),
         "get-recursive-form-by-id" => get_recursive_form_by_id(&request),
         "get-field-extension" => get_field_extension(&request),
-        "get-view-row-count" => get_view_row_count(plugin, &request),
+        "get-view-row-count" => get_view_row_count(&request),
         "get-view" => get_view(plugin, &request),
         "persist-process-template" => persist_process_template(plugin, &request),
         "persist-process-form" => persist_process_form(plugin, &request),
@@ -716,32 +718,45 @@ fn get_field_extension(
 }
 
 fn get_view_row_count(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let query = business_query(request);
-    if let Some(query) = query.as_deref() {
-        validate_patient_table(query)?;
-    }
-    let filter = query
-        .as_ref()
-        .map(|value| format!(";{value}"))
-        .unwrap_or_default();
+    let Some(query) = business_query(request) else {
+        return PluginEndpointResponse::json(200, &Option::<u32>::None);
+    };
+    validate_patient_table(&query)?;
+    let process_id = required_query(&query, UriQueryKey::PId, "Missing process ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let filter = optional_query(&query, UriQueryKey::Filter)
+        .map(|encoded| {
+            let decoded = DecodeBase64(&encoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must be Base64-encoded JSON",
+                    error.to_string()
+                )
+            })?;
+            serde_json::from_slice(&decoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must contain valid JSON",
+                    error.to_string()
+                )
+            })
+        })
+        .transpose()?;
 
-    let params = format!(
-        "{};{}{}",
-        request.principal.user_id,
-        QueryType::QueryProcessViewPivotTableCount,
-        filter
-    );
-
-    let result = parse_result::<ResultData>(
-        plugin,
+    let result = get_view_row_count_with(
+        &MolgenProcessSource,
         &request.principal.user_id,
-        ProcessTrackerFuncton::GetViewByProcessIdRowCount,
-        &params,
-        "Failed to parse view row count result"
-    ).map(|value| value.result.parse::<u32>().unwrap_or_default());
+        &GetViewRowCountRequest { process_id, filter }
+    ).map_err(|error| error_data("Failed to load view row count", error.to_string()));
     json_optional(result)
 }
 

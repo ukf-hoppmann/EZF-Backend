@@ -45,8 +45,9 @@ For every plugin-specific builder in the current source, `KindOfDataAccessType` 
 ### Relation to the neutral database architecture
 
 This remains the active legacy path for all use cases except the two process-list reads, the
-process/form-list read, both form-field reads, and the field-extension read. `/getProcessListById`,
-`/getProcessById`, `/getFormById`, `/getRecursiveFormById`, and `/getFieldExtension` now call
+process/form-list read, both form-field reads, the field-extension read, and the process-view
+row-count read. `/getProcessListById`, `/getProcessById`, `/getFormById`,
+`/getRecursiveFormById`, `/getFieldExtension`, and `/getViewByProcessIdRowCount` now call
 ProcessTracker-local application services and Molgen adapters. Those adapters own the corresponding SQL assets,
 requests typed columns through `DatabaseContracts`, and invokes `IPlugin::execute_database`.
 Patient, process, and process-value IDs are validated and transported as `Uuid`. Every other use
@@ -54,7 +55,8 @@ case still depends on global `KindOfUserFunction`, repository selection, and Mol
 domain-oriented transformations.
 
 The old `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`,
-`FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, and `FIELDEXTENSION` Protocol dispatches remain temporarily available for function-based
+`FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, and
+`VIEWBYPROCESSIDROWCOUNT` Protocol dispatches remain temporarily available for function-based
 compatibility calls; they are no longer used by their REST endpoints. Further migration should follow the same incremental pattern and
 remove compatibility dispatch only after its final consumer is gone. See
 [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md).
@@ -83,7 +85,8 @@ Unknown function names fall back to `GeneralFunctionFactory`, which may create d
 `PersistAllPatientsForAnalysis` is routed, but the current `MolgenDB` implementation returns an error stating that the analysis-database feature is not activated.
 
 `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
-`GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, and `GetFieldExtension` in this table
+`GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, and
+`GetViewByProcessIdRowCount` in this table
 describe temporary function/Protocol compatibility routes. Their REST paths use neutral
 ProcessTracker adapters instead.
 

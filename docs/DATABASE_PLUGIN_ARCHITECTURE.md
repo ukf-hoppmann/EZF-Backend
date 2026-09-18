@@ -20,7 +20,8 @@ The migrated SNV path follows this rule:
 - the `VariantFilter` application service owns validation, normalization, and cache publication.
 
 Both ProcessTracker process-list reads, the process/form-list read, the direct and recursive
-form-field reads, and the field-extension read now use the same neutral capability. Its remaining
+form-field reads, the field-extension read, and the process-view row-count read now use the same
+neutral capability. Its remaining
 use cases still use the existing Protocol/Repository path, so both paths intentionally coexist
 while migration proceeds one vertical slice at a time.
 
@@ -139,12 +140,14 @@ routes SNV loading through `KindOfUserFunction`.
 | ProcessTracker form-field read | active neutral adapter |
 | ProcessTracker recursive form-field read | active neutral adapter |
 | ProcessTracker field-extension read | active neutral adapter |
+| ProcessTracker process-view row-count read | active neutral adapter |
 | Remaining ProcessTracker conversion | pending; legacy path remains active |
 | Physical deletion of every dormant SNV legacy source file | pending |
 
 The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
-`FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, or `FIELDEXTENSION`;
-all six legacy dispatches remain temporarily compiled for function-based compatibility calls. The repository also contains dormant
+`FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, or
+`VIEWBYPROCESSIDROWCOUNT`; all seven legacy dispatches remain temporarily compiled for
+function-based compatibility calls. The repository also contains dormant
 files from the previous VariantFilter implementation, including
 `VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,
 `VariantFilter/src/Operations/`, MolgenDB's `Genetics/` transformation directory, its genetic row
