@@ -45,16 +45,16 @@ For every plugin-specific builder in the current source, `KindOfDataAccessType` 
 ### Relation to the neutral database architecture
 
 This remains the active legacy path for all use cases except the two process-list reads, the
-process/form-list read, and the form-field read. `/getProcessListById`, `/getProcessById`, and
-`/getFormById` now call ProcessTracker-local application services and Molgen adapters. Those
-adapters own the corresponding SQL assets,
+process/form-list read, and both form-field reads. `/getProcessListById`, `/getProcessById`,
+`/getFormById`, and `/getRecursiveFormById` now call ProcessTracker-local application services and
+Molgen adapters. Those adapters own the corresponding SQL assets,
 requests typed columns through `DatabaseContracts`, and invokes `IPlugin::execute_database`.
 Patient, process, and process-value IDs are validated and transported as `Uuid`. Every other use
 case still depends on global `KindOfUserFunction`, repository selection, and MolgenDB's
 domain-oriented transformations.
 
-The old `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, and
-`FORMFIELDSBYFORMID` Protocol dispatches remain temporarily available for function-based
+The old `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`,
+`FORMFIELDSBYFORMID`, and `RECURSIVEFORMFIELDSBYFORMID` Protocol dispatches remain temporarily available for function-based
 compatibility calls; they are no longer used by their REST endpoints. Further migration should follow the same incremental pattern and
 remove compatibility dispatch only after its final consumer is gone. See
 [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md).
@@ -82,9 +82,10 @@ Unknown function names fall back to `GeneralFunctionFactory`, which may create d
 
 `PersistAllPatientsForAnalysis` is routed, but the current `MolgenDB` implementation returns an error stating that the analysis-database feature is not activated.
 
-`GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`, and
-`GetFormFieldsByFormId` in this table describe temporary function/Protocol compatibility routes.
-Their REST paths use neutral ProcessTracker adapters instead.
+`GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
+`GetFormFieldsByFormId`, and `GetRecursiveFormFieldsByFormId` in this table describe temporary
+function/Protocol compatibility routes. Their REST paths use neutral ProcessTracker adapters
+instead.
 
 ## Main-configuration mapping
 
@@ -129,7 +130,7 @@ The repository's `make.sh` moves the resulting library from `target/<profile>/` 
 ## Testing
 
 Plugin-local unit tests cover both process-list application services, the process/form-list and
-form-field services, empty patient results,
+both form-field services, empty patient results,
 neutral row mapping, typed parameters, and expected result schemas. Live database execution still
 requires an integration environment. Additional coverage is needed for the remaining function
 factory, legacy Protocol path, error propagation, and concurrent requests.

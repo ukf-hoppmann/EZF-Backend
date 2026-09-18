@@ -122,7 +122,8 @@ Write operations run through repository transaction macros and invoke transforma
 MolgenDB exposes domain-neutral query and execute operations through `DatabaseContracts`.
 Callers provide typed parameters and an expected result-column schema; MolgenDB returns typed
 rows or an affected-row count. SNV SQL remains in VariantFilter; process-list and process-form SQL
-plus the form-field SQL, option/value queries, and their row mappings now belong to ProcessTracker.
+plus the direct and recursive form-field SQL, option/value queries, and their row mappings now
+belong to ProcessTracker.
 None of these concerns belongs to this
 database plugin.
 

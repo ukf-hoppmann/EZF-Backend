@@ -37,7 +37,6 @@
 use base64::{ Engine, engine::general_purpose };
 use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
-    Helper::Functions::create_recursive_pattern,
     Net::get_url_query_value_by_key,
 };
 use Entities::{
@@ -52,13 +51,7 @@ use Entities::{
     },
     Interfaces::IData::IData,
 };
-use Infrastructure::Datasource::{
-    NO_STEP_NEXT_RECURSIVE_VALUE,
-    QueryType,
-    RECURSIVE_VALUE,
-    VerifiedTables,
-    WriteToDBType,
-};
+use Infrastructure::Datasource::{ QueryType, VerifiedTables, WriteToDBType };
 use UseCases::{
     Interfaces::IPlugin::IPlugin,
     Plugin::ApiContract::{
@@ -82,6 +75,10 @@ use crate::{
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
         patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
         process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
+        recursive_form_fields::{
+            GetRecursiveFormFieldsRequest,
+            get_recursive_form_fields_with,
+        },
     },
     ProcessTracker,
 };
@@ -318,7 +315,7 @@ pub(crate) fn handle(
         "get-process-list-by-id" => get_process_list_by_id(&request),
         "get-process-by-id" => get_process_by_id(&request),
         "get-form-by-id" => get_form_by_id(&request),
-        "get-recursive-form-by-id" => get_recursive_form_by_id(plugin, &request),
+        "get-recursive-form-by-id" => get_recursive_form_by_id(&request),
         "get-field-extension" => get_field_extension(plugin, &request),
         "get-view-row-count" => get_view_row_count(plugin, &request),
         "get-view" => get_view(plugin, &request),
@@ -603,42 +600,62 @@ fn get_form_by_id(
 }
 
 fn get_recursive_form_by_id(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
         return PluginEndpointResponse::json(200, &Option::<Vec<Form>>::None);
     };
-    let process_value_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?;
-    let form_id = required_query(&query, UriQueryKey::FId, "Missing form ID parameter")?;
+    let process_value_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_value_id",
+                "Process-value ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let form_id = required_query(&query, UriQueryKey::FId, "Missing form ID parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_form_id",
+                "Form ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let parent_id = required_query(
         &query,
         UriQueryKey::PFvId,
         "Missing parent value Id parameter"
-    )?;
-    let child_id = optional_query(&query, UriQueryKey::CFvId).unwrap_or_else(|| "*".to_owned());
-    let recursion = create_recursive_pattern((RECURSIVE_VALUE, NO_STEP_NEXT_RECURSIVE_VALUE));
-    let params = format!(
-        "{};{};{};*;{}:{}:{}:{}:{}:{}",
-        request.principal.user_id,
-        recursion,
-        process_value_id,
-        form_id,
-        parent_id,
-        child_id,
-        false,
-        QueryType::QueryFormListByProcessIdResultData,
-        QueryType::QueryFieldListResultData
-    );
-    json_optional(
-        parse_result::<Vec<Form>>(
-            plugin,
-            &request.principal.user_id,
-            ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId,
-            &params,
-            "Failed to parse recursive forms"
+    )?.parse::<Uuid>().map_err(|error| {
+        PluginEndpointError::bad_request(
+            "invalid_parent_form_value_id",
+            "Parent form-value ID must be a UUID",
+            error.to_string()
         )
-    )
+    })?;
+    let child_id = optional_query(&query, UriQueryKey::CFvId)
+        .map(|value| {
+            value.parse::<Uuid>().map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_child_form_value_id",
+                    "Child form-value ID must be a UUID",
+                    error.to_string()
+                )
+            })
+        })
+        .transpose()?;
+    let result = get_recursive_form_fields_with(
+        &MolgenProcessSource,
+        &request.principal.user_id,
+        &GetRecursiveFormFieldsRequest {
+            process_value_id,
+            form_id,
+            parent_form_value_id: parent_id,
+            child_form_value_id: child_id,
+        }
+    ).map_err(|error| error_data("Failed to load recursive form fields", error.to_string()));
+    json_optional(result)
 }
 
 fn get_field_extension(

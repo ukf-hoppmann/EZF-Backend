@@ -2,7 +2,13 @@
 
 use crate::{
     Adapters::Molgen::MolgenProcessSource,
-    Application::form_fields::{ FormFieldSource, FormFieldTarget, GetFormFieldsRequest },
+    Application::{
+        form_fields::{ FormFieldSource, FormFieldTarget, GetFormFieldsRequest },
+        recursive_form_fields::{
+            GetRecursiveFormFieldsRequest,
+            RecursiveFormFieldSource,
+        },
+    },
 };
 use Common::Database::read_sql_asset;
 use DatabaseContracts::{
@@ -36,6 +42,7 @@ const FIELD_OPTIONS_QUERY: &str = "get_field_options.sql";
 const FIELD_VALUE_QUERY: &str = "get_field_value.sql";
 const CHILD_FORM_IDS_QUERY: &str = "get_child_form_ids.sql";
 const CHILD_FORMS_QUERY: &str = "get_child_forms.sql";
+const RECURSIVE_FORM_VALUE_QUERY: &str = "resolve_recursive_form_value.sql";
 
 #[derive(Debug)]
 struct FormContext {
@@ -519,6 +526,74 @@ impl FormFieldSource for MolgenProcessSource {
         };
         let mut fields = load_fields(request)?;
         populate_fields(request, &context, &mut fields)?;
+        context.form.form_fields = Some(fields);
+        Ok(Some(context.form))
+    }
+}
+
+fn resolve_recursive_form_value(
+    request: &GetRecursiveFormFieldsRequest,
+    context: &FormContext
+) -> Result<(Uuid, Option<Value>), String> {
+    let patient_id = context.patient_id
+        .ok_or_else(|| "recursive form context has no patient ID".to_owned())?;
+    let process_value_id = context.process_value_id
+        .ok_or_else(|| "recursive form context has no process-value ID".to_owned())?;
+    let requested_child = request.child_form_value_id
+        .map(DatabaseValue::Uuid)
+        .unwrap_or(DatabaseValue::Null(DatabaseType::Uuid));
+    let result = execute_query(
+        QueryRequest {
+            statement: sql_asset(RECURSIVE_FORM_VALUE_QUERY)?,
+            parameters: vec![
+                DatabaseParameter::new(DatabaseValue::Uuid(request.form_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(patient_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(process_value_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(request.parent_form_value_id)),
+                DatabaseParameter::new(requested_child),
+            ],
+            columns: vec![
+                ResultColumn::new("child_form_value_id", DatabaseType::Uuid),
+                ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+            ],
+        },
+        "recursive form value"
+    )?;
+    let row = result.rows.first()
+        .ok_or_else(|| "recursive form-value query returned no row".to_owned())?;
+
+    Ok((
+        required_uuid(row, "child_form_value_id")?,
+        optional_datetime(row, "initial_created_at")?,
+    ))
+}
+
+impl RecursiveFormFieldSource for MolgenProcessSource {
+    fn get_recursive_form_fields(
+        &self,
+        _user_id: &str,
+        request: &GetRecursiveFormFieldsRequest
+    ) -> Result<Option<Form>, String> {
+        let field_request = GetFormFieldsRequest {
+            target: FormFieldTarget::ProcessValue {
+                process_value_id: request.process_value_id,
+            },
+            form_id: request.form_id,
+            include_inactive: false,
+        };
+        let Some(mut context) = load_context(&field_request)? else {
+            return Ok(None);
+        };
+        let (child_form_value_id, initial_created_at) =
+            resolve_recursive_form_value(request, &context)?;
+
+        context.root_form_value_id = Some(child_form_value_id);
+        context.form.parent_form_value_id = Some(request.parent_form_value_id.to_string());
+        context.form.child_form_value_id = Some(child_form_value_id.to_string());
+        context.form.initial_created_at = initial_created_at;
+
+        let mut fields = load_fields(&field_request)?;
+        populate_fields(&field_request, &context, &mut fields)?;
         context.form.form_fields = Some(fields);
         Ok(Some(context.form))
     }

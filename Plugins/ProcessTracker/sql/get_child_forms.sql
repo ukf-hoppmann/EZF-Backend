@@ -14,7 +14,15 @@ WITH ChildValues AS (
     FROM form_form_values relation
     INNER JOIN form_values parent_value ON parent_value.id = relation.form_value_id
     INNER JOIN form_values child_value ON child_value.id = relation.child_form_value_id
-    INNER JOIN process_values process_value ON process_value.id = child_value.process_value_id
+    INNER JOIN process_values process_value
+        ON process_value.id = child_value.process_value_id
+        AND process_value.patient_id = child_value.patient_id
+    INNER JOIN fields parent_field
+        ON parent_field.id = relation.field_id
+        AND parent_field.active = 1
+    INNER JOIN forms child_form
+        ON child_form.id = child_value.form_id
+        AND child_form.active = 1
     WHERE
         parent_value.form_id = @parentFormId
         AND relation.form_value_id = @parentFormValueId

@@ -123,8 +123,8 @@ Schreiboperationen laufen über Repository-Transaktionsmakros und rufen Transfor
 MolgenDB stellt über `DatabaseContracts` domänenneutrale Query- und Execute-Operationen bereit.
 Aufrufer übergeben typisierte Parameter und ein erwartetes Ergebnisschema; MolgenDB liefert
 typisierte Zeilen oder die Anzahl betroffener Zeilen zurück. SNV-SQL bleibt in VariantFilter;
-SQL und Row-Mapping für Prozess- und Formularlisten sowie Formularfeld-, Options- und Value-Queries
-gehören nun zu ProcessTracker. Diese Fachlogik
+SQL und Row-Mapping für Prozess- und Formularlisten sowie direkte und rekursive Formularfeld-,
+Options- und Value-Queries gehören nun zu ProcessTracker. Diese Fachlogik
 gehört nicht in das Datenbank-Plugin.
 
 Die Capability wird als `IPlugin::execute_database` bereitgestellt. Ihre Implementierung in
