@@ -75,7 +75,16 @@ use UseCases::{
 };
 use serde::{ Deserialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
-use crate::ProcessTracker;
+use uuid::Uuid;
+use crate::{
+    Adapters::Molgen::MolgenProcessSource,
+    Application::{
+        form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
+        patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
+        process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
+    },
+    ProcessTracker,
+};
 
 const TITLE: &str = "Process tracking";
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
@@ -306,8 +315,8 @@ pub(crate) fn handle(
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {
-        "get-process-list-by-id" => get_process_list_by_id(plugin, &request),
-        "get-process-by-id" => get_process_by_id(plugin, &request),
+        "get-process-list-by-id" => get_process_list_by_id(&request),
+        "get-process-by-id" => get_process_by_id(&request),
         "get-form-by-id" => get_form_by_id(plugin, &request),
         "get-recursive-form-by-id" => get_recursive_form_by_id(plugin, &request),
         "get-field-extension" => get_field_extension(plugin, &request),
@@ -450,7 +459,6 @@ fn json_optional<T: serde::Serialize>(
 }
 
 fn get_process_list_by_id(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
@@ -471,28 +479,34 @@ fn get_process_list_by_id(
             DEFAULT_INCLUDE_INACTIVES,
             "Wrong include inactives flag value"
         )?;
-        parse_result::<Vec<Process>>(
-            plugin,
+        list_process_templates_with(
+            &MolgenProcessSource,
             &request.principal.user_id,
-            ProcessTrackerFuncton::GetTemplateProcessList,
-            &format!("*;{include}"),
-            "Failed to parse process template list"
-        )
+            &ListProcessTemplatesRequest { include_inactive: include }
+        ).map_err(|error| {
+            error_data("Failed to load process template list", error.to_string())
+        })
     } else {
         let patient_id = required_query(&query, UriQueryKey::PId, "Missing patient ID parameter")?;
-        parse_result::<Vec<Process>>(
-            plugin,
+        let patient_id = patient_id.parse::<Uuid>().map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_patient_id",
+                "Patient ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+        list_patient_processes_with(
+            &MolgenProcessSource,
             &request.principal.user_id,
-            ProcessTrackerFuncton::GetProcessListByPatientId,
-            &patient_id,
-            "Failed to parse process list"
-        )
+            &ListPatientProcessesRequest { patient_id }
+        ).map_err(|error| {
+            error_data("Failed to load patient process list", error.to_string())
+        })
     };
     json_optional(result)
 }
 
 fn get_process_by_id(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
@@ -505,6 +519,13 @@ fn get_process_by_id(
         "Wrong template flag value"
     )?;
     let id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?;
+    let id = id.parse::<Uuid>().map_err(|error| {
+        PluginEndpointError::bad_request(
+            "invalid_process_id",
+            "Process or process-value ID must be a UUID",
+            error.to_string()
+        )
+    })?;
     let include = if is_template {
         optional_bool(
             &query,
@@ -515,23 +536,16 @@ fn get_process_by_id(
     } else {
         false
     };
-    let params = if is_template {
-        format!("*;{}:{}:{}", id, include, QueryType::QueryFormListByProcessIdResultData)
+    let target = if is_template {
+        ProcessFormTarget::Template { process_id: id }
     } else {
-        format!("{};*:{}:{}", id, include, QueryType::QueryFormListByProcessIdResultData)
+        ProcessFormTarget::ProcessValue { process_value_id: id }
     };
-    let result = parse_result::<Vec<Process>>(
-        plugin,
+    let result = get_process_forms_with(
+        &MolgenProcessSource,
         &request.principal.user_id,
-        ProcessTrackerFuncton::GetFormListByProcessId,
-        &params,
-        "Failed to parse process"
-    ).and_then(|values|
-        values
-            .into_iter()
-            .next()
-            .ok_or_else(|| error_data("Not found", id))
-    );
+        &GetProcessFormsRequest { target, include_inactive: include }
+    ).map_err(|error| error_data("Failed to load process forms", error.to_string()));
     json_optional(result)
 }
 

@@ -2,7 +2,10 @@
 
 [Deutsche Dokumentation](README_DE.md) · [Main documentation](../../../README.md)
 
-`MolgenDB` is the Microsoft SQL Server database plugin used by the current `ProcessTracker` protocols and by `VariantFilter`'s SNV source. It converts database requests into repository responses, executes read and write transformations, and optionally caches selected filtered result sets.
+`MolgenDB` is the Microsoft SQL Server database plugin used by `ProcessTracker` and
+`VariantFilter`. It currently exposes two paths: the existing Protocol/Repository dispatch used by
+the remaining ProcessTracker use cases and a domain-neutral Query/Execute capability used by the
+VariantFilter adapters and ProcessTracker's process-list and process-form adapters.
 
 ## Status
 
@@ -23,30 +26,22 @@ Exactly one cache feature must be enabled. Building with both or neither is reje
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Domain[ProcessTracker or VariantFilter source]
-    Protocol[Database Protocol]
-    Plugin[MolgenDB]
-    Request[BuildDatabaseRequestHandler]
-    Connector[MSSQL connector]
-    Load[LoadResponse]
-    Save[SaveResponse]
-    SQL[Embedded SQL and transformations]
-    DB[(Microsoft SQL Server)]
-    Repo[Core / Result / Persist / Error repository]
-
-    Domain --> Protocol --> Plugin
-    Plugin --> Request
-    Plugin --> Connector --> DB
-    Request --> Load
-    Request --> Save
-    Load --> SQL --> DB
-    Save --> SQL --> DB
-    Load --> Repo
-    Save --> Repo
+flowchart TB
+    DomainAdapters["VariantFilter and ProcessTracker adapters"] --> Contracts["DatabaseContracts"]
+    Contracts --> Generic["execute_database / GenericDatabase"]
+    PT["ProcessTracker"] --> Protocol["Protocol and repositories"]
+    Protocol --> Dispatch["LoadResponse / SaveResponse"]
+    Generic --> DB[(Microsoft SQL Server)]
+    Dispatch --> DB
 ```
 
-`on_load()` reads and parses `config.json`; it does not prove that the database is reachable. A connector is established when `apply()` executes a request. `domainSetup()` converts the incoming `Protocol` into a database request.
+The neutral path binds parameters and decodes caller-declared columns without importing domain
+models. The legacy path still maps ProcessTracker protocols to shared repositories and
+transformations. It remains active until ProcessTracker has been migrated use case by use case.
+
+`on_load()` reads and parses `config.json`; it does not prove that the database is reachable. A
+connector is established when either execution path handles a request. `domainSetup()` applies only
+to the legacy Protocol path.
 
 ## Configuration files
 
@@ -126,8 +121,18 @@ Write operations run through repository transaction macros and invoke transforma
 
 MolgenDB exposes domain-neutral query and execute operations through `DatabaseContracts`.
 Callers provide typed parameters and an expected result-column schema; MolgenDB returns typed
-rows or an affected-row count. SNV SQL and SNV payload interpretation are owned by the
-VariantFilter Molgen adapter rather than this database plugin.
+rows or an affected-row count. SNV SQL remains in VariantFilter; process-list and process-form SQL
+plus their row mappings now belong to ProcessTracker. None of these concerns belongs to this
+database plugin.
+
+The capability is exposed as `IPlugin::execute_database`. Its implementation in
+`src/GenericDatabase.rs` validates non-empty statements, binds typed values (including typed
+`NULL`), runs the operation in a transaction, and maps connection, query, and decode failures to
+`DatabaseError`. It is an internal plugin capability and must not be exposed as arbitrary SQL over
+HTTP.
+
+See [Domain-neutral database plugin architecture](../../../docs/DATABASE_PLUGIN_ARCHITECTURE.md)
+for contracts, ownership rules, migration state, and the ProcessTracker migration direction.
 
 ## Cache features
 
@@ -186,9 +191,14 @@ A production build needs the platform's required SQL Server/ODBC libraries, netw
 - Caches are process-local and are neither distributed nor durable.
 - `Send` and `Sync` are implemented manually with `unsafe`.
 - The shared Rust trait-object ABI and plugin-library lifetime limitations from the main README apply.
+- The Protocol/Repository path is still required by ProcessTracker; MolgenDB is therefore not yet
+  entirely free of shared domain and repository types.
+- Dormant genetic source files still exist in the tree but are no longer part of MolgenDB's active
+  module graph. New code must use the neutral capability instead of reviving those files.
 
 ## Related documentation
 
 - [ProcessTracker plugin](../../ProcessTracker/README.md)
 - [VariantFilter plugin](../../VariantFilter/README.md)
+- [Domain-neutral database plugin architecture](../../../docs/DATABASE_PLUGIN_ARCHITECTURE.md)
 - [EZF-Backend plugin system](../../../README.md#plugin-system)

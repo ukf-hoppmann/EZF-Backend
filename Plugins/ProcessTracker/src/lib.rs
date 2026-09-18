@@ -36,6 +36,8 @@
 /// 3. Return a generic I/O error when no executable operation is available.
 
 mod Api;
+mod Adapters;
+mod Application;
 pub(crate) mod Functions;
 
 use function_name::named;

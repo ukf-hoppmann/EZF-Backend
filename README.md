@@ -14,6 +14,7 @@ This documentation describes the uploaded project state at workspace version **3
 - [Overview](#overview)
 - [Architecture](#architecture)
 - [Detailed static and dynamic REST API architecture](docs/REST_API_ARCHITECTURE.md)
+- [Domain-neutral database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
 - [Project structure](#project-structure)
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
@@ -87,6 +88,7 @@ flowchart LR
         PM[PluginManager\nlibrary lifecycle]
         Catalog[PluginCatalog\nfunctions and endpoints]
         UC[UseCases\nprotocol and plugin contract]
+        DBC[DatabaseContracts\ndomain-neutral DB requests]
         Infra[Infrastructure\nconfiguration and data sources]
         Model[Entities\nDTOs and repositories]
         Shared[Common\nlogging, HTTP and DB helpers]
@@ -134,7 +136,8 @@ flowchart LR
     Dynamic --> PT
     Dynamic --> VF
     PT --> Molgen
-    VF --> Molgen
+    PT --> DBC
+    VF --> DBC --> Molgen
     VF --> SnvCache
     PM -. available data-source plugin .-> Onkostar
     Molgen --> MSSQL
@@ -155,6 +158,7 @@ flowchart LR
 | `UserApi/src/RestApi/DynamicApi`                                   | generic authenticated plugin handler, dynamic Rocket route construction, response hardening, and plugin OpenAPI operations |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                              | preload plugins, obtain the catalog, merge static and dynamic routes/OpenAPI, mount Swagger/CORS, and launch Rocket        |
 | `UseCases`                                                         | protocols, `PatientManager`, `IPlugin`, contract version 5, `PluginManager`, and validated `PluginCatalog`                 |
+| [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE.md)        | domain-neutral values, parameters, Query/Execute requests, result sets, execution results, and database errors           |
 | `Infrastructure`                                                   | main-configuration loading, data-source creation, and concrete operation wiring                                            |
 | `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, and errors                            |
 | `Common`                                                           | logging, HTTP helpers, paths, database abstractions, and ODBC/MSSQL/MySQL support                                          |
@@ -181,6 +185,10 @@ The API deliberately separates platform HTTP concerns from plugin-owned domain f
 
 > [!NOTE]
 > The complete implementation and extension guide is available in [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md). The [German version](docs/REST_API_ARCHITECTURE_DE.md) is maintained in parallel.
+>
+> The separate [domain-neutral database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
+> documents the new Query/Execute capability, the migrated VariantFilter path, and the remaining
+> ProcessTracker migration boundary.
 
 ### Request flow
 
@@ -211,8 +219,8 @@ sequenceDiagram
         D->>D: Build sanitized PluginPrincipal and request
         D->>F: handle_endpoint(plugin, request)
         F->>P: IPlugin::handle_endpoint
-        P->>DB: Domain/database protocol when required
-        DB-->>P: Domain result
+        P->>DB: Neutral DB request or legacy Protocol
+        DB-->>P: Neutral result or repository response
         P-->>D: PluginEndpointResponse or PluginEndpointError
         D->>D: Validate status, Content-Type, and headers
         D-->>C: Rocket response
@@ -259,6 +267,7 @@ EZF-Backend/
 ├── BackendSrv/                 # executable and administrative CLI
 ├── UserApi/                    # Rocket API, auth guards, CORS, OpenAPI
 ├── UseCases/                   # protocols, patient manager, plugin system
+├── DatabaseContracts/          # domain-neutral database requests and results
 ├── Infrastructure/            # configuration and data sources
 ├── Entities/                  # models, repositories, configuration schema
 ├── Common/                    # shared networking, logging, and database code
@@ -274,6 +283,8 @@ EZF-Backend/
 ├── Queries/                   # SQL maintenance and analysis scripts
 ├── TestData/                  # sample data
 ├── docs/
+│   ├── DATABASE_PLUGIN_ARCHITECTURE.md    # neutral DB capability and migration
+│   ├── DATABASE_PLUGIN_ARCHITECTURE_DE.md # German version
 │   ├── REST_API_ARCHITECTURE.md     # detailed English API architecture
 │   ├── REST_API_ARCHITECTURE_DE.md  # detailed German API architecture
 │   └── ...                    # diagrams, examples, test cases, Keycloak notes
@@ -1023,6 +1034,8 @@ Do not invoke `cargo build -p BackendSrv --features swagger,login_required`; tho
 EZF-Backend separates the static HTTP/security platform from dynamically loaded domain and data-source libraries. API-capable domain plugins export a framework-neutral manifest; they do not export Rocket routes and never own login, cookies, Keycloak/LDAP tokens, CORS, or server startup.
 
 The complete contract, startup sequence, endpoint-creation workflow, OpenAPI integration, and test checklist are documented in [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md).
+
+Database-backed domain plugins should use the [domain-neutral database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md). `VariantFilter`, both ProcessTracker process-list reads, and the process/form-list read already use `DatabaseContracts` and `IPlugin::execute_database`; the remaining ProcessTracker use cases stay on the Protocol/Repository path until they are migrated one by one.
 
 ### Plugin documentation
 

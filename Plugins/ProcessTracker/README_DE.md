@@ -42,6 +42,22 @@ sequenceDiagram
 
 Alle plugin-spezifischen Builder im aktuellen Quellstand verwenden `KindOfDataAccessType::DATABASE`. Der Builder stellt dem ursprünglichen Parameterstring `MolgenDB|` voran. `domainSetup()` trennt einmal am Zeichen `|`, verwendet den ersten Teil als Namen des Datenbank-Plugins, entfernt das Präfix und reicht das verbleibende Protocol an das Datenbank-Plugin weiter.
 
+### Bezug zur neutralen Datenbankarchitektur
+
+Dies bleibt der aktive Legacy-Pfad für alle Use Cases außer den beiden Prozesslisten-Reads und dem
+Prozess-/Formularlisten-Read. `/getProcessListById` und `/getProcessById` rufen nun
+ProcessTracker-lokale Application Services und den Molgen-Adapter auf. Der Adapter besitzt die
+zugehörigen SQL-Assets, fordert typisierte Spalten über `DatabaseContracts` an und ruft
+`IPlugin::execute_database` auf. Patienten-, Prozess- und Prozesswert-IDs werden als `Uuid`
+validiert und transportiert. Alle anderen Use Cases hängen weiterhin von globalem
+`KindOfUserFunction`, Repository-Auswahl und fachlichen MolgenDB-Transformationen ab.
+
+Die alten Protocol-Dispatches `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID` und
+`FORMLISTBYPROCESSID` bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe verfügbar;
+ihre REST-Endpunkte verwenden sie nicht mehr. Die weitere Migration soll dasselbe inkrementelle
+Muster verwenden und Kompatibilitäts-Dispatches erst nach dem letzten Konsumenten entfernen. Siehe
+[Domänenneutrale Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md).
+
 Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese kann gemeinsame Datenbank- oder Datei-Protokolle erzeugen.
 
 ## Unterstützte Protocol-Funktionen
@@ -64,6 +80,10 @@ Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese ka
 | `PersistAllPatientsForAnalysis`  | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO`  | Save      | `MolgenDB` |
 
 `PersistAllPatientsForAnalysis` wird geroutet, aber die aktuelle `MolgenDB`-Implementierung liefert einen Fehler, dass das Analyse-Datenbank-Feature nicht aktiviert ist.
+
+`GetTemplateProcessList`, `GetProcessListByPatientId` und `GetFormListByProcessId` in dieser Tabelle
+beschreiben vorübergehende funktions-/Protocol-Kompatibilitätspfade. Ihre REST-Pfade verwenden
+stattdessen den neutralen ProcessTracker-Adapter.
 
 ## Mapping in der Hauptkonfiguration
 
@@ -107,7 +127,12 @@ Das vorhandene `make.sh` verschiebt die erzeugte Bibliothek aus `target/<profil>
 
 ## Tests
 
-Unter `Plugins/ProcessTracker` existieren keine plugin-lokalen Tests. Ergänzt werden sollten gezielte Tests für Function-Factory, Protocol-Felder, Parameterpräfix, Datenbankdelegation, Fehlerweitergabe und parallele Requests.
+Pluginlokale Unit-Tests decken beide Prozesslisten-Application-Services, den
+Prozess-/Formularlisten-Service, leere
+Patientenergebnisse, neutrales Row-Mapping, typisierte Parameter und erwartete Ergebnisschemas ab.
+Die reale Datenbankausführung benötigt weiterhin eine Integrationsumgebung. Zusätzliche Abdeckung
+fehlt noch für die verbleibende Function-Factory, den Legacy-Protocol-Pfad, Fehlerweitergabe und
+parallele Requests.
 
 Sinnvolle Prüfungen:
 
@@ -134,9 +159,12 @@ Datenbank-Integrationstests benötigen eine disposable Microsoft-SQL-Server-Inst
 Plugins/ProcessTracker/
 ├── Cargo.toml
 ├── build.rs
+├── sql/                       # ProcessTracker-eigene Molgen-Queries
 └── src/
-    ├── lib.rs
-    └── Functions/
+│   ├── Adapters/               # Mapping von DatabaseContracts zur Domain
+│   ├── Application/            # Ports und Services für migrierte Reads
+│   ├── lib.rs
+│   └── Functions/
         ├── Builder.rs
         └── mod.rs
 ```
@@ -147,3 +175,4 @@ Plugins/ProcessTracker/
 - [MolgenDB-Plugin](../Database/MolgenDB/README_DE.md)
 - [Onkostar-Plugin](../Database/Onkostar/README_DE.md)
 - [VariantFilter-Plugin](../VariantFilter/README_DE.md)
+- [Domänenneutrale Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)

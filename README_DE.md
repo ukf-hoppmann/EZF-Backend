@@ -14,6 +14,7 @@ Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Vers
 - [Überblick](#überblick)
 - [Architektur](#architektur)
 - [Detaillierte Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md)
+- [Domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 - [Projektstruktur](#projektstruktur)
 - [Voraussetzungen](#voraussetzungen)
 - [Schnellstart](#schnellstart)
@@ -87,6 +88,7 @@ flowchart LR
         PM[PluginManager\nBibliotheks-Lifecycle]
         Catalog[PluginCatalog\nFunktionen und Endpunkte]
         UC[UseCases\nProtokolle und Pluginvertrag]
+        DBC[DatabaseContracts\ndomänenneutrale DB-Requests]
         Infra[Infrastructure\nKonfiguration und Datenquellen]
         Model[Entities\nDTOs und Repositories]
         Shared[Common\nLogging, HTTP- und DB-Helfer]
@@ -134,7 +136,8 @@ flowchart LR
     Dynamic --> PT
     Dynamic --> VF
     PT --> Molgen
-    VF --> Molgen
+    PT --> DBC
+    VF --> DBC --> Molgen
     VF --> SnvCache
     PM -. verfügbares Datenquellen-Plugin .-> Onkostar
     Molgen --> MSSQL
@@ -155,6 +158,7 @@ flowchart LR
 | `UserApi/src/RestApi/DynamicApi`                                      | generischer authentifizierter Plugin-Handler, dynamische Rocket-Routen, Response-Härtung und Plugin-OpenAPI-Operationen               |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                                 | Plugins vorladen, Katalog übernehmen, statische und dynamische Routen/OpenAPI zusammenführen, Swagger/CORS mounten und Rocket starten |
 | `UseCases`                                                            | Protokolle, `PatientManager`, `IPlugin`, Vertragsversion 5, `PluginManager` und validierter `PluginCatalog`                           |
+| [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)        | domänenneutrale Werte, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse und Datenbankfehler                        |
 | `Infrastructure`                                                      | Laden der Hauptkonfiguration, Erzeugung von Datenquellen und konkrete Operationsverdrahtung                                           |
 | `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper und Fehler                                         |
 | `Common`                                                              | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen und ODBC-/MSSQL-/MySQL-Unterstützung                                              |
@@ -181,6 +185,10 @@ Die API trennt Plattform-HTTP-Aufgaben bewusst von Plugin-eigener Fachfunktional
 
 > [!NOTE]
 > Der vollständige Implementierungs- und Erweiterungsleitfaden steht unter [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md). Die [englische Fassung](docs/REST_API_ARCHITECTURE.md) wird parallel gepflegt.
+>
+> Die separate [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
+> dokumentiert die neue Query-/Execute-Capability, den migrierten VariantFilter-Pfad und die
+> verbleibende ProcessTracker-Migrationsgrenze.
 
 ### Request-Fluss
 
@@ -211,8 +219,8 @@ sequenceDiagram
         D->>D: Bereinigten PluginPrincipal und Request erzeugen
         D->>F: handle_endpoint(plugin, request)
         F->>P: IPlugin::handle_endpoint
-        P->>DB: Domain-/Datenbankprotokoll bei Bedarf
-        DB-->>P: Fachliches Ergebnis
+        P->>DB: Neutraler DB-Request oder Legacy-Protocol
+        DB-->>P: Neutrales Ergebnis oder Repository-Response
         P-->>D: PluginEndpointResponse oder PluginEndpointError
         D->>D: Status, Content-Type und Header validieren
         D-->>C: Rocket-Antwort
@@ -259,6 +267,7 @@ EZF-Backend/
 ├── BackendSrv/                 # Executable und administrative CLI
 ├── UserApi/                    # Rocket-API, Auth-Guards, CORS, OpenAPI
 ├── UseCases/                   # Protokolle, PatientManager, Plugin-System
+├── DatabaseContracts/          # domänenneutrale Datenbankrequests und -ergebnisse
 ├── Infrastructure/            # Konfiguration und Datenquellen
 ├── Entities/                  # Modelle, Repositories, Konfigurationsschema
 ├── Common/                    # gemeinsamer Netzwerk-, Logging- und DB-Code
@@ -274,6 +283,8 @@ EZF-Backend/
 ├── Queries/                   # SQL-Wartungs- und Analyseskripte
 ├── TestData/                  # Beispieldaten
 ├── docs/
+│   ├── DATABASE_PLUGIN_ARCHITECTURE.md    # neutrale DB-Capability und Migration
+│   ├── DATABASE_PLUGIN_ARCHITECTURE_DE.md # deutsche Fassung
 │   ├── REST_API_ARCHITECTURE.md     # detaillierte englische API-Architektur
 │   ├── REST_API_ARCHITECTURE_DE.md  # detaillierte deutsche API-Architektur
 │   └── ...                    # Diagramme, Beispiele, Testfälle, Keycloak-Hinweise
@@ -1023,6 +1034,8 @@ Ein normaler Cargo-Build erzeugt nicht automatisch die vollständige Laufzeit-Pl
 EZF-Backend trennt die statische HTTP-/Sicherheitsplattform von dynamisch geladenen Domain- und Datenquellen-Bibliotheken. API-fähige Domain-Plugins exportieren ein frameworkneutrales Manifest; sie exportieren keine Rocket-Routen und besitzen weder Login, Cookies, Keycloak-/LDAP-Tokens, CORS noch den Serverstart.
 
 Vertrag, Startup-Sequenz, Endpunkterstellung, OpenAPI-Integration und Testcheckliste sind vollständig in der [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) dokumentiert.
+
+Datenbankgestützte Domain-Plugins sollen die [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md) verwenden. `VariantFilter`, beide ProcessTracker-Reads für Prozesslisten und der Prozess-/Formularlisten-Read nutzen bereits `DatabaseContracts` und `IPlugin::execute_database`; die übrigen ProcessTracker-Use-Cases verbleiben bis zu ihrer schrittweisen Migration auf dem Protocol-/Repository-Pfad.
 
 ### Plugin-Dokumentation
 

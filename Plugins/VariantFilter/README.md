@@ -11,8 +11,9 @@ flowchart LR
     Client --> UserApi
     UserApi -->|sanitized principal + opaque session digest| VF[VariantFilter]
     VF --> Cache[(session-related SNV cache)]
-    VF --> Adapter[VariantFilter Molgen adapter]
-    Adapter -->|DatabaseContracts| MDB[MolgenDB]
+    VF --> Load[SNV load application service]
+    Load --> Adapter[VariantFilter Molgen adapter]
+    Adapter -->|QueryRequest / ResultSet| MDB[MolgenDB]
     MDB --> SQL[(Microsoft SQL Server)]
 ```
 
@@ -26,8 +27,8 @@ flowchart LR
 
 The plugin rejects empty and duplicate patient-ID lists. A cache miss returns `404` without exposing the raw session cookie. Filtering returns a complete, referentially valid subset of the cached SNV raw-data shape and stores the successful result in the short-lived session-scoped filtered-result cache. Pagination is a later follow-up.
 
-`/filterSnvData` accepts the `FilterSettings` contract from
-[`docs/guides/variant-filter-contract.md`](../../docs/guides/variant-filter-contract.md).
+`/filterSnvData` accepts the `FilterSettings` contract defined in
+[`src/Entities/SnvFilter.rs`](src/Entities/SnvFilter.rs).
 JSON field names use `snake_case`. Active filters are combined with `AND`; simple
 filters apply to index variants, while optional parent IDs select index-only,
 Duo, or Trio MOI evaluation. The response contains `kept_variant_count` and a
@@ -36,6 +37,25 @@ filtered `raw_data` object. CNV and gnomAD filters currently return a readable
 
 The endpoints invoke plugin-local application services directly. VariantFilter does not publish
 global protocol functions and does not add variants to `KindOfUserFunction`.
+
+## Database boundary
+
+The Molgen adapter in `src/Adapters/Molgen.rs` owns `sql/snv_loaded.sql`. It serializes the patient
+IDs into one bound parameter, declares only the expected `payload: Text` result column, and invokes
+`MolgenDB` through `IPlugin::execute_database`. MolgenDB sees only neutral `DatabaseContracts`; it
+does not import VariantFilter DTOs or interpret the SNV payload.
+
+`Application::load::load_snvs_with` owns request validation, cache tickets, payload normalization,
+domain validation, and publication. Source, normalization, and validation failures abort the
+in-progress load. If an analysis is missing, the response is `NotLoaded` and the previous cache
+entry remains unchanged.
+
+The active path uses neither `KindOfUserFunction`, `KindOfRepoType`, `ResultDataRepository`, nor an
+`Any` downcast. Dormant source files from the former Protocol implementation are still present in
+the tree but are not part of the active VariantFilter module graph.
+
+See [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md) for
+the shared contracts, module ownership, migration state, and extension rules.
 
 ## Session boundary
 

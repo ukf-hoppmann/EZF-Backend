@@ -2,7 +2,10 @@
 
 [English documentation](README.md) · [Hauptdokumentation](../../../README_DE.md)
 
-`MolgenDB` ist das Microsoft-SQL-Server-Plugin der aktuellen `ProcessTracker`-Protokolle und der SNV-Quelle von `VariantFilter`. Es wandelt Datenbankrequests in Repository-Responses um, führt Lese- und Schreibtransformationen aus und kann ausgewählte gefilterte Resultsets prozesslokal cachen.
+`MolgenDB` ist das Microsoft-SQL-Server-Plugin für `ProcessTracker` und `VariantFilter`. Es stellt
+derzeit zwei Pfade bereit: den vorhandenen Protocol-/Repository-Dispatch für die meisten
+ProcessTracker-Use-Cases und eine domänenneutrale Query-/Execute-Capability für die Adapter von
+VariantFilter sowie die ProcessTracker-Adapter für Prozess- und Formularlisten.
 
 ## Status
 
@@ -23,30 +26,23 @@ Genau ein Cache-Feature muss aktiv sein. Ein Build mit beiden oder mit keinem de
 ## Architektur
 
 ```mermaid
-flowchart LR
-    Domain[ProcessTracker oder VariantFilter-Source]
-    Protocol[Datenbank-Protocol]
-    Plugin[MolgenDB]
-    Request[BuildDatabaseRequestHandler]
-    Connector[MSSQL-Connector]
-    Load[LoadResponse]
-    Save[SaveResponse]
-    SQL[Eingebettetes SQL und Transformationen]
-    DB[(Microsoft SQL Server)]
-    Repo[Core-/Result-/Persist-/Error-Repository]
-
-    Domain --> Protocol --> Plugin
-    Plugin --> Request
-    Plugin --> Connector --> DB
-    Request --> Load
-    Request --> Save
-    Load --> SQL --> DB
-    Save --> SQL --> DB
-    Load --> Repo
-    Save --> Repo
+flowchart TB
+    DomainAdapters["VariantFilter- und ProcessTracker-Adapter"] --> Contracts["DatabaseContracts"]
+    Contracts --> Generic["execute_database / GenericDatabase"]
+    PT["ProcessTracker"] --> Protocol["Protocol und Repositories"]
+    Protocol --> Dispatch["LoadResponse / SaveResponse"]
+    Generic --> DB[(Microsoft SQL Server)]
+    Dispatch --> DB
 ```
 
-`on_load()` liest und parst `config.json`; damit ist noch nicht bewiesen, dass die Datenbank erreichbar ist. Der Connector wird beim Ausführen eines Requests in `apply()` aufgebaut. `domainSetup()` wandelt das eingehende `Protocol` in einen Datenbankrequest um.
+Der neutrale Pfad bindet Parameter und dekodiert vom Aufrufer deklarierte Spalten, ohne
+Domain-Modelle zu importieren. Der Legacy-Pfad bildet weiterhin ProcessTracker-Protokolle auf
+gemeinsame Repositories und Transformationen ab. Er bleibt aktiv, bis ProcessTracker schrittweise
+migriert wurde.
+
+`on_load()` liest und parst `config.json`; damit ist noch nicht bewiesen, dass die Datenbank
+erreichbar ist. Ein Connector wird aufgebaut, wenn einer der beiden Ausführungspfade einen Request
+bearbeitet. `domainSetup()` gehört ausschließlich zum Legacy-Protocol-Pfad.
 
 ## Konfigurationsdateien
 
@@ -126,8 +122,19 @@ Schreiboperationen laufen über Repository-Transaktionsmakros und rufen Transfor
 
 MolgenDB stellt über `DatabaseContracts` domänenneutrale Query- und Execute-Operationen bereit.
 Aufrufer übergeben typisierte Parameter und ein erwartetes Ergebnisschema; MolgenDB liefert
-typisierte Zeilen oder die Anzahl betroffener Zeilen zurück. SNV-SQL und Interpretation des
-SNV-Payloads gehören nun dem Molgen-Adapter des VariantFilter-Plugins.
+typisierte Zeilen oder die Anzahl betroffener Zeilen zurück. SNV-SQL bleibt in VariantFilter;
+SQL und Row-Mapping für Prozess- und Formularlisten gehören nun zu ProcessTracker. Diese Fachlogik
+gehört nicht in das Datenbank-Plugin.
+
+Die Capability wird als `IPlugin::execute_database` bereitgestellt. Ihre Implementierung in
+`src/GenericDatabase.rs` prüft leere Statements, bindet typisierte Werte einschließlich typisierter
+`NULL`-Werte, führt die Operation in einer Transaktion aus und bildet Verbindungs-, Query- und
+Decode-Fehler auf `DatabaseError` ab. Sie ist eine interne Plugin-Capability und darf nicht als
+beliebiges SQL-over-HTTP angeboten werden.
+
+Die [domänenneutrale Datenbank-Plugin-Architektur](../../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
+dokumentiert Contracts, Zuständigkeiten, Migrationsstand und die Migrationsrichtung für
+ProcessTracker.
 
 ## Cache-Features
 
@@ -186,9 +193,15 @@ Ein Produktionsbuild benötigt die plattformspezifischen SQL-Server-/ODBC-Biblio
 - Caches sind weder verteilt noch persistent.
 - `Send` und `Sync` werden manuell mit `unsafe` implementiert.
 - Die Grenzen der gemeinsamen Rust-Trait-Object-ABI und der Plugin-Library-Lebensdauer aus der Haupt-README gelten weiterhin.
+- Der Protocol-/Repository-Pfad wird weiterhin von ProcessTracker benötigt; MolgenDB ist deshalb
+  noch nicht vollständig frei von gemeinsamen Domain- und Repository-Typen.
+- Im Baum liegen noch inaktive genetische Quelldateien, die nicht mehr zum aktiven MolgenDB-
+  Modulgraph gehören. Neue Implementierungen müssen die neutrale Capability verwenden, statt diese
+  Dateien wiederzubeleben.
 
 ## Weiterführende Dokumentation
 
 - [ProcessTracker-Plugin](../../ProcessTracker/README_DE.md)
 - [VariantFilter-Plugin](../../VariantFilter/README_DE.md)
+- [Domänenneutrale Datenbank-Plugin-Architektur](../../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 - [EZF-Backend-Plugin-System](../../../README_DE.md#plugin-system)

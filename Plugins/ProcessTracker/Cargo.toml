@@ -9,6 +9,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
+DatabaseContracts = {path = "../../DatabaseContracts"}
 Common = {path = "../../Common", features = ["docker"]}
 Entities = {path = "../../Entities"}
 UseCases = {path = "../../UseCases"}
@@ -22,7 +23,9 @@ serde_derive = "*"
 enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 function_name = "0.3.0"
+rust-embed = "8.2.0"
 urlencoding = "2.1.3"
+uuid = { version = "1", features = ["serde"] }
 
 [lib]
 crate-type = ["cdylib"]
