@@ -71,6 +71,7 @@ use uuid::Uuid;
 use crate::{
     Adapters::Molgen::MolgenProcessSource,
     Application::{
+        field_extensions::{ GetFieldExtensionRequest, get_field_extension_with },
         form_fields::{ FormFieldTarget, GetFormFieldsRequest, get_form_fields_with },
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
         patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
@@ -255,7 +256,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "/getFieldExtension",
             "Returns dynamic field extension values",
             Some(
-                "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&value={value}][&processValueId={processValueId}]"
+                "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&formvalueid={formValueId}]"
             ),
             true
         ),
@@ -316,7 +317,7 @@ pub(crate) fn handle(
         "get-process-by-id" => get_process_by_id(&request),
         "get-form-by-id" => get_form_by_id(&request),
         "get-recursive-form-by-id" => get_recursive_form_by_id(&request),
-        "get-field-extension" => get_field_extension(plugin, &request),
+        "get-field-extension" => get_field_extension(&request),
         "get-view-row-count" => get_view_row_count(plugin, &request),
         "get-view" => get_view(plugin, &request),
         "persist-process-template" => persist_process_template(plugin, &request),
@@ -659,7 +660,6 @@ fn get_recursive_form_by_id(
 }
 
 fn get_field_extension(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
@@ -669,41 +669,49 @@ fn get_field_extension(
         &query,
         UriExtensionQueryKey::FormId,
         "Missing form id parameter"
-    )?;
+    )?.parse::<Uuid>().map_err(|error| {
+        PluginEndpointError::bad_request(
+            "invalid_form_id",
+            "Form ID must be a UUID",
+            error.to_string()
+        )
+    })?;
     let field_id = required_query(
         &query,
         UriExtensionQueryKey::FieldId,
         "Missing field id parameter"
-    )?;
+    )?.parse::<Uuid>().map_err(|error| {
+        PluginEndpointError::bad_request(
+            "invalid_field_id",
+            "Field ID must be a UUID",
+            error.to_string()
+        )
+    })?;
     let option_names = required_query(
         &query,
         UriExtensionQueryKey::OptionNames,
         "Missing option name parameter"
-    )?;
-    let form_value_id = optional_query(&query, UriExtensionQueryKey::FormValueId).unwrap_or_else(||
-        "*".to_owned()
-    );
-    let params = format!(
-        "{};{};{};{};{}:{}",
-        request.principal.user_id,
-        form_id,
-        field_id,
-        option_names,
-        form_value_id,
-        QueryType::QueryUniqueValuesOptionResultData
-    );
-    let result = parse_result::<Vec<FieldExtensions>>(
-        plugin,
+    )?.split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let form_value_id = optional_query(&query, UriExtensionQueryKey::FormValueId)
+        .map(|value| {
+            value.parse::<Uuid>().map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_form_value_id",
+                    "Form-value ID must be a UUID",
+                    error.to_string()
+                )
+            })
+        })
+        .transpose()?;
+    let result = get_field_extension_with(
+        &MolgenProcessSource,
         &request.principal.user_id,
-        ProcessTrackerFuncton::GetFieldExtension,
-        &params,
-        "Failed to parse field extension"
-    ).and_then(|values|
-        values
-            .into_iter()
-            .next()
-            .ok_or_else(|| error_data("Not found", field_id))
-    );
+        &GetFieldExtensionRequest { form_id, field_id, option_names, form_value_id }
+    ).map_err(|error| error_data("Failed to load field extension", error.to_string()));
     json_optional(result)
 }
 

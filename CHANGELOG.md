@@ -19,6 +19,9 @@
   ProcessTracker-owned form-field adapter, including parent/child form-value resolution and nested
   field population; the legacy `RECURSIVEFORMFIELDSBYFORMID` dispatch remains available for
   compatibility calls.
+- Migrated the ProcessTracker field-extension REST read to a typed request and ProcessTracker-owned
+  unique-value SQL with neutral result columns; the legacy `FIELDEXTENSION` dispatch remains
+  available for compatibility calls.
 - Added a versioned endpoint-aware plugin contract (`InstantiateV2`) with framework-neutral REST endpoint manifests and handlers.
 - Added a validated startup `PluginCatalog`; plugin-owned function mappings now come from manifests instead of `function_modules` in the main configuration.
 - Moved ProcessTracker and VariantFilter REST functionality into their plugins while keeping Rocket startup, Keycloak/LDAP login, sessions, UMA authorization, CORS, OpenAPI publication and patient master-data routes in static `UserApi`.
