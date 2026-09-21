@@ -46,18 +46,21 @@ Alle plugin-spezifischen Builder im aktuellen Quellstand verwenden `KindOfDataAc
 
 Dies bleibt der aktive Legacy-Pfad für alle Use Cases außer den beiden Prozesslisten-Reads, dem
 Prozess-/Formularlisten-Read, beiden Formularfeld-Reads, dem Field-Extension-Read und beiden
-Process-View-Reads. `/getProcessListById`, `/getProcessById`, `/getFormById`,
+Process-View-Reads und dem Dataset-Export. `/getProcessListById`, `/getProcessById`, `/getFormById`,
 `/getRecursiveFormById`, `/getFieldExtension`, `/getViewByProcessIdRowCount` und
-`/getViewByProcessId` rufen nun
+`/getViewByProcessId` sowie `/exportDataset` rufen nun
 ProcessTracker-lokale Application Services und Molgen-Adapter auf. Die Adapter besitzen die
 zugehörigen SQL-Assets, fordert typisierte Spalten über `DatabaseContracts` an und ruft
 `IPlugin::execute_database` auf. Patienten-, Prozess- und Prozesswert-IDs werden als `Uuid`
 validiert und transportiert. Alle anderen Use Cases hängen weiterhin von globalem
 `KindOfUserFunction`, Repository-Auswahl und fachlichen MolgenDB-Transformationen ab.
+Der Dataset-Export rekonstruiert dabei die bisherige Exportstruktur im ProcessTracker,
+einschließlich rekursiver ChildForms, konkreter FormValue-Beziehungen, Enum-/Field-Optionen
+und der ID-Behandlung für Template-Exporte.
 
 Die alten Protocol-Dispatches `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
 `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION` und
-`VIEWBYPROCESSIDROWCOUNT` und `VIEWBYPROCESSID` bleiben
+`VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID` und `DATASETEXPORTER` bleiben
 vorübergehend für funktionsbasierte
 Kompatibilitätsaufrufe verfügbar;
 ihre REST-Endpunkte verwenden sie nicht mehr. Die weitere Migration soll dasselbe inkrementelle
@@ -89,7 +92,7 @@ Unbekannte Funktionsnamen werden an `GeneralFunctionFactory` delegiert. Diese ka
 
 `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
 `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension` und
-`GetViewByProcessIdRowCount` und `GetViewByProcessId` in dieser Tabelle
+`GetViewByProcessIdRowCount`, `GetViewByProcessId` und `DatasetExporter` in dieser Tabelle
 beschreiben vorübergehende Funktions-/Protocol-Kompatibilitätspfade. Ihre REST-Pfade verwenden
 stattdessen neutrale ProcessTracker-Adapter.
 

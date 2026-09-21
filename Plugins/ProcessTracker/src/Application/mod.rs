@@ -6,3 +6,4 @@ pub(crate) mod process_templates;
 pub(crate) mod recursive_form_fields;
 pub(crate) mod view_row_count;
 pub(crate) mod process_view;
+pub(crate) mod dataset_export;

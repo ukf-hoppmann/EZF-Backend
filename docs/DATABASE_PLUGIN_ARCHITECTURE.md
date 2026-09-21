@@ -142,12 +142,13 @@ routes SNV loading through `KindOfUserFunction`.
 | ProcessTracker field-extension read | active neutral adapter |
 | ProcessTracker process-view row-count read | active neutral adapter |
 | ProcessTracker process-view read | active neutral adapter |
+| ProcessTracker dataset export | active neutral adapter |
 | Remaining ProcessTracker conversion | pending; legacy path remains active |
 | Physical deletion of every dormant SNV legacy source file | pending |
 
 The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
 `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, or
-`VIEWBYPROCESSIDROWCOUNT`, or `VIEWBYPROCESSID`; all eight legacy dispatches remain temporarily compiled for
+`VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID`, or `DATASETEXPORTER`; all nine legacy dispatches remain temporarily compiled for
 function-based compatibility calls. The repository also contains dormant
 files from the previous VariantFilter implementation, including
 `VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,

@@ -16,6 +16,7 @@
 /// - `get-field-extension`: Returns dynamic field extension values
 /// - `get-view-row-count`: Returns process view row count
 /// - `get-view`: Returns process-oriented patient view
+/// - `export-dataset`: Exports process datasets to files
 ///
 /// ## POST Endpoints
 /// - `persist-process-template`: Persists a process template
@@ -83,6 +84,7 @@ use crate::{
         },
         process_view::{ GetProcessViewRequest, get_process_view_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
+        dataset_export::{ ExportDatasetRequest, export_dataset_with },
     },
     ProcessTracker,
 };
@@ -305,7 +307,19 @@ pub(crate) fn manifest() -> PluginManifest {
             .request_body_description(
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
-            .request_body_example(persist_recursive_process_form_request_example())
+            .request_body_example(persist_recursive_process_form_request_example()),
+        post(
+            TITLE,
+            "export-dataset",
+            "/exportDataset",
+            "Exports process datasets to files",
+            Some("Query: path={directory}[&template={true/false}]")
+        )
+            .query_parameter(
+                UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor::required("query")
+                    .documented("Export directory and optional template flag")
+                    .multiline()
+            )
     ];
 
     manifest
@@ -323,6 +337,7 @@ pub(crate) fn handle(
         "get-field-extension" => get_field_extension(&request),
         "get-view-row-count" => get_view_row_count(&request),
         "get-view" => get_view(&request),
+        "export-dataset" => export_dataset(&request),
         "persist-process-template" => persist_process_template(plugin, &request),
         "persist-process-form" => persist_process_form(plugin, &request),
         "persist-recursive-process-form" => persist_recursive_process_form(plugin, &request),
@@ -802,6 +817,37 @@ fn get_view(
         &GetProcessViewRequest { process_id, filter }
     ).map_err(|error| error_data("Failed to load view by process data", error.to_string()));
     json_optional::<Vec<ViewByPatient>>(result)
+}
+
+fn export_dataset(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let Some(query) = business_query(request) else {
+        return Err(PluginEndpointError::bad_request(
+            "missing_export_query",
+            "Export directory is missing",
+            "Expected path=<directory>"
+        ));
+    };
+    let path = required_query(&query, "path", "Missing export directory parameter")?;
+    let template = optional_query(&query, "template")
+        .unwrap_or_else(|| "false".to_owned())
+        .parse::<bool>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_template_flag",
+                "Template flag must be true or false",
+                error.to_string()
+            )
+        })?;
+    let result = export_dataset_with(
+        &MolgenProcessSource,
+        &request.principal.username,
+        &ExportDatasetRequest { path: std::path::PathBuf::from(path), template }
+    ).map_err(|error| {
+        PluginEndpointError::internal("dataset_export_failed", "Dataset export failed", error.to_string())
+    })?;
+    PluginEndpointResponse::json(200, &result)
 }
 
 fn persist_process_template(

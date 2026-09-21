@@ -109,6 +109,8 @@ Both cache modes implement the same public dispatch; the cache-enabled path addi
 endpoint now uses its plugin-local adapter through the generic database capability.
 The same applies to `VIEWBYPROCESSID`: its REST endpoint now requests a stable normalized result
 schema and assembles the domain view inside ProcessTracker.
+`DATASETEXPORTER` is likewise retained only for compatibility; `UserApi` now invokes the
+ProcessTracker `/exportDataset` endpoint.
 
 ## Supported save functions
 

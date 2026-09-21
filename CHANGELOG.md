@@ -30,6 +30,11 @@
   ProcessTracker-owned normalized query. Patient, form, field, value, and identifier rows are now
   assembled in the domain adapter instead of MolgenDB's dynamic pivot model; the legacy
   `VIEWBYPROCESSID` dispatch remains available for compatibility calls.
+- Migrated dataset export to the ProcessTracker application boundary and a plugin-local Molgen
+  adapter. `UserApi` now invokes the endpoint directly; dataset JSON generation and file writing
+  no longer use MolgenDB's `DATASETEXPORTER` repository path.
+- Dataset export reconstruction now includes recursive ChildForms, concrete FormValue
+  relationships, enum/field options, and template-ID handling in ProcessTracker.
 - Added a versioned endpoint-aware plugin contract (`InstantiateV2`) with framework-neutral REST endpoint manifests and handlers.
 - Added a validated startup `PluginCatalog`; plugin-owned function mappings now come from manifests instead of `function_modules` in the main configuration.
 - Moved ProcessTracker and VariantFilter REST functionality into their plugins while keeping Rocket startup, Keycloak/LDAP login, sessions, UMA authorization, CORS, OpenAPI publication and patient master-data routes in static `UserApi`.

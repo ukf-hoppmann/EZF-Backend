@@ -1035,7 +1035,7 @@ EZF-Backend trennt die statische HTTP-/Sicherheitsplattform von dynamisch gelade
 
 Vertrag, Startup-Sequenz, Endpunkterstellung, OpenAPI-Integration und Testcheckliste sind vollständig in der [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) dokumentiert.
 
-Datenbankgestützte Domain-Plugins sollen die [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md) verwenden. `VariantFilter`, beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, beide Formularfeld-Reads, der Field-Extension-Read und beide Process-View-Reads nutzen bereits `DatabaseContracts` und `IPlugin::execute_database`; die übrigen ProcessTracker-Use-Cases verbleiben bis zu ihrer schrittweisen Migration auf dem Protocol-/Repository-Pfad.
+Datenbankgestützte Domain-Plugins sollen die [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md) verwenden. `VariantFilter`, beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, beide Formularfeld-Reads, der Field-Extension-Read, beide Process-View-Reads und der Dataset-Export nutzen bereits `DatabaseContracts` und `IPlugin::execute_database`; die übrigen ProcessTracker-Use-Cases verbleiben bis zu ihrer schrittweisen Migration auf dem Protocol-/Repository-Pfad.
 
 ### Plugin-Dokumentation
 

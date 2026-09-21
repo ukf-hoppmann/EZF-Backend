@@ -45,18 +45,22 @@ For every plugin-specific builder in the current source, `KindOfDataAccessType` 
 ### Relation to the neutral database architecture
 
 This remains the active legacy path for all use cases except the two process-list reads, the
-process/form-list read, both form-field reads, the field-extension read, and both process-view
-reads. `/getProcessListById`, `/getProcessById`, `/getFormById`, `/getRecursiveFormById`,
-`/getFieldExtension`, `/getViewByProcessIdRowCount`, and `/getViewByProcessId` now call
+process/form-list read, both form-field reads, the field-extension read, both process-view
+reads, and dataset export. `/getProcessListById`, `/getProcessById`, `/getFormById`,
+`/getRecursiveFormById`, `/getFieldExtension`, `/getViewByProcessIdRowCount`,
+`/getViewByProcessId`, and `/exportDataset` now call
 ProcessTracker-local application services and Molgen adapters. Those adapters own the corresponding SQL assets,
 requests typed columns through `DatabaseContracts`, and invokes `IPlugin::execute_database`.
 Patient, process, and process-value IDs are validated and transported as `Uuid`. Every other use
 case still depends on global `KindOfUserFunction`, repository selection, and MolgenDB's
 domain-oriented transformations.
 
+The dataset-export adapter reconstructs the legacy export tree in ProcessTracker, including recursive
+ChildForms, concrete FormValue relationships, enum/field options, and template ID handling.
+
 The old `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`,
-`FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, and
-`VIEWBYPROCESSIDROWCOUNT` and `VIEWBYPROCESSID` Protocol dispatches remain temporarily available for function-based
+`FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`,
+`VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID`, and `DATASETEXPORTER` Protocol dispatches remain temporarily available for function-based
 compatibility calls; they are no longer used by their REST endpoints. Further migration should follow the same incremental pattern and
 remove compatibility dispatch only after its final consumer is gone. See
 [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md).
@@ -86,7 +90,7 @@ Unknown function names fall back to `GeneralFunctionFactory`, which may create d
 
 `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
 `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, and
-`GetViewByProcessIdRowCount` and `GetViewByProcessId` in this table
+`GetViewByProcessIdRowCount`, `GetViewByProcessId`, and `DatasetExporter` in this table
 describe temporary function/Protocol compatibility routes. Their REST paths use neutral
 ProcessTracker adapters instead.
 

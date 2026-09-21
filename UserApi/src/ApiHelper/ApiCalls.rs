@@ -150,6 +150,11 @@ use Entities::{
 };
 use Infrastructure::{ Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
 use UseCases::Interfaces::IResponse::IResponse;
+use UseCases::Plugin::ApiContract::{
+    PluginEndpointRequest,
+    PluginHttpMethod,
+    PluginPrincipal,
+};
 
 fn plugin_for_function(function: &str) -> Option<String> {
     UseCases::Plugin::Factory::plugin_catalog().plugin_for_function(function).map(str::to_owned)
@@ -272,43 +277,43 @@ fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
 }
 
 fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
-    let result = None;
-    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetExporter.to_string();
+    let path_value = path.to_string_lossy();
+    let inner_query = format!(
+        "path={}&template={}",
+        urlencoding::encode(path_value.as_ref()),
+        template
+    );
+    let request = PluginEndpointRequest {
+        endpoint_id: "export-dataset".to_owned(),
+        method: PluginHttpMethod::Post,
+        raw_path: "/exportDataset".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: username.to_owned(),
+            username: username.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
 
-    let pluginnameOption = plugin_for_function(&function);
-    if let Some(plugin_name) = pluginnameOption.as_ref() {
-        let params = format!("{};{}:{}", username, template, path.to_string_lossy().to_string());
-
-        let response = UseCases::Plugin::Factory::apply_plugin(
-            username,
-            plugin_name,
-            None,
-            &function,
-            &params
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                    if result.is_err() {
-                        if
-                            let Ok(error) =
-                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                        {
-                            return Some(error);
-                        }
-                    }
-                }
-            }
+    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+        Ok(response) if (200..300).contains(&response.status) => None,
+        Ok(response) => {
+            serde_json::from_slice::<ErrorData>(&response.body).ok().or_else(|| Some(ErrorData {
+                userMessage: "Dataset export failed".to_owned(),
+                detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
+            }))
         }
-    } else {
-        return Some(Entities::Data::Error::ErrorData {
-            userMessage: "Function not configured - contact system administrator please".to_string(),
-            detailedMessage: Some(format!("Related function is '{}'", function)),
-        });
+        Err(error) => Some(ErrorData {
+            userMessage: error.user_message,
+            detailedMessage: error.detailed_message,
+        }),
     }
-
-    result
 }
 
 pub fn processImporter(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {

@@ -144,13 +144,14 @@ routet den SNV-Load nicht mehr über `KindOfUserFunction`.
 | ProcessTracker-Read der Field-Extensions | neutraler Adapter aktiv |
 | ProcessTracker-Read des Process-View-Row-Counts | neutraler Adapter aktiv |
 | ProcessTracker-Read der Process-View | neutraler Adapter aktiv |
+| ProcessTracker-Dataset-Export | neutraler Adapter aktiv |
 | Übrige ProcessTracker-Umstellung | offen; Legacy-Pfad bleibt aktiv |
 | Alle inaktiven SNV-Legacy-Dateien physisch löschen | offen |
 
 Die migrierten REST-Endpunkte verwenden weder `PROCESSLISTTEMPLATES` noch
 `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`,
 `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSIDROWCOUNT` oder
-`VIEWBYPROCESSID`; alle acht alten
+`VIEWBYPROCESSID` oder `DATASETEXPORTER`; alle neun alten
 Dispatches bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Im
 Repository liegen außerdem weiterhin inaktive Dateien der früheren VariantFilter-Implementierung,
 darunter

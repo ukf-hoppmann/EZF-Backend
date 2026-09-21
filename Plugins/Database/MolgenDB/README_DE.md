@@ -111,6 +111,8 @@ ProcessTracker-REST-Endpunkt verwendet nun seinen pluginlokalen Adapter über di
 Datenbank-Capability.
 Dasselbe gilt für `VIEWBYPROCESSID`: Der REST-Endpunkt fordert nun ein stabiles normalisiertes
 Result-Schema an und setzt die Domain-View innerhalb von ProcessTracker zusammen.
+`DATASETEXPORTER` bleibt ebenfalls nur für Kompatibilität erhalten; `UserApi` ruft nun den
+ProcessTracker-Endpunkt `/exportDataset` auf.
 
 ## Unterstützte Save-Funktionen
 
