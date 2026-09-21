@@ -71,17 +71,15 @@ use serde::{ Deserialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
 use uuid::Uuid;
 use crate::{
-    Adapters::Molgen::MolgenProcessSource,
+    Adapters::{ Molgen::MolgenProcessSource, MolgenFormPersistence::MolgenFormPersistence },
     Application::{
         field_extensions::{ GetFieldExtensionRequest, get_field_extension_with },
         form_fields::{ FormFieldTarget, GetFormFieldsRequest, get_form_fields_with },
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
         patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
+        persist_process_form::{ PersistProcessFormRequest, persist_process_form_with },
         process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
-        recursive_form_fields::{
-            GetRecursiveFormFieldsRequest,
-            get_recursive_form_fields_with,
-        },
+        recursive_form_fields::{ GetRecursiveFormFieldsRequest, get_recursive_form_fields_with },
         process_view::{ GetProcessViewRequest, get_process_view_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
@@ -314,12 +312,12 @@ pub(crate) fn manifest() -> PluginManifest {
             "/exportDataset",
             "Exports process datasets to files",
             Some("Query: path={directory}[&template={true/false}]")
+        ).query_parameter(
+            UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor
+                ::required("query")
+                .documented("Export directory and optional template flag")
+                .multiline()
         )
-            .query_parameter(
-                UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor::required("query")
-                    .documented("Export directory and optional template flag")
-                    .multiline()
-            )
     ];
 
     manifest
@@ -339,7 +337,7 @@ pub(crate) fn handle(
         "get-view" => get_view(&request),
         "export-dataset" => export_dataset(&request),
         "persist-process-template" => persist_process_template(plugin, &request),
-        "persist-process-form" => persist_process_form(plugin, &request),
+        "persist-process-form" => persist_process_form(&request),
         "persist-recursive-process-form" => persist_recursive_process_form(plugin, &request),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
@@ -498,26 +496,24 @@ fn get_process_list_by_id(
         list_process_templates_with(
             &MolgenProcessSource,
             &request.principal.user_id,
-            &ListProcessTemplatesRequest { include_inactive: include }
-        ).map_err(|error| {
-            error_data("Failed to load process template list", error.to_string())
-        })
+            &(ListProcessTemplatesRequest { include_inactive: include })
+        ).map_err(|error| { error_data("Failed to load process template list", error.to_string()) })
     } else {
         let patient_id = required_query(&query, UriQueryKey::PId, "Missing patient ID parameter")?;
-        let patient_id = patient_id.parse::<Uuid>().map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_patient_id",
-                "Patient ID must be a UUID",
-                error.to_string()
-            )
-        })?;
+        let patient_id = patient_id
+            .parse::<Uuid>()
+            .map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_patient_id",
+                    "Patient ID must be a UUID",
+                    error.to_string()
+                )
+            })?;
         list_patient_processes_with(
             &MolgenProcessSource,
             &request.principal.user_id,
-            &ListPatientProcessesRequest { patient_id }
-        ).map_err(|error| {
-            error_data("Failed to load patient process list", error.to_string())
-        })
+            &(ListPatientProcessesRequest { patient_id })
+        ).map_err(|error| { error_data("Failed to load patient process list", error.to_string()) })
     };
     json_optional(result)
 }
@@ -535,13 +531,15 @@ fn get_process_by_id(
         "Wrong template flag value"
     )?;
     let id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?;
-    let id = id.parse::<Uuid>().map_err(|error| {
-        PluginEndpointError::bad_request(
-            "invalid_process_id",
-            "Process or process-value ID must be a UUID",
-            error.to_string()
-        )
-    })?;
+    let id = id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process or process-value ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let include = if is_template {
         optional_bool(
             &query,
@@ -560,7 +558,7 @@ fn get_process_by_id(
     let result = get_process_forms_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetProcessFormsRequest { target, include_inactive: include }
+        &(GetProcessFormsRequest { target, include_inactive: include })
     ).map_err(|error| error_data("Failed to load process forms", error.to_string()));
     json_optional(result)
 }
@@ -613,7 +611,7 @@ fn get_form_by_id(
     let result = get_form_fields_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetFormFieldsRequest { target, form_id, include_inactive: include }
+        &(GetFormFieldsRequest { target, form_id, include_inactive: include })
     ).map_err(|error| error_data("Failed to load form fields", error.to_string()));
     json_optional(result)
 }
@@ -642,37 +640,37 @@ fn get_recursive_form_by_id(
                 error.to_string()
             )
         })?;
-    let parent_id = required_query(
-        &query,
-        UriQueryKey::PFvId,
-        "Missing parent value Id parameter"
-    )?.parse::<Uuid>().map_err(|error| {
-        PluginEndpointError::bad_request(
-            "invalid_parent_form_value_id",
-            "Parent form-value ID must be a UUID",
-            error.to_string()
-        )
-    })?;
+    let parent_id = required_query(&query, UriQueryKey::PFvId, "Missing parent value Id parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_parent_form_value_id",
+                "Parent form-value ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let child_id = optional_query(&query, UriQueryKey::CFvId)
         .map(|value| {
-            value.parse::<Uuid>().map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_child_form_value_id",
-                    "Child form-value ID must be a UUID",
-                    error.to_string()
-                )
-            })
+            value
+                .parse::<Uuid>()
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_child_form_value_id",
+                        "Child form-value ID must be a UUID",
+                        error.to_string()
+                    )
+                })
         })
         .transpose()?;
     let result = get_recursive_form_fields_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetRecursiveFormFieldsRequest {
+        &(GetRecursiveFormFieldsRequest {
             process_value_id,
             form_id,
             parent_form_value_id: parent_id,
             child_form_value_id: child_id,
-        }
+        })
     ).map_err(|error| error_data("Failed to load recursive form fields", error.to_string()));
     json_optional(result)
 }
@@ -683,52 +681,55 @@ fn get_field_extension(
     let Some(query) = business_query_lower(request) else {
         return PluginEndpointResponse::json(200, &Option::<FieldExtensions>::None);
     };
-    let form_id = required_query(
-        &query,
-        UriExtensionQueryKey::FormId,
-        "Missing form id parameter"
-    )?.parse::<Uuid>().map_err(|error| {
-        PluginEndpointError::bad_request(
-            "invalid_form_id",
-            "Form ID must be a UUID",
-            error.to_string()
-        )
-    })?;
+    let form_id = required_query(&query, UriExtensionQueryKey::FormId, "Missing form id parameter")?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_form_id",
+                "Form ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let field_id = required_query(
         &query,
         UriExtensionQueryKey::FieldId,
         "Missing field id parameter"
-    )?.parse::<Uuid>().map_err(|error| {
-        PluginEndpointError::bad_request(
-            "invalid_field_id",
-            "Field ID must be a UUID",
-            error.to_string()
-        )
-    })?;
+    )?
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_field_id",
+                "Field ID must be a UUID",
+                error.to_string()
+            )
+        })?;
     let option_names = required_query(
         &query,
         UriExtensionQueryKey::OptionNames,
         "Missing option name parameter"
-    )?.split(',')
+    )?
+        .split(',')
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .collect();
     let form_value_id = optional_query(&query, UriExtensionQueryKey::FormValueId)
         .map(|value| {
-            value.parse::<Uuid>().map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_form_value_id",
-                    "Form-value ID must be a UUID",
-                    error.to_string()
-                )
-            })
+            value
+                .parse::<Uuid>()
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_form_value_id",
+                        "Form-value ID must be a UUID",
+                        error.to_string()
+                    )
+                })
         })
         .transpose()?;
     let result = get_field_extension_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetFieldExtensionRequest { form_id, field_id, option_names, form_value_id }
+        &(GetFieldExtensionRequest { form_id, field_id, option_names, form_value_id })
     ).map_err(|error| error_data("Failed to load field extension", error.to_string()));
     json_optional(result)
 }
@@ -758,20 +759,22 @@ fn get_view_row_count(
                     error.to_string()
                 )
             })?;
-            serde_json::from_slice(&decoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must contain valid JSON",
-                    error.to_string()
-                )
-            })
+            serde_json
+                ::from_slice(&decoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must contain valid JSON",
+                        error.to_string()
+                    )
+                })
         })
         .transpose()?;
 
     let result = get_view_row_count_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetViewRowCountRequest { process_id, filter }
+        &(GetViewRowCountRequest { process_id, filter })
     ).map_err(|error| error_data("Failed to load view row count", error.to_string()));
     json_optional(result)
 }
@@ -801,20 +804,22 @@ fn get_view(
                     error.to_string()
                 )
             })?;
-            serde_json::from_slice(&decoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must contain valid JSON",
-                    error.to_string()
-                )
-            })
+            serde_json
+                ::from_slice(&decoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must contain valid JSON",
+                        error.to_string()
+                    )
+                })
         })
         .transpose()?;
 
     let result = get_process_view_with(
         &MolgenProcessSource,
         &request.principal.user_id,
-        &GetProcessViewRequest { process_id, filter }
+        &(GetProcessViewRequest { process_id, filter })
     ).map_err(|error| error_data("Failed to load view by process data", error.to_string()));
     json_optional::<Vec<ViewByPatient>>(result)
 }
@@ -823,11 +828,13 @@ fn export_dataset(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query(request) else {
-        return Err(PluginEndpointError::bad_request(
-            "missing_export_query",
-            "Export directory is missing",
-            "Expected path=<directory>"
-        ));
+        return Err(
+            PluginEndpointError::bad_request(
+                "missing_export_query",
+                "Export directory is missing",
+                "Expected path=<directory>"
+            )
+        );
     };
     let path = required_query(&query, "path", "Missing export directory parameter")?;
     let template = optional_query(&query, "template")
@@ -843,9 +850,13 @@ fn export_dataset(
     let result = export_dataset_with(
         &MolgenProcessSource,
         &request.principal.username,
-        &ExportDatasetRequest { path: std::path::PathBuf::from(path), template }
+        &(ExportDatasetRequest { path: std::path::PathBuf::from(path), template })
     ).map_err(|error| {
-        PluginEndpointError::internal("dataset_export_failed", "Dataset export failed", error.to_string())
+        PluginEndpointError::internal(
+            "dataset_export_failed",
+            "Dataset export failed",
+            error.to_string()
+        )
     })?;
     PluginEndpointResponse::json(200, &result)
 }
@@ -900,7 +911,6 @@ fn persist_process_template(
 }
 
 fn persist_process_form(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let process: WrapupProcess = serde_json
@@ -912,16 +922,51 @@ fn persist_process_form(
                 error.to_string()
             )
         })?;
-    persist_form(
-        plugin,
-        request,
-        ProcessTrackerFuncton::PersistProcessForm,
-        process.is_new,
-        &process.process_value_id,
-        &process.patient_id,
-        &process.process_id,
-        &process.process_form
-    )
+
+    let process_value_id = process.process_value_id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_value_id",
+                "Process-value ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let patient_id = process.patient_id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_patient_id",
+                "Patient ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+    let process_id = process.process_id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process ID must be a UUID",
+                error.to_string()
+            )
+        })?;
+
+    let result = persist_process_form_with(
+        &MolgenFormPersistence,
+        &request.principal.username,
+        &(PersistProcessFormRequest {
+            is_new: process.is_new,
+            process_value_id,
+            patient_id,
+            process_id,
+            process_form: process.process_form,
+        })
+    );
+
+    let error = result
+        .err()
+        .map(|error| { error_data("Failed to persist process form", error.to_string()) });
+    PluginEndpointResponse::json(200, &error)
 }
 
 fn persist_recursive_process_form(
