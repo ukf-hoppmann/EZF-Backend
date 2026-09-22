@@ -1,52 +1,40 @@
-/// API module for ProcessTracker plugin that handles endpoint routing and request processing.
+/// API module for ProcessTracker plugin that handles HTTP endpoint routing and request/response handling.
 ///
-/// This module provides the manifest definition and request handlers for all ProcessTracker endpoints,
-/// including process templates, forms, fields, and recursive form management. It serves as the primary
-/// interface between HTTP requests and application use cases.
+/// This module provides:
+/// - Plugin manifest generation with available endpoints and functions
+/// - HTTP endpoint handlers for process template and form operations
+/// - Query parameter parsing and validation utilities
+/// - Integration with the domain layer for business logic execution
 ///
 /// # Endpoints
 ///
-/// ## Query Endpoints (GET)
-/// - `get-process-list-by-id`: Retrieve process templates or patient processes
-/// - `get-process-by-id`: Fetch a single process template or instance
-/// - `get-form-by-id`: Get a single form with its fields
-/// - `get-recursive-form-by-id`: Retrieve recursive child forms
-/// - `get-field-extension`: Fetch dynamic field extension values
-/// - `get-view-row-count`: Get row count for process-oriented patient views
-/// - `get-view`: Retrieve process-oriented patient view data
+/// ## GET Endpoints
+/// - `get-process-list-by-id`: Returns process templates or patient processes
+/// - `get-process-by-id`: Returns a single process template or instance
+/// - `get-form-by-id`: Returns a template or process form
+/// - `get-recursive-form-by-id`: Returns recursive child forms
+/// - `get-field-extension`: Returns dynamic field extension values
+/// - `get-view-row-count`: Returns process view row count
+/// - `get-view`: Returns process-oriented patient view
+/// - `export-dataset`: Exports process datasets to files
 ///
-/// ## Mutation Endpoints (POST)
-/// - `persist-process-template`: Save process templates with associated forms and fields
-/// - `persist-process-form`: Persist individual process form data
-/// - `persist-recursive-process-form`: Save recursive child form data
-/// - `export-dataset`: Export process datasets to files
+/// ## POST Endpoints
+/// - `persist-process-template`: Persists a process template
+/// - `persist-process-form`: Persists a process form
+/// - `persist-recursive-process-form`: Persists a recursive process form
 ///
-/// # Query Parameters
+/// # Helper Functions
 ///
-/// Common query parameters:
-/// - `template`: Boolean flag to distinguish between templates and instances (template=true/false)
-/// - `pid`: Process ID or Process-Value ID (UUID format)
-/// - `fid`: Form ID (UUID format)
-/// - `pfvid`: Parent Form-Value ID
-/// - `cfvid`: Child Form-Value ID (optional)
-/// - `filter`: Base64-encoded JSON filter for view queries (optional)
-/// - `path`: Directory path for dataset export
+/// - Query parsing: `business_query()`, `required_query()`, `optional_query()`
+/// - Type conversion: `required_bool()`, `optional_bool()`
+/// - Validation: `validate_patient_table()`
+/// - Repository operations: `repository_json()`, `parse_result()`
+/// - Response formatting: `json_optional()`, `error_data()`
 ///
-/// # Request Bodies
+/// # Constants
 ///
-/// POST endpoints expect JSON payloads:
-/// - Process template arrays with nested forms and fields
-/// - WrapupProcess structs for form persistence
-/// - WrapupRecursiveProcess structs for recursive form persistence
-///
-/// # Error Handling
-///
-/// The module implements comprehensive error handling for:
-/// - Invalid UUID parsing
-/// - Missing or invalid query parameters
-/// - Malformed JSON request bodies
-/// - Base64 decoding errors for filters
-/// - Database operation failures
+/// - `JSON_BODY_LIMIT`: Maximum JSON payload size (16 MB)
+/// - `DEFAULT_INCLUDE_INACTIVES`: Default flag for including inactive records (false)
 use base64::{ Engine, engine::general_purpose };
 use Common::{
     Database::{ UriExtensionQueryKey, UriQueryKey },
@@ -58,10 +46,11 @@ use Entities::{
         Error::ErrorData,
         FieldExtensions::FieldExtensions,
         FormCore::Form,
+        PersistCore::PersistData,
         ProcessCore::Process,
-        Result::ResultData,
         ViewByProcessCore::ViewByPatient,
     },
+    Interfaces::IData::IData,
 };
 use Infrastructure::Datasource::{ VerifiedTables, WriteToDBType };
 use UseCases::{
@@ -77,14 +66,14 @@ use UseCases::{
     },
     Protocol::ProcessTrackerFuncton,
 };
-use serde::Deserialize;
+use serde::{ Deserialize, de::DeserializeOwned };
 use serde_json::{ json, Value };
 use uuid::Uuid;
 use crate::{
     Adapters::{
         Molgen::MolgenProcessSource,
         MolgenFormPersistence::MolgenFormPersistence,
-        MolgenRecursiveFormPersistence::MolgenRecursiveFormPersistence,
+        MolgenProcessTemplatePersistence::MolgenProcessTemplatePersistence,
     },
     Application::{
         field_extensions::{ GetFieldExtensionRequest, get_field_extension_with },
@@ -92,15 +81,12 @@ use crate::{
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
         patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
         persist_process_form::{ PersistProcessFormRequest, persist_process_form_with },
+        persist_process_template::{ PersistProcessTemplateRequest, persist_process_template_with },
         process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
         recursive_form_fields::{ GetRecursiveFormFieldsRequest, get_recursive_form_fields_with },
         process_view::{ GetProcessViewRequest, get_process_view_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
-        persist_recursive_process_form::{
-            PersistRecursiveProcessFormRequest,
-            persist_recursive_process_form_with,
-        },
     },
     ProcessTracker,
 };
@@ -124,10 +110,14 @@ struct WrapupProcess {
 
 #[derive(Debug, Deserialize)]
 struct WrapupRecursiveProcess {
+    #[serde(rename = "is_new")]
+    is_new: bool,
     #[serde(rename = "process_value_id")]
     process_value_id: String,
     #[serde(rename = "patient_id")]
     patient_id: String,
+    #[serde(rename = "process_id")]
+    process_id: String,
     #[serde(rename = "child_form")]
     child_form: Form,
 }
@@ -350,9 +340,9 @@ pub(crate) fn handle(
         "get-view-row-count" => get_view_row_count(&request),
         "get-view" => get_view(&request),
         "export-dataset" => export_dataset(&request),
-        "persist-process-template" => persist_process_template(plugin, &request),
+        "persist-process-template" => persist_process_template(&request),
         "persist-process-form" => persist_process_form(&request),
-        "persist-recursive-process-form" => persist_recursive_process_form(&request),
+        "persist-recursive-process-form" => persist_recursive_process_form(plugin, &request),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
 }
@@ -460,6 +450,17 @@ fn repository_json(
         .getRepository()
         .to_json(true)
         .map_err(|error| { error_data("Plugin result could not be serialized", error.to_string()) })
+}
+
+fn parse_result<T: DeserializeOwned>(
+    plugin: &mut ProcessTracker,
+    user: &str,
+    function: ProcessTrackerFuncton,
+    params: &str,
+    message: &str
+) -> Result<T, ErrorData> {
+    let json = repository_json(plugin, user, function, params)?;
+    serde_json::from_str::<T>(&json).map_err(|error| error_data(message, error.to_string()))
 }
 
 fn error_data(message: &str, details: impl Into<String>) -> ErrorData {
@@ -865,10 +866,9 @@ fn export_dataset(
 }
 
 fn persist_process_template(
-    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let template: Value = serde_json
+    let templates: Vec<Process> = serde_json
         ::from_slice(&request.body)
         .map_err(|error| {
             PluginEndpointError::bad_request(
@@ -877,40 +877,20 @@ fn persist_process_template(
                 error.to_string()
             )
         })?;
-    let params = format!(
-        "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
-        request.principal.user_id,
-        general_purpose::STANDARD.encode(template.to_string()),
-        WriteToDBType::InsertProcess,
-        WriteToDBType::InsertForm,
-        WriteToDBType::InsertField,
-        WriteToDBType::InsertEnumOption,
-        WriteToDBType::InsertFieldOption,
-        WriteToDBType::InsertFormField,
-        WriteToDBType::InsertProcessForms,
-        WriteToDBType::InsertFormFormFields,
-        WriteToDBType::UpdateFormFormFields
-    );
-    let result = repository_json(
-        plugin,
-        &request.principal.user_id,
-        ProcessTrackerFuncton::ProcessTemplateImporter,
-        &params
-    )
-        .and_then(|json| {
-            if serde_json::from_str::<ResultData>(&json).is_ok() {
-                Ok(None)
-            } else {
-                serde_json
-                    ::from_str::<ErrorData>(&json)
-                    .map(Some)
-                    .map_err(|error|
-                        error_data("Invalid process template persistence result", error.to_string())
-                    )
-            }
-        })
-        .unwrap_or_else(|error| Some(error));
-    PluginEndpointResponse::json(200, &result)
+
+    persist_process_template_with(
+        &MolgenProcessTemplatePersistence,
+        &request.principal.username,
+        &(PersistProcessTemplateRequest { templates })
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "process_template_persistence_failed",
+            "Failed to persist process template",
+            error.to_string()
+        )
+    })?;
+
+    PluginEndpointResponse::json(200, &Option::<ErrorData>::None)
 }
 
 fn persist_process_form(
@@ -973,6 +953,7 @@ fn persist_process_form(
 }
 
 fn persist_recursive_process_form(
+    plugin: &mut ProcessTracker,
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let process: WrapupRecursiveProcess = serde_json
@@ -984,39 +965,60 @@ fn persist_recursive_process_form(
                 error.to_string()
             )
         })?;
+    persist_form(
+        plugin,
+        request,
+        ProcessTrackerFuncton::PersistRecursiveProcessForm,
+        process.is_new,
+        &process.process_value_id,
+        &process.patient_id,
+        &process.process_id,
+        &process.child_form
+    )
+}
 
-    let process_value_id = process.process_value_id
-        .parse::<Uuid>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_process_value_id",
-                "Process-value ID must be a UUID",
-                error.to_string()
+fn persist_form(
+    plugin: &mut ProcessTracker,
+    request: &PluginEndpointRequest,
+    function: ProcessTrackerFuncton,
+    is_new: bool,
+    process_value_id: &str,
+    patient_id: &str,
+    process_id: &str,
+    form: &Form
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let result: Result<PersistData, ErrorData> = form
+        .to_json()
+        .map_err(|error| error_data("Failed to serialize process form", error.to_string()))
+        .and_then(|json| {
+            let params = format!(
+                "{};{};{};{};{};{}:{}:{}:{}:{}:{}:{}",
+                request.principal.user_id,
+                is_new,
+                process_value_id,
+                patient_id,
+                process_id,
+                general_purpose::STANDARD.encode(json),
+                WriteToDBType::InsertProcessValues,
+                WriteToDBType::UpdateProcessValues,
+                WriteToDBType::InsertFormValues,
+                WriteToDBType::UpdateFormValues,
+                WriteToDBType::InsertFormFormValues,
+                WriteToDBType::UpdateFormFormValues
+            );
+            parse_result(
+                plugin,
+                &request.principal.user_id,
+                function,
+                &params,
+                "Failed to parse persisted process form data"
             )
-        })?;
-    let patient_id = process.patient_id
-        .parse::<Uuid>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_patient_id",
-                "Patient ID must be a UUID",
-                error.to_string()
-            )
-        })?;
+        });
 
-    let result = persist_recursive_process_form_with(
-        &MolgenRecursiveFormPersistence,
-        &request.principal.username,
-        &(PersistRecursiveProcessFormRequest {
-            patient_id,
-            process_value_id,
-            child_form: process.child_form,
-        })
-    );
-
-    let error = result
-        .err()
-        .map(|error| { error_data("Failed to persist recursive process form", error.to_string()) });
+    let error = match result {
+        Ok(value) => value.error,
+        Err(error) => Some(error),
+    };
     PluginEndpointResponse::json(200, &error)
 }
 
