@@ -9,3 +9,4 @@ pub(crate) mod process_view;
 pub(crate) mod dataset_export;
 
 pub(crate) mod persist_process_form;
+pub(crate) mod persist_recursive_process_form;
