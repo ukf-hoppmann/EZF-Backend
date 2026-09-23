@@ -1,2 +1,2 @@
 pub mod SnvLoad;
-pub(crate) mod SnvFilter;
+pub mod SnvFilter;
