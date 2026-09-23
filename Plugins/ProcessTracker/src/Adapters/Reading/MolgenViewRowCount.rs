@@ -1,7 +1,7 @@
 //! Molgen persistence adapter for counting process-view rows.
 
 use crate::{
-    Adapters::Molgen::MolgenProcessSource,
+    Adapters::Reading::Molgen::MolgenProcessSource,
     Application::view_row_count::{ GetViewRowCountRequest, ViewRowCountSource },
 };
 use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };

@@ -1,7 +1,7 @@
 //! Molgen persistence adapter for the normalized ProcessTracker process view.
 
 use crate::{
-    Adapters::{ Molgen::MolgenProcessSource, MolgenViewRowCount::compile_filter },
+    Adapters::Reading::{ Molgen::MolgenProcessSource, MolgenViewRowCount::compile_filter },
     Application::process_view::{ GetProcessViewRequest, ProcessViewSource },
 };
 use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };
@@ -124,8 +124,9 @@ fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
 }
 
 fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> {
-    let statement = read_sql_asset::<SqlAssets>(PROCESS_VIEW_QUERY)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{PROCESS_VIEW_QUERY}' is missing"))?;
+    let statement = read_sql_asset::<SqlAssets>(PROCESS_VIEW_QUERY).ok_or_else(||
+        format!("ProcessTracker SQL asset '{PROCESS_VIEW_QUERY}' is missing")
+    )?;
     let options = query_options(request.filter.as_ref())?;
     Ok(QueryRequest {
         statement,
@@ -137,8 +138,10 @@ fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> 
             DatabaseParameter::new(DatabaseValue::Bool(options.descending)),
             DatabaseParameter::new(DatabaseValue::I64(options.offset)),
             DatabaseParameter::new(
-                options.fetch.map(DatabaseValue::I64).unwrap_or(DatabaseValue::Null(DatabaseType::I64))
-            ),
+                options.fetch
+                    .map(DatabaseValue::I64)
+                    .unwrap_or(DatabaseValue::Null(DatabaseType::I64))
+            )
         ],
         columns: vec![
             ResultColumn::new("page_position", DatabaseType::I64),
@@ -164,7 +167,7 @@ fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> 
             ResultColumn::new("number_value", DatabaseType::F64),
             ResultColumn::new("enum_value", DatabaseType::Text),
             ResultColumn::new("identifier_type", DatabaseType::Text),
-            ResultColumn::new("identifier_value", DatabaseType::Text),
+            ResultColumn::new("identifier_value", DatabaseType::Text)
         ],
     })
 }
@@ -216,31 +219,36 @@ fn optional_text(row: &DatabaseRow, name: &str) -> Result<Option<String>, String
 
 fn field_value(row: &DatabaseRow, field_type: &str) -> Result<serde_json::Value, String> {
     match field_type.to_ascii_uppercase().as_str() {
-        "STR" => Ok(
-            optional_text(row, "text_value")?
-                .map(serde_json::Value::from)
-                .unwrap_or(serde_json::Value::Null)
-        ),
-        "BOOL" => match row.get("bool_value") {
-            Some(DatabaseValue::Bool(value)) => Ok((*value).into()),
-            Some(DatabaseValue::Null(DatabaseType::Bool)) => Ok(serde_json::Value::Null),
-            _ => Err("process-view column 'bool_value' has an unexpected type".to_owned()),
-        },
-        "DATE" => match row.get("date_value") {
-            Some(DatabaseValue::DateTime(value)) => Ok(value.date().to_string().into()),
-            Some(DatabaseValue::Null(DatabaseType::DateTime)) => Ok(serde_json::Value::Null),
-            _ => Err("process-view column 'date_value' has an unexpected type".to_owned()),
-        },
-        "FLOAT" | "INTEGER" => match row.get("number_value") {
-            Some(DatabaseValue::F64(value)) => Ok((*value).into()),
-            Some(DatabaseValue::Null(DatabaseType::F64)) => Ok(serde_json::Value::Null),
-            _ => Err("process-view column 'number_value' has an unexpected type".to_owned()),
-        },
-        "ENUM" => Ok(
-            optional_text(row, "enum_value")?
-                .map(serde_json::Value::from)
-                .unwrap_or(serde_json::Value::Null)
-        ),
+        "STR" =>
+            Ok(
+                optional_text(row, "text_value")?
+                    .map(serde_json::Value::from)
+                    .unwrap_or(serde_json::Value::Null)
+            ),
+        "BOOL" =>
+            match row.get("bool_value") {
+                Some(DatabaseValue::Bool(value)) => Ok((*value).into()),
+                Some(DatabaseValue::Null(DatabaseType::Bool)) => Ok(serde_json::Value::Null),
+                _ => Err("process-view column 'bool_value' has an unexpected type".to_owned()),
+            }
+        "DATE" =>
+            match row.get("date_value") {
+                Some(DatabaseValue::DateTime(value)) => Ok(value.date().to_string().into()),
+                Some(DatabaseValue::Null(DatabaseType::DateTime)) => Ok(serde_json::Value::Null),
+                _ => Err("process-view column 'date_value' has an unexpected type".to_owned()),
+            }
+        "FLOAT" | "INTEGER" =>
+            match row.get("number_value") {
+                Some(DatabaseValue::F64(value)) => Ok((*value).into()),
+                Some(DatabaseValue::Null(DatabaseType::F64)) => Ok(serde_json::Value::Null),
+                _ => Err("process-view column 'number_value' has an unexpected type".to_owned()),
+            }
+        "ENUM" =>
+            Ok(
+                optional_text(row, "enum_value")?
+                    .map(serde_json::Value::from)
+                    .unwrap_or(serde_json::Value::Null)
+            ),
         _ => Ok(serde_json::Value::Null),
     }
 }
@@ -264,7 +272,11 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
                 let date_of_birth = match row.get("date_of_birth") {
                     Some(DatabaseValue::Date(value)) => serde_json::Value::from(value.to_string()),
                     Some(DatabaseValue::Null(DatabaseType::Date)) => serde_json::Value::from(""),
-                    _ => return Err("process-view column 'date_of_birth' has an unexpected type".to_owned()),
+                    _ => {
+                        return Err(
+                            "process-view column 'date_of_birth' has an unexpected type".to_owned()
+                        );
+                    }
                 };
                 let sex = match required_text(row, "sex")?.as_str() {
                     "f" => Sex::Female,
@@ -294,14 +306,17 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
         };
         let patient = &mut patients[index];
 
-        if let (Some(identifier_type), Some(identifier_value)) = (
-            optional_text(row, "identifier_type")?,
-            optional_text(row, "identifier_value")?
-        ) {
+        if
+            let (Some(identifier_type), Some(identifier_value)) = (
+                optional_text(row, "identifier_type")?,
+                optional_text(row, "identifier_value")?,
+            )
+        {
             if patient.identifier_keys.insert((identifier_type.clone(), identifier_value.clone())) {
-                patient.view.patient.identifiers
-                    .get_or_insert_with(Vec::new)
-                    .push(Identifier { identifierType: identifier_type, value: Some(identifier_value) });
+                patient.view.patient.identifiers.get_or_insert_with(Vec::new).push(Identifier {
+                    identifierType: identifier_type,
+                    value: Some(identifier_value),
+                });
             }
         }
 
@@ -311,7 +326,10 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
             .iter()
             .position(|(_, form)| form.form_id == form_id)
             .unwrap_or_else(|| {
-                patient.forms.push((form_position, ViewByForm { form_id: form_id.clone(), fields: Vec::new() }));
+                patient.forms.push((
+                    form_position,
+                    ViewByForm { form_id: form_id.clone(), fields: Vec::new() },
+                ));
                 patient.forms.len() - 1
             });
         let field_id = required_uuid(row, "field_id")?.to_string();
@@ -332,14 +350,22 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
         }
     }
 
-    Ok(patients.into_iter().map(|mut patient| {
-        patient.forms.sort_by_key(|(position, _)| *position);
-        for (_, form) in &mut patient.forms {
-            form.fields.sort_by_key(|field| field.field_order);
-        }
-        patient.view.fieldsByForms = patient.forms.into_iter().map(|(_, form)| form).collect();
-        patient.view
-    }).collect())
+    Ok(
+        patients
+            .into_iter()
+            .map(|mut patient| {
+                patient.forms.sort_by_key(|(position, _)| *position);
+                for (_, form) in &mut patient.forms {
+                    form.fields.sort_by_key(|field| field.field_order);
+                }
+                patient.view.fieldsByForms = patient.forms
+                    .into_iter()
+                    .map(|(_, form)| form)
+                    .collect();
+                patient.view
+            })
+            .collect()
+    )
 }
 
 impl ProcessViewSource for MolgenProcessSource {
@@ -358,10 +384,12 @@ mod tests {
 
     #[test]
     fn query_has_a_stable_schema_and_typed_parameters() {
-        let query = build_query(&GetProcessViewRequest {
-            process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
-            filter: None,
-        }).expect("embedded process-view SQL must exist");
+        let query = build_query(
+            &(GetProcessViewRequest {
+                process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
+                filter: None,
+            })
+        ).expect("embedded process-view SQL must exist");
 
         assert_eq!(query.parameters.len(), 7);
         assert_eq!(query.columns.len(), 24);

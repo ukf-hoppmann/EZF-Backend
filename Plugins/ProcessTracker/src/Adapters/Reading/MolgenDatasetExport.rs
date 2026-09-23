@@ -1,7 +1,7 @@
 //! Molgen adapter for exporting datasets through neutral database contracts.
 
 use crate::{
-    Adapters::Molgen::MolgenProcessSource,
+    Adapters::Reading::Molgen::MolgenProcessSource,
     Application::dataset_export::{ DatasetExportSource, ExportDatasetRequest },
 };
 use Common::Database::read_sql_asset;

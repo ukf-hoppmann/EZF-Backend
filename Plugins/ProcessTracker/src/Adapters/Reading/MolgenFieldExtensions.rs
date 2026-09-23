@@ -1,7 +1,7 @@
 //! Molgen persistence adapter for ProcessTracker field extensions.
 
 use crate::{
-    Adapters::Molgen::MolgenProcessSource,
+    Adapters::Reading::Molgen::MolgenProcessSource,
     Application::field_extensions::{ FieldExtensionSource, GetFieldExtensionRequest },
 };
 use Common::Database::read_sql_asset;
@@ -119,34 +119,41 @@ fn map_unique_value(row: &DatabaseRow, field_type: &str) -> Result<Value, String
     match field_type.to_ascii_lowercase().as_str() {
         "str" => Ok(optional_text(row, "text_value")?.map(Value::from).unwrap_or(Value::Null)),
         "bool" => Ok(optional_bool(row, "bool_value")?.map(Value::from).unwrap_or(Value::Null)),
-        "int" | "integer" => Ok(optional_f64(row, "number_value")?
-            .map(|value| Value::from(value as i64))
-            .unwrap_or(Value::Null)),
-        "float" => Ok(optional_f64(row, "number_value")?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
-        "date" => Ok(optional_datetime(row, "datetime_value")?
-            .map(|value| Value::from(value.split(' ').next().unwrap_or(&value).to_owned()))
-            .unwrap_or(Value::Null)),
-        "datetime" => Ok(optional_datetime(row, "datetime_value")?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
-        "enum" => Ok(optional_uuid(row, "enum_value")?
-            .map(|value| Value::from(value.to_string()))
-            .unwrap_or(Value::Null)),
+        "int" | "integer" =>
+            Ok(
+                optional_f64(row, "number_value")?
+                    .map(|value| Value::from(value as i64))
+                    .unwrap_or(Value::Null)
+            ),
+        "float" => Ok(optional_f64(row, "number_value")?.map(Value::from).unwrap_or(Value::Null)),
+        "date" =>
+            Ok(
+                optional_datetime(row, "datetime_value")?
+                    .map(|value| Value::from(value.split(' ').next().unwrap_or(&value).to_owned()))
+                    .unwrap_or(Value::Null)
+            ),
+        "datetime" =>
+            Ok(optional_datetime(row, "datetime_value")?.map(Value::from).unwrap_or(Value::Null)),
+        "enum" =>
+            Ok(
+                optional_uuid(row, "enum_value")?
+                    .map(|value| Value::from(value.to_string()))
+                    .unwrap_or(Value::Null)
+            ),
         unsupported => Err(format!("unsupported unique-value field type '{unsupported}'")),
     }
 }
 
 fn build_query(request: &GetFieldExtensionRequest) -> Result<QueryRequest, String> {
-    let statement = read_sql_asset::<SqlAssets>(UNIQUE_VALUES_QUERY)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{UNIQUE_VALUES_QUERY}' is missing"))?;
+    let statement = read_sql_asset::<SqlAssets>(UNIQUE_VALUES_QUERY).ok_or_else(||
+        format!("ProcessTracker SQL asset '{UNIQUE_VALUES_QUERY}' is missing")
+    )?;
     Ok(QueryRequest {
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Uuid(request.form_id)),
             DatabaseParameter::new(DatabaseValue::Uuid(request.field_id)),
-            DatabaseParameter::new(DatabaseValue::Text(UNIQUE_OPTION.to_owned())),
+            DatabaseParameter::new(DatabaseValue::Text(UNIQUE_OPTION.to_owned()))
         ],
         columns: vec![
             ResultColumn::new("form_value_id", DatabaseType::Uuid),
@@ -155,7 +162,7 @@ fn build_query(request: &GetFieldExtensionRequest) -> Result<QueryRequest, Strin
             ResultColumn::new("bool_value", DatabaseType::Bool),
             ResultColumn::new("number_value", DatabaseType::F64),
             ResultColumn::new("datetime_value", DatabaseType::DateTime),
-            ResultColumn::new("enum_value", DatabaseType::Uuid),
+            ResultColumn::new("enum_value", DatabaseType::Uuid)
         ],
     })
 }
@@ -176,9 +183,11 @@ fn map_result(
         }
     }
 
-    Ok((!values.is_empty()).then_some(FieldExtensions {
-        unique_field_values: Some(values),
-    }))
+    Ok(
+        (!values.is_empty()).then_some(FieldExtensions {
+            unique_field_values: Some(values),
+        })
+    )
 }
 
 impl FieldExtensionSource for MolgenProcessSource {
@@ -217,40 +226,43 @@ mod tests {
     #[test]
     fn owner_form_value_is_removed() {
         let owner_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
-        let result = map_result(ResultSet {
-            rows: vec![DatabaseRow {
-                columns: vec![
-                    DatabaseColumn {
-                        name: "form_value_id".to_owned(),
-                        value: DatabaseValue::Uuid(owner_id),
-                    },
-                    DatabaseColumn {
-                        name: "field_type".to_owned(),
-                        value: DatabaseValue::Text("str".to_owned()),
-                    },
-                    DatabaseColumn {
-                        name: "text_value".to_owned(),
-                        value: DatabaseValue::Text("owner".to_owned()),
-                    },
-                    DatabaseColumn {
-                        name: "bool_value".to_owned(),
-                        value: DatabaseValue::Null(DatabaseType::Bool),
-                    },
-                    DatabaseColumn {
-                        name: "number_value".to_owned(),
-                        value: DatabaseValue::Null(DatabaseType::F64),
-                    },
-                    DatabaseColumn {
-                        name: "datetime_value".to_owned(),
-                        value: DatabaseValue::Null(DatabaseType::DateTime),
-                    },
-                    DatabaseColumn {
-                        name: "enum_value".to_owned(),
-                        value: DatabaseValue::Null(DatabaseType::Uuid),
-                    },
-                ],
-            }],
-        }, Some(owner_id)).expect("valid rows should map");
+        let result = map_result(
+            ResultSet {
+                rows: vec![DatabaseRow {
+                    columns: vec![
+                        DatabaseColumn {
+                            name: "form_value_id".to_owned(),
+                            value: DatabaseValue::Uuid(owner_id),
+                        },
+                        DatabaseColumn {
+                            name: "field_type".to_owned(),
+                            value: DatabaseValue::Text("str".to_owned()),
+                        },
+                        DatabaseColumn {
+                            name: "text_value".to_owned(),
+                            value: DatabaseValue::Text("owner".to_owned()),
+                        },
+                        DatabaseColumn {
+                            name: "bool_value".to_owned(),
+                            value: DatabaseValue::Null(DatabaseType::Bool),
+                        },
+                        DatabaseColumn {
+                            name: "number_value".to_owned(),
+                            value: DatabaseValue::Null(DatabaseType::F64),
+                        },
+                        DatabaseColumn {
+                            name: "datetime_value".to_owned(),
+                            value: DatabaseValue::Null(DatabaseType::DateTime),
+                        },
+                        DatabaseColumn {
+                            name: "enum_value".to_owned(),
+                            value: DatabaseValue::Null(DatabaseType::Uuid),
+                        }
+                    ],
+                }],
+            },
+            Some(owner_id)
+        ).expect("valid rows should map");
 
         assert!(result.is_none());
     }

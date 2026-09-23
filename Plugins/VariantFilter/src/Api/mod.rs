@@ -38,7 +38,7 @@ use UseCases::{
     },
 };
 use crate::{
-    Adapters::Molgen::MolgenSnvSource,
+    Adapters::Reading::Molgen::MolgenSnvSource,
     Application::{
         cache::{ SnvCacheError, SnvCacheStore, current_cache_response, shared_snv_cache },
         filter_engine::{ FilterEngineError, run_filter },

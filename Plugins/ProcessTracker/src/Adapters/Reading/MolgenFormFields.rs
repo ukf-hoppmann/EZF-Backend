@@ -1,13 +1,10 @@
 //! Molgen persistence adapter for the ProcessTracker form-field read.
 
 use crate::{
-    Adapters::Molgen::MolgenProcessSource,
+    Adapters::Reading::Molgen::MolgenProcessSource,
     Application::{
         form_fields::{ FormFieldSource, FormFieldTarget, GetFormFieldsRequest },
-        recursive_form_fields::{
-            GetRecursiveFormFieldsRequest,
-            RecursiveFormFieldSource,
-        },
+        recursive_form_fields::{ GetRecursiveFormFieldsRequest, RecursiveFormFieldSource },
     },
 };
 use Common::Database::read_sql_asset;
@@ -22,10 +19,7 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use Entities::Data::{
-    FieldCore::{ EnumOption, Field, FieldOption, OptionValues },
-    FormCore::Form,
-};
+use Entities::Data::{ FieldCore::{ EnumOption, Field, FieldOption, OptionValues }, FormCore::Form };
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;
@@ -54,8 +48,9 @@ struct FormContext {
 }
 
 fn sql_asset(name: &str) -> Result<String, String> {
-    read_sql_asset::<SqlAssets>(name)
-        .ok_or_else(|| format!("ProcessTracker SQL asset '{name}' is missing"))
+    read_sql_asset::<SqlAssets>(name).ok_or_else(||
+        format!("ProcessTracker SQL asset '{name}' is missing")
+    )
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
@@ -138,9 +133,13 @@ fn optional_uuid(row: &DatabaseRow, name: &str) -> Result<Option<Uuid>, String> 
 fn optional_datetime(row: &DatabaseRow, name: &str) -> Result<Option<Value>, String> {
     match row.get(name) {
         Some(DatabaseValue::DateTime(value)) => {
-            Ok(Some(Value::from(
-                value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
-            )))
+            Ok(
+                Some(
+                    Value::from(
+                        value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                    )
+                )
+            )
         }
         Some(DatabaseValue::Null(DatabaseType::DateTime)) => Ok(None),
         Some(_) => Err(format!("form-field column '{name}' has an unexpected type")),
@@ -160,7 +159,7 @@ fn load_context(request: &GetFormFieldsRequest) -> Result<Option<FormContext>, S
                 DatabaseParameter::new(DatabaseValue::Bool(is_template)),
                 DatabaseParameter::new(DatabaseValue::Uuid(target_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(request.form_id)),
-                DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive)),
+                DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive))
             ],
             columns: vec![
                 ResultColumn::new("form_id", DatabaseType::Uuid),
@@ -173,7 +172,7 @@ fn load_context(request: &GetFormFieldsRequest) -> Result<Option<FormContext>, S
                 ResultColumn::new("process_value_id", DatabaseType::Uuid),
                 ResultColumn::new("form_value_id", DatabaseType::Uuid),
                 ResultColumn::new("exposed_form_value_id", DatabaseType::Uuid),
-                ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+                ResultColumn::new("initial_created_at", DatabaseType::DateTime)
             ],
         },
         "form-field context"
@@ -182,23 +181,26 @@ fn load_context(request: &GetFormFieldsRequest) -> Result<Option<FormContext>, S
         return Ok(None);
     };
 
-    Ok(Some(FormContext {
-        form: Form {
-            form_id: Some(required_uuid(row, "form_id")?.to_string()),
-            form_name: required_text(row, "form_name")?,
-            form_label: Some(required_text(row, "form_label")?),
-            form_position: required_i32(row, "form_position")?,
-            active: Some(required_bool(row, "form_active")?),
-            child_form_value_id: optional_uuid(row, "exposed_form_value_id")?
-                .map(|value| value.to_string()),
-            initial_created_at: optional_datetime(row, "initial_created_at")?,
-            ..Default::default()
-        },
-        process_id: required_uuid(row, "process_id")?,
-        patient_id: optional_uuid(row, "patient_id")?,
-        process_value_id: optional_uuid(row, "process_value_id")?,
-        root_form_value_id: optional_uuid(row, "form_value_id")?,
-    }))
+    Ok(
+        Some(FormContext {
+            form: Form {
+                form_id: Some(required_uuid(row, "form_id")?.to_string()),
+                form_name: required_text(row, "form_name")?,
+                form_label: Some(required_text(row, "form_label")?),
+                form_position: required_i32(row, "form_position")?,
+                active: Some(required_bool(row, "form_active")?),
+                child_form_value_id: optional_uuid(row, "exposed_form_value_id")?.map(|value|
+                    value.to_string()
+                ),
+                initial_created_at: optional_datetime(row, "initial_created_at")?,
+                ..Default::default()
+            },
+            process_id: required_uuid(row, "process_id")?,
+            patient_id: optional_uuid(row, "patient_id")?,
+            process_value_id: optional_uuid(row, "process_value_id")?,
+            root_form_value_id: optional_uuid(row, "form_value_id")?,
+        })
+    )
 }
 
 fn load_fields(request: &GetFormFieldsRequest) -> Result<Vec<Field>, String> {
@@ -207,7 +209,7 @@ fn load_fields(request: &GetFormFieldsRequest) -> Result<Vec<Field>, String> {
             statement: sql_asset(FIELDS_QUERY)?,
             parameters: vec![
                 DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive)),
-                DatabaseParameter::new(DatabaseValue::Uuid(request.form_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(request.form_id))
             ],
             columns: vec![
                 ResultColumn::new("field_id", DatabaseType::Uuid),
@@ -215,23 +217,26 @@ fn load_fields(request: &GetFormFieldsRequest) -> Result<Vec<Field>, String> {
                 ResultColumn::new("field_label", DatabaseType::Text),
                 ResultColumn::new("field_type", DatabaseType::Text),
                 ResultColumn::new("field_order", DatabaseType::I32),
-                ResultColumn::new("field_active", DatabaseType::Bool),
+                ResultColumn::new("field_active", DatabaseType::Bool)
             ],
         },
         "form fields"
     )?;
 
-    result.rows.iter().map(|row| {
-        Ok(Field {
-            field_id: Some(required_uuid(row, "field_id")?.to_string()),
-            field_name: required_text(row, "field_name")?,
-            field_label: Some(required_text(row, "field_label")?),
-            field_type: required_text(row, "field_type")?,
-            field_order: Some(required_i32(row, "field_order")?),
-            active: Some(required_bool(row, "field_active")?),
-            ..Default::default()
+    result.rows
+        .iter()
+        .map(|row| {
+            Ok(Field {
+                field_id: Some(required_uuid(row, "field_id")?.to_string()),
+                field_name: required_text(row, "field_name")?,
+                field_label: Some(required_text(row, "field_label")?),
+                field_type: required_text(row, "field_type")?,
+                field_order: Some(required_i32(row, "field_order")?),
+                active: Some(required_bool(row, "field_active")?),
+                ..Default::default()
+            })
         })
-    }).collect()
+        .collect()
 }
 
 fn load_enum_options(
@@ -244,25 +249,28 @@ fn load_enum_options(
             parameters: vec![
                 DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive)),
                 DatabaseParameter::new(DatabaseValue::Uuid(field_id)),
-                DatabaseParameter::new(DatabaseValue::Uuid(request.form_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(request.form_id))
             ],
             columns: vec![
                 ResultColumn::new("option_id", DatabaseType::Uuid),
                 ResultColumn::new("option_name", DatabaseType::Text),
                 ResultColumn::new("option_position", DatabaseType::I32),
-                ResultColumn::new("option_active", DatabaseType::Bool),
+                ResultColumn::new("option_active", DatabaseType::Bool)
             ],
         },
         "enum options"
     )?;
-    let options: Result<Vec<_>, String> = result.rows.iter().map(|row| {
-        Ok(EnumOption {
-            id: Some(required_uuid(row, "option_id")?.to_string()),
-            option: required_text(row, "option_name")?,
-            position: Some(required_i32(row, "option_position")?),
-            active: Some(required_bool(row, "option_active")?),
+    let options: Result<Vec<_>, String> = result.rows
+        .iter()
+        .map(|row| {
+            Ok(EnumOption {
+                id: Some(required_uuid(row, "option_id")?.to_string()),
+                option: required_text(row, "option_name")?,
+                position: Some(required_i32(row, "option_position")?),
+                active: Some(required_bool(row, "option_active")?),
+            })
         })
-    }).collect();
+        .collect();
     let options = options?;
     Ok((!options.is_empty()).then_some(options))
 }
@@ -273,39 +281,42 @@ fn load_field_options(form_id: Uuid, field_id: Uuid) -> Result<Option<Vec<FieldO
             statement: sql_asset(FIELD_OPTIONS_QUERY)?,
             parameters: vec![
                 DatabaseParameter::new(DatabaseValue::Uuid(field_id)),
-                DatabaseParameter::new(DatabaseValue::Uuid(form_id)),
+                DatabaseParameter::new(DatabaseValue::Uuid(form_id))
             ],
             columns: vec![
                 ResultColumn::new("option_id", DatabaseType::Uuid),
                 ResultColumn::new("option_name", DatabaseType::Text),
                 ResultColumn::new("option_value", DatabaseType::Text),
-                ResultColumn::new("option_active", DatabaseType::Bool),
+                ResultColumn::new("option_active", DatabaseType::Bool)
             ],
         },
         "field options"
     )?;
-    let options: Result<Vec<_>, String> = result.rows.iter().map(|row| {
-        let option = required_text(row, "option_name")?;
-        let is_child_label = option.eq_ignore_ascii_case("CHILD_FORMVALUE_LABEL");
-        let raw_value = optional_text(row, "option_value")?;
-        Ok(FieldOption {
-            id: Some(required_uuid(row, "option_id")?.to_string()),
-            option,
-            value: if is_child_label {
-                raw_value.map(|value| OptionValues {
-                    on: Some(value.split(',').map(str::to_owned).collect()),
-                    ..Default::default()
-                })
-            } else {
-                None
-            },
-            active: if is_child_label {
-                None
-            } else {
-                Some(required_bool(row, "option_active")?)
-            },
+    let options: Result<Vec<_>, String> = result.rows
+        .iter()
+        .map(|row| {
+            let option = required_text(row, "option_name")?;
+            let is_child_label = option.eq_ignore_ascii_case("CHILD_FORMVALUE_LABEL");
+            let raw_value = optional_text(row, "option_value")?;
+            Ok(FieldOption {
+                id: Some(required_uuid(row, "option_id")?.to_string()),
+                option,
+                value: if is_child_label {
+                    raw_value.map(|value| OptionValues {
+                        on: Some(value.split(',').map(str::to_owned).collect()),
+                        ..Default::default()
+                    })
+                } else {
+                    None
+                },
+                active: if is_child_label {
+                    None
+                } else {
+                    Some(required_bool(row, "option_active")?)
+                },
+            })
         })
-    }).collect();
+        .collect();
     let options = options?;
     Ok((!options.is_empty()).then_some(options))
 }
@@ -320,7 +331,8 @@ fn load_child_form_id(field_id: Uuid) -> Result<Option<String>, String> {
         "child-form ID"
     )?;
 
-    result.rows.last()
+    result.rows
+        .last()
         .map(|row| required_uuid(row, "form_id").map(|value| value.to_string()))
         .transpose()
 }
@@ -349,11 +361,8 @@ fn optional_datetime_string(
     date_only: bool
 ) -> Result<Option<String>, String> {
     match row.get(name) {
-        Some(DatabaseValue::DateTime(value)) => Ok(Some(if date_only {
-            value.date().to_string()
-        } else {
-            value.to_string()
-        })),
+        Some(DatabaseValue::DateTime(value)) =>
+            Ok(Some(if date_only { value.date().to_string() } else { value.to_string() })),
         Some(DatabaseValue::Null(DatabaseType::DateTime)) => Ok(None),
         Some(_) => Err(format!("form-field column '{name}' has an unexpected type")),
         None => Err(format!("form-field column '{name}' is missing")),
@@ -382,14 +391,14 @@ fn load_field_value(
                 DatabaseParameter::new(DatabaseValue::Uuid(process_value_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(form_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(form_value_id)),
-                DatabaseParameter::new(DatabaseValue::Text(field_type.to_owned())),
+                DatabaseParameter::new(DatabaseValue::Text(field_type.to_owned()))
             ],
             columns: vec![
                 ResultColumn::new("text_value", DatabaseType::Text),
                 ResultColumn::new("bool_value", DatabaseType::Bool),
                 ResultColumn::new("number_value", DatabaseType::F64),
                 ResultColumn::new("datetime_value", DatabaseType::DateTime),
-                ResultColumn::new("enum_value", DatabaseType::Uuid),
+                ResultColumn::new("enum_value", DatabaseType::Uuid)
             ],
         },
         "field value"
@@ -399,23 +408,33 @@ fn load_field_value(
     };
 
     match field_type.to_ascii_uppercase().as_str() {
-        "ENUM" => Ok(optional_uuid(row, "enum_value")?
-            .map(|value| Value::from(value.to_string()))
-            .unwrap_or(Value::Null)),
+        "ENUM" =>
+            Ok(
+                optional_uuid(row, "enum_value")?
+                    .map(|value| Value::from(value.to_string()))
+                    .unwrap_or(Value::Null)
+            ),
         "STR" => Ok(optional_text(row, "text_value")?.map(Value::from).unwrap_or(Value::Null)),
         "BOOL" => Ok(optional_bool(row, "bool_value")?.map(Value::from).unwrap_or(Value::Null)),
-        "INTEGER" => Ok(optional_f64(row, "number_value")?
-            .map(|value| Value::from(value as i64))
-            .unwrap_or(Value::Null)),
-        "FLOAT" => Ok(optional_f64(row, "number_value")?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
-        "DATE" => Ok(optional_datetime_string(row, "datetime_value", true)?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
-        "DATETIME" => Ok(optional_datetime_string(row, "datetime_value", false)?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
+        "INTEGER" =>
+            Ok(
+                optional_f64(row, "number_value")?
+                    .map(|value| Value::from(value as i64))
+                    .unwrap_or(Value::Null)
+            ),
+        "FLOAT" => Ok(optional_f64(row, "number_value")?.map(Value::from).unwrap_or(Value::Null)),
+        "DATE" =>
+            Ok(
+                optional_datetime_string(row, "datetime_value", true)?
+                    .map(Value::from)
+                    .unwrap_or(Value::Null)
+            ),
+        "DATETIME" =>
+            Ok(
+                optional_datetime_string(row, "datetime_value", false)?
+                    .map(Value::from)
+                    .unwrap_or(Value::Null)
+            ),
         "FORM" => Ok(Value::Null),
         _ => Err(format!("unsupported field type '{field_type}'")),
     }
@@ -441,7 +460,7 @@ fn load_child_forms(
                 DatabaseParameter::new(DatabaseValue::Uuid(patient_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(process_value_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(context.process_id)),
-                DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive)),
+                DatabaseParameter::new(DatabaseValue::Bool(request.include_inactive))
             ],
             columns: vec![
                 ResultColumn::new("form_id", DatabaseType::Uuid),
@@ -451,29 +470,32 @@ fn load_child_forms(
                 ResultColumn::new("form_active", DatabaseType::Bool),
                 ResultColumn::new("parent_form_value_id", DatabaseType::Uuid),
                 ResultColumn::new("child_form_value_id", DatabaseType::Uuid),
-                ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+                ResultColumn::new("initial_created_at", DatabaseType::DateTime)
             ],
         },
         "child forms"
     )?;
-    let forms: Result<Vec<_>, String> = result.rows.iter().map(|row| {
-        let parent_id = required_uuid(row, "parent_form_value_id")?;
-        let child_id = required_uuid(row, "child_form_value_id")?;
-        if parent_id == child_id {
-            return Err("child form points to its own parent form value".to_owned());
-        }
-        Ok(Form {
-            form_id: Some(required_uuid(row, "form_id")?.to_string()),
-            form_name: required_text(row, "form_name")?,
-            form_label: Some(required_text(row, "form_label")?),
-            form_position: required_i32(row, "form_position")?,
-            active: Some(required_bool(row, "form_active")?),
-            parent_form_value_id: Some(parent_id.to_string()),
-            child_form_value_id: Some(child_id.to_string()),
-            initial_created_at: optional_datetime(row, "initial_created_at")?,
-            form_fields: None,
+    let forms: Result<Vec<_>, String> = result.rows
+        .iter()
+        .map(|row| {
+            let parent_id = required_uuid(row, "parent_form_value_id")?;
+            let child_id = required_uuid(row, "child_form_value_id")?;
+            if parent_id == child_id {
+                return Err("child form points to its own parent form value".to_owned());
+            }
+            Ok(Form {
+                form_id: Some(required_uuid(row, "form_id")?.to_string()),
+                form_name: required_text(row, "form_name")?,
+                form_label: Some(required_text(row, "form_label")?),
+                form_position: required_i32(row, "form_position")?,
+                active: Some(required_bool(row, "form_active")?),
+                parent_form_value_id: Some(parent_id.to_string()),
+                child_form_value_id: Some(child_id.to_string()),
+                initial_created_at: optional_datetime(row, "initial_created_at")?,
+                form_fields: None,
+            })
         })
-    }).collect();
+        .collect();
     let forms = forms?;
     Ok((!forms.is_empty()).then_some(forms))
 }
@@ -484,7 +506,8 @@ fn populate_fields(
     fields: &mut [Field]
 ) -> Result<(), String> {
     for field in fields {
-        let field_id = field.field_id.as_deref()
+        let field_id = field.field_id
+            .as_deref()
             .ok_or_else(|| "mapped field has no ID".to_owned())?
             .parse::<Uuid>()
             .map_err(|error| format!("mapped field ID is invalid: {error}"))?;
@@ -498,16 +521,13 @@ fn populate_fields(
                 field.field_child_form_id = load_child_form_id(field_id)?;
             }
             "STR" | "BOOL" | "INTEGER" | "FLOAT" | "DATE" | "DATETIME" => {}
-            _ => return Err(format!("unsupported field type '{}'", field.field_type)),
+            _ => {
+                return Err(format!("unsupported field type '{}'", field.field_type));
+            }
         }
 
         field.field_options = load_field_options(request.form_id, field_id)?;
-        field.field_value = load_field_value(
-            context,
-            request.form_id,
-            field_id,
-            &field_type
-        )?;
+        field.field_value = load_field_value(context, request.form_id, field_id, &field_type)?;
         if field_type == "FORM" && context.root_form_value_id.is_some() {
             field.field_child_forms = load_child_forms(request, context)?;
         }
@@ -535,10 +555,12 @@ fn resolve_recursive_form_value(
     request: &GetRecursiveFormFieldsRequest,
     context: &FormContext
 ) -> Result<(Uuid, Option<Value>), String> {
-    let patient_id = context.patient_id
-        .ok_or_else(|| "recursive form context has no patient ID".to_owned())?;
-    let process_value_id = context.process_value_id
-        .ok_or_else(|| "recursive form context has no process-value ID".to_owned())?;
+    let patient_id = context.patient_id.ok_or_else(||
+        "recursive form context has no patient ID".to_owned()
+    )?;
+    let process_value_id = context.process_value_id.ok_or_else(||
+        "recursive form context has no process-value ID".to_owned()
+    )?;
     let requested_child = request.child_form_value_id
         .map(DatabaseValue::Uuid)
         .unwrap_or(DatabaseValue::Null(DatabaseType::Uuid));
@@ -550,22 +572,20 @@ fn resolve_recursive_form_value(
                 DatabaseParameter::new(DatabaseValue::Uuid(patient_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(process_value_id)),
                 DatabaseParameter::new(DatabaseValue::Uuid(request.parent_form_value_id)),
-                DatabaseParameter::new(requested_child),
+                DatabaseParameter::new(requested_child)
             ],
             columns: vec![
                 ResultColumn::new("child_form_value_id", DatabaseType::Uuid),
-                ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+                ResultColumn::new("initial_created_at", DatabaseType::DateTime)
             ],
         },
         "recursive form value"
     )?;
-    let row = result.rows.first()
+    let row = result.rows
+        .first()
         .ok_or_else(|| "recursive form-value query returned no row".to_owned())?;
 
-    Ok((
-        required_uuid(row, "child_form_value_id")?,
-        optional_datetime(row, "initial_created_at")?,
-    ))
+    Ok((required_uuid(row, "child_form_value_id")?, optional_datetime(row, "initial_created_at")?))
 }
 
 impl RecursiveFormFieldSource for MolgenProcessSource {
@@ -584,8 +604,10 @@ impl RecursiveFormFieldSource for MolgenProcessSource {
         let Some(mut context) = load_context(&field_request)? else {
             return Ok(None);
         };
-        let (child_form_value_id, initial_created_at) =
-            resolve_recursive_form_value(request, &context)?;
+        let (child_form_value_id, initial_created_at) = resolve_recursive_form_value(
+            request,
+            &context
+        )?;
 
         context.root_form_value_id = Some(child_form_value_id);
         context.form.parent_form_value_id = Some(request.parent_form_value_id.to_string());
@@ -644,7 +666,7 @@ mod tests {
                     DatabaseContracts::DatabaseColumn {
                         name: "option_active".to_owned(),
                         value: DatabaseValue::Bool(true),
-                    },
+                    }
                 ],
             }],
         };
