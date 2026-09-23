@@ -18,7 +18,7 @@ determine lifecycle or hierarchy.
   - Dependencies: None.
   - Goal: All tests of the VariantFilter plugin live under `Plugins/VariantFilter/tests/`, so they can be found and run in one place.
   - Completion criteria: The inline test modules in `src/Domain/moi.rs` (27), `src/Application/filter_settings.rs` (15), `src/Domain/derived.rs` (5), `src/Application/filtered_cache.rs` (4), and `src/Api/mod.rs` (1) are moved to `tests/`; for tests of private functions it is documented whether they are now tested through the public interface or deliberately kept inline; test count and names match before and after; `cargo test -p VariantFilter` passes.
-  - Current state: The `filter_engine` tests already live in `tests/filter_engine_*.rs` with shared fixtures in `tests/common/mod.rs`; that layout is the pattern to follow.
+  - Current state: The filter tests already live in `tests/filter/` (one test binary via `tests/filter/main.rs`, shared fixtures in `tests/filter/common.rs`); that layout is the pattern to follow. Tests calling `plugin.on_load()` must not share a binary while logger registration is once per process.
 
 - `TASK-002` **Toten Abbruchpfad in loadSnvData korrigieren**
   - Type: Task.

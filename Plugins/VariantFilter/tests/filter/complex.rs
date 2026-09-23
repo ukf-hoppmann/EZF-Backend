@@ -1,6 +1,4 @@
-mod common;
-
-use common::{ FixtureBuilder, minimal_settings };
+use crate::common::{ FixtureBuilder, minimal_settings };
 use VariantFilter::{
     Application::filter_engine::run_filter,
     Domain::Chromosome,
