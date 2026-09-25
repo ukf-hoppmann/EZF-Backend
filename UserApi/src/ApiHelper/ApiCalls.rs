@@ -142,11 +142,10 @@ use Entities::{
         PatientCore::PatientCore,
         PersistCore::PersistData,
         ProcessCore::Process,
-        Result::ResultData,
     },
     Interfaces::IData::IData,
 };
-use Infrastructure::{ Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
+use Infrastructure::Datasource::{ KindOfDatabase, WriteToDBType };
 use UseCases::Interfaces::IResponse::IResponse;
 use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 
@@ -212,66 +211,80 @@ pub(crate) fn processPersistUser(
     Ok(response)
 }
 
+// pub(crate) fn processGetPatientCount(
+//     userIdent: &str,
+//     query: Option<&String>
+// ) -> Result<u32, ErrorData> {
+//     let mut returnValue = Err(Entities::Data::Error::ErrorData {
+//         userMessage: "Not found".to_string(),
+//         detailedMessage: None,
+//     });
+
+//     let filter = match query {
+//         Some(x) => format!(";{}", x),
+//         None => String::default(),
+//     };
+
+//     let database = KindOfDatabase::MolgenDB.to_string();
+//     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
+//         &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
+//         &format!(
+//             "{}|{}",
+//             database,
+//             format!(
+//                 "{};{}{}",
+//                 userIdent,
+//                 QueryType::QueryPatientRowCountResultData.to_string(),
+//                 filter
+//             )
+//         )
+//     );
+
+//     let callback =
+//         Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+
+//     let responseResult = UseCases::apply_patient_manager(
+//         userIdent,
+//         &database,
+//         None,
+//         &protocol,
+//         callback
+//     );
+
+//     if let Ok(response) = responseResult.as_ref() {
+//         if response.hasRepository() {
+//             if let Ok(json) = response.getRepository().to_json(true) {
+//                 let resultData = (match serde_json::from_str::<ResultData>(&json) {
+//                     Ok(resultData) => Ok(resultData),
+//                     Err(e) => {
+//                         let resultData = Err(Entities::Data::Error::ErrorData {
+//                             userMessage: "Failed to parse patient row count result.".to_string(),
+//                             detailedMessage: Some(e.to_string()),
+//                         });
+//                         resultData
+//                     }
+//                 })?;
+
+//                 returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
+//             }
+//         }
+//     }
+
+//     returnValue
+// }
+
 pub(crate) fn processGetPatientCount(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<u32, ErrorData> {
-    let mut returnValue = Err(Entities::Data::Error::ErrorData {
-        userMessage: "Not found".to_string(),
-        detailedMessage: None,
-    });
-
-    let filter = match query {
-        Some(x) => format!(";{}", x),
-        None => String::default(),
-    };
-
-    let database = KindOfDatabase::MolgenDB.to_string();
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
-        &format!(
-            "{}|{}",
-            database,
-            format!(
-                "{};{}{}",
-                userIdent,
-                QueryType::QueryPatientRowCountResultData.to_string(),
-                filter
-            )
-        )
-    );
-
-    let callback =
-        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-    let responseResult = UseCases::apply_patient_manager(
-        userIdent,
-        &database,
-        None,
-        &protocol,
-        callback
-    );
-
-    if let Ok(response) = responseResult.as_ref() {
-        if response.hasRepository() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let resultData = (match serde_json::from_str::<ResultData>(&json) {
-                    Ok(resultData) => Ok(resultData),
-                    Err(e) => {
-                        let resultData = Err(Entities::Data::Error::ErrorData {
-                            userMessage: "Failed to parse patient row count result.".to_string(),
-                            detailedMessage: Some(e.to_string()),
-                        });
-                        resultData
-                    }
-                })?;
-
-                returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
-            }
-        }
+    match UseCases::PatientManager::get_patient_row_count(userIdent, query.map(String::as_str)) {
+        Ok(count) => Ok(count),
+        Err(error) =>
+            Err(Entities::Data::Error::ErrorData {
+                userMessage: "Not found".to_string(),
+                detailedMessage: Some(error.to_string()),
+            }),
     }
-
-    returnValue
 }
 
 pub(crate) fn processGetPatientList(
@@ -280,10 +293,11 @@ pub(crate) fn processGetPatientList(
 ) -> Result<Vec<PatientCore>, ErrorData> {
     match UseCases::PatientManager::get_patient_list(userIdent, query.map(String::as_str)) {
         Ok(patients) => Ok(patients),
-        Err(error) => Err(Entities::Data::Error::ErrorData {
-            userMessage: "Not found".to_string(),
-            detailedMessage: Some(error.to_string()),
-        }),
+        Err(error) =>
+            Err(Entities::Data::Error::ErrorData {
+                userMessage: "Not found".to_string(),
+                detailedMessage: Some(error.to_string()),
+            }),
     }
 }
 

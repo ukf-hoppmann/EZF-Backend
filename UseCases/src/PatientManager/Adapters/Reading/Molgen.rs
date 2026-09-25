@@ -213,7 +213,33 @@ fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, St
     }
 }
 
-fn load_user_ids() -> Result<Vec<Uuid>, String> {
+pub(crate) fn execute_database_query(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<ResultSet, String> {
+    let plugin_dir = Common::Helper::Functions::getPluginRootDir();
+    if
+        !crate::Plugin::Factory
+            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
+            .map_err(|error| error.to_string())?
+    {
+        return Err(format!("MolgenDB plugin is not loaded for {operation}"));
+    }
+
+    let response = crate::Plugin::Factory
+        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| plugin.execute_database(request))
+        .ok_or_else(|| format!("MolgenDB plugin is not loaded for {operation}"))?
+        .map_err(|error| error.to_string())?;
+
+    match response {
+        DatabaseResponse::Query(result_set) => Ok(result_set),
+        DatabaseResponse::Execute(_) => {
+            Err(format!("MolgenDB returned an execution result for {operation}"))
+        }
+    }
+}
+
+pub(crate) fn load_user_ids() -> Result<Vec<Uuid>, String> {
     execute_query(build_user_ids_query(), "patient user scope")?
         .rows.iter()
         .map(|row| required_uuid(row, "id"))
@@ -251,12 +277,21 @@ fn replace_legacy_placeholder(template: &str, placeholder: &str, value: &str) ->
     template.replace(placeholder, value)
 }
 
-fn parse_filter_root(
+pub(crate) fn parse_filter_root(
     filter_uri: &str
-) -> Option<Common::Database::Filter::FilterQuery::FilterRoot> {
-    let encoded = get_url_query_value_by_key(filter_uri, FILTER_QUERY_KEY)?;
-    let decoded = DecodeBase64(&encoded).ok()?;
-    serde_json::from_slice::<Common::Database::Filter::FilterQuery::FilterRoot>(&decoded).ok()
+) -> Result<Common::Database::Filter::FilterQuery::FilterRoot, String> {
+    let Some(encoded) = get_url_query_value_by_key(filter_uri, FILTER_QUERY_KEY) else {
+        // Legacy Patientlist treats the filter URI as optional. With no filter, SQL should
+        // simply receive an empty filter set and continue with its default ordering.
+        return Ok(Default::default());
+    };
+
+    let decoded = DecodeBase64(&encoded).map_err(|_|
+        "Filter query is not valid base64".to_owned()
+    )?;
+    serde_json
+        ::from_slice::<Common::Database::Filter::FilterQuery::FilterRoot>(&decoded)
+        .map_err(|_| "Filter query JSON is invalid".to_owned())
 }
 
 fn parse_filter_function(value: &str) -> Option<(&'static str, &'static str)> {
@@ -386,7 +421,7 @@ fn build_filter_group(
     )
 }
 
-fn build_filter_conditions(
+pub(crate) fn build_filter_conditions(
     root: &Common::Database::Filter::FilterQuery::FilterRoot
 ) -> Result<String, String> {
     let Some(filtering) = root.tablefilterquery.properties.filtering.as_ref() else {
@@ -456,9 +491,7 @@ fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<String, Stri
         return Err("'patients' table only is supported for this operation".to_owned());
     }
 
-    let root = parse_filter_root(filter_uri).ok_or_else(||
-        "Filter query is missing or invalid".to_owned()
-    )?;
+    let root = parse_filter_root(filter_uri)?;
 
     let filter_json = build_filter_conditions(&root)?;
     let user_id_list = user_ids
@@ -625,6 +658,29 @@ mod tests {
         assert!(filters.contains("\"jsonKey\":\"first_name\""));
         assert!(filters.contains("\"operator\":\"=\""));
         assert!(filters.contains("\"value\":\"Jane\""));
+    }
+
+    #[test]
+    fn patient_query_accepts_a_missing_filter_like_the_legacy_flow() {
+        let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
+        let sql = build_patient_sql("table=patients", &[patient_id]).expect(
+            "patient list without a filter should be valid"
+        );
+
+        assert!(sql.contains("33333333-3333-3333-3333-333333333333"));
+        assert!(sql.contains("ORDER BY final.Id"));
+        assert!(sql.contains("DECLARE @filterJson NVARCHAR(MAX) = N'[]';"));
+    }
+
+    #[test]
+    fn patient_query_rejects_an_invalid_present_filter() {
+        let patient_id = "44444444-4444-4444-4444-444444444444".parse().unwrap();
+        let error = build_patient_sql(
+            "table=patients&filter=not-valid-base64",
+            &[patient_id]
+        ).expect_err("an invalid explicit filter must fail");
+
+        assert_eq!(error, "Filter query is not valid base64");
     }
 
     #[test]
