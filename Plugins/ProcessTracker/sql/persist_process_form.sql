@@ -149,6 +149,7 @@ BEGIN TRY
                 UPDATE process_values
                 SET
                     active = 0,
+                    created_by = @userId,
                     changed_at = SYSDATETIME()
                 WHERE
                     id = @processValueId
@@ -200,6 +201,7 @@ BEGIN TRY
         UPDATE process_values
         SET
             current_step = @currentStep,
+            created_by = @userId,
             changed_at = SYSDATETIME()
         WHERE
             id = @processValueId
@@ -600,6 +602,7 @@ BEGIN TRY
                         UPDATE enum_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -650,6 +653,7 @@ BEGIN TRY
                         UPDATE enum_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -674,6 +678,7 @@ BEGIN TRY
                         UPDATE text_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -713,6 +718,7 @@ BEGIN TRY
                         UPDATE text_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -761,6 +767,7 @@ BEGIN TRY
                         UPDATE datetime_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -812,6 +819,7 @@ BEGIN TRY
                         UPDATE datetime_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -860,6 +868,7 @@ BEGIN TRY
                         UPDATE datetime_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -911,6 +920,7 @@ BEGIN TRY
                         UPDATE datetime_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -959,6 +969,7 @@ BEGIN TRY
                         UPDATE boolean_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -1006,6 +1017,7 @@ BEGIN TRY
                             UPDATE boolean_values
                             SET
                                 active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @formValueId
@@ -1051,6 +1063,7 @@ BEGIN TRY
                         UPDATE number_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -1099,6 +1112,7 @@ BEGIN TRY
                         UPDATE number_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -1147,6 +1161,7 @@ BEGIN TRY
                         UPDATE number_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId
@@ -1193,6 +1208,7 @@ BEGIN TRY
                         UPDATE number_values
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_value_id = @formValueId

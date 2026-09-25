@@ -152,123 +152,6 @@ use Infrastructure::{ Datasource::{ KindOfDatabase, QueryType, WriteToDBType } }
 use UseCases::Interfaces::IResponse::IResponse;
 use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 
-fn plugin_for_function(function: &str) -> Option<String> {
-    UseCases::Plugin::Factory::plugin_catalog().plugin_for_function(function).map(str::to_owned)
-}
-
-fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
-    let db_value = general_purpose::STANDARD.encode(dbData.to_string());
-    let inner_query = format!("data={}&template={}", urlencoding::encode(&db_value), template);
-    let request = PluginEndpointRequest {
-        endpoint_id: "import-dataset".to_owned(),
-        method: PluginHttpMethod::Post,
-        raw_path: "/importDataset".to_owned(),
-        base_path: "/".to_owned(),
-        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
-        content_type: None,
-        body: Vec::new(),
-        principal: PluginPrincipal {
-            user_id: username.to_owned(),
-            username: username.to_owned(),
-            given_name: String::new(),
-            family_name: String::new(),
-            groups: Vec::new(),
-            session_id: String::new(),
-        },
-    };
-
-    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
-        Ok(response) if (200..300).contains(&response.status) => None,
-        Ok(response) => {
-            serde_json
-                ::from_slice::<ErrorData>(&response.body)
-                .ok()
-                .or_else(||
-                    Some(ErrorData {
-                        userMessage: "Dataset import failed".to_owned(),
-                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
-                    })
-                )
-        }
-        Err(error) =>
-            Some(ErrorData {
-                userMessage: error.user_message,
-                detailedMessage: error.detailed_message,
-            }),
-    }
-}
-
-fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
-    let path_value = path.to_string_lossy();
-    let inner_query = format!(
-        "path={}&template={}",
-        urlencoding::encode(path_value.as_ref()),
-        template
-    );
-    let request = PluginEndpointRequest {
-        endpoint_id: "export-dataset".to_owned(),
-        method: PluginHttpMethod::Post,
-        raw_path: "/exportDataset".to_owned(),
-        base_path: "/".to_owned(),
-        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
-        content_type: None,
-        body: Vec::new(),
-        principal: PluginPrincipal {
-            user_id: username.to_owned(),
-            username: username.to_owned(),
-            given_name: String::new(),
-            family_name: String::new(),
-            groups: Vec::new(),
-            session_id: String::new(),
-        },
-    };
-
-    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
-        Ok(response) if (200..300).contains(&response.status) => None,
-        Ok(response) => {
-            serde_json
-                ::from_slice::<ErrorData>(&response.body)
-                .ok()
-                .or_else(||
-                    Some(ErrorData {
-                        userMessage: "Dataset export failed".to_owned(),
-                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
-                    })
-                )
-        }
-        Err(error) =>
-            Some(ErrorData {
-                userMessage: error.user_message,
-                detailedMessage: error.detailed_message,
-            }),
-    }
-}
-
-// pub fn processImporter(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
-//     if isTemplate {
-//         processProcessesTemplateImporter(username, dbData)
-//     } else {
-//         processDatasetImporter(username, dbData)
-//     }
-// }
-
-pub fn processImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
-    processDatasetImporter(username, dbData, template)
-}
-
-pub fn processExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
-    processDatasetExporter(username, path, template)
-}
-
-pub fn processSystemtUser(
-    username: &str,
-    userAsJson: &str,
-    systemuser: &str
-) -> Result<Box<dyn IResponse>, ErrorData> {
-    let isSystemUser = true;
-    processPersistUser(username, userAsJson, isSystemUser, systemuser)
-}
-
 pub(crate) fn processPersistUser(
     username: &str,
     userAsJson: &str,
@@ -454,49 +337,62 @@ pub(crate) fn processGetProcessById(
     processValueId: &str,
     includeInactives: bool
 ) -> Result<Process, ErrorData> {
-    let mut returnValue = Err(Entities::Data::Error::ErrorData {
-        userMessage: "Not found".to_string(),
-        detailedMessage: None,
-    });
+    let inner_query = format!(
+        "template=false&pid={}&includeInactives={}",
+        urlencoding::encode(processValueId),
+        includeInactives
+    );
+    let request = PluginEndpointRequest {
+        endpoint_id: "get-process-by-id".to_owned(),
+        method: PluginHttpMethod::Get,
+        raw_path: "/getProcessById".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: userIdent.to_owned(),
+            username: userIdent.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
 
-    let function = UseCases::Protocol::ProcessTrackerFuncton::GetFormListByProcessId.to_string();
-
-    let pluginnameOption = plugin_for_function(&function);
-    if let Some(plugin_name) = pluginnameOption.as_ref() {
-        let params = format!(
-            "{};*:{}:{}",
-            processValueId,
-            includeInactives,
-            QueryType::QueryFormListByProcessIdResultData.to_string()
-        );
-        let response = UseCases::Plugin::Factory::apply_plugin(
-            userIdent,
-            plugin_name,
-            None,
-            &function,
-            &params
-        );
-
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let processResult = serde_json::from_str::<Vec<Process>>(&json);
-                    if let Ok(processes) = processResult.as_ref() {
-                        if processes.len() > 0 {
-                            returnValue = Ok(processes[0].clone());
-                        }
-                    }
-                }
+    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+        Ok(response) if (200..300).contains(&response.status) => {
+            match serde_json::from_slice::<Option<Process>>(&response.body) {
+                Ok(Some(process)) => Ok(process),
+                Ok(None) =>
+                    Err(ErrorData {
+                        userMessage: "Not found".to_owned(),
+                        detailedMessage: None,
+                    }),
+                Err(error) =>
+                    Err(ErrorData {
+                        userMessage: "Failed to parse process result.".to_owned(),
+                        detailedMessage: Some(error.to_string()),
+                    }),
             }
         }
-    } else {
-        returnValue = Err(Entities::Data::Error::ErrorData {
-            userMessage: "Function not configured - contact system administrator please".to_string(),
-            detailedMessage: Some(format!("Related function is '{}'", function)),
-        });
+        Ok(response) =>
+            Err(ErrorData {
+                userMessage: "Failed to load process.".to_owned(),
+                detailedMessage: Some(
+                    format!(
+                        "HTTP status {}: {}",
+                        response.status,
+                        String::from_utf8_lossy(&response.body)
+                    )
+                ),
+            }),
+        Err(error) =>
+            Err(ErrorData {
+                userMessage: error.user_message,
+                detailedMessage: error.detailed_message,
+            }),
     }
-
-    returnValue
 }
 
 pub(crate) fn processPersistPatient(
@@ -560,4 +456,101 @@ pub(crate) fn processPersistPatient(
     }
 
     returnValue
+}
+
+pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
+    let db_value = general_purpose::STANDARD.encode(dbData.to_string());
+    let inner_query = format!("data={}&template={}", urlencoding::encode(&db_value), template);
+    let request = PluginEndpointRequest {
+        endpoint_id: "import-dataset".to_owned(),
+        method: PluginHttpMethod::Post,
+        raw_path: "/importDataset".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: username.to_owned(),
+            username: username.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
+
+    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+        Ok(response) if (200..300).contains(&response.status) => None,
+        Ok(response) => {
+            serde_json
+                ::from_slice::<ErrorData>(&response.body)
+                .ok()
+                .or_else(||
+                    Some(ErrorData {
+                        userMessage: "Dataset import failed".to_owned(),
+                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
+                    })
+                )
+        }
+        Err(error) =>
+            Some(ErrorData {
+                userMessage: error.user_message,
+                detailedMessage: error.detailed_message,
+            }),
+    }
+}
+
+pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
+    let path_value = path.to_string_lossy();
+    let inner_query = format!(
+        "path={}&template={}",
+        urlencoding::encode(path_value.as_ref()),
+        template
+    );
+    let request = PluginEndpointRequest {
+        endpoint_id: "export-dataset".to_owned(),
+        method: PluginHttpMethod::Post,
+        raw_path: "/exportDataset".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: username.to_owned(),
+            username: username.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
+
+    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+        Ok(response) if (200..300).contains(&response.status) => None,
+        Ok(response) => {
+            serde_json
+                ::from_slice::<ErrorData>(&response.body)
+                .ok()
+                .or_else(||
+                    Some(ErrorData {
+                        userMessage: "Dataset export failed".to_owned(),
+                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
+                    })
+                )
+        }
+        Err(error) =>
+            Some(ErrorData {
+                userMessage: error.user_message,
+                detailedMessage: error.detailed_message,
+            }),
+    }
+}
+
+pub fn processSystemtUser(
+    username: &str,
+    userAsJson: &str,
+    systemuser: &str
+) -> Result<Box<dyn IResponse>, ErrorData> {
+    let isSystemUser = true;
+    processPersistUser(username, userAsJson, isSystemUser, systemuser)
 }

@@ -475,6 +475,7 @@ DECLARE @Tasks TABLE (
                         form_name = @formName,
                         form_label = @formLabel,
                         active = @formActive,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE
                         id = @effectiveFormId
@@ -512,6 +513,7 @@ DECLARE @Tasks TABLE (
                         UPDATE form_form_fields
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE
                             form_id = @effectiveFormId
@@ -580,6 +582,7 @@ DECLARE @Tasks TABLE (
                             SET
                                 form_position = @formPosition,
                                 active = @formActive,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE
                                 process_id = @taskProcessId
@@ -751,6 +754,7 @@ DECLARE @Tasks TABLE (
                         field_name = @fieldName,
                         field_label = @fieldLabel,
                         active = @fieldActive,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE
                         id = @effectiveFieldId
@@ -884,6 +888,7 @@ DECLARE @Tasks TABLE (
                         UPDATE ffo
                         SET
                             active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         FROM field_field_options AS ffo
                         WHERE
@@ -895,6 +900,7 @@ DECLARE @Tasks TABLE (
                         UPDATE ffo
                         SET
                             active = 1,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         FROM field_field_options AS ffo
                         WHERE
@@ -1018,6 +1024,7 @@ DECLARE @Tasks TABLE (
                                 enum_option = @enumOptionText,
                                 enum_position = @enumPosition,
                                 active = @enumActive,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE
                                 id = @effectiveEnumOptionId
@@ -1151,6 +1158,7 @@ DECLARE @Tasks TABLE (
                     SET
                         field_position = @taskFieldPosition,
                         active = @fieldActive,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE
                         form_id = @taskFormId
@@ -1277,6 +1285,7 @@ DECLARE @Tasks TABLE (
                                         UPDATE ffo
                                         SET
                                             active = 1,
+                                            created_by = @userId,
                                             changed_at = SYSDATETIME()
                                         FROM form_field_options AS ffo
                                         INNER JOIN form_fields AS ff
@@ -1371,6 +1380,7 @@ DECLARE @Tasks TABLE (
                                         UPDATE ffo
                                         SET
                                             active = 0,
+                                            created_by = @userId,
                                             changed_at = SYSDATETIME()
                                         FROM form_field_options AS ffo
                                         INNER JOIN form_fields AS ff
@@ -1436,6 +1446,7 @@ DECLARE @Tasks TABLE (
                             UPDATE ffo
                             SET
                                 active = CASE WHEN @finalOptionValue = 'true' THEN 1 ELSE 0 END,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             FROM form_field_options AS ffo
                             INNER JOIN form_fields AS ff

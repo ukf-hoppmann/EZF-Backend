@@ -75,7 +75,11 @@ use Common::{
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
 use UseCases::Plugin::Factory;
-use UserApi::ApiHelper::ApiCalls::{ processExporter, processImporter, processSystemtUser };
+use UserApi::ApiHelper::ApiCalls::{
+    processDatasetExporter,
+    processDatasetImporter,
+    processSystemtUser,
+};
 use glob::glob;
 use std::path::Path;
 
@@ -126,7 +130,7 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
         })
         .unwrap_or(0);
 
-    processExporter(username, path, args.template).map(|error| {
+    processDatasetExporter(username, path, args.template).map(|error| {
         make_error(
             &format!("Failed to export file(s) from database on {}.", timestamp_utc()),
             error.detailedMessage.as_deref()
@@ -291,7 +295,7 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
         })
         .unwrap_or(0);
 
-    match processImporter(username, &value, template) {
+    match processDatasetImporter(username, &value, template) {
         Some(error) => Err(error),
         None => Ok(()),
     }

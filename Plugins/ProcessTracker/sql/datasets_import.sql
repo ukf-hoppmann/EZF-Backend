@@ -1,25 +1,3 @@
-/*
- * ProcessTracker -> MolgenDB migration of the legacy DatasetImporter.
- *
- * Input parameters:
- *   @p1 = authenticated username
- *   @p2 = one complete dataset JSON document
- *
- * The legacy MolgenDB DatasetImporter remains in place. This batch is the
- * parallel new-domain implementation used by ProcessTracker.
- *
- * Important compatibility semantics preserved from the legacy importer:
- *   - loading is always true
- *   - the current legacy value-change helper still invokes the setter /
- *     invalidator for dataset values; the setter SQL decides whether to no-op,
- *     invalidate, or create a new active version
- *   - empty string / null values do not delete definitions
- *   - definition tables are upserted
- *   - process/form/value relations keep their active/versioned semantics
- *   - child forms are recursive
- *   - the complete dataset is one atomic DatabaseContracts ExecuteRequest;
- *     GenericDatabase owns the outer transaction
- */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -85,8 +63,6 @@ BEGIN TRY
                 THROW 51104, 'createdBy.username is missing.', 1;
             END;
 
-            /* Exact port of insertuser.sql: try the username-prefix +
-               first/last-name reconciliation before inserting the given id. */
             SET @creatorUsernameKey =
                 LEFT(@creatorUsername, CHARINDEX(N',', @creatorUsername + N',') - 1);
 
@@ -215,7 +191,6 @@ BEGIN TRY
     END
     ELSE
     BEGIN
-        /* Legacy SavePatient(isNew=false) updates by resolved patient ID. */
         UPDATE patients
         SET
             first_name = @firstName,
@@ -223,13 +198,11 @@ BEGIN TRY
             primary_hospital_id = @hospitalId,
             date_of_birth = @dob,
             sex = @sex,
+            created_by = @creatorId,
             changed_at = SYSDATETIME()
         WHERE id = @patientId;
         SET @affectedRows += @@ROWCOUNT;
     END;
-
-    /* PatientCore.identifiers is skip_deserializing in the legacy DatasetImporter,
-       therefore DatasetImport deliberately does not import $.identifiers here. */
 
     /* -------------------------------------------------------------
        4. Resolve process definition.
@@ -329,8 +302,6 @@ BEGIN TRY
     DECLARE @existingProcessValueId UNIQUEIDENTIFIER;
     DECLARE @existingProcessValueStep INT;
 
-    /* Legacy fetch_form_value_data() loads all active process values for the
-       patient/process and selects the one whose id equals the requested id. */
     SELECT TOP (1)
         @existingProcessValueId = pv.id,
         @existingProcessValueStep = pv.current_step
@@ -346,6 +317,7 @@ BEGIN TRY
         SET @processValueId = @existingProcessValueId;
         UPDATE process_values
         SET current_step = @existingProcessValueStep,
+            created_by = @userId,
             changed_at = SYSDATETIME()
         WHERE id = @processValueId
           AND patient_id = @patientId
@@ -356,18 +328,11 @@ BEGIN TRY
     ELSE
     BEGIN
         DECLARE @rawProcessCreatedAt NVARCHAR(100) = JSON_VALUE(@processJson, '$.created_at');
-        DECLARE @processCreatedAt DATETIME = NULL;
+        DECLARE @processCreatedAt DATETIME2(7) = NULL;
 
         IF @rawProcessCreatedAt IS NOT NULL AND LTRIM(RTRIM(@rawProcessCreatedAt)) <> ''
         BEGIN
-            IF CHARINDEX('T', @rawProcessCreatedAt) > 0
-            BEGIN
-                SET @processCreatedAt = TRY_CONVERT(DATETIME, @rawProcessCreatedAt, 126);
-            END
-            ELSE
-            BEGIN
-                SET @processCreatedAt = TRY_CONVERT(DATETIME, @rawProcessCreatedAt, 121);
-            END;
+            SET @processCreatedAt = TRY_CONVERT(DATETIME2(7), @rawProcessCreatedAt, 121);
             IF @processCreatedAt IS NULL
             BEGIN
                 THROW 51119, 'Process created_at is not a valid database timestamp.', 1;
@@ -422,7 +387,6 @@ BEGIN TRY
         field_json NVARCHAR(MAX) NOT NULL
     );
 
-    /* Each row records a concrete parent-field -> child-form edge. */
     DECLARE @ChildFieldMap TABLE (
         parent_form_id UNIQUEIDENTIFIER NOT NULL,
         parent_field_id UNIQUEIDENTIFIER NOT NULL,
@@ -467,7 +431,7 @@ BEGIN TRY
     DECLARE @formActive BIT;
     DECLARE @inputFormId UNIQUEIDENTIFIER;
     DECLARE @rawFormCreatedAt NVARCHAR(100);
-    DECLARE @formCreatedAt DATETIME;
+    DECLARE @formCreatedAt DATETIME2(7);
 
     WHILE EXISTS (SELECT 1 FROM @FormQueue WHERE processed = 0)
     BEGIN
@@ -499,6 +463,7 @@ BEGIN TRY
             THROW 51116, 'Form ID is not a valid UUID.', 1;
         END;
         SET @inputFormId = TRY_CONVERT(UNIQUEIDENTIFIER, JSON_VALUE(@formJson, '$.form_id'));
+
         SET @rawFormCreatedAt = JSON_VALUE(@formJson, '$.created_at');
         SET @formCreatedAt = NULL;
 
@@ -509,21 +474,13 @@ BEGIN TRY
 
         IF @rawFormCreatedAt IS NOT NULL AND LTRIM(RTRIM(@rawFormCreatedAt)) <> ''
         BEGIN
-            IF CHARINDEX('T', @rawFormCreatedAt) > 0
-            BEGIN
-                SET @formCreatedAt = TRY_CONVERT(DATETIME, @rawFormCreatedAt, 126);
-            END
-            ELSE
-            BEGIN
-                SET @formCreatedAt = TRY_CONVERT(DATETIME, @rawFormCreatedAt, 121);
-            END;
+            SET @formCreatedAt = TRY_CONVERT(DATETIME2(7), @rawFormCreatedAt, 121);
             IF @formCreatedAt IS NULL
             BEGIN
                 THROW 51122, 'Form created_at is not a valid database timestamp.', 1;
             END;
         END;
 
-        /* Legacy upsert_form: active form by name wins over incoming ID. */
         SELECT TOP (1)
             @formId = f.id
         FROM forms AS f
@@ -561,6 +518,7 @@ BEGIN TRY
                 form_name = @formName,
                 form_label = @formLabel,
                 active = @formActive,
+                created_by = @userId,
                 changed_at = SYSDATETIME()
             WHERE id = @formId
               AND (
@@ -571,8 +529,6 @@ BEGIN TRY
             SET @affectedRows += @@ROWCOUNT;
         END;
 
-        /* Root form values reuse an existing active root value.
-           Child form values use the imported child_form_value_id. */
         IF @isRoot = 1
         BEGIN
             SET @formValueId = NULL;
@@ -625,8 +581,6 @@ BEGIN TRY
         END
         ELSE
         BEGIN
-            /* Legacy child forms use child_form_value_id when provided;
-               without it, their field values target the parent value. */
             SET @formValueId = @childFormValueId;
             IF @formValueId IS NULL
             BEGIN
@@ -715,6 +669,7 @@ BEGIN TRY
                     BEGIN
                         UPDATE form_form_values
                         SET active = 0,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE form_value_id = COALESCE(@parentFormValueId, @formValueId)
                           AND child_form_value_id = @childFormValueId
@@ -760,7 +715,6 @@ BEGIN TRY
             processed = 1
         WHERE queue_id = @queueId;
 
-        /* Root process/form relation. */
         IF @isRoot = 1
         BEGIN
             IF NOT EXISTS (
@@ -790,6 +744,7 @@ BEGIN TRY
                 UPDATE process_forms
                 SET form_position = @formPosition,
                     active = @formActive,
+                    created_by = @userId,
                     changed_at = SYSDATETIME()
                 WHERE process_id = @processId
                   AND form_id = @formId
@@ -891,6 +846,7 @@ BEGIN TRY
                     field_name = @fieldName,
                     field_label = @fieldLabel,
                     active = @fieldActive,
+                    created_by = @userId,
                     changed_at = SYSDATETIME()
                 WHERE id = @fieldId
                   AND (
@@ -901,7 +857,6 @@ BEGIN TRY
                 SET @affectedRows += @@ROWCOUNT;
             END;
 
-            /* Form/field relation uses the array index, exactly as legacy. */
             IF NOT EXISTS (
                 SELECT 1 FROM form_fields
                 WHERE form_id = @formId
@@ -929,6 +884,7 @@ BEGIN TRY
                 UPDATE form_fields
                 SET field_position = @fieldIndex,
                     active = @fieldActive,
+                    created_by = @userId,
                     changed_at = SYSDATETIME()
                 WHERE form_id = @formId
                   AND field_id = @fieldId
@@ -936,7 +892,6 @@ BEGIN TRY
                 SET @affectedRows += @@ROWCOUNT;
             END;
 
-            /* Field options. Global definition + field relation. */
             DECLARE @fieldOptionJson NVARCHAR(MAX);
             DECLARE @fieldOptionName NVARCHAR(256);
             DECLARE @fieldOptionId UNIQUEIDENTIFIER;
@@ -1036,6 +991,7 @@ BEGIN TRY
                     BEGIN
                         UPDATE field_field_options
                         SET active = @fieldOptionActive,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE field_option_id = @fieldOptionId
                           AND field_id = @fieldId
@@ -1139,6 +1095,7 @@ BEGIN TRY
                         SET enum_option = @enumOptionText,
                             enum_position = @enumPosition,
                             active = @enumActive,
+                            created_by = @userId,
                             changed_at = SYSDATETIME()
                         WHERE id = @enumOptionId
                           AND field_id = @fieldId
@@ -1246,7 +1203,6 @@ BEGIN TRY
                 CLOSE child_form_cursor;
                 DEALLOCATE child_form_cursor;
 
-                /* Child form ids are resolved once their queue entries are processed. */
             END;
 
             FETCH NEXT FROM field_cursor INTO @fieldIndex, @fieldJson;
@@ -1282,7 +1238,6 @@ BEGIN TRY
     WHERE child.is_root = 0
       AND child.parent_field_id IS NOT NULL;
 
-    /* Historical form_form_fields relation for every child form instance. */
     DECLARE @childQueueId BIGINT;
     DECLARE @childResolvedFormId UNIQUEIDENTIFIER;
     DECLARE @childResolvedParentFormId UNIQUEIDENTIFIER;
@@ -1304,8 +1259,6 @@ BEGIN TRY
 
     WHILE @@FETCH_STATUS = 0
     BEGIN
-        /* Exact port of insertformformfields.sql: an existing active
-           relation is intentionally versioned on every import invocation. */
         IF EXISTS (
             SELECT 1 FROM form_form_fields
             WHERE form_id = @childResolvedFormId
@@ -1315,6 +1268,7 @@ BEGIN TRY
         BEGIN
             UPDATE form_form_fields
             SET active = 0,
+                created_by = @userId,
                 changed_at = SYSDATETIME()
             WHERE form_id = @childResolvedFormId
               AND field_id = @childResolvedParentFieldId
@@ -1487,6 +1441,7 @@ BEGIN TRY
                                     BEGIN
                                         UPDATE form_field_options
                                         SET active = 1,
+                                            created_by = @userId,
                                             changed_at = SYSDATETIME()
                                         WHERE form_field_id = @targetChildFormFieldRowId
                                           AND field_option_id = @targetOptionId;
@@ -1555,6 +1510,7 @@ BEGIN TRY
                                     BEGIN
                                         UPDATE form_field_options
                                         SET active = 0,
+                                            created_by = @userId,
                                             changed_at = SYSDATETIME()
                                         WHERE form_field_id = @targetChildFormFieldRowId
                                           AND field_option_id = @targetOptionId;
@@ -1605,6 +1561,7 @@ BEGIN TRY
                             BEGIN
                                 UPDATE form_field_options
                                 SET active = @formOptionActive,
+                                    created_by = @userId,
                                     changed_at = SYSDATETIME()
                                 WHERE form_field_id = @currentFormFieldRowId
                                   AND field_option_id = @targetOptionId;
@@ -1658,6 +1615,7 @@ BEGIN TRY
     DECLARE @numberValue FLOAT;
     DECLARE @booleanValue BIT;
     DECLARE @dateValue DATETIME;
+    DECLARE @parsedDatetimeValue DATETIME2(7);
     DECLARE @enumValueId UNIQUEIDENTIFIER;
 
     DECLARE value_cursor CURSOR LOCAL FAST_FORWARD FOR
@@ -1683,8 +1641,6 @@ BEGIN TRY
         FROM OPENJSON(@valueFieldJson)
         WHERE [key] = 'field_value';
 
-        /* UNIQUE_FIELDVALUE is enabled through the field option relation for
-           the current form and field, exactly as load_unique_field_values(). */
         SET @uniqueEnabled = CASE WHEN EXISTS (
             SELECT 1
             FROM field_options AS fo
@@ -1704,19 +1660,16 @@ BEGIN TRY
               AND fo.active = 1
         ) THEN 1 ELSE 0 END;
 
-        /* FORM and unknown fields do not have a scalar value table. */
         IF @valueFieldType NOT IN ('FORM', 'UNKNOWN')
         BEGIN
             /* ----------------------------- STR ---------------------------- */
             IF @valueFieldType = 'STR'
             BEGIN
-                /* Legacy _is_empty_value(): null / empty / whitespace is
-                   invalidated, but only an active form value can actually be
-                   changed by the deactivation SQL. */
                 IF @rawFieldValue IS NULL OR LTRIM(RTRIM(@rawFieldValue)) = ''
                 BEGIN
                     UPDATE text_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -1780,6 +1733,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE text_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND field_id = @valueFieldId
@@ -1812,6 +1766,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE number_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -1878,6 +1833,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE number_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND field_id = @valueFieldId
@@ -1910,6 +1866,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE number_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -1976,6 +1933,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE number_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND field_id = @valueFieldId
@@ -2008,6 +1966,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE boolean_values
                     SET active = 0,
+                        created_by = @userId,   
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -2076,6 +2035,7 @@ BEGIN TRY
                             BEGIN
                                 UPDATE boolean_values
                                 SET active = 0,
+                                    created_by = @userId,
                                     changed_at = SYSDATETIME()
                                 WHERE form_value_id = @valueFormValueId
                                   AND field_id = @valueFieldId
@@ -2105,6 +2065,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE datetime_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -2117,11 +2078,6 @@ BEGIN TRY
                 END
                 ELSE IF @fieldValueJsonType = 1
                 BEGIN
-                    /* Legacy SetDateValue parses a NaiveDate with the exact
-                       format YYYY-MM-DD. Parse as SQL DATE first, then cast to
-                       DATETIME because datetime_values.start is DATETIME. This
-                       avoids relying on DATETIME style conversion for a date-only
-                       value. Keep the input strict: exactly 10 characters. */
                     DECLARE @dateOnly DATE;
                     IF DATALENGTH(@rawFieldValue) <> 20
                        OR @rawFieldValue NOT LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
@@ -2185,6 +2141,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE datetime_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND field_id = @valueFieldId
@@ -2217,6 +2174,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE datetime_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND field_id = @valueFieldId
@@ -2229,11 +2187,16 @@ BEGIN TRY
                 END
                 ELSE IF @fieldValueJsonType = 1
                 BEGIN
-                    SET @dateValue = TRY_CONVERT(DATETIME, @rawFieldValue, 126);
-                    IF @dateValue IS NULL OR LEN(@rawFieldValue) <> 16
+                    SET @parsedDatetimeValue = TRY_CONVERT(
+                        DATETIME2(7),
+                        REPLACE(@rawFieldValue, 'T', ' '),
+                        121
+                    );
+                    IF @parsedDatetimeValue IS NULL OR LEN(@rawFieldValue) <> 16
                     BEGIN
                         THROW 51128, 'invalid datetime format', 1;
                     END;
+                    SET @dateValue = CAST(@parsedDatetimeValue AS DATETIME);
 
                     IF @uniqueEnabled = 1 AND EXISTS (
                         SELECT 1
@@ -2283,6 +2246,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE datetime_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND field_id = @valueFieldId
@@ -2315,6 +2279,7 @@ BEGIN TRY
                 BEGIN
                     UPDATE enum_values
                     SET active = 0,
+                        created_by = @userId,
                         changed_at = SYSDATETIME()
                     WHERE form_value_id = @valueFormValueId
                       AND enum_id IN (
@@ -2334,9 +2299,6 @@ BEGIN TRY
                 BEGIN
                     SET @enumValueId = TRY_CONVERT(UNIQUEIDENTIFIER, @rawFieldValue);
 
-                    /* SetEnumValue passes the supplied string to the UUID-typed
-                       SQL parameter. An explicitly supplied malformed UUID is a
-                       database conversion error, not a request for a new option. */
                     IF @enumValueId IS NULL
                     BEGIN
                         THROW 51131, 'Invalid enum value UUID.', 1;
@@ -2394,6 +2356,7 @@ BEGIN TRY
                         BEGIN
                             UPDATE enum_values
                             SET active = 0,
+                                created_by = @userId,
                                 changed_at = SYSDATETIME()
                             WHERE form_value_id = @valueFormValueId
                               AND enum_id = @savedEnumId
@@ -2413,7 +2376,6 @@ BEGIN TRY
                     END;
                 END;
             END;
-            /* Unknown scalar types are ignored, matching KindOfFieldType::Unknown. */
         END;
 
         FETCH NEXT FROM value_cursor INTO

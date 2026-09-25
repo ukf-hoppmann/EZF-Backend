@@ -31,8 +31,8 @@ use crate::{
     Adapters::{
         Reading::Molgen::MolgenProcessSource,
         Writing::{
-            MolgenFormPersistence::MolgenFormPersistence,
             MolgenDatasetImport::MolgenDatasetImport,
+            MolgenFormPersistence::MolgenFormPersistence,
             MolgenProcessTemplatePersistence::MolgenProcessTemplatePersistence,
             MolgenRecursiveFormPersistence::MolgenRecursiveFormPersistence,
         },
@@ -202,7 +202,9 @@ pub(crate) fn manifest() -> PluginManifest {
             "get-process-by-id",
             "/getProcessById",
             "Returns one process template or process instance",
-            Some("Query: template=(true/false)&pid={processId/processValueId}"),
+            Some(
+                "Query: template=(true/false)&pid={processId/processValueId}[&includeInactives=true/false]"
+            ),
             true
         ),
         get(
@@ -293,11 +295,11 @@ pub(crate) fn manifest() -> PluginManifest {
             "import-dataset",
             "/importDataset",
             "Imports process datasets to database",
-            Some("Query: data={dataset JSON}[&template={true/false}]")
+            Some("Query: data={dbdata blob}[&template={true/false}]")
         ).query_parameter(
             UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor
                 ::required("query")
-                .documented("Dataset JSON and optional template flag")
+                .documented("Import data and optional template flag")
                 .multiline()
         )
     ];
@@ -489,16 +491,12 @@ fn get_process_by_id(
                 error.to_string()
             )
         })?;
-    let include = if is_template {
-        optional_bool(
-            &query,
-            UriQueryKey::IncludeInactives,
-            DEFAULT_INCLUDE_INACTIVES,
-            "Wrong include inactives flag value"
-        )?
-    } else {
-        false
-    };
+    let include = optional_bool(
+        &query,
+        UriQueryKey::IncludeInactives,
+        DEFAULT_INCLUDE_INACTIVES,
+        "Wrong include inactives flag value"
+    )?;
     let target = if is_template {
         ProcessFormTarget::Template { process_id: id }
     } else {

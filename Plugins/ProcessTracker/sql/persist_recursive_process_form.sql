@@ -246,6 +246,7 @@ BEGIN TRY
                         form_name = @FormName,
                         form_label = @FormLabel,
                         active = @FormActive,
+                        created_by = @UserIdParam,
                         changed_at = SYSDATETIME()
                     WHERE id = @CurrentFormId
                       AND (
@@ -378,6 +379,7 @@ BEGIN TRY
                     field_name = @FieldName,
                     field_label = @FieldLabel,
                     active = @FieldActive,
+                    created_by = @UserIdParam,
                     changed_at = SYSDATETIME()
                 WHERE
                     id = @FieldId
@@ -497,6 +499,7 @@ BEGIN TRY
                     UPDATE ffo
                     SET
                         ffo.active = 0,
+                        ffo.created_by = @UserIdParam,
                         ffo.changed_at = SYSDATETIME()
                     FROM field_field_options AS ffo
                     WHERE
@@ -508,6 +511,7 @@ BEGIN TRY
                     UPDATE ffo
                     SET
                         ffo.active = 1,
+                        ffo.created_by = @UserIdParam,
                         ffo.changed_at = SYSDATETIME()
                     FROM field_field_options AS ffo
                     WHERE
@@ -604,6 +608,7 @@ BEGIN TRY
                             enum_option = @EnumOption,
                             enum_position = @EnumPosition,
                             active = @EnumActive,
+                            created_by = @UserIdParam,
                             changed_at = SYSDATETIME()
                         WHERE
                             id = @EnumOptionId
@@ -732,6 +737,7 @@ BEGIN TRY
                     form_name = @ChildFormName,
                     form_label = @ChildFormLabel,
                     active = @ChildFormActive,
+                    created_by = @UserIdParam,
                     changed_at = SYSDATETIME()
                 WHERE id = @ChildFormId
                   AND (
@@ -755,7 +761,7 @@ BEGIN TRY
             ELSE
             BEGIN
                 UPDATE form_form_fields
-                SET active = 0, changed_at = SYSDATETIME()
+                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                 WHERE form_id = @ChildFormId
                   AND field_id = @TaskPivotFieldId
                   AND active = 1;
@@ -864,6 +870,7 @@ BEGIN TRY
                 SET
                     field_position = @FieldOrdinal,
                     active = @FieldActive,
+                    created_by = @UserIdParam,
                     changed_at = SYSDATETIME()
                 WHERE
                     form_id = @CurrentFormId
@@ -976,6 +983,7 @@ BEGIN TRY
                                     UPDATE ffo
                                     SET
                                         ffo.active = @OnOffValue,
+                                        ffo.created_by = @UserIdParam,
                                         ffo.changed_at = SYSDATETIME()
                                     FROM form_field_options AS ffo
                                     WHERE
@@ -1042,6 +1050,7 @@ BEGIN TRY
                             UPDATE ffo
                             SET
                                 ffo.active = @FormFieldOptionActive,
+                                ffo.created_by = @UserIdParam,
                                 ffo.changed_at = SYSDATETIME()
                             FROM form_field_options AS ffo
                             WHERE
@@ -1212,6 +1221,7 @@ BEGIN TRY
                     UPDATE form_form_values
                     SET
                         active = 0,
+                        created_by = @UserIdParam,
                         changed_at = SYSDATETIME()
                     WHERE
                         form_value_id = @EffectiveParentFormValueId
@@ -1478,6 +1488,7 @@ BEGIN TRY
                             UPDATE enum_values
                             SET
                                 active = 0,
+                                created_by = @UserIdParam,
                                 changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
@@ -1527,6 +1538,7 @@ BEGIN TRY
                             UPDATE enum_values
                             SET
                                 active = 0,
+                                created_by = @UserIdParam,
                                 changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
@@ -1546,7 +1558,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE text_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1576,7 +1588,7 @@ BEGIN TRY
                         ELSE IF @ExistingTextValue <> @ValueFieldValue
                         BEGIN
                             UPDATE text_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1606,7 +1618,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE datetime_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1642,7 +1654,7 @@ BEGIN TRY
                         ELSE IF CONVERT(DATE, @ExistingDateTimeValue) <> @DateValue
                         BEGIN
                             UPDATE datetime_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1672,7 +1684,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE datetime_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1711,7 +1723,7 @@ BEGIN TRY
                         ELSE IF @ExistingDatetimeValue2 <> @DatetimeValue
                         BEGIN
                             UPDATE datetime_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1741,7 +1753,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE boolean_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1779,7 +1791,7 @@ BEGIN TRY
                             ELSE IF @ExistingBoolValue <> @BoolValue
                             BEGIN
                                 UPDATE boolean_values
-                                SET active = 0, changed_at = SYSDATETIME()
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                                 WHERE
                                     form_value_id = @ActiveFormValueId
                                     AND field_id = @ValueFieldId
@@ -1806,7 +1818,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE number_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1844,7 +1856,7 @@ BEGIN TRY
                         ELSE IF @ExistingNumberValue <> @IntegerValue
                         BEGIN
                             UPDATE number_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1874,7 +1886,7 @@ BEGIN TRY
                         )
                         BEGIN
                             UPDATE number_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId
@@ -1909,7 +1921,7 @@ BEGIN TRY
                         ELSE IF @ExistingFloatValue <> @FloatValue
                         BEGIN
                             UPDATE number_values
-                            SET active = 0, changed_at = SYSDATETIME()
+                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
                             WHERE
                                 form_value_id = @ActiveFormValueId
                                 AND field_id = @ValueFieldId

@@ -19,7 +19,7 @@ use rust_embed::RustEmbed;
 struct SqlAssets;
 
 const DATABASE_PLUGIN: &str = "MolgenDB";
-const PERSIST_DATASET_IMPORT: &str = "persist_dataset_import.sql";
+const PERSIST_DATASET_IMPORT: &str = "datasets_import.sql";
 
 #[derive(Debug, Default)]
 pub(crate) struct MolgenDatasetImport;
@@ -34,7 +34,8 @@ fn build_execute_request(
 
     // Keep the application boundary as JSON text for the existing HTTP contract,
     // but reject malformed input before it reaches the database.
-    let dataset = serde_json::from_str::<serde_json::Value>(&request.data)
+    let dataset = serde_json
+        ::from_str::<serde_json::Value>(&request.data)
         .map_err(|error| format!("Dataset import payload is not valid JSON: {error}"))?;
 
     if !dataset.is_object() {
@@ -49,7 +50,7 @@ fn build_execute_request(
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Text(username.to_owned())),
-            DatabaseParameter::new(DatabaseValue::Text(request.data.clone())),
+            DatabaseParameter::new(DatabaseValue::Text(request.data.clone()))
         ],
     })
 }
@@ -59,20 +60,21 @@ fn execute_database(request: ExecuteRequest) -> Result<u64, String> {
         .to_string_lossy()
         .to_string();
 
-    UseCases::Plugin::Factory::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
+    UseCases::Plugin::Factory
+        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
         .map_err(|error| error.to_string())?;
 
-    let response = UseCases::Plugin::Factory::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-        plugin.execute_database(DatabaseRequest::Execute(request))
-    })
+    let response = UseCases::Plugin::Factory
+        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
+            plugin.execute_database(DatabaseRequest::Execute(request))
+        })
         .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
         .map_err(|error| error.to_string())?;
 
     match response {
         DatabaseResponse::Execute(result) => Ok(result.rows_affected),
-        DatabaseResponse::Query(_) => Err(
-            "MolgenDB returned a query result for a dataset-import execute request".to_owned()
-        ),
+        DatabaseResponse::Query(_) =>
+            Err("MolgenDB returned a query result for a dataset-import execute request".to_owned()),
     }
 }
 
@@ -120,7 +122,9 @@ mod tests {
         ).expect("embedded dataset-import SQL must exist");
 
         assert_eq!(execute.parameters.len(), 2);
-        assert!(matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1"));
+        assert!(
+            matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1")
+        );
         assert!(matches!(&execute.parameters[1].value, DatabaseValue::Text(_)));
         assert!(execute.statement.contains("BEGIN TRY"));
         assert!(execute.statement.contains("OPENJSON"));

@@ -26,7 +26,7 @@ use uuid::Uuid;
 struct SqlAssets;
 
 const DATABASE_PLUGIN: &str = "MolgenDB";
-const DATASET_EXPORT_QUERY: &str = "export_datasets.sql";
+const DATASET_EXPORT_QUERY: &str = "datasets_export.sql";
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
