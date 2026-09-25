@@ -54,7 +54,6 @@ use crate::{
         SnvFilter::{ FilterResultResponse, FilterSettings },
         SnvLoad::{ LoadSnvDataRequest, SnvCacheResponse },
     },
-    VariantFilter,
 };
 use serde::{ Deserialize, Serialize };
 use serde_json::{ json, Value };
@@ -126,7 +125,6 @@ pub(crate) fn manifest() -> PluginManifest {
 }
 
 pub(crate) fn handle(
-    _plugin: &mut VariantFilter,
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {

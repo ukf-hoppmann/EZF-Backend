@@ -146,7 +146,7 @@ impl IPlugin for ProcessTracker {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        Api::handle(self, request)
+        Api::handle(request)
     }
 }
 

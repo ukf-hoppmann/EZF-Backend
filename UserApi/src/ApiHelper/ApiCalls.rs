@@ -150,130 +150,168 @@ use Entities::{
 };
 use Infrastructure::{ Datasource::{ KindOfDatabase, QueryType, WriteToDBType } };
 use UseCases::Interfaces::IResponse::IResponse;
-use UseCases::Plugin::ApiContract::{
-    PluginEndpointRequest,
-    PluginHttpMethod,
-    PluginPrincipal,
-};
+use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 
 fn plugin_for_function(function: &str) -> Option<String> {
     UseCases::Plugin::Factory::plugin_catalog().plugin_for_function(function).map(str::to_owned)
 }
 
-fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
-    let result = None;
-    let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
+// fn processProcessesTemplateImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
+//     let result = None;
+//     let function = UseCases::Protocol::ProcessTrackerFuncton::ProcessTemplateImporter.to_string();
 
-    let pluginnameOption = plugin_for_function(&function);
-    if let Some(plugin_name) = pluginnameOption.as_ref() {
-        let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
-            username,
-            general_purpose::STANDARD.encode(dbData.to_string()),
-            WriteToDBType::InsertProcess.to_string(),
-            WriteToDBType::InsertForm.to_string(),
-            WriteToDBType::InsertField.to_string(),
-            WriteToDBType::InsertEnumOption.to_string(),
-            WriteToDBType::InsertFieldOption.to_string(),
-            WriteToDBType::InsertFormField.to_string(),
-            WriteToDBType::InsertProcessForms.to_string(),
-            WriteToDBType::InsertFormFormFields.to_string(),
-            WriteToDBType::UpdateFormFormFields.to_string()
-        );
+//     let pluginnameOption = plugin_for_function(&function);
+//     if let Some(plugin_name) = pluginnameOption.as_ref() {
+//         let params = format!(
+//             "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+//             username,
+//             general_purpose::STANDARD.encode(dbData.to_string()),
+//             WriteToDBType::InsertProcess.to_string(),
+//             WriteToDBType::InsertForm.to_string(),
+//             WriteToDBType::InsertField.to_string(),
+//             WriteToDBType::InsertEnumOption.to_string(),
+//             WriteToDBType::InsertFieldOption.to_string(),
+//             WriteToDBType::InsertFormField.to_string(),
+//             WriteToDBType::InsertProcessForms.to_string(),
+//             WriteToDBType::InsertFormFormFields.to_string(),
+//             WriteToDBType::UpdateFormFormFields.to_string()
+//         );
 
-        let response = UseCases::Plugin::Factory::apply_plugin(
-            username,
-            plugin_name,
-            None,
-            &function,
-            &params
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                    if result.is_err() {
-                        if
-                            let Ok(error) =
-                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                        {
-                            return Some(error);
-                        }
-                    }
-                }
-            }
+//         let response = UseCases::Plugin::Factory::apply_plugin(
+//             username,
+//             plugin_name,
+//             None,
+//             &function,
+//             &params
+//         );
+//         if let Ok(response) = response.as_ref() {
+//             if response.hasRepository() {
+//                 if let Ok(json) = response.getRepository().to_json(true) {
+//                     let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+//                     if result.is_err() {
+//                         if
+//                             let Ok(error) =
+//                                 serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+//                         {
+//                             return Some(error);
+//                         }
+//                     }
+//                 }
+//             }
+//         }
+//     } else {
+//         return Some(Entities::Data::Error::ErrorData {
+//             userMessage: "Function not configured - contact system administrator please".to_string(),
+//             detailedMessage: Some(format!("Related function is '{}'", function)),
+//         });
+//     }
+
+//     result
+// }
+
+// fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
+//     let result = None;
+//     let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
+
+//     let pluginnameOption = plugin_for_function(&function);
+//     if let Some(plugin_name) = pluginnameOption.as_ref() {
+//         let params = format!(
+//             "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+//             username,
+//             general_purpose::STANDARD.encode(dbData.to_string()),
+//             WriteToDBType::InsertPatient.to_string(),
+//             WriteToDBType::UpdatePatient.to_string(),
+//             WriteToDBType::InsertPatientIdentifier.to_string(),
+//             WriteToDBType::UpdatePatientIdentifier.to_string(),
+//             WriteToDBType::InsertProcess.to_string(),
+//             WriteToDBType::InsertForm.to_string(),
+//             WriteToDBType::InsertField.to_string(),
+//             WriteToDBType::InsertEnumOption.to_string(),
+//             WriteToDBType::InsertFieldOption.to_string(),
+//             WriteToDBType::InsertFormField.to_string(),
+//             WriteToDBType::InsertProcessForms.to_string(),
+//             WriteToDBType::InsertFormFormFields.to_string(),
+//             WriteToDBType::UpdateFormFormFields.to_string(),
+//             WriteToDBType::InsertProcessValues.to_string(),
+//             WriteToDBType::UpdateProcessValues.to_string(),
+//             WriteToDBType::InsertFormValues.to_string(),
+//             WriteToDBType::UpdateFormValues.to_string(),
+//             WriteToDBType::InsertFormFormValues.to_string(),
+//             WriteToDBType::UpdateFormFormValues.to_string()
+//         );
+
+//         let response = UseCases::Plugin::Factory::apply_plugin(
+//             username,
+//             plugin_name,
+//             None,
+//             &function,
+//             &params
+//         );
+//         if let Ok(response) = response.as_ref() {
+//             if response.hasRepository() {
+//                 if let Ok(json) = response.getRepository().to_json(true) {
+//                     let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
+//                     if result.is_err() {
+//                         if
+//                             let Ok(error) =
+//                                 serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
+//                         {
+//                             return Some(error);
+//                         }
+//                     }
+//                 }
+//             }
+//         }
+//     } else {
+//         return Some(Entities::Data::Error::ErrorData {
+//             userMessage: "Function not configured - contact system administrator please".to_string(),
+//             detailedMessage: Some(format!("Related function is '{}'", function)),
+//         });
+//     }
+
+//     result
+// }
+
+fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
+    let db_value = general_purpose::STANDARD.encode(dbData.to_string());
+    let inner_query = format!("data={}&template={}", urlencoding::encode(&db_value), template);
+    let request = PluginEndpointRequest {
+        endpoint_id: "import-dataset".to_owned(),
+        method: PluginHttpMethod::Post,
+        raw_path: "/importDataset".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: username.to_owned(),
+            username: username.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
+
+    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+        Ok(response) if (200..300).contains(&response.status) => None,
+        Ok(response) => {
+            serde_json
+                ::from_slice::<ErrorData>(&response.body)
+                .ok()
+                .or_else(||
+                    Some(ErrorData {
+                        userMessage: "Dataset import failed".to_owned(),
+                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
+                    })
+                )
         }
-    } else {
-        return Some(Entities::Data::Error::ErrorData {
-            userMessage: "Function not configured - contact system administrator please".to_string(),
-            detailedMessage: Some(format!("Related function is '{}'", function)),
-        });
+        Err(error) =>
+            Some(ErrorData {
+                userMessage: error.user_message,
+                detailedMessage: error.detailed_message,
+            }),
     }
-
-    result
-}
-
-fn processDatasetImporter(username: &str, dbData: &Value) -> Option<ErrorData> {
-    let result = None;
-    let function = UseCases::Protocol::ProcessTrackerFuncton::DatasetImporter.to_string();
-
-    let pluginnameOption = plugin_for_function(&function);
-    if let Some(plugin_name) = pluginnameOption.as_ref() {
-        let params = format!(
-            "{};{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
-            username,
-            general_purpose::STANDARD.encode(dbData.to_string()),
-            WriteToDBType::InsertPatient.to_string(),
-            WriteToDBType::UpdatePatient.to_string(),
-            WriteToDBType::InsertPatientIdentifier.to_string(),
-            WriteToDBType::UpdatePatientIdentifier.to_string(),
-            WriteToDBType::InsertProcess.to_string(),
-            WriteToDBType::InsertForm.to_string(),
-            WriteToDBType::InsertField.to_string(),
-            WriteToDBType::InsertEnumOption.to_string(),
-            WriteToDBType::InsertFieldOption.to_string(),
-            WriteToDBType::InsertFormField.to_string(),
-            WriteToDBType::InsertProcessForms.to_string(),
-            WriteToDBType::InsertFormFormFields.to_string(),
-            WriteToDBType::UpdateFormFormFields.to_string(),
-            WriteToDBType::InsertProcessValues.to_string(),
-            WriteToDBType::UpdateProcessValues.to_string(),
-            WriteToDBType::InsertFormValues.to_string(),
-            WriteToDBType::UpdateFormValues.to_string(),
-            WriteToDBType::InsertFormFormValues.to_string(),
-            WriteToDBType::UpdateFormFormValues.to_string()
-        );
-
-        let response = UseCases::Plugin::Factory::apply_plugin(
-            username,
-            plugin_name,
-            None,
-            &function,
-            &params
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let result = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-                    if result.is_err() {
-                        if
-                            let Ok(error) =
-                                serde_json::from_str::<Entities::Data::Error::ErrorData>(&json)
-                        {
-                            return Some(error);
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        return Some(Entities::Data::Error::ErrorData {
-            userMessage: "Function not configured - contact system administrator please".to_string(),
-            detailedMessage: Some(format!("Related function is '{}'", function)),
-        });
-    }
-
-    result
 }
 
 fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
@@ -304,24 +342,34 @@ fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Opt
     match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
-            serde_json::from_slice::<ErrorData>(&response.body).ok().or_else(|| Some(ErrorData {
-                userMessage: "Dataset export failed".to_owned(),
-                detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
-            }))
+            serde_json
+                ::from_slice::<ErrorData>(&response.body)
+                .ok()
+                .or_else(||
+                    Some(ErrorData {
+                        userMessage: "Dataset export failed".to_owned(),
+                        detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
+                    })
+                )
         }
-        Err(error) => Some(ErrorData {
-            userMessage: error.user_message,
-            detailedMessage: error.detailed_message,
-        }),
+        Err(error) =>
+            Some(ErrorData {
+                userMessage: error.user_message,
+                detailedMessage: error.detailed_message,
+            }),
     }
 }
 
-pub fn processImporter(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
-    if isTemplate {
-        processProcessesTemplateImporter(username, dbData)
-    } else {
-        processDatasetImporter(username, dbData)
-    }
+// pub fn processImporter(username: &str, dbData: &Value, isTemplate: bool) -> Option<ErrorData> {
+//     if isTemplate {
+//         processProcessesTemplateImporter(username, dbData)
+//     } else {
+//         processDatasetImporter(username, dbData)
+//     }
+// }
+
+pub fn processImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
+    processDatasetImporter(username, dbData, template)
 }
 
 pub fn processExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {

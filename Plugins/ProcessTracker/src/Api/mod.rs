@@ -23,6 +23,7 @@ use UseCases::{
     },
     Protocol::ProcessTrackerFuncton,
 };
+use base64::{ Engine, engine::general_purpose };
 use serde::Deserialize;
 use serde_json::{ json, Value };
 use uuid::Uuid;
@@ -31,12 +32,14 @@ use crate::{
         Reading::Molgen::MolgenProcessSource,
         Writing::{
             MolgenFormPersistence::MolgenFormPersistence,
+            MolgenDatasetImport::MolgenDatasetImport,
             MolgenProcessTemplatePersistence::MolgenProcessTemplatePersistence,
             MolgenRecursiveFormPersistence::MolgenRecursiveFormPersistence,
         },
     },
     Application::{
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
+        dataset_import::{ ImportDatasetRequest, import_dataset_with },
         field_extensions::{ GetFieldExtensionRequest, get_field_extension_with },
         form_fields::{ FormFieldTarget, GetFormFieldsRequest, get_form_fields_with },
         form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
@@ -52,7 +55,6 @@ use crate::{
         recursive_form_fields::{ GetRecursiveFormFieldsRequest, get_recursive_form_fields_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
     },
-    ProcessTracker,
 };
 
 const TITLE: &str = "Process tracking";
@@ -285,6 +287,18 @@ pub(crate) fn manifest() -> PluginManifest {
                 ::required("query")
                 .documented("Export directory and optional template flag")
                 .multiline()
+        ),
+        post(
+            TITLE,
+            "import-dataset",
+            "/importDataset",
+            "Imports process datasets to database",
+            Some("Query: data={dataset JSON}[&template={true/false}]")
+        ).query_parameter(
+            UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor
+                ::required("query")
+                .documented("Dataset JSON and optional template flag")
+                .multiline()
         )
     ];
 
@@ -292,7 +306,6 @@ pub(crate) fn manifest() -> PluginManifest {
 }
 
 pub(crate) fn handle(
-    _plugin: &mut ProcessTracker,
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {
@@ -304,6 +317,7 @@ pub(crate) fn handle(
         "get-view-row-count" => get_view_row_count(&request),
         "get-view" => get_view(&request),
         "export-dataset" => export_dataset(&request),
+        "import-dataset" => import_dataset(&request),
         "persist-process-template" => persist_process_template(&request),
         "persist-process-form" => persist_process_form(&request),
         "persist-recursive-process-form" => persist_recursive_process_form(&request),
@@ -790,6 +804,82 @@ fn export_dataset(
         PluginEndpointError::internal(
             "dataset_export_failed",
             "Dataset export failed",
+            error.to_string()
+        )
+    })?;
+    PluginEndpointResponse::json(200, &result)
+}
+
+fn import_dataset(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let Some(query) = business_query(request) else {
+        return Err(
+            PluginEndpointError::bad_request(
+                "missing_import_query",
+                "Import data is missing",
+                "Expected data=<dataset JSON>"
+            )
+        );
+    };
+    let request_data = required_query(&query, "data", "Missing import data parameter")?;
+
+    let decoded_request_data = general_purpose::STANDARD.decode(request_data.trim()).map_err(|err| {
+        PluginEndpointError::bad_request(
+            "missing_import_query",
+            "Import JSON is invalid",
+            err.to_string()
+        )
+        //WeldsError::InsertFailed(format!("Failed to decode base64 JSON: {}", err))
+    })?;
+
+    let data = String::from_utf8(decoded_request_data).map_err(|err| {
+        PluginEndpointError::bad_request(
+            "missing_import_query",
+            "Byte vector of JSON is invalid",
+            err.to_string()
+        )
+    })?;
+
+    let dataset = serde_json
+        ::from_str::<Value>(&data)
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_import_data",
+                "Dataset import payload is not valid JSON",
+                error.to_string()
+            )
+        })?;
+
+    if !dataset.is_object() || !dataset.get("process").map(Value::is_object).unwrap_or(false) {
+        return Err(
+            PluginEndpointError::bad_request(
+                "invalid_import_data",
+                "Dataset import payload is invalid",
+                "Expected a JSON object containing process"
+            )
+        );
+    }
+
+    let template = optional_query(&query, "template")
+        .unwrap_or_else(|| "false".to_owned())
+        .parse::<bool>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_template_flag",
+                "Template flag must be true or false",
+                error.to_string()
+            )
+        })?;
+
+    let result = import_dataset_with(
+        &MolgenDatasetImport,
+        &request.principal.username,
+        &(ImportDatasetRequest { data, template })
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "dataset_import_failed",
+            "Dataset import failed",
             error.to_string()
         )
     })?;

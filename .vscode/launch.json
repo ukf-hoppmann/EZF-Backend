@@ -73,7 +73,7 @@
     //   },
     //   "args": [],
     //   "cwd": "${workspaceFolder}"
-    // },
+    // },∂
     {
       "type": "lldb",
       "request": "launch",
@@ -86,11 +86,11 @@
         }
       },
       "args": [
-        //"-s"
-        // "-u",
-        // "-d",
-        "-e",
-        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/export/"
+        "-u",
+        "-d",
+        "-i",
+        // "-e",
+        "/Users/georgkohnke/Development/projects/EZF-Backend/docs/TestCases"
       ],
       "cwd": "${workspaceFolder}"
     }

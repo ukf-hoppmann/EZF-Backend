@@ -148,7 +148,7 @@ impl IPlugin for VariantFilter {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        Api::handle(self, request)
+        Api::handle(request)
     }
 }
 
