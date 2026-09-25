@@ -10,7 +10,6 @@
 //! - `Option<ErrorData>` return values indicate:
 //!   - `None` => no detected error
 //!   - `Some(ErrorData)` => operation-specific or configuration error
-
 /// Resolves the configured plugin name for a protocol function identifier.
 ///
 /// Returns `Some(plugin_name)` when a plugin mapping exists, otherwise `None`.
@@ -136,14 +135,11 @@ use anyhow::Result;
 use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
 use std::path::PathBuf;
-use Entities::{
-    Data::{
-        Error::ErrorData,
-        PatientCore::PatientCore,
-        PersistCore::PersistData,
-        ProcessCore::Process,
-    },
-    Interfaces::IData::IData,
+use Entities::Data::{
+    Error::ErrorData,
+    PatientCore::PatientCore,
+    PersistCore::PersistData,
+    ProcessCore::Process,
 };
 use Infrastructure::Datasource::{ KindOfDatabase, WriteToDBType };
 use UseCases::Interfaces::IResponse::IResponse;
@@ -210,68 +206,6 @@ pub(crate) fn processPersistUser(
 
     Ok(response)
 }
-
-// pub(crate) fn processGetPatientCount(
-//     userIdent: &str,
-//     query: Option<&String>
-// ) -> Result<u32, ErrorData> {
-//     let mut returnValue = Err(Entities::Data::Error::ErrorData {
-//         userMessage: "Not found".to_string(),
-//         detailedMessage: None,
-//     });
-
-//     let filter = match query {
-//         Some(x) => format!(";{}", x),
-//         None => String::default(),
-//     };
-
-//     let database = KindOfDatabase::MolgenDB.to_string();
-//     let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-//         &UseCases::Protocol::GeneralFuncton::GetTableRowCountFromDatabase.to_string(),
-//         &format!(
-//             "{}|{}",
-//             database,
-//             format!(
-//                 "{};{}{}",
-//                 userIdent,
-//                 QueryType::QueryPatientRowCountResultData.to_string(),
-//                 filter
-//             )
-//         )
-//     );
-
-//     let callback =
-//         Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-//     let responseResult = UseCases::apply_patient_manager(
-//         userIdent,
-//         &database,
-//         None,
-//         &protocol,
-//         callback
-//     );
-
-//     if let Ok(response) = responseResult.as_ref() {
-//         if response.hasRepository() {
-//             if let Ok(json) = response.getRepository().to_json(true) {
-//                 let resultData = (match serde_json::from_str::<ResultData>(&json) {
-//                     Ok(resultData) => Ok(resultData),
-//                     Err(e) => {
-//                         let resultData = Err(Entities::Data::Error::ErrorData {
-//                             userMessage: "Failed to parse patient row count result.".to_string(),
-//                             detailedMessage: Some(e.to_string()),
-//                         });
-//                         resultData
-//                     }
-//                 })?;
-
-//                 returnValue = Ok(resultData.result.parse::<u32>().unwrap_or_default());
-//             }
-//         }
-//     }
-
-//     returnValue
-// }
 
 pub(crate) fn processGetPatientCount(
     userIdent: &str,
@@ -369,62 +303,18 @@ pub(crate) fn processPersistPatient(
     isNew: bool,
     patient: PatientCore
 ) -> Result<PersistData, ErrorData> {
-    let mut returnValue = Err(Entities::Data::Error::ErrorData {
-        userMessage: "Failed to persist patient.".to_string(),
-        detailedMessage: Some(
-            "An unknown error occurred while persisting the patient.".to_string()
-        ),
-    });
-
-    if let Ok(patientAsJson) = patient.to_json() {
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-            &UseCases::Protocol::GeneralFuncton::SetPatientToDatabase.to_string(),
-            &format!(
-                "{}|{}",
-                database,
-                format!(
-                    "{};{};{}:{}:{}:{}:{}",
-                    username,
-                    isNew,
-                    general_purpose::STANDARD.encode(patientAsJson),
-                    WriteToDBType::InsertPatient.to_string(),
-                    WriteToDBType::UpdatePatient.to_string(),
-                    WriteToDBType::InsertPatientIdentifier.to_string(),
-                    WriteToDBType::UpdatePatientIdentifier.to_string()
-                )
-            )
-        );
-
-        let callback =
-            Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-        let response = UseCases::apply_patient_manager(
-            username,
-            &database,
-            None,
-            &protocol,
-            callback
-        );
-        if let Ok(response) = response.as_ref() {
-            if response.hasRepository() {
-                if let Ok(json) = response.getRepository().to_json(true) {
-                    let resultValue = (match serde_json::from_str::<PersistData>(&json) {
-                        Ok(resultData) => Ok(resultData),
-                        Err(e) =>
-                            Err(Entities::Data::Error::ErrorData {
-                                userMessage: "Failed to parse persisted recursive process form data.".to_string(),
-                                detailedMessage: Some(e.to_string()),
-                            }),
-                    })?;
-
-                    returnValue = Ok(resultValue);
-                }
-            }
-        }
+    match UseCases::PatientManager::persist_patient(username, isNew, patient) {
+        Ok(patient) =>
+            Ok(PersistData {
+                data: Some(Box::new(patient)),
+                error: None,
+            }),
+        Err(error) =>
+            Err(Entities::Data::Error::ErrorData {
+                userMessage: "Failed to persist patient.".to_owned(),
+                detailedMessage: Some(error.to_string()),
+            }),
     }
-
-    returnValue
 }
 
 pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
