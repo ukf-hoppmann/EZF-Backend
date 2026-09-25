@@ -4,7 +4,7 @@
   "dbserver": "{DBSERVER}",
   "port": "1433",
   "tls": 2,
-  "auth_type": "auto",
+  "auth_type": "ntlm",
   "connection_string": "Uid={};Pwd={};Server={},{};Database={};Driver={{ODBC Driver 18 for SQL Server}}",
   "database_name": "{DATABASENAME}",
   "placeholderinifile": "database.ini",

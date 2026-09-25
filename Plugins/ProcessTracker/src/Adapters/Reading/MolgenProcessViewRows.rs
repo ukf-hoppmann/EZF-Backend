@@ -23,7 +23,7 @@ use serde::Serialize;
 struct SqlAssets;
 
 const DATABASE_PLUGIN: &str = "MolgenDB";
-const VIEW_ROW_COUNT_QUERY: &str = "count_process_view_rows.sql";
+const VIEW_ROW_COUNT_QUERY: &str = "get_process_view_rows.sql";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,7 +1,7 @@
 //! Molgen persistence adapter for the normalized ProcessTracker process view.
 
 use crate::{
-    Adapters::Reading::{ Molgen::MolgenProcessSource, MolgenViewRowCount::compile_filter },
+    Adapters::Reading::{ Molgen::MolgenProcessSource, MolgenProcessViewRows::compile_filter },
     Application::process_view::{ GetProcessViewRequest, ProcessViewSource },
 };
 use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };
