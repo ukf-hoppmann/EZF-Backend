@@ -97,18 +97,16 @@
 /// - `Ok(count)` when count is successfully retrieved and parsed
 /// - `Err(ErrorData)` when request/parse fails or no data is found
 
-/// Retrieves a list of patients, optionally filtered by query suffix.
-///
-/// The function issues a `GetPatientListFromDatabase` request with
-/// `QueryPatientRowResultData`.
+/// Retrieves a list of patients through the PatientManager application boundary,
+/// optionally filtered by the supplied table query.
 ///
 /// Parameters:
 /// - `userIdent`: caller/user identity
 /// - `query`: optional additional filter segment
 ///
 /// Returns:
-/// - `Ok(Vec<PatientCore>)` on successful retrieval and deserialization
-/// - `Err(ErrorData)` when request/parse fails or no data is found
+/// - `Ok(Vec<PatientCore>)` on successful retrieval
+/// - `Err(ErrorData)` when the patient source fails or no data is found
 
 /// Retrieves a process (including form list context) by process value ID using plugin execution.
 ///
@@ -280,56 +278,13 @@ pub(crate) fn processGetPatientList(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<Vec<PatientCore>, ErrorData> {
-    let mut returnValue = Err(Entities::Data::Error::ErrorData {
-        userMessage: "Not found".to_string(),
-        detailedMessage: None,
-    });
-
-    let filter = match query {
-        Some(x) => format!(";{}", x),
-        None => String::default(),
-    };
-
-    let database = KindOfDatabase::MolgenDB.to_string();
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::GetPatientListFromDatabase.to_string(),
-        &format!(
-            "{}|{}",
-            database,
-            format!("{};{}{}", userIdent, QueryType::QueryPatientRowResultData.to_string(), filter)
-        )
-    );
-
-    let callback =
-        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-    let responseResult = UseCases::apply_patient_manager(
-        userIdent,
-        &database,
-        None,
-        &protocol,
-        callback
-    );
-    if let Ok(response) = responseResult.as_ref() {
-        if response.hasRepository() {
-            if let Ok(json) = response.getRepository().to_json(true) {
-                let resultData = (match serde_json::from_str::<Vec<PatientCore>>(&json) {
-                    Ok(resultData) => Ok(resultData),
-                    Err(e) => {
-                        let resultData = Err(Entities::Data::Error::ErrorData {
-                            userMessage: "Failed to parse patient row count result.".to_string(),
-                            detailedMessage: Some(e.to_string()),
-                        });
-                        resultData
-                    }
-                })?;
-
-                returnValue = Ok(resultData);
-            }
-        }
+    match UseCases::PatientManager::get_patient_list(userIdent, query.map(String::as_str)) {
+        Ok(patients) => Ok(patients),
+        Err(error) => Err(Entities::Data::Error::ErrorData {
+            userMessage: "Not found".to_string(),
+            detailedMessage: Some(error.to_string()),
+        }),
     }
-
-    returnValue
 }
 
 pub(crate) fn processGetProcessById(

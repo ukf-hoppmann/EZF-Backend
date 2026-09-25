@@ -18,11 +18,14 @@ log = "0.4.20"
 anyhow = "1.0.80"
 libloading = "0.8.3"
 strfmt = "0.2.4"
+rust-embed = "8.2.0"
 custom_derive = "0.1.7"
 enum_derive = "0.1.7"
 function_name = "0.3.0"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"
+uuid = { version = "1", features = ["serde"] }
 downcast-rs = "2.0.1"
 log4rs = { version ="1.2.0", features = ["gzip"] }
+chrono = { version = "0.4.38", features = ["serde"] }

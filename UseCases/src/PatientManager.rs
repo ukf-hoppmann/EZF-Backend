@@ -36,6 +36,9 @@ use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
 
+mod Adapters;
+mod Application;
+
 #[derive(Default)]
 pub(crate) struct PaatientManager {
     database: String,
@@ -106,6 +109,22 @@ impl IDomain for PaatientManager {
 
         None
     }
+}
+
+/// Reads the patient list through the new application/source boundary.
+///
+/// This is intentionally independent of the legacy protocol/repository response chain.
+pub fn get_patient_list(
+    user_id: &str,
+    filter_uri: Option<&str>,
+) -> anyhow::Result<Vec<Entities::Data::PatientCore::PatientCore>> {
+    let request = Application::patient_list::GetPatientListRequest {
+        filter_uri: filter_uri.unwrap_or_default().to_owned(),
+    };
+    let source = Adapters::Reading::Molgen::MolgenPatientSource::default();
+
+    Application::patient_list::get_patient_list_with(&source, user_id, &request)
+        .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 
 impl PaatientManager {

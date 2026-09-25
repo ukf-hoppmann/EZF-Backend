@@ -822,14 +822,15 @@ fn import_dataset(
     };
     let request_data = required_query(&query, "data", "Missing import data parameter")?;
 
-    let decoded_request_data = general_purpose::STANDARD.decode(request_data.trim()).map_err(|err| {
-        PluginEndpointError::bad_request(
-            "missing_import_query",
-            "Import JSON is invalid",
-            err.to_string()
-        )
-        //WeldsError::InsertFailed(format!("Failed to decode base64 JSON: {}", err))
-    })?;
+    let decoded_request_data = general_purpose::STANDARD
+        .decode(request_data.trim())
+        .map_err(|err| {
+            PluginEndpointError::bad_request(
+                "missing_import_query",
+                "Import JSON is invalid",
+                err.to_string()
+            )
+        })?;
 
     let data = String::from_utf8(decoded_request_data).map_err(|err| {
         PluginEndpointError::bad_request(
