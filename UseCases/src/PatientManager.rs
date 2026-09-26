@@ -36,8 +36,7 @@ use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
 
-mod Adapters;
-mod Application;
+pub mod Application;
 
 #[derive(Default)]
 pub(crate) struct PaatientManager {
@@ -109,80 +108,6 @@ impl IDomain for PaatientManager {
 
         None
     }
-}
-
-/// Reads the patient list through the new application/source boundary.
-///
-/// This is intentionally independent of the legacy protocol/repository response chain.
-pub fn get_patient_list(
-    user_id: &str,
-    filter_uri: Option<&str>,
-) -> anyhow::Result<Vec<Entities::Data::PatientCore::PatientCore>> {
-    let request = Application::patient_list::GetPatientListRequest {
-        filter_uri: filter_uri.unwrap_or_default().to_owned(),
-    };
-    let source = Adapters::Reading::Molgen::MolgenPatientSource::default();
-
-    Application::patient_list::get_patient_list_with(&source, user_id, &request)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
-}
-
-/// Reads the visible patient row count through the new application/source boundary.
-///
-/// This is intentionally independent of the legacy `TABLEROWCOUNT` protocol/repository chain.
-/// The legacy path remains available for compatibility and regression testing.
-pub fn get_patient_row_count(
-    user_id: &str,
-    filter_uri: Option<&str>,
-) -> anyhow::Result<u32> {
-    let request = Application::patient_row_count::GetPatientRowCountRequest {
-        filter_uri: filter_uri.unwrap_or_default().to_owned(),
-    };
-    let source = Adapters::Reading::MolgenPatientRowCount::MolgenPatientRowCountSource::default();
-
-    Application::patient_row_count::get_patient_row_count_with(&source, user_id, &request)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
-}
-
-/// Persists a patient through the new application/source boundary.
-///
-/// The legacy SINGLEPATIENT protocol/repository chain remains available for compatibility
-/// and is deliberately not removed by this migration slice.
-pub fn persist_patient(
-    user_id: &str,
-    is_new: bool,
-    patient: Entities::Data::PatientCore::PatientCore
-) -> anyhow::Result<Entities::Data::PatientCore::PatientCore> {
-    let request = Application::persist_patient::PersistPatientRequest {
-        is_new,
-        patient,
-    };
-    let source = Adapters::Writing::MolgenPatientPersistence::MolgenPatientPersistence::default();
-
-    Application::persist_patient::persist_patient_with(&source, user_id, &request)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
-}
-
-/// Persists a user through the new PatientManager application/source boundary.
-///
-/// The legacy `SINGLEUSER` protocol/repository chain remains available for compatibility and is
-/// deliberately not removed by this migration slice.
-pub fn persist_user(
-    authenticated_user: &str,
-    is_system_user: bool,
-    system_user: &str,
-    user: Entities::Data::UserCore::UserCore
-) -> anyhow::Result<()> {
-    let request = Application::persist_user::PersistUserRequest {
-        is_system_user,
-        system_user: system_user.to_owned(),
-        authenticated_user: authenticated_user.to_owned(),
-        user,
-    };
-    let source = Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default();
-
-    Application::persist_user::persist_user_with(&source, &request)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 
 impl PaatientManager {

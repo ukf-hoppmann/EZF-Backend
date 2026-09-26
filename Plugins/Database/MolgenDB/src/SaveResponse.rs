@@ -281,14 +281,6 @@ impl SaveResponse {
                         )
                 ),
 
-            KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
-                let error_repo = Box::new(
-                    ErrorRepository::new("Analyse database feature has not been activated", None)
-                );
-                logErrorMessage(function_name!(), &request.userFunction, &error_repo);
-                Some(error_repo)
-            }
-
             _ =>
                 Some(
                     make_simple_error_repo(
@@ -362,14 +354,6 @@ impl SaveResponse {
                             &transaction
                         )
                 ),
-
-            KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS => {
-                let error_repo = Box::new(
-                    ErrorRepository::new("Analyse database feature has not been activated", None)
-                );
-                logErrorMessage(function_name!(), &request.userFunction, &error_repo);
-                Some(error_repo)
-            }
 
             _ =>
                 Some(

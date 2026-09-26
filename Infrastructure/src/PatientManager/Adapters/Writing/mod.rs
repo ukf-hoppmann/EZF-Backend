@@ -1,2 +1,2 @@
-pub(crate) mod MolgenUserPersistence;
 pub(crate) mod MolgenPatientPersistence;
+pub(crate) mod MolgenUserPersistence;

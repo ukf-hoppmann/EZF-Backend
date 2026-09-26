@@ -61,7 +61,5 @@ custom_derive! {
         PersistRecursiveProcessForm = 0x110,
         ProcessTemplateImporter = 0x120,
         DatasetImporter = 0x130,
-        // for analysis database and error debugging
-        PersistAllPatientsForAnalysis = 0x200,
     }
 }

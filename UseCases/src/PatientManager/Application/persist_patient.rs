@@ -7,12 +7,12 @@ use Entities::Data::PatientCore::PatientCore;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PersistPatientRequest {
+pub struct PersistPatientRequest {
     pub is_new: bool,
     pub patient: PatientCore,
 }
 
-pub(crate) trait PatientPersistenceSource: Send + Sync {
+pub trait PatientPersistenceSource: Send + Sync {
     fn persist_patient(
         &self,
         user_id: &str,
@@ -21,7 +21,7 @@ pub(crate) trait PatientPersistenceSource: Send + Sync {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PersistPatientError {
+pub enum PersistPatientError {
     Source(String),
 }
 
@@ -35,7 +35,7 @@ impl fmt::Display for PersistPatientError {
 
 impl std::error::Error for PersistPatientError {}
 
-pub(crate) fn persist_patient_with(
+pub fn persist_patient_with(
     source: &dyn PatientPersistenceSource,
     user_id: &str,
     request: &PersistPatientRequest

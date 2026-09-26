@@ -7,19 +7,19 @@ use Entities::Data::UserCore::UserCore;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PersistUserRequest {
+pub struct PersistUserRequest {
     pub is_system_user: bool,
     pub system_user: String,
     pub authenticated_user: String,
     pub user: UserCore,
 }
 
-pub(crate) trait UserPersistenceSource: Send + Sync {
+pub trait UserPersistenceSource: Send + Sync {
     fn persist_user(&self, request: &PersistUserRequest) -> Result<(), String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PersistUserError {
+pub enum PersistUserError {
     Source(String),
 }
 
@@ -33,7 +33,7 @@ impl fmt::Display for PersistUserError {
 
 impl std::error::Error for PersistUserError {}
 
-pub(crate) fn persist_user_with(
+pub fn persist_user_with(
     source: &dyn UserPersistenceSource,
     request: &PersistUserRequest,
 ) -> Result<(), PersistUserError> {

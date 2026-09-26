@@ -3,7 +3,7 @@
 //! This is a parallel migration path. The legacy `SINGLEPATIENT` implementation in MolgenDB is
 //! deliberately left intact and continues to support the protocol/repository flow.
 
-use crate::PatientManager::Application::persist_patient::{
+use UseCases::PatientManager::Application::persist_patient::{
     PatientPersistenceSource,
     PersistPatientRequest,
 };
@@ -108,19 +108,18 @@ fn build_execute_request(
 }
 
 fn execute_database(request: ExecuteRequest, operation: &str) -> Result<(), String> {
-    let plugin_dir = crate
-        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
         .to_string_lossy()
         .to_string();
     if
-        !crate::Plugin::Factory
+        !UseCases::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
             .map_err(|error| error.to_string())?
     {
         return Err(format!("MolgenDB plugin is not loaded for {operation}"));
     }
 
-    let response = crate::Plugin::Factory
+    let response = UseCases::Plugin::Factory
         ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
             plugin.execute_database(DatabaseRequest::Execute(request))
         })
@@ -143,19 +142,18 @@ fn build_verification_query(patient_id: Uuid) -> QueryRequest {
 }
 
 fn execute_verification_query(request: QueryRequest) -> Result<bool, String> {
-    let plugin_dir = crate
-        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
         .to_string_lossy()
         .to_string();
     if
-        !crate::Plugin::Factory
+        !UseCases::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
             .map_err(|error| error.to_string())?
     {
         return Err("MolgenDB plugin is not loaded for patient verification".to_owned());
     }
 
-    let response = crate::Plugin::Factory
+    let response = UseCases::Plugin::Factory
         ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
             plugin.execute_database(DatabaseRequest::Query(request))
         })

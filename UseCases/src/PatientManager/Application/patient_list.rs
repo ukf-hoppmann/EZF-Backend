@@ -7,11 +7,11 @@ use Entities::Data::PatientCore::PatientCore;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GetPatientListRequest {
-    pub(crate) filter_uri: String,
+pub struct GetPatientListRequest {
+    pub filter_uri: String,
 }
 
-pub(crate) trait PatientListSource: Send + Sync {
+pub trait PatientListSource: Send + Sync {
     fn get_patient_list(
         &self,
         user_id: &str,
@@ -20,7 +20,7 @@ pub(crate) trait PatientListSource: Send + Sync {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum GetPatientListError {
+pub enum GetPatientListError {
     Source(String),
     NotFound,
 }
@@ -36,7 +36,7 @@ impl fmt::Display for GetPatientListError {
 
 impl std::error::Error for GetPatientListError {}
 
-pub(crate) fn get_patient_list_with(
+pub fn get_patient_list_with(
     source: &dyn PatientListSource,
     user_id: &str,
     request: &GetPatientListRequest,

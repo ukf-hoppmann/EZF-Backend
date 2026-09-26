@@ -129,7 +129,6 @@ pub enum KindOfUserFunction {
     DATASETEXPORTER = 0x20,
     DATASETIMPORTER = 0x30,
     PROCSSTEMPLATEIMPORTER = 0x31,
-    PERSISTALLPATIENTSFORANALYSIS = 0x200,
 }
 
 impl_display_from_str!(KindOfUserFunction {
@@ -152,7 +151,6 @@ impl_display_from_str!(KindOfUserFunction {
     DATASETEXPORTER,
     DATASETIMPORTER,
     PROCSSTEMPLATEIMPORTER,
-    PERSISTALLPATIENTSFORANALYSIS,
 });
 
 #[derive(Debug, Default, Serialize, Deserialize, Copy, Clone, Hash, Eq, PartialEq)]

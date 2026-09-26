@@ -71,9 +71,6 @@ pub(crate) mod FunctionFactory {
                 ProcessTrackerFuncton::DatasetExporter => {
                     super::Builder::BuildDatasetExporter(params)
                 }
-                UseCases::Protocol::ProcessTrackerFuncton::PersistAllPatientsForAnalysis => {
-                    super::Builder::BuildPersistAllPatientsForAnalysis(params)
-                }
             }
         } else {
             GeneralFunctionFactory::CreateProtocol(function, params)

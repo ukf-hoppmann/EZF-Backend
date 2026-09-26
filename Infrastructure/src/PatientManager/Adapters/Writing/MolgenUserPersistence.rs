@@ -3,7 +3,10 @@
 //! This is a parallel migration path. The legacy `SINGLEUSER` implementation in MolgenDB is
 //! deliberately left intact and continues to support the protocol/repository flow.
 
-use crate::PatientManager::Application::persist_user::{ PersistUserRequest, UserPersistenceSource };
+use UseCases::PatientManager::Application::persist_user::{
+    PersistUserRequest,
+    UserPersistenceSource,
+};
 use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
@@ -59,19 +62,18 @@ fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest,
 }
 
 fn execute_database(request: ExecuteRequest) -> Result<(), String> {
-    let plugin_dir = crate
-        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
         .to_string_lossy()
         .to_string();
     if
-        !crate::Plugin::Factory
+        !UseCases::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
             .map_err(|error| error.to_string())?
     {
         return Err("MolgenDB plugin is not loaded for user persistence".to_owned());
     }
 
-    let response = crate::Plugin::Factory
+    let response = UseCases::Plugin::Factory
         ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
             plugin.execute_database(DatabaseRequest::Execute(request))
         })

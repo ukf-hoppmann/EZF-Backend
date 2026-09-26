@@ -4,7 +4,10 @@
 //! The adapter talks only through `DatabaseContracts::DatabaseRequest` and maps the neutral
 //! database result into `PatientCore` at the application boundary.
 
-use crate::PatientManager::Application::patient_list::{ GetPatientListRequest, PatientListSource };
+use UseCases::PatientManager::Application::patient_list::{
+    GetPatientListRequest,
+    PatientListSource,
+};
 use Common::{
     Database::read_sql_asset,
     Helper::Functions::DecodeBase64,
@@ -189,19 +192,18 @@ fn build_user_ids_query() -> QueryRequest {
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    let plugin_dir = crate
-        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
         .to_string_lossy()
         .to_string();
     if
-        !crate::Plugin::Factory
+        !UseCases::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
             .map_err(|error| error.to_string())?
     {
         return Err(format!("MolgenDB plugin is not loaded for {operation}"));
     }
 
-    let response = crate::Plugin::Factory
+    let response = UseCases::Plugin::Factory
         ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
             plugin.execute_database(DatabaseRequest::Query(request))
         })
@@ -220,19 +222,18 @@ pub(crate) fn execute_database_query(
     request: DatabaseRequest,
     operation: &str
 ) -> Result<ResultSet, String> {
-    let plugin_dir = crate
-        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
         .to_string_lossy()
         .to_string();
     if
-        !crate::Plugin::Factory
+        !UseCases::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
             .map_err(|error| error.to_string())?
     {
         return Err(format!("MolgenDB plugin is not loaded for {operation}"));
     }
 
-    let response = crate::Plugin::Factory
+    let response = UseCases::Plugin::Factory
         ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| plugin.execute_database(request))
         .ok_or_else(|| format!("MolgenDB plugin is not loaded for {operation}"))?
         .map_err(|error| error.to_string())?;

@@ -319,7 +319,7 @@ mod infrastructure_integration_tests {
     fn patient_list_can_be_loaded_through_patient_manager() -> TestResult {
         setup_runtime_environment()?;
 
-        let patients = UseCases::PatientManager::get_patient_list(
+        let patients = crate::PatientManager::get_patient_list(
             &test_user(),
             Some(TEST_PATIENT_FILTER)
         )?;
@@ -331,8 +331,14 @@ mod infrastructure_integration_tests {
                 patient.id.as_deref().is_some_and(|id| !id.is_empty()),
                 "patient list entry is missing an id"
             );
-            anyhow::ensure!(!patient.first_name.is_empty(), "patient list entry is missing first_name");
-            anyhow::ensure!(!patient.last_name.is_empty(), "patient list entry is missing last_name");
+            anyhow::ensure!(
+                !patient.first_name.is_empty(),
+                "patient list entry is missing first_name"
+            );
+            anyhow::ensure!(
+                !patient.last_name.is_empty(),
+                "patient list entry is missing last_name"
+            );
             anyhow::ensure!(
                 !patient.primary_hospital_id.is_empty(),
                 "patient list entry is missing primary_hospital_id"
@@ -354,7 +360,7 @@ mod infrastructure_integration_tests {
     fn patient_list_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
         setup_runtime_environment()?;
 
-        let patients = UseCases::PatientManager::get_patient_list(
+        let patients = crate::PatientManager::get_patient_list(
             &test_user(),
             Some("table=patients")
         )?;
@@ -395,7 +401,7 @@ mod infrastructure_integration_tests {
     fn patient_row_count_can_be_loaded_through_patient_manager() -> TestResult {
         setup_runtime_environment()?;
 
-        let count = UseCases::PatientManager::get_patient_row_count(
+        let count = crate::PatientManager::get_patient_row_count(
             &test_user(),
             Some(TEST_PATIENT_FILTER)
         )?;
@@ -409,7 +415,7 @@ mod infrastructure_integration_tests {
     fn patient_row_count_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
         setup_runtime_environment()?;
 
-        let count = UseCases::PatientManager::get_patient_row_count(
+        let count = crate::PatientManager::get_patient_row_count(
             &test_user(),
             Some("table=patients")
         )?;
@@ -431,10 +437,12 @@ mod infrastructure_integration_tests {
                 TEST_PATIENT_FILTER
             )
         )?;
-        let legacy_result = serde_json::from_str::<Entities::Data::Result::ResultData>(&legacy_json)?;
+        let legacy_result = serde_json::from_str::<Entities::Data::Result::ResultData>(
+            &legacy_json
+        )?;
         let legacy_count = legacy_result.result.parse::<u32>()?;
 
-        let patient_manager_count = UseCases::PatientManager::get_patient_row_count(
+        let patient_manager_count = crate::PatientManager::get_patient_row_count(
             &test_user(),
             Some(TEST_PATIENT_FILTER)
         )?;

@@ -151,7 +151,7 @@ pub(crate) fn processPersistUser(
         }
     )?;
 
-    UseCases::PatientManager::persist_user(username, isSystemUser, systemuser, user).map_err(|error|
+    Infrastructure::PatientManager::persist_user(username, isSystemUser, systemuser, user).map_err(|error|
         ErrorData {
             userMessage: "Failed to persist user.".to_owned(),
             detailedMessage: Some(error.to_string()),
@@ -163,7 +163,7 @@ pub(crate) fn processGetPatientCount(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<u32, ErrorData> {
-    match UseCases::PatientManager::get_patient_row_count(userIdent, query.map(String::as_str)) {
+    match Infrastructure::PatientManager::get_patient_row_count(userIdent, query.map(String::as_str)) {
         Ok(count) => Ok(count),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {
@@ -177,7 +177,7 @@ pub(crate) fn processGetPatientList(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<Vec<PatientCore>, ErrorData> {
-    match UseCases::PatientManager::get_patient_list(userIdent, query.map(String::as_str)) {
+    match Infrastructure::PatientManager::get_patient_list(userIdent, query.map(String::as_str)) {
         Ok(patients) => Ok(patients),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {
@@ -255,7 +255,7 @@ pub(crate) fn processPersistPatient(
     isNew: bool,
     patient: PatientCore
 ) -> Result<PersistData, ErrorData> {
-    match UseCases::PatientManager::persist_patient(username, isNew, patient) {
+    match Infrastructure::PatientManager::persist_patient(username, isNew, patient) {
         Ok(patient) =>
             Ok(PersistData {
                 data: Some(Box::new(patient)),

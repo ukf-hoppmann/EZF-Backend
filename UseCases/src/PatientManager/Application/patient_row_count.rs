@@ -6,11 +6,11 @@
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GetPatientRowCountRequest {
-    pub(crate) filter_uri: String,
+pub struct GetPatientRowCountRequest {
+    pub filter_uri: String,
 }
 
-pub(crate) trait PatientRowCountSource: Send + Sync {
+pub trait PatientRowCountSource: Send + Sync {
     fn get_patient_row_count(
         &self,
         user_id: &str,
@@ -19,7 +19,7 @@ pub(crate) trait PatientRowCountSource: Send + Sync {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GetPatientRowCountError(pub(crate) String);
+pub struct GetPatientRowCountError(pub String);
 
 impl fmt::Display for GetPatientRowCountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -29,7 +29,7 @@ impl fmt::Display for GetPatientRowCountError {
 
 impl std::error::Error for GetPatientRowCountError {}
 
-pub(crate) fn get_patient_row_count_with(
+pub fn get_patient_row_count_with(
     source: &dyn PatientRowCountSource,
     user_id: &str,
     request: &GetPatientRowCountRequest

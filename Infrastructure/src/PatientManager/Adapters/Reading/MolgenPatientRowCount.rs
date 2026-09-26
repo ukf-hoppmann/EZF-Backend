@@ -3,13 +3,13 @@
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
 
-use crate::PatientManager::Adapters::Reading::Molgen::{
+use super::Molgen::{
     build_filter_conditions,
     execute_database_query,
     load_user_ids,
     parse_filter_root,
 };
-use crate::PatientManager::Application::patient_row_count::{
+use UseCases::PatientManager::Application::patient_row_count::{
     GetPatientRowCountRequest,
     PatientRowCountSource,
 };

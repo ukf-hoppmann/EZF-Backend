@@ -182,7 +182,6 @@ pub(crate) fn manifest() -> PluginManifest {
         ProcessTrackerFuncton::PersistRecursiveProcessForm,
         ProcessTrackerFuncton::ProcessTemplateImporter,
         ProcessTrackerFuncton::DatasetImporter,
-        ProcessTrackerFuncton::PersistAllPatientsForAnalysis,
     ]
         .into_iter()
         .map(|function| function.to_string())
@@ -475,13 +474,25 @@ fn get_process_by_id(
     let Some(query) = business_query_lower(request) else {
         return PluginEndpointResponse::json(200, &Option::<Process>::None);
     };
+    let (target, include) = parse_get_process_by_id_request(&query)?;
+    let result = get_process_forms_with(
+        &MolgenProcessSource,
+        &request.principal.user_id,
+        &(GetProcessFormsRequest { target, include_inactive: include })
+    ).map_err(|error| error_data("Failed to load process forms", error.to_string()));
+    json_optional(result)
+}
+
+fn parse_get_process_by_id_request(
+    query: &str
+) -> Result<(ProcessFormTarget, bool), PluginEndpointError> {
     let is_template = required_bool(
-        &query,
+        query,
         UriQueryKey::Template,
         "Missing template flag parameter",
         "Wrong template flag value"
     )?;
-    let id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?;
+    let id = required_query(query, UriQueryKey::PId, "Missing ID parameter")?;
     let id = id
         .parse::<Uuid>()
         .map_err(|error| {
@@ -491,23 +502,28 @@ fn get_process_by_id(
                 error.to_string()
             )
         })?;
-    let include = optional_bool(
-        &query,
-        UriQueryKey::IncludeInactives,
-        DEFAULT_INCLUDE_INACTIVES,
-        "Wrong include inactives flag value"
-    )?;
+
+    // Legacy FORMLISTBYPROCESSID semantics only allowed includeInactives for
+    // process templates. For a concrete process value the old path always
+    // queried with includeInactives=false, even when the parameter was true.
+    let include = if is_template {
+        optional_bool(
+            query,
+            UriQueryKey::IncludeInactives,
+            DEFAULT_INCLUDE_INACTIVES,
+            "Wrong include inactives flag value"
+        )?
+    } else {
+        false
+    };
+
     let target = if is_template {
         ProcessFormTarget::Template { process_id: id }
     } else {
         ProcessFormTarget::ProcessValue { process_value_id: id }
     };
-    let result = get_process_forms_with(
-        &MolgenProcessSource,
-        &request.principal.user_id,
-        &(GetProcessFormsRequest { target, include_inactive: include })
-    ).map_err(|error| error_data("Failed to load process forms", error.to_string()));
-    json_optional(result)
+
+    Ok((target, include))
 }
 
 fn get_form_by_id(
@@ -1082,5 +1098,62 @@ mod tests {
         serde_json
             ::from_value::<WrapupRecursiveProcess>(recursive_example.clone())
             .expect("recursive process form example does not match WrapupRecursiveProcess");
+    }
+}
+
+#[cfg(test)]
+mod get_process_by_id_parity_tests {
+    use super::*;
+
+    const ID: &str = "11111111-1111-1111-1111-111111111111";
+
+    #[test]
+    fn get_process_by_id_template_excludes_inactives_by_default() {
+        let (target, include) = parse_get_process_by_id_request(
+            &format!("template=true&pid={ID}")
+        ).expect("query should parse");
+
+        assert!(
+            matches!(
+            target,
+            ProcessFormTarget::Template { process_id }
+                if process_id.to_string() == ID
+        )
+        );
+        assert!(!include);
+    }
+
+    #[test]
+    fn get_process_by_id_template_can_include_inactives() {
+        let (target, include) = parse_get_process_by_id_request(
+            &format!("template=true&pid={ID}&includeInactives=true")
+        ).expect("query should parse");
+
+        assert!(
+            matches!(
+            target,
+            ProcessFormTarget::Template { process_id }
+                if process_id.to_string() == ID
+        )
+        );
+        assert!(include);
+    }
+
+    #[test]
+    fn get_process_by_id_process_value_ignores_include_inactives() {
+        // Parity with legacy FORMLISTBYPROCESSID: for a concrete process value
+        // includeInactives=true must not activate inactive process/forms.
+        let (target, include) = parse_get_process_by_id_request(
+            &format!("template=false&pid={ID}&includeInactives=true")
+        ).expect("query should parse");
+
+        assert!(
+            matches!(
+            target,
+            ProcessFormTarget::ProcessValue { process_value_id }
+                if process_value_id.to_string() == ID
+        )
+        );
+        assert!(!include);
     }
 }

@@ -140,13 +140,3 @@ pub(crate) fn BuildDatasetExporter(params: &str) -> Protocol {
         &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
     ).build()
 }
-
-pub(crate) fn BuildPersistAllPatientsForAnalysis(params: &str) -> Protocol {
-    ProtocolBuilder::new(
-        KindOfUserFunction::PERSISTALLPATIENTSFORANALYSIS,
-        KindOfRepoType::PERSISTREPO,
-        KindOfDataAccessType::DATABASE,
-        KindOfOperation::Save,
-        &format!("{}|{}", KindOfDatabase::MolgenDB.to_string(), params)
-    ).build()
-}
