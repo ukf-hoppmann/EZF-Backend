@@ -1,4 +1,4 @@
-DECLARE @filterJson NVARCHAR(MAX) = N'[{{filterconditions}}]';
+DECLARE @filterJson NVARCHAR(MAX) = @p1;
 
 --------------------------------------------------------
 -- 1. Filter parsen

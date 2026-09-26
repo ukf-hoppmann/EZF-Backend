@@ -139,10 +139,12 @@ fn map_patient_row(
     })
 }
 
-fn build_patient_query(sql: String) -> QueryRequest {
-    QueryRequest {
-        statement: sql,
-        parameters: Vec::<DatabaseParameter>::new(),
+fn build_patient_query(filter_uri: &str, user_ids: &[Uuid]) -> Result<QueryRequest, String> {
+    let (statement, filter_json) = build_patient_sql(filter_uri, user_ids)?;
+
+    Ok(QueryRequest {
+        statement,
+        parameters: vec![DatabaseParameter::new(DatabaseValue::Text(filter_json))],
         columns: vec![
             ResultColumn::new("Id", DatabaseType::Uuid),
             ResultColumn::new("primary_hospital_id", DatabaseType::Text),
@@ -151,7 +153,7 @@ fn build_patient_query(sql: String) -> QueryRequest {
             ResultColumn::new("date_of_birth", DatabaseType::Date),
             ResultColumn::new("sex", DatabaseType::Text)
         ],
-    }
+    })
 }
 
 fn build_identifier_query(patient_ids: &[Uuid]) -> Result<QueryRequest, String> {
@@ -432,7 +434,7 @@ pub(crate) fn build_filter_conditions(
     root: &Common::Database::Filter::FilterQuery::FilterRoot
 ) -> Result<String, String> {
     let Some(filtering) = root.tablefilterquery.properties.filtering.as_ref() else {
-        return Ok(String::new());
+        return Ok("[]".to_owned());
     };
 
     let conjunctions = filtering.conjunctions.as_deref();
@@ -442,7 +444,24 @@ pub(crate) fn build_filter_conditions(
         groups.push(build_filter_group(index, column, conjunctions)?.to_string());
     }
 
-    Ok(groups.join(","))
+    // Keep the exact JSON shape expected by the legacy SQL asset: OPENJSON consumes
+    // a JSON array. Previously the SQL added the surrounding brackets itself; after
+    // moving the filter into a bound parameter, the parameter must contain valid JSON
+    // on its own, including the unfiltered case (`[]`).
+    Ok(format!("[{}]", groups.join(",")))
+}
+
+fn resolve_sort_column(column: &str) -> Option<&'static str> {
+    match column.trim().to_ascii_lowercase().as_str() {
+        "id" => Some("Id"),
+        "createdby" | "created_by" => Some("createdBy"),
+        "primary_hospital_id" => Some("primary_hospital_id"),
+        "first_name" => Some("first_name"),
+        "last_name" => Some("last_name"),
+        "date_of_birth" => Some("date_of_birth"),
+        "sex" => Some("sex"),
+        _ => None,
+    }
 }
 
 fn build_sorting(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> String {
@@ -452,10 +471,9 @@ fn build_sorting(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> St
         return fallback.to_owned();
     };
 
-    let column = sorting.column.trim();
-    if column.is_empty() {
+    let Some(column) = resolve_sort_column(&sorting.column) else {
         return fallback.to_owned();
-    }
+    };
 
     let direction = match sorting.order.trim().to_ascii_uppercase().as_str() {
         "ASC" => "ASC",
@@ -465,11 +483,7 @@ fn build_sorting(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> St
         }
     };
 
-    if sorting.type_field.eq_ignore_ascii_case("id") {
-        format!("ORDER BY final.[{}] {}", column, direction)
-    } else {
-        format!("ORDER BY final.{} {}", column, direction)
-    }
+    format!("ORDER BY final.{} {}", column, direction)
 }
 
 fn build_pagination(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> String {
@@ -486,7 +500,7 @@ fn build_pagination(root: &Common::Database::Filter::FilterQuery::FilterRoot) ->
     pagination
 }
 
-fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<String, String> {
+fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<(String, String), String> {
     if user_ids.is_empty() {
         return Err("No database users detected for patient visibility".to_owned());
     }
@@ -499,7 +513,6 @@ fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<String, Stri
     }
 
     let root = parse_filter_root(filter_uri)?;
-
     let filter_json = build_filter_conditions(&root)?;
     let user_id_list = user_ids
         .iter()
@@ -511,18 +524,17 @@ fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<String, Stri
         format!("PatientManager SQL asset '{PATIENT_LIST_SQL}' is missing")
     )?;
 
-    // The legacy asset was first processed by `dyn_fmt`, which turns `{{name}}` into
-    // `{name}` before the database query builder performs its placeholder replacement.
+    // Filter JSON is supplied as a bound SQL parameter rather than interpolated into the
+    // statement. This keeps quotes and other SQL metacharacters in user-provided filter values
+    // data, not executable SQL.
     let sql = statement
-        .replace("{{filterconditions}}", "{filterconditions}")
         .replace("{{ordering}}", "{ordering}")
         .replace("{{rowlimitation}}", "{rowlimitation}")
         .replace("{}", &user_id_list)
-        .replace("{filterconditions}", &filter_json)
         .replace("{ordering}", &build_sorting(&root))
         .replace("{rowlimitation}", &build_pagination(&root));
 
-    Ok(sql)
+    Ok((sql, filter_json))
 }
 
 impl PatientListSource for MolgenPatientSource {
@@ -532,8 +544,8 @@ impl PatientListSource for MolgenPatientSource {
         request: &GetPatientListRequest
     ) -> Result<Vec<PatientCore>, String> {
         let user_ids = load_user_ids()?;
-        let sql = build_patient_sql(&request.filter_uri, &user_ids)?;
-        let patient_result = execute_query(build_patient_query(sql), "patient list")?;
+        let patient_query = build_patient_query(&request.filter_uri, &user_ids)?;
+        let patient_result = execute_query(patient_query, "patient list")?;
 
         if patient_result.rows.is_empty() {
             return Ok(Vec::new());
@@ -554,6 +566,7 @@ impl PatientListSource for MolgenPatientSource {
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
     use super::*;
     use Common::Database::Filter::FilterQuery::{
         Column,
@@ -668,21 +681,37 @@ mod tests {
     }
 
     #[test]
+    fn filter_parameter_is_always_a_valid_json_array() {
+        let filtered = build_filter_conditions(&root()).expect("filter JSON should be generated");
+        let filtered_json: serde_json::Value = serde_json::from_str(&filtered)
+            .expect("filtered patient JSON must be valid");
+        assert!(filtered_json.is_array());
+
+        let unfiltered = build_filter_conditions(&FilterRoot::default())
+            .expect("unfiltered patient JSON should be generated");
+        assert_eq!(unfiltered, "[]");
+    }
+
+    #[test]
     fn patient_query_accepts_a_missing_filter_like_the_legacy_flow() {
         let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
-        let sql = build_patient_sql("table=patients", &[patient_id]).expect(
+        let query = build_patient_query("table=patients", &[patient_id]).expect(
             "patient list without a filter should be valid"
         );
 
-        assert!(sql.contains("33333333-3333-3333-3333-333333333333"));
-        assert!(sql.contains("ORDER BY final.Id"));
-        assert!(sql.contains("DECLARE @filterJson NVARCHAR(MAX) = N'[]';"));
+        assert!(query.statement.contains("33333333-3333-3333-3333-333333333333"));
+        assert!(query.statement.contains("ORDER BY final.Id"));
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert_eq!(
+            query.parameters,
+            vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
+        );
     }
 
     #[test]
     fn patient_query_rejects_an_invalid_present_filter() {
         let patient_id = "44444444-4444-4444-4444-444444444444".parse().unwrap();
-        let error = build_patient_sql(
+        let error = build_patient_query(
             "table=patients&filter=not-valid-base64",
             &[patient_id]
         ).expect_err("an invalid explicit filter must fail");
@@ -710,6 +739,50 @@ mod tests {
 
         assert_eq!(build_sorting(&test_root), "ORDER BY final.first_name ASC");
         assert_eq!(build_pagination(&test_root), "OFFSET 3 ROWS\nFETCH NEXT 7 ROWS ONLY");
+    }
+
+    #[test]
+    fn filter_values_are_bound_parameters_and_never_interpolated_into_sql() {
+        let mut malicious_root = root();
+        malicious_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "SQL injection regression".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "STR".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "EQUALS+Jane'); DROP TABLE patients;--".to_owned(),
+            }],
+        });
+
+        let encoded = base64::engine::general_purpose::STANDARD.encode(
+            serde_json::to_vec(&malicious_root).expect("filter root should serialize")
+        );
+        let query = build_patient_query(
+            &format!("table=patients&filter={encoded}"),
+            &[Uuid::nil()]
+        ).expect("malicious filter should remain valid input data");
+
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert!(!query.statement.contains("DROP TABLE patients"));
+        assert_eq!(query.parameters.len(), 1);
+        assert!(matches!(
+            &query.parameters[0].value,
+            DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
+        ));
+    }
+
+    #[test]
+    fn unsupported_sorting_columns_fall_back_to_a_safe_fixed_column() {
+        let mut malicious_root = root();
+        malicious_root.tablefilterquery.properties.sorting = Some(Sorting {
+            type_field: "NAME".to_owned(),
+            column: "first_name] DESC; DROP TABLE patients;--".to_owned(),
+            order: "ASC".to_owned(),
+        });
+
+        assert_eq!(build_sorting(&malicious_root), "ORDER BY final.Id");
     }
 
     #[test]

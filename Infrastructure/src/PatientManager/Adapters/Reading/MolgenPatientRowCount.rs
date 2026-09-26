@@ -36,7 +36,7 @@ struct SqlAssets;
 fn build_patient_row_count_sql(
     filter_uri: &str,
     user_ids: &[uuid::Uuid]
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     if !filter_uri.trim().is_empty() {
         let table = get_url_query_value_by_key(filter_uri, TABLE_QUERY_KEY).ok_or_else(||
             "Table name is missing for this operation".to_owned()
@@ -62,18 +62,22 @@ fn build_patient_row_count_sql(
         format!("PatientManager SQL asset '{PATIENT_ROW_COUNT_SQL}' is missing")
     )?;
 
-    let sql = statement.replace("{}", &user_id_list).replace("{{filterconditions}}", &filter_json);
+    // Filter JSON is supplied as a bound SQL parameter rather than interpolated into the
+    // statement. This keeps quotes and other SQL metacharacters in filter values data.
+    let sql = statement.replace("{}", &user_id_list);
 
-    Ok(sql)
+    Ok((sql, filter_json))
 }
 
 fn build_patient_row_count_query(
     filter_uri: &str,
     user_ids: &[uuid::Uuid]
 ) -> Result<QueryRequest, String> {
+    let (statement, filter_json) = build_patient_row_count_sql(filter_uri, user_ids)?;
+
     Ok(QueryRequest {
-        statement: build_patient_row_count_sql(filter_uri, user_ids)?,
-        parameters: Vec::<DatabaseParameter>::new(),
+        statement,
+        parameters: vec![DatabaseParameter::new(DatabaseValue::Text(filter_json))],
         columns: vec![ResultColumn::new("totalCount", DatabaseType::I32)],
     })
 }
@@ -113,6 +117,7 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
     use super::*;
     use Common::Database::Filter::FilterQuery::{
         Column,
@@ -154,7 +159,8 @@ mod tests {
         );
 
         assert!(query.statement.contains("11111111-1111-1111-1111-111111111111"));
-        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = N'[]';"));
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]);
         assert_eq!(query.columns, vec![ResultColumn::new("totalCount", DatabaseType::I32)]);
     }
 
@@ -166,7 +172,8 @@ mod tests {
         );
 
         assert!(query.statement.contains("22222222-2222-2222-2222-222222222222"));
-        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = N'[]';"));
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]);
     }
 
     #[test]
@@ -178,6 +185,38 @@ mod tests {
         ).expect_err("invalid filters must be rejected");
 
         assert_eq!(error, "Filter query is not valid base64");
+    }
+
+    #[test]
+    fn count_filter_values_are_bound_parameters_and_never_interpolated_into_sql() {
+        let mut malicious_root = root();
+        malicious_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "SQL injection regression".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "STR".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "EQUALS+Jane'); DROP TABLE patients;--".to_owned(),
+            }],
+        });
+
+        let encoded = base64::engine::general_purpose::STANDARD.encode(
+            serde_json::to_vec(&malicious_root).expect("filter root should serialize")
+        );
+        let query = build_patient_row_count_query(
+            &format!("table=patients&filter={encoded}"),
+            &[uuid::Uuid::nil()]
+        ).expect("malicious filter should remain valid input data");
+
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert!(!query.statement.contains("DROP TABLE patients"));
+        assert_eq!(query.parameters.len(), 1);
+        assert!(matches!(
+            &query.parameters[0].value,
+            DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
+        ));
     }
 
     #[test]
