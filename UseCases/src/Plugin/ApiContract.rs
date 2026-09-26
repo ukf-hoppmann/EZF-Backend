@@ -4,7 +4,7 @@
 /// It enforces versioning, naming conventions, and security constraints for plugin endpoints.
 ///
 /// # Plugin Contract Version
-/// - Current version: [`PLUGIN_CONTRACT_VERSION`] (5)
+/// - Current version: [`PLUGIN_CONTRACT_VERSION`] (6)
 /// - Maximum request body size: [`MAX_PLUGIN_REQUEST_BODY_BYTES`] (64 MiB)
 ///
 /// # Key Types
@@ -34,12 +34,140 @@
 /// ```
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
-use std::{ collections::{ BTreeMap, BTreeSet }, fmt };
+use std::{ collections::{ BTreeMap, BTreeSet }, fmt, sync::{ atomic::{ AtomicBool, Ordering }, OnceLock } };
 
-pub const PLUGIN_CONTRACT_VERSION: u32 = 5;
+pub const PLUGIN_CONTRACT_VERSION: u32 = 6;
 pub const JSON_BODY_LIMIT: u64 = 2 * 1024 * 1024;
 pub const MAX_PLUGIN_REQUEST_BODY_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES: usize = 128 * 1024;
+
+
+/// Version of the host-services structure passed across the plugin boundary.
+///
+/// This version is intentionally independent from [`PLUGIN_CONTRACT_VERSION`].
+/// It allows the host-services payload to evolve without conflating it with
+/// manifest/endpoint contract changes.
+pub const PLUGIN_HOST_SERVICES_VERSION: u32 = 1;
+
+/// Log levels exposed by the host to dynamically loaded plugins.
+///
+/// The enum has a fixed one-byte representation because it crosses the
+/// dynamic-library boundary through an `extern "C"` callback.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginLogLevel {
+    Error = 1,
+    Warn = 2,
+    Info = 3,
+    Debug = 4,
+    Trace = 5,
+}
+
+pub type PluginLogFn = unsafe extern "C" fn(
+    level: PluginLogLevel,
+    message_ptr: *const u8,
+    message_len: usize,
+);
+
+/// Host-owned logging service exposed to a plugin.
+///
+/// The plugin never receives the host's `log` or `log4rs` objects. It only
+/// receives a narrow C-compatible callback which forwards log records back to
+/// the host process.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PluginLogger {
+    pub emit: PluginLogFn,
+}
+
+/// Services supplied by the host when a plugin library is instantiated.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PluginHostServices {
+    pub version: u32,
+    pub logger: PluginLogger,
+}
+
+impl PluginHostServices {
+    pub const fn new(logger: PluginLogFn) -> Self {
+        Self {
+            version: PLUGIN_HOST_SERVICES_VERSION,
+            logger: PluginLogger { emit: logger },
+        }
+    }
+
+    pub const fn is_compatible(&self) -> bool {
+        self.version == PLUGIN_HOST_SERVICES_VERSION
+    }
+}
+
+impl PluginLogger {
+    pub fn log(&self, level: PluginLogLevel, message: &str) {
+        unsafe {
+            (self.emit)(level, message.as_ptr(), message.len());
+        }
+    }
+}
+
+struct HostForwardingLogger {
+    host: PluginHostServices,
+}
+
+impl log::Log for HostForwardingLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Trace
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+
+        let level = match record.level() {
+            log::Level::Error => PluginLogLevel::Error,
+            log::Level::Warn => PluginLogLevel::Warn,
+            log::Level::Info => PluginLogLevel::Info,
+            log::Level::Debug => PluginLogLevel::Debug,
+            log::Level::Trace => PluginLogLevel::Trace,
+        };
+
+        let message = format!("[{}] {}", record.target(), record.args());
+        self.host.logger.log(level, &message);
+    }
+
+    fn flush(&self) {}
+}
+
+static HOST_FORWARDING_LOGGER: OnceLock<HostForwardingLogger> = OnceLock::new();
+static HOST_FORWARDING_LOGGER_INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// Installs the plugin-local logging bridge before `on_load()` is invoked.
+///
+/// `Common::Logging` and direct `log::*` calls inside a plugin therefore use
+/// the plugin-local `log` facade, whose logger forwards to the host callback.
+/// The host remains the only place that owns `log4rs`, console output, and the
+/// logfile configuration.
+pub fn initialize_plugin_logging(host: PluginHostServices) -> bool {
+    if !host.is_compatible() {
+        return false;
+    }
+
+    if HOST_FORWARDING_LOGGER_INSTALLED.load(Ordering::Acquire) {
+        return true;
+    }
+
+    let logger = HOST_FORWARDING_LOGGER.get_or_init(|| HostForwardingLogger { host });
+
+    if log::set_logger(logger).is_ok() {
+        log::set_max_level(log::LevelFilter::Trace);
+        HOST_FORWARDING_LOGGER_INSTALLED.store(true, Ordering::Release);
+        return true;
+    }
+
+    // `log` only permits one global logger per dynamic library. If another
+    // concurrent InstantiateV6 call installed our bridge first, report success.
+    HOST_FORWARDING_LOGGER_INSTALLED.load(Ordering::Acquire)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PluginKind {

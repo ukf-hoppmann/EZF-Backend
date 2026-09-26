@@ -263,12 +263,7 @@ impl IDataSource for Onkostar {
     #[allow(unused_parens)]
     #[named]
     fn apply(&mut self, _: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("Onkostar::".to_string() + function_name!())]
-        );
+        log::debug!("{} invoked ...", "Onkostar::".to_string() + function_name!());
 
         let request = self.getRequest();
         let op = request.getOperation();

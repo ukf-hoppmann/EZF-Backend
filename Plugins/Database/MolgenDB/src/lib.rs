@@ -121,11 +121,11 @@ pub(crate) fn logErrorMessage(
         })
         .unwrap_or("Unknown error");
 
-    Common::Logging::Logger::Log::Dump(
+    log::error!(
         "Internal {} -> function ID: {}, error: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Error,
-        &[&functionName, &userFunction.to_string(), &message]
+        functionName,
+        userFunction,
+        message
     );
 }
 
@@ -211,34 +211,22 @@ impl IPlugin for MolgenDb {
         let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
 
         let Some(configfile) = absolute_path.to_str() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> config path is not valid UTF-8",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load"]
-            );
+            log::error!("Internal MolgenDb::on_load -> config path is not valid UTF-8");
             return false;
         };
 
         let read_result = Common::Helper::Functions::readfiletostring(configfile);
         let Ok(json) = read_result.as_ref() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> failed to read config file: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load", &configfile]
+            log::error!(
+                "Internal MolgenDb::on_load -> failed to read config file: {}",
+                configfile
             );
             return false;
         };
 
         let binding = PathBuf::from(configfile);
         let Some(parent) = binding.parent() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> config path has no parent directory",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load"]
-            );
+            log::error!("Internal MolgenDb::on_load -> config path has no parent directory");
             return false;
         };
 
@@ -251,11 +239,9 @@ impl IPlugin for MolgenDb {
                 true
             }
             Err(err) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Internal {} -> failed to parse config: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&"MolgenDb::on_load", &err.to_string()]
+                log::error!(
+                    "Internal MolgenDb::on_load -> failed to parse config: {}",
+                    err
                 );
                 false
             }
@@ -291,12 +277,7 @@ impl IPlugin for MolgenDb {
 impl IDataSource for MolgenDb {
     #[named]
     fn apply(&mut self, _user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("MolgenDB::".to_string() + function_name!())]
-        );
+        log::debug!("{} invoked ...", "MolgenDB::".to_string() + function_name!());
 
         let Some(request) = self.request.as_deref() else {
             let x: &'static str = Box::leak(

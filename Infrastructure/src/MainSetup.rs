@@ -3,7 +3,7 @@
 ///
 /// # What it does
 /// 1. Builds a protocol for loading the main configuration file.
-/// 2. Executes the configured use-case pipeline via `ApplyPatientManager`.
+/// 2. Builds and executes the file operation directly through the infrastructure handler.
 /// 3. Extracts a `ConfigRepository` from the response.
 /// 4. Searches the repository for `KindOfDataType::ConfigCore`.
 /// 5. Stores `mainConfig` in `MainConfigFactory`.
@@ -70,16 +70,14 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         &format!("deployment/{}", crate::Datasource::PLUGIN_CONFIGFILE)
     );
 
-    let callback =
-        crate::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-    let response = UseCases::apply_patient_manager(
-        "",
-        "",
-        Some(getHomeDir()),
-        &protocol,
-        callback
-    )?;
+    // The main configuration is infrastructure data and must no longer pass
+    // through the PatientManager / legacy protocol execution path.
+    let mut operation = crate::BuildOperationHandler(Some(getHomeDir()), &protocol);
+    let response = operation
+        .apply("")
+        .map_err(|error| {
+            io::Error::new(ErrorKind::Other, format!("main configuration load failed: {}", error))
+        })?;
 
     let config_core = response
         .hasRepository()

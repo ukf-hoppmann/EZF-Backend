@@ -153,11 +153,9 @@ impl IPlugin for ProcessTracker {
 impl IDomain for ProcessTracker {
     #[named]
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
+        log::debug!(
             "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("ProcessTracker::".to_string() + function_name!())]
+            "ProcessTracker::".to_string() + function_name!()
         );
 
         let default_err = || Err(Error::from(ErrorKind::Other).into());

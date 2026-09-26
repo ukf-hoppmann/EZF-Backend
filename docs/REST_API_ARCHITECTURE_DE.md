@@ -6,7 +6,7 @@
 **Geltungsbereich:** Rocket-Startup, statische Routen in `UserApi`, dynamische Plugin-Routen, Pluginvertrag, Authentifizierung und Autorisierung, OpenAPI/Swagger sowie die Erstellung neuer Endpunkte.
 
 > [!IMPORTANT]
-> Der aktuelle Quellstand verwendet `PLUGIN_CONTRACT_VERSION = 5`, den Konstruktor `InstantiateV5`, deklarative Querymetadaten und den generischen Lebenszyklus-Callback `IPlugin::on_session_closed()`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Jede künftige ABI-relevante Änderung an Trait oder Descriptor muss Vertragsversion und Konstruktorsymbol gemeinsam erhöhen; veraltete Bibliotheken der Version 4 und älter sind inkompatibel.
+> Der aktuelle Quellstand verwendet `PLUGIN_CONTRACT_VERSION = 6`, den Konstruktor `InstantiateV6`, deklarative Querymetadaten und den generischen Lebenszyklus-Callback `IPlugin::on_session_closed()`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Jede künftige ABI-relevante Änderung an Trait oder Descriptor muss Vertragsversion und Konstruktorsymbol gemeinsam erhöhen; veraltete Bibliotheken der Version 5 und älter sind inkompatibel.
 
 ## 1. Zweck und Architekturprinzipien
 
@@ -169,7 +169,7 @@ sequenceDiagram
     Main->>API: startApi(swagger)
     API->>PM: load_plugins(plugin_root)
     PM->>PL: Bibliothek öffnen
-    PM->>PL: InstantiateV5()
+    PM->>PL: InstantiateV6()
     PM->>PL: on_load()
     PM->>PL: manifest()
     PM->>CAT: Manifeste validieren und katalogisieren
@@ -362,7 +362,7 @@ pub struct PluginEndpointDescriptor {
 }
 ```
 
-Diese Metadaten sind Bestandteil der aktuellen Vertragsversion 5 und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 5 verwenden und `InstantiateV5` exportieren beziehungsweise laden.
+Diese Metadaten sind Bestandteil des aktuellen Pluginvertrags und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 6 verwenden und `InstantiateV6` exportieren beziehungsweise laden.
 
 ### 7.4 Request-Body-Beispiele für dynamische POST-Endpunkte
 
@@ -403,7 +403,7 @@ post(
 
 `PluginRouteFactory` schreibt den Wert nach `requestBody.content[media-type].example`. Swagger UI zeigt damit dasselbe strukturierte Beispiel an und verwendet es zur Vorbelegung von **Try it out**. Das Beispiel dient ausschließlich der Dokumentation; der Plugin-Handler bleibt für Deserialisierung und Validierung des Bodys verantwortlich. Die Katalogvalidierung lehnt Null-Beispiele, Beispiele ohne endlichen Body-Vertrag und serialisierte Beispiele über 128 KiB ab.
 
-Da `request_body` das gemeinsame Descriptor-Layout verändert, gehört diese Funktion zur Vertragsversion 5 und erfordert den passenden Neuaufbau von Host und Plugins mit `InstantiateV5`.
+Da `request_body` das gemeinsame Descriptor-Layout verändert, wurde diese Erweiterung ursprünglich mit Vertragsversion 5 eingeführt. Der aktuelle ABI-Vertrag ist jedoch Version 6 und erfordert den passenden Neuaufbau von Host und Plugins mit `InstantiateV6`.
 
 ### 7.5 Session-Lebenszyklus-Callbacks
 
@@ -438,7 +438,7 @@ sequenceDiagram
     VF->>Cache: clear(context.session_id)
 ```
 
-Die Benachrichtigung ist Best-effort: Ein Pluginfehler oder Panic wird gemeldet und protokolliert, kann aber eine abgelaufene oder explizit entfernte Backend-Session nicht am Verwerfen hindern. Der Callback wurde mit Vertragsversion 4 eingeführt; die Request-Body-Descriptor-Erweiterung führte zur aktuellen Vertragsversion 5. Beide Änderungen überschreiten die ABI-Grenze, weshalb Host und alle Plugins den passenden Konstruktor `InstantiateV5` verwenden müssen.
+Die Benachrichtigung ist Best-effort: Ein Pluginfehler oder Panic wird gemeldet und protokolliert, kann aber eine abgelaufene oder explizit entfernte Backend-Session nicht am Verwerfen hindern. Der Callback wurde mit Vertragsversion 4 eingeführt; die Request-Body-Descriptor-Erweiterung mit Vertragsversion 5. Der aktuelle ABI-Vertrag ist Version 6, da der Host-Service-Logging-Bridge zum Konstruktionsvertrag gehört, weshalb Host und alle Plugins den passenden Konstruktor `InstantiateV6` verwenden müssen.
 
 ## 8. OpenAPI- und Swagger-Pipeline
 
@@ -795,7 +795,7 @@ declare_plugin!(CreatePlugin);
 Wird der Pluginvertrag strukturell geändert:
 
 1. `PLUGIN_CONTRACT_VERSION` erhöhen.
-2. Konstruktorsymbol passend erhöhen, beispielsweise `InstantiateV6`.
+2. Konstruktorsymbol passend erhöhen, beispielsweise `InstantiateV7`.
 3. Loader auf dasselbe Symbol umstellen.
 4. Host und alle Plugins mit identischem Workspace, Toolchain- und Abhängigkeitsstand neu bauen.
 5. Alte Bibliotheken aus Deployment- und Pluginverzeichnissen entfernen.
@@ -880,7 +880,7 @@ Ein dynamischer Pfad wird nicht allein durch sein Manifest freigegeben. Die zent
 - Dynamische Routen benötigen eine frisch gebaute und gestagete Pluginbibliothek. Der aktuelle Workspace und `make.sh` enthalten `VariantFilter`; bei einem ABI-Upgrade müssen veraltete Bibliotheken in Deployment-Verzeichnissen dennoch entfernt werden.
 - Rust-Traitobjekte über eine dynamische Bibliotheksgrenze bilden kein langfristig stabiles ABI. Host und Plugins müssen gemeinsam gebaut werden.
 - Im hochgeladenen Quellstand serialisiert `Factory::handle_endpoint()` Pluginaufrufe über einen globalen `Mutex`. Länger laufende Pluginoperationen können dadurch andere Pluginaufrufe blockieren. Eine spätere Verbesserung sollte unter dem Lock eine request-spezifische Kopie erzeugen und den Lock vor der Fachausführung freigeben.
-- Vertragsversion 5 und `InstantiateV5` müssen atomar ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
+- Vertragsversion 6 und `InstantiateV6` müssen atomar ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
 - `openapi_content()` darf Request-/Response-Bodies nicht pauschal als `format: multiline` markieren. Das Multiline-Format gehört ausschließlich an die dafür deklarierten Queryparameter.
 - Dynamische POST-Beispiele dokumentieren repräsentative Payloads, der Host veröffentlicht derzeit jedoch weiterhin ein generisches Request-Body-Schema. Das Manifestbeispiel muss deshalb mit dem tatsächlich deserialisierten Typ synchron gehalten und bei Typänderungen durch einen Deserialisierungstest abgesichert werden.
 - Die Autorisierungslisten müssen bei jedem neuen statischen oder dynamischen Endpunkt überprüft werden.

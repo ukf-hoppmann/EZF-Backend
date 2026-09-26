@@ -154,11 +154,9 @@ impl IPlugin for VariantFilter {
 impl IDomain for VariantFilter {
     #[named]
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
+        log::debug!(
             "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("VariantFilter::".to_string() + function_name!())]
+            "VariantFilter::".to_string() + function_name!()
         );
 
         let _ = user;

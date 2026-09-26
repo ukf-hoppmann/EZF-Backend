@@ -63,7 +63,7 @@ This documentation describes the uploaded project state at workspace version **3
 | `BackendSrv` API feature             | `swagger`                         |
 | Main database profile                | `db_mssql`                        |
 | API-exporting domain plugins         | `ProcessTracker`, `VariantFilter` |
-| Plugin contract / constructor        | version `5` / `InstantiateV5`     |
+| Plugin contract / constructor        | version `6` / `InstantiateV6`     |
 | Session cookie name                  | `sid_token`                       |
 
 The build scripts edit Cargo manifests before compiling. The effective feature selection can therefore differ from the values shown in the checked-in manifests.
@@ -157,7 +157,7 @@ flowchart LR
 | `UserApi/src/RestApi/StaticApi`                                    | compile-time Rocket handlers for login, logout, sessions, version, UI logging, and patient master data                     |
 | `UserApi/src/RestApi/DynamicApi`                                   | generic authenticated plugin handler, dynamic Rocket route construction, response hardening, and plugin OpenAPI operations |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                              | preload plugins, obtain the catalog, merge static and dynamic routes/OpenAPI, mount Swagger/CORS, and launch Rocket        |
-| `UseCases`                                                         | protocols, `PatientManager`, `IPlugin`, contract version 5, `PluginManager`, and validated `PluginCatalog`                 |
+| `UseCases`                                                         | protocols, `PatientManager`, `IPlugin`, contract version 6, `PluginManager`, and validated `PluginCatalog`                 |
 | [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE.md)        | domain-neutral values, parameters, Query/Execute requests, result sets, execution results, and database errors           |
 | `Infrastructure`                                                   | main-configuration loading, data-source creation, and concrete operation wiring                                            |
 | `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, and errors                            |
@@ -231,7 +231,7 @@ Dynamic route construction happens before Rocket launches. Loading another API p
 
 ### Runtime layout
 
-The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`. API plugins become active when their libraries are staged, loaded successfully through `InstantiateV5`, and accepted by the version-5 manifest/catalog validation.
+The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`. API plugins become active when their libraries are staged, loaded successfully through `InstantiateV6`, and accepted by the version-6 manifest/catalog validation.
 
 ```text
 $EZFBACKEND_HOME/
@@ -793,7 +793,7 @@ If `baseUrlExtension` is changed, append it to `BASE_URL`. `/login`, `/redirect`
 
 ### Static and dynamic route ownership
 
-Static platform, identity, session, UI-log, and patient master-data handlers remain compiled into `UserApi::StaticApi`. ProcessTracker and VariantFilter publish their domain endpoints through version-5 plugin manifests; `DynamicApi::PluginRouteFactory` converts the validated catalog into Rocket routes and OpenAPI operations. Authentication, Keycloak/LDAP handling, UMA authorization, CORS, and the Rocket startup sequence remain static.
+Static platform, identity, session, UI-log, and patient master-data handlers remain compiled into `UserApi::StaticApi`. ProcessTracker and VariantFilter publish their domain endpoints through version-6 plugin manifests; `DynamicApi::PluginRouteFactory` converts the validated catalog into Rocket routes and OpenAPI operations. Authentication, Keycloak/LDAP handling, UMA authorization, CORS, and the Rocket startup sequence remain static.
 
 See [Static and Dynamic REST API Architecture](docs/REST_API_ARCHITECTURE.md) for the startup sequence, contracts, request flow, OpenAPI generation, and step-by-step instructions for adding either kind of endpoint.
 
@@ -1043,20 +1043,20 @@ Database-backed domain plugins should use the [domain-neutral database plugin ar
 | ---------------- | ----------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `ProcessTracker` | domain/API  | exports process, form, field-extension, view, and process-persistence endpoints plus function ownership | [README](Plugins/ProcessTracker/README.md) · [Deutsch](Plugins/ProcessTracker/README_DE.md)       |
 | `VariantFilter`  | domain/API  | exports `/loadSnvData`, `/getSnvCache`, and `/filterSnvData`; uses opaque session-derived cache keys  | [README](Plugins/VariantFilter/README.md) · [Deutsch](Plugins/VariantFilter/README_DE.md)         |
-| `Panels`         | domain      | exports a version-5 manifest but currently no public REST endpoint                                      | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
+| `Panels`         | domain      | exports a version-6 manifest but currently no public REST endpoint                                      | [README](Plugins/Panels/README.md) · [Deutsch](Plugins/Panels/README_DE.md)                       |
 | `MolgenDB`       | data source | Microsoft SQL Server implementation used internally by domain plugins                                   | [README](Plugins/Database/MolgenDB/README.md) · [Deutsch](Plugins/Database/MolgenDB/README_DE.md) |
 | `Onkostar`       | data source | MySQL patient-identifier source; no public REST endpoint                                                | [README](Plugins/Database/Onkostar/README.md) · [Deutsch](Plugins/Database/Onkostar/README_DE.md) |
 
-### Version-5 loading, catalog, lifecycle, and endpoint contract
+### Version-6 loading, catalog, lifecycle, and endpoint contract
 
 1. `UserApi::startApi()` calls `Factory::load_plugins()` before Rocket routes are built.
-2. `PluginManager` opens each platform library, resolves `InstantiateV5`, runs `on_load()`, compares the runtime and manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
+2. `PluginManager` opens each platform library, resolves `InstantiateV6`, runs `on_load()`, compares the runtime and manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
 3. `PluginCatalog` validates contract version, names, function ownership, endpoint IDs, `(method, path)` uniqueness, reserved static routes, query metadata, request-body descriptions/examples, media types, and body limits.
 4. `PluginRouteFactory` converts catalog endpoint descriptors into generic Rocket routes and OpenAPI operations.
 5. The generic handler runs `AuthorizeToken`, validates transport constraints, creates a sanitized `PluginPrincipal`, and calls `IPlugin::handle_endpoint()` through the factory.
 6. CLI and compatibility operations resolve function ownership through `PluginCatalog.function_owners`; the legacy `function_modules` field is no longer authoritative.
 
-A library being present on disk is not sufficient. It must be in the scanned runtime location, export `InstantiateV5`, initialize successfully, and contribute a valid manifest. Dynamic API routes are fixed at Rocket startup; adding or removing an API plugin requires a restart. The current workspace and staging script include `VariantFilter`, so its routes are discovered when the freshly built library is present in the scanned deployment plugin directory.
+A library being present on disk is not sufficient. It must be in the scanned runtime location, export `InstantiateV6`, initialize successfully, and contribute a valid manifest. Dynamic API routes are fixed at Rocket startup; adding or removing an API plugin requires a restart. The current workspace and staging script include `VariantFilter`, so its routes are discovered when the freshly built library is present in the scanned deployment plugin directory.
 
 Dynamic POST endpoints can attach a `PluginRequestBodyDescriptor` with a description and structured `serde_json::Value` example. The merged OpenAPI document publishes that value as the request media-type example, so Swagger UI presents a realistic payload and prefills **Try it out** without adding a typed Rocket handler to the plugin route.
 
@@ -1066,7 +1066,7 @@ When a backend session is explicitly removed or expires, `UserApi` derives the s
 
 1. add a crate with `[lib] crate-type = ["cdylib"]` and optionally `"rlib"` for direct tests;
 2. implement `IPlugin`, keep `CreatePlugin()` side-effect free, and export it through `declare_plugin!`;
-3. return a version-5 `PluginManifest` with unique functions and `PluginEndpointDescriptor` values;
+3. return a version-6 `PluginManifest` with unique functions and `PluginEndpointDescriptor` values;
 4. declare query parameters, summaries, Content-Types, finite body limits, and structured request examples for dynamic POST endpoints in the manifest;
 5. dispatch endpoint IDs in `handle_endpoint()` and return framework-neutral responses/errors;
 6. add the library and runtime files to the staging workflow and update central authorization classification for every path;
@@ -1074,7 +1074,7 @@ When a backend session is explicitly removed or expires, `UserApi` derives the s
 8. rebuild the host and all dynamic libraries together and test catalog validation, Rocket routing, OpenAPI, authentication, errors, and real library loading.
 
 > [!WARNING]
-> The current contract crosses the dynamic-library boundary as a Rust `Box<dyn IPlugin>`. Rust trait objects do not provide a stable cross-compiler ABI. Contract version `5` and constructor `InstantiateV5` must match exactly; any ABI-relevant trait or descriptor change requires a new contract/constructor version and a full host/plugin rebuild. In addition, `Factory::handle_endpoint()` currently holds the global plugin-manager mutex while plugin code executes, so long-running or re-entrant plugin calls can serialize or deadlock.
+> The current contract crosses the dynamic-library boundary as a Rust `Box<dyn IPlugin>`. Rust trait objects do not provide a stable cross-compiler ABI. Contract version `6` and constructor `InstantiateV6` must match exactly; any ABI-relevant trait or descriptor change requires a new contract/constructor version and a full host/plugin rebuild. In addition, `Factory::handle_endpoint()` currently holds the global plugin-manager mutex while plugin code executes, so long-running or re-entrant plugin calls can serialize or deadlock.
 
 ## Docker, CI, and reverse proxy
 
@@ -1233,7 +1233,7 @@ The status function advertises a Cargo fallback, but `run_backend` currently sto
 
 ### Plugin load crashes or behaves unpredictably
 
-Confirm the library layout, platform extension, contract version `5`, and exported `InstantiateV5` symbol. Remove stale version-4 and older libraries and rebuild the host and every plugin with the same toolchain and dependency graph. If a call hangs, inspect the global plugin-manager mutex and re-entrant domain-to-database plugin calls.
+Confirm the library layout, platform extension, contract version `6`, and exported `InstantiateV6` symbol. Remove stale version-4 and older libraries and rebuild the host and every plugin with the same toolchain and dependency graph. If a call hangs, inspect the global plugin-manager mutex and re-entrant domain-to-database plugin calls.
 
 ### Docker container stays alive but port 8081 does not respond
 

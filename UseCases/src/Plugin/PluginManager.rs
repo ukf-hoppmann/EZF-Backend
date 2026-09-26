@@ -3,7 +3,7 @@
 //!
 //! # Responsibilities
 //! - Scans a plugin directory using OS-specific library patterns (`*.so`, `*.dylib`, `*.dll`).
-//! - Loads plugin libraries and resolves the `InstantiateV5` constructor symbol.
+//! - Loads plugin libraries and resolves the `InstantiateV6` constructor symbol.
 //! - Initializes plugins via `on_load()` and validates runtime/plugin-manifest name consistency.
 //! - Tracks loaded plugins by stable IDs and canonicalized file paths.
 //! - Rebuilds and validates a `PluginCatalog` from loaded plugin manifests after state changes.
@@ -11,7 +11,7 @@
 //!
 //! # Lifecycle
 //! 1. **Discovery**: Files are matched using a glob pattern in the configured plugin directory.
-//! 2. **Load**: A shared library is opened and `InstantiateV5` is invoked to create `Box<dyn IPlugin>`.
+//! 2. **Load**: A shared library is opened and `InstantiateV6` is invoked to create `Box<dyn IPlugin>`.
 //! 3. **Validation**: `on_load()` must succeed and plugin runtime name must match manifest name.
 //! 4. **Registration**: Plugin is inserted into internal maps (`id -> item`, `path -> id`), then catalog is rebuilt.
 //! 5. **Unload**: Plugin receives `on_unload()`, is removed from maps, and catalog is rebuilt.
@@ -23,7 +23,7 @@
 //!
 //! # Safety Notes
 //! - Dynamic library loading and symbol resolution are inherently `unsafe` and rely on ABI compatibility.
-//! - The constructor symbol is expected to have signature `unsafe extern "C" fn() -> Box<dyn IPlugin>`.
+//! - The constructor symbol is expected to have signature `unsafe extern "C" fn(PluginHostServices) -> Box<dyn IPlugin>`.
 //! - The loaded `Library` is retained alongside the plugin instance to ensure symbol/code validity for plugin lifetime.
 //!
 //! # Logging
@@ -31,7 +31,7 @@
 extern crate glob;
 use crate::{
     Interfaces::IPlugin::IPlugin,
-    Plugin::{ ApiContract::{ PluginCatalog, PluginManifest }, Factory::PluginManagerError },
+    Plugin::{ ApiContract::{ PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest }, Factory::PluginManagerError },
 };
 use function_name::named;
 use glob::{ glob, GlobError };
@@ -295,7 +295,7 @@ impl PluginManager {
 
     fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
         #[allow(improper_ctypes_definitions)]
-        type PluginCreate = unsafe extern "C" fn() -> Box<dyn IPlugin>;
+        type PluginCreate = unsafe extern "C" fn(PluginHostServices) -> Box<dyn IPlugin>;
 
         let library = (unsafe { Library::new(path) }).map_err(|source| {
             PluginManagerError::LibraryLoad {
@@ -307,14 +307,14 @@ impl PluginManager {
         let mut plugin = {
             let constructor: Symbol<PluginCreate> = (
                 unsafe {
-                    library.get(b"InstantiateV5")
+                    library.get(b"InstantiateV6")
                 }
             ).map_err(|source| PluginManagerError::ConstructorLoad {
                 path: path.to_path_buf(),
-                symbol: "InstantiateV5",
+                symbol: "InstantiateV6",
                 source,
             })?;
-            unsafe { constructor() }
+            unsafe { constructor(PluginHostServices::new(host_log)) }
         };
 
         if !plugin.on_load() {
@@ -401,6 +401,36 @@ impl PluginManager {
         );
     }
 }
+
+    unsafe extern "C" fn host_log(
+        level: PluginLogLevel,
+        message_ptr: *const u8,
+        message_len: usize,
+    ) {
+        let message = if message_len == 0 {
+            "".to_owned()
+        } else if message_ptr.is_null() {
+            "<plugin logger supplied a null message pointer>".to_owned()
+        } else {
+            let bytes = unsafe { std::slice::from_raw_parts(message_ptr, message_len) };
+            String::from_utf8_lossy(bytes).into_owned()
+        };
+
+        let level_filter = match level {
+            PluginLogLevel::Error => LevelFilter::Error,
+            PluginLogLevel::Warn => LevelFilter::Warn,
+            PluginLogLevel::Info => LevelFilter::Info,
+            PluginLogLevel::Debug => LevelFilter::Debug,
+            PluginLogLevel::Trace => LevelFilter::Trace,
+        };
+
+        Common::Logging::Logger::Log::Dump(
+            "{}",
+            Common::Logging::LogConstants::LOGGERDEF,
+            level_filter,
+            &[message.as_str()],
+        );
+    }
 
 struct LoadedPlugin {
     plugin: Box<dyn IPlugin>,

@@ -65,7 +65,7 @@ the shared contracts, module ownership, migration state, and extension rules.
 
 ## Lifecycle
 
-`CreatePlugin()` is side-effect-free; `on_load()` initializes runtime configuration. Endpoint work runs on request-scoped plugin instances, while session cleanup is handled by the loaded plugin instance through `on_session_closed()`. The contract version is `5` and the constructor symbol is `InstantiateV5`. Host and all plugins must be rebuilt together after any ABI-relevant contract change.
+`CreatePlugin()` is side-effect-free; `on_load()` initializes runtime configuration. Endpoint work runs on request-scoped plugin instances, while session cleanup is handled by the loaded plugin instance through `on_session_closed()`. The contract version is `6` and the constructor symbol is `InstantiateV6`. Host and all plugins must be rebuilt together after any ABI-relevant contract change.
 
 ## Build and tests
 

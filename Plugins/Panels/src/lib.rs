@@ -161,12 +161,7 @@ impl IPlugin for Panels {
 impl IDomain for Panels {
     #[named]
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("Panels::".to_string() + function_name!())]
-        );
+        log::debug!("{} invoked ...", "Panels::".to_string() + function_name!());
 
         if self.operation.is_some() {
             return self.operation.as_mut().unwrap().apply(user);
