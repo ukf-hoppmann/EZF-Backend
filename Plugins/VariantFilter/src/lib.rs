@@ -33,7 +33,6 @@ pub mod Domain;
 pub mod Application;
 
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::MainSetup::prepareStartup;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use UseCases::{
     Interfaces::{
@@ -98,7 +97,7 @@ impl IPlugin for VariantFilter {
     }
 
     fn on_load(&mut self) -> bool {
-        self.loaded = prepareStartup().is_ok();
+        self.loaded = true;
         self.loaded
     }
 

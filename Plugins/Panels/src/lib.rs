@@ -74,7 +74,7 @@
 use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::{ BuildOperationHandler, MainSetup::prepareStartup };
+use Infrastructure::BuildOperationHandler;
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -136,7 +136,7 @@ impl IPlugin for Panels {
     }
 
     fn on_load(&mut self) -> bool {
-        self.loaded = prepareStartup().is_ok();
+        self.loaded = true;
         self.loaded
     }
 

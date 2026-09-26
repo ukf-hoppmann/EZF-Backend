@@ -18,7 +18,7 @@ use DatabaseContracts::{
     QueryRequest,
     ResultColumn,
 };
-use Entities::Data::PatientCore::{PatientCore, Sex};
+use Entities::Data::PatientCore::{ PatientCore, Sex };
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;
@@ -68,17 +68,19 @@ fn build_execute_request(
         format!("PatientManager SQL asset '{PERSIST_PATIENT_SQL}' is missing")
     )?;
 
-    let patient_id = request.patient.id.as_deref().ok_or_else(||
-        "patient id is required".to_owned()
-    )?;
-    let patient_id = patient_id.parse::<Uuid>().map_err(|error|
-        format!("patient id is not a valid UUID: {error}")
-    )?;
+    let patient_id = request.patient.id
+        .as_deref()
+        .ok_or_else(|| "patient id is required".to_owned())?;
+    let patient_id = patient_id
+        .parse::<Uuid>()
+        .map_err(|error| format!("patient id is not a valid UUID: {error}"))?;
 
     let date_of_birth = parse_date_of_birth(&request.patient.date_of_birth, request.is_new)?;
     let identifiers_json = match request.patient.identifiers.as_ref() {
-        Some(identifiers) if !identifiers.is_empty() => serde_json::to_string(identifiers)
-            .map_err(|error| format!("Failed to serialize patient identifiers: {error}"))?,
+        Some(identifiers) if !identifiers.is_empty() =>
+            serde_json
+                ::to_string(identifiers)
+                .map_err(|error| format!("Failed to serialize patient identifiers: {error}"))?,
         _ => "[]".to_owned(),
     };
 
@@ -95,19 +97,25 @@ fn build_execute_request(
             DatabaseParameter::new(DatabaseValue::Uuid(patient_id)),
             DatabaseParameter::new(DatabaseValue::Text(request.patient.first_name.clone())),
             DatabaseParameter::new(DatabaseValue::Text(request.patient.last_name.clone())),
-            DatabaseParameter::new(DatabaseValue::Text(request.patient.primary_hospital_id.clone())),
+            DatabaseParameter::new(
+                DatabaseValue::Text(request.patient.primary_hospital_id.clone())
+            ),
             date_parameter,
             DatabaseParameter::new(DatabaseValue::Text(sex_value(&request.patient.sex).to_owned())),
-            DatabaseParameter::new(DatabaseValue::Text(identifiers_json)),
+            DatabaseParameter::new(DatabaseValue::Text(identifiers_json))
         ],
     })
 }
 
 fn execute_database(request: ExecuteRequest, operation: &str) -> Result<(), String> {
-    let plugin_dir = Common::Helper::Functions::getPluginRootDir();
-    if !crate::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?
+    let plugin_dir = crate
+        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+        .to_string_lossy()
+        .to_string();
+    if
+        !crate::Plugin::Factory
+            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
+            .map_err(|error| error.to_string())?
     {
         return Err(format!("MolgenDB plugin is not loaded for {operation}"));
     }
@@ -121,9 +129,8 @@ fn execute_database(request: ExecuteRequest, operation: &str) -> Result<(), Stri
 
     match response {
         DatabaseResponse::Execute(_) => Ok(()),
-        DatabaseResponse::Query(_) => Err(format!(
-            "MolgenDB returned a query result for {operation}"
-        )),
+        DatabaseResponse::Query(_) =>
+            Err(format!("MolgenDB returned a query result for {operation}")),
     }
 }
 
@@ -136,10 +143,14 @@ fn build_verification_query(patient_id: Uuid) -> QueryRequest {
 }
 
 fn execute_verification_query(request: QueryRequest) -> Result<bool, String> {
-    let plugin_dir = Common::Helper::Functions::getPluginRootDir();
-    if !crate::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?
+    let plugin_dir = crate
+        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+        .to_string_lossy()
+        .to_string();
+    if
+        !crate::Plugin::Factory
+            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
+            .map_err(|error| error.to_string())?
     {
         return Err("MolgenDB plugin is not loaded for patient verification".to_owned());
     }
@@ -165,11 +176,11 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
         user_id: &str,
         request: &PersistPatientRequest
     ) -> Result<PatientCore, String> {
-        let patient_id = request.patient.id.as_deref().ok_or_else(||
-            "patient id is required".to_owned()
-        )?.parse::<Uuid>().map_err(|error|
-            format!("patient id is not a valid UUID: {error}")
-        )?;
+        let patient_id = request.patient.id
+            .as_deref()
+            .ok_or_else(|| "patient id is required".to_owned())?
+            .parse::<Uuid>()
+            .map_err(|error| format!("patient id is not a valid UUID: {error}"))?;
 
         execute_database(build_execute_request(user_id, request)?, "patient persistence")?;
 
@@ -194,10 +205,12 @@ mod tests {
             primary_hospital_id: "hospital-1".to_owned(),
             date_of_birth: serde_json::json!("1980-01-02"),
             sex: Sex::Female,
-            identifiers: Some(vec![Identifier {
-                identifierType: "patient-number".to_owned(),
-                value: Some("P-123".to_owned()),
-            }]),
+            identifiers: Some(
+                vec![Identifier {
+                    identifierType: "patient-number".to_owned(),
+                    value: Some("P-123".to_owned()),
+                }]
+            ),
         }
     }
 
@@ -208,16 +221,25 @@ mod tests {
             patient: patient(),
         };
 
-        let execute = build_execute_request("user-1", &request)
-            .expect("embedded patient persistence SQL must exist");
+        let execute = build_execute_request("user-1", &request).expect(
+            "embedded patient persistence SQL must exist"
+        );
 
         assert_eq!(execute.parameters.len(), 9);
-        assert!(matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1"));
+        assert!(
+            matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1")
+        );
         assert!(matches!(&execute.parameters[1].value, DatabaseValue::Bool(true)));
-        assert!(matches!(&execute.parameters[2].value, DatabaseValue::Uuid(value) if value.to_string() == "11111111-1111-1111-1111-111111111111"));
-        assert!(matches!(&execute.parameters[6].value, DatabaseValue::Date(value) if value.to_string() == "1980-01-02"));
+        assert!(
+            matches!(&execute.parameters[2].value, DatabaseValue::Uuid(value) if value.to_string() == "11111111-1111-1111-1111-111111111111")
+        );
+        assert!(
+            matches!(&execute.parameters[6].value, DatabaseValue::Date(value) if value.to_string() == "1980-01-02")
+        );
         assert!(matches!(&execute.parameters[7].value, DatabaseValue::Text(value) if value == "f"));
-        assert!(matches!(&execute.parameters[8].value, DatabaseValue::Text(value) if value.contains("patient-number") && value.contains("P-123")));
+        assert!(
+            matches!(&execute.parameters[8].value, DatabaseValue::Text(value) if value.contains("patient-number") && value.contains("P-123"))
+        );
         assert!(execute.statement.contains("BEGIN TRY"));
         assert!(execute.statement.contains("OPENJSON"));
         assert!(execute.statement.contains("patient_identifiers"));
@@ -230,10 +252,13 @@ mod tests {
         patient.identifiers = None;
         let request = PersistPatientRequest { is_new: false, patient };
 
-        let execute = build_execute_request("user-1", &request)
-            .expect("patient persistence SQL must be buildable without identifiers");
+        let execute = build_execute_request("user-1", &request).expect(
+            "patient persistence SQL must be buildable without identifiers"
+        );
 
-        assert!(matches!(&execute.parameters[8].value, DatabaseValue::Text(value) if value == "[]"));
+        assert!(
+            matches!(&execute.parameters[8].value, DatabaseValue::Text(value) if value == "[]")
+        );
     }
 
     #[test]
@@ -242,8 +267,9 @@ mod tests {
         patient.date_of_birth = Value::Null;
         let request = PersistPatientRequest { is_new: false, patient };
 
-        let execute = build_execute_request("user-1", &request)
-            .expect("existing patients may omit the birth date");
+        let execute = build_execute_request("user-1", &request).expect(
+            "existing patients may omit the birth date"
+        );
 
         assert!(matches!(execute.parameters[6].value, DatabaseValue::Null(DatabaseType::Date)));
     }
@@ -254,8 +280,9 @@ mod tests {
         patient.date_of_birth = Value::Null;
         let request = PersistPatientRequest { is_new: true, patient };
 
-        let error = build_execute_request("user-1", &request)
-            .expect_err("new patients require a birth date");
+        let error = build_execute_request("user-1", &request).expect_err(
+            "new patients require a birth date"
+        );
         assert!(error.contains("date_of_birth is required"));
     }
 
@@ -265,8 +292,9 @@ mod tests {
         patient.id = None;
         let request = PersistPatientRequest { is_new: false, patient };
 
-        let error = build_execute_request("user-1", &request)
-            .expect_err("patient id must be required");
+        let error = build_execute_request("user-1", &request).expect_err(
+            "patient id must be required"
+        );
         assert_eq!(error, "patient id is required");
     }
 

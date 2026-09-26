@@ -100,10 +100,6 @@ pub fn prepare_startup() -> Result<(), io::Error> {
     }
 }
 
-pub fn prepareStartup() -> Result<(), io::Error> {
-    prepare_startup()
-}
-
 fn find_config_core(repository: &ConfigRepository) -> Option<&ConfigCore> {
     repository.settingsMap.iter().find_map(|(kind, value)| {
         match kind {

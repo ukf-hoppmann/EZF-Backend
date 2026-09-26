@@ -46,7 +46,6 @@ use Common::{
 use Infrastructure::{
     BuildDatabaseRequestHandler,
     Datasource::KindOfDatabase,
-    MainSetup::prepareStartup,
     Responses::ErrorResponse::ErrorResponse,
 };
 use UseCases::{
@@ -186,16 +185,6 @@ impl IPlugin for Onkostar {
     fn on_load(&mut self) -> bool {
         if self.loaded {
             return true;
-        }
-
-        if prepareStartup().is_err() {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> plugin-local startup preparation failed",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"Onkostar::on_load"]
-            );
-            return false;
         }
 
         let mut result = true;

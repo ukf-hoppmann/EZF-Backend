@@ -163,6 +163,28 @@ pub fn persist_patient(
         .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 
+/// Persists a user through the new PatientManager application/source boundary.
+///
+/// The legacy `SINGLEUSER` protocol/repository chain remains available for compatibility and is
+/// deliberately not removed by this migration slice.
+pub fn persist_user(
+    authenticated_user: &str,
+    is_system_user: bool,
+    system_user: &str,
+    user: Entities::Data::UserCore::UserCore
+) -> anyhow::Result<()> {
+    let request = Application::persist_user::PersistUserRequest {
+        is_system_user,
+        system_user: system_user.to_owned(),
+        authenticated_user: authenticated_user.to_owned(),
+        user,
+    };
+    let source = Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default();
+
+    Application::persist_user::persist_user_with(&source, &request)
+        .map_err(|error| anyhow::anyhow!(error.to_string()))
+}
+
 impl PaatientManager {
     #[named]
     pub(crate) fn setup(

@@ -84,7 +84,7 @@
 /// The primary message is always printed. If a non-empty detailed message is
 /// present, it is printed on a separate line.
 use clap::Parser;
-use Infrastructure::MainSetup::{ prepareStartup, MainConfigFactory };
+use Infrastructure::MainSetup::{ MainConfigFactory, prepare_startup };
 use UserApi::ApiHelper::ApiStartUp;
 
 mod args;
@@ -121,7 +121,7 @@ async fn run(args: args::Args) -> i32 {
         }
     }
 
-    if let Err(error) = prepareStartup() {
+    if let Err(error) = prepare_startup() {
         eprintln!("Preparing failed: {error:?}");
         return EXIT_PREPARE_FAILED;
     }

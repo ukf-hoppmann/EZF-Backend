@@ -69,19 +69,14 @@
 /// - `Ok(response)` when persistence succeeds
 /// - `Err(ErrorData)` on protocol/database or response-conversion failure
 
-/// Persists user data through the patient manager protocol.
+/// Persists user data through the PatientManager application boundary.
 ///
-/// Builds a `SetUserToDatabase` protocol payload with:
-/// - system-user context (`isSystemUser`, `systemuser`, `username`)
-/// - base64-encoded user JSON
-/// - insert/update write operations
+/// The JSON payload is deserialized into `UserCore` here. The PatientManager then delegates
+/// persistence to its MolgenDB adapter through `DatabaseContracts`, while the legacy
+/// `SINGLEUSER` protocol path remains available unchanged.
 ///
-/// Validates repository payload as either `ResultData` (success) or `ErrorData`
-/// (failure), mapping errors into `Err(ErrorData)`.
-///
-/// Returns:
-/// - `Ok(Box<dyn IResponse>)` on success
-/// - `Err(ErrorData)` on execution, conversion, or database-reported failure
+/// Returns `Ok(())` when the user has been persisted successfully and `Err(ErrorData)`
+/// when deserialization or database persistence fails.
 
 /// Retrieves patient row count, optionally filtered by query suffix.
 ///
@@ -141,8 +136,6 @@ use Entities::Data::{
     PersistCore::PersistData,
     ProcessCore::Process,
 };
-use Infrastructure::Datasource::{ KindOfDatabase, WriteToDBType };
-use UseCases::Interfaces::IResponse::IResponse;
 use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 
 pub(crate) fn processPersistUser(
@@ -150,61 +143,20 @@ pub(crate) fn processPersistUser(
     userAsJson: &str,
     isSystemUser: bool,
     systemuser: &str
-) -> Result<Box<dyn IResponse>, ErrorData> {
-    let database = KindOfDatabase::MolgenDB.to_string();
-    let protocol = UseCases::GeneralFunctionFactory::CreateProtocol(
-        &UseCases::Protocol::GeneralFuncton::SetUserToDatabase.to_string(),
-        &format!(
-            "{}|{}",
-            database,
-            format!(
-                "{};{}:{}:{}",
-                format!("{}|{}|{}", isSystemUser, systemuser, username),
-                general_purpose::STANDARD.encode(userAsJson),
-                WriteToDBType::InsertUser.to_string(),
-                WriteToDBType::UpdateUser.to_string()
-            )
-        )
-    );
-
-    let callback =
-        Infrastructure::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
-
-    let responseResult = UseCases::apply_patient_manager(
-        username,
-        &database,
-        None,
-        &protocol,
-        callback
-    );
-
-    let response = (match responseResult {
-        Ok(response) => Ok(response),
-        Err(e) => {
-            let err = Err(Entities::Data::Error::ErrorData {
-                userMessage: format!("Database -> {}", e.to_string()),
-                detailedMessage: None,
-            });
-            err
+) -> Result<(), ErrorData> {
+    let user = serde_json::from_str::<Entities::Data::UserCore::UserCore>(userAsJson).map_err(|error|
+        ErrorData {
+            userMessage: "Failed to parse user data.".to_owned(),
+            detailedMessage: Some(error.to_string()),
         }
-    })?;
+    )?;
 
-    if response.hasRepository() {
-        if let Ok(json) = response.getRepository().to_json(true) {
-            let conversion = serde_json::from_str::<Entities::Data::Result::ResultData>(&json);
-            if conversion.is_err() {
-                let conversion = serde_json::from_str::<Entities::Data::Error::ErrorData>(&json);
-                if conversion.is_ok() {
-                    return Err(Entities::Data::Error::ErrorData {
-                        userMessage: format!("Database -> {}", conversion.unwrap().userMessage),
-                        detailedMessage: None,
-                    });
-                }
-            }
+    UseCases::PatientManager::persist_user(username, isSystemUser, systemuser, user).map_err(|error|
+        ErrorData {
+            userMessage: "Failed to persist user.".to_owned(),
+            detailedMessage: Some(error.to_string()),
         }
-    }
-
-    Ok(response)
+    )
 }
 
 pub(crate) fn processGetPatientCount(
@@ -409,7 +361,7 @@ pub fn processSystemtUser(
     username: &str,
     userAsJson: &str,
     systemuser: &str
-) -> Result<Box<dyn IResponse>, ErrorData> {
+) -> Result<(), ErrorData> {
     let isSystemUser = true;
     processPersistUser(username, userAsJson, isSystemUser, systemuser)
 }

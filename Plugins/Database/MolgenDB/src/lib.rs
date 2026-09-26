@@ -70,7 +70,6 @@ use Entities::{
 use Infrastructure::{
     BuildDatabaseRequestHandler,
     Datasource::KindOfDatabase,
-    MainSetup::prepareStartup,
     Responses::ErrorResponse::ErrorResponse,
 };
 use UseCases::{
@@ -421,7 +420,6 @@ impl MolgenDb {
 }
 
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    let _ = prepareStartup();
     Box::new(MolgenDb::new())
 }
 

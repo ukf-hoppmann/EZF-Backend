@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 
 #[repr(C)]
-#[derive(Default, Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct UserCore {
     pub id: String,
     pub user_id: String,

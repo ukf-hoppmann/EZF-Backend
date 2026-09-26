@@ -189,7 +189,10 @@ fn build_user_ids_query() -> QueryRequest {
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    let plugin_dir = Common::Helper::Functions::getPluginRootDir();
+    let plugin_dir = crate
+        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+        .to_string_lossy()
+        .to_string();
     if
         !crate::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
@@ -217,7 +220,10 @@ pub(crate) fn execute_database_query(
     request: DatabaseRequest,
     operation: &str
 ) -> Result<ResultSet, String> {
-    let plugin_dir = Common::Helper::Functions::getPluginRootDir();
+    let plugin_dir = crate
+        ::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
+        .to_string_lossy()
+        .to_string();
     if
         !crate::Plugin::Factory
             ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)

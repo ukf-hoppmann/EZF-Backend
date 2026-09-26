@@ -44,7 +44,7 @@ use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
 use Functions::FunctionFactory;
-use Infrastructure::{ BuildOperationHandler, MainSetup::prepareStartup };
+use Infrastructure::BuildOperationHandler;
 use UseCases::{
     Interfaces::{
         IDomain::IDomain,
@@ -199,7 +199,6 @@ impl ProcessTracker {
 }
 
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    let _ = prepareStartup();
     Box::new(ProcessTracker::new())
 }
 
