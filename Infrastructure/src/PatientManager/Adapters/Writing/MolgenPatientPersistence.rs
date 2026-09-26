@@ -9,6 +9,7 @@ use UseCases::PatientManager::Application::persist_patient::{
 };
 use Common::Database::read_sql_asset;
 use DatabaseContracts::{
+    DatabaseExecutionContext,
     DatabaseParameter,
     DatabaseRequest,
     DatabaseResponse,
@@ -104,6 +105,7 @@ fn build_execute_request(
             DatabaseParameter::new(DatabaseValue::Text(sex_value(&request.patient.sex).to_owned())),
             DatabaseParameter::new(DatabaseValue::Text(identifiers_json))
         ],
+        context: DatabaseExecutionContext::for_actor(user_id),
     })
 }
 
@@ -224,6 +226,7 @@ mod tests {
         );
 
         assert_eq!(execute.parameters.len(), 9);
+        assert_eq!(execute.context.actor.as_deref(), Some("user-1"));
         assert!(
             matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1")
         );

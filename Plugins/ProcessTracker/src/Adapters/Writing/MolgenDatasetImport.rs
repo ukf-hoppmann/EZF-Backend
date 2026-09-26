@@ -52,6 +52,7 @@ fn build_execute_request(
             DatabaseParameter::new(DatabaseValue::Text(username.to_owned())),
             DatabaseParameter::new(DatabaseValue::Text(request.data.clone()))
         ],
+        ..Default::default()
     })
 }
 

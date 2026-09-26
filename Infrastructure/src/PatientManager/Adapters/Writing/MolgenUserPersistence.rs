@@ -9,6 +9,7 @@ use UseCases::PatientManager::Application::persist_user::{
 };
 use Common::Database::read_sql_asset;
 use DatabaseContracts::{
+    DatabaseExecutionContext,
     DatabaseParameter,
     DatabaseRequest,
     DatabaseResponse,
@@ -58,6 +59,7 @@ fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest,
             DatabaseParameter::new(DatabaseValue::Text(request.user.last_name.clone())),
             DatabaseParameter::new(DatabaseValue::Text(api_key))
         ],
+        context: DatabaseExecutionContext::for_actor(&request.authenticated_user),
     })
 }
 
@@ -121,6 +123,7 @@ mod tests {
         );
 
         assert_eq!(execute.parameters.len(), 7);
+        assert_eq!(execute.context.actor.as_deref(), Some("jane,subject-123"));
         assert!(
             matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "system_generator")
         );

@@ -182,16 +182,47 @@ impl IDomain for MolgenDb {
     }
 }
 
+fn cache_actor_for_request(request: &DatabaseRequest) -> Option<String> {
+    match request {
+        DatabaseRequest::Execute(request) => request.context.actor.clone(),
+        DatabaseRequest::Query(_) => None,
+    }
+}
+
+#[cfg(feature = "support_cache")]
+fn invalidate_dataset_caches(actor: &str) {
+    Filtering::CachedFilterManager::cache_factory::notify_dataset_changed(
+        &CACHE_INSTANCE_1,
+        actor,
+        true
+    );
+    Filtering::CachedFilterManager::raw_cache_factory::notify_dataset_changed(
+        &CACHE_INSTANCE_2,
+        actor,
+        true
+    );
+}
+
 impl IPlugin for MolgenDb {
     fn execute_database(
         &mut self,
         request: DatabaseRequest
     ) -> Result<DatabaseResponse, DatabaseError> {
+        #[cfg(feature = "support_cache")]
+        let cache_actor = cache_actor_for_request(&request);
+
         let runtime = runtime().map_err(|error| {
             DatabaseError::new(DatabaseContracts::DatabaseErrorKind::Connection, error.to_string())
         })?;
 
-        GenericDatabase::execute(&self.config, request, runtime)
+        let response = GenericDatabase::execute(&self.config, request, runtime)?;
+
+        #[cfg(feature = "support_cache")]
+        if let Some(actor) = cache_actor.as_deref() {
+            invalidate_dataset_caches(actor);
+        }
+
+        Ok(response)
     }
 
     fn to_box(&self) -> Box<dyn IPlugin> {
@@ -397,6 +428,28 @@ impl MolgenDb {
                 Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod database_execution_context_tests {
+    use super::*;
+
+    #[test]
+    fn cache_actor_is_only_taken_from_execute_context() {
+        let execute = DatabaseRequest::Execute(DatabaseContracts::ExecuteRequest {
+            statement: "UPDATE patients SET last_name = @p1".to_owned(),
+            parameters: Vec::new(),
+            context: DatabaseContracts::DatabaseExecutionContext::for_actor("user-1"),
+        });
+        let query = DatabaseRequest::Query(DatabaseContracts::QueryRequest {
+            statement: "SELECT id FROM patients".to_owned(),
+            parameters: Vec::new(),
+            columns: Vec::new(),
+        });
+
+        assert_eq!(cache_actor_for_request(&execute).as_deref(), Some("user-1"));
+        assert_eq!(cache_actor_for_request(&query), None);
     }
 }
 
