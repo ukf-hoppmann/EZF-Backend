@@ -73,8 +73,6 @@ pub(crate) mod SqlAssets {
     // Select ----------------------------
     const QUERY_USERBYID: &str = "userbyid.sql";
     const QUERY_USERBYNAME: &str = "userbyname.sql";
-    const QUERY_PATIENTROWCOUNTRESULTDATA: &str = "patientRowCountResultData.sql";
-    const QUERY_PATIENTROWRESULTDATA: &str = "patientRowResultData.sql";
 
     const QUERY_PATIENTRESULTDATA: &str = "patientResultData.sql";
     const QUERY_PATIENTIDENTIFIERRESULTDATA: &str = "patientIdentifierResultData.sql";
@@ -165,12 +163,6 @@ pub(crate) mod SqlAssets {
             QueryType::Unknown => None,
             QueryType::QueryUserById => { read_sql_asset::<QueryAssets>(QUERY_USERBYID) }
             QueryType::QueryUserByName => { read_sql_asset::<QueryAssets>(QUERY_USERBYNAME) }
-            QueryType::QueryPatientRowResultData => {
-                read_sql_asset::<QueryAssets>(QUERY_PATIENTROWRESULTDATA)
-            }
-            QueryType::QueryPatientRowCountResultData => {
-                read_sql_asset::<QueryAssets>(QUERY_PATIENTROWCOUNTRESULTDATA)
-            }
             QueryType::QueryPatientResultData => {
                 read_sql_asset::<QueryAssets>(QUERY_PATIENTRESULTDATA)
             }

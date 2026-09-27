@@ -72,16 +72,15 @@
 /// Persists user data through the PatientManager application boundary.
 ///
 /// The JSON payload is deserialized into `UserCore` here. The PatientManager then delegates
-/// persistence to its MolgenDB adapter through `DatabaseContracts`, while the legacy
-/// `SINGLEUSER` protocol path remains available unchanged.
+/// persistence to its MolgenDB adapter through `DatabaseContracts`. The former `SINGLEUSER`
+/// MolgenDB transformation path is no longer used.
 ///
 /// Returns `Ok(())` when the user has been persisted successfully and `Err(ErrorData)`
 /// when deserialization or database persistence fails.
 
 /// Retrieves patient row count, optionally filtered by query suffix.
 ///
-/// The function issues a `GetTableRowCountFromDatabase` request with
-/// `QueryPatientRowCountResultData`.
+/// The function delegates to the PatientManager application boundary and its MolgenDB adapter.
 ///
 /// Parameters:
 /// - `userIdent`: caller/user identity
@@ -117,11 +116,8 @@
 
 /// Persists a patient record and related identifiers.
 ///
-/// Builds a `SetPatientToDatabase` protocol payload containing:
-/// - caller username
-/// - create/update mode (`isNew`)
-/// - base64-encoded patient JSON
-/// - patient and identifier insert/update write operations
+/// Delegates patient persistence to the PatientManager application boundary, whose MolgenDB
+/// adapter executes the persistence SQL through `DatabaseContracts`.
 ///
 /// Returns:
 /// - `Ok(PersistData)` when persistence and deserialization succeed

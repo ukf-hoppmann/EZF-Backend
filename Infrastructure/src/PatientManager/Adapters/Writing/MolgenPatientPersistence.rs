@@ -1,7 +1,7 @@
 //! MolgenDB adapter for the PatientManager patient-persistence source port.
 //!
-//! This is a parallel migration path. The legacy `SINGLEPATIENT` implementation in MolgenDB is
-//! deliberately left intact and continues to support the protocol/repository flow.
+//! This is the active PatientManager persistence adapter. The former `SINGLEPATIENT`
+//! MolgenDB transformation has been removed.
 
 use UseCases::PatientManager::Application::persist_patient::{
     PatientPersistenceSource,

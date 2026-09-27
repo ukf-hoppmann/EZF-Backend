@@ -100,8 +100,7 @@ fn extract_start_row(filter_query: Option<&FilterRoot>, function: &str) -> Optio
     match function_code {
         Ok(code) =>
             match code {
-                | CounterFunctions::GetViewProcessValuesByProcessIdRowCount
-                | CounterFunctions::GetPatientRowCount => Some(DEFAULT_CACHE_ROW),
+                CounterFunctions::GetViewProcessValuesByProcessIdRowCount => Some(DEFAULT_CACHE_ROW),
             }
         Err(_) =>
             filter_query

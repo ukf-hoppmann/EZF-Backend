@@ -243,21 +243,6 @@ impl LoadResponse {
         request: &LoadDatabaseRequest
     ) -> Option<Box<dyn IDataRepository>> {
         match request.userFunction {
-            KindOfUserFunction::PATIENTLIST =>
-                Common::run_reading_repo_transaction!(
-                    function_name!(),
-                    connector,
-                    request,
-                    CoreDataRepository,
-                    "Error while loading patient list",
-                    |repository, transaction|
-                        crate::Transformation::Query::Patientlist::CreatePatientlist(
-                            &request.queries,
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-
             KindOfUserFunction::PROCESSLISTTEMPLATES =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),
@@ -367,21 +352,6 @@ impl LoadResponse {
         request: &LoadDatabaseRequest
     ) -> Option<Box<dyn IDataRepository>> {
         match request.userFunction {
-            KindOfUserFunction::PATIENTLIST =>
-                Common::run_reading_repo_transaction!(
-                    function_name!(),
-                    connector,
-                    request,
-                    CoreDataRepository,
-                    "Error while loading patient list",
-                    |repository, transaction|
-                        crate::Transformation::Query::Patientlist::CreatePatientlist(
-                            &request.queries,
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-
             KindOfUserFunction::PROCESSLISTTEMPLATES =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),
@@ -501,21 +471,6 @@ impl LoadResponse {
                     |repository, transaction| export_dataset(request, &mut repository, &transaction)
                 ),
 
-            KindOfUserFunction::TABLEROWCOUNT =>
-                Common::run_reading_repo_transaction!(
-                    function_name!(),
-                    connector,
-                    request,
-                    ResultDataRepository,
-                    "Error while loading patient list",
-                    |repository, transaction|
-                        crate::Transformation::Query::PatientRowCount::GetPatientRowCount(
-                            &request.queries,
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-
             KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT =>
                 Common::run_reading_repo_transaction!(
                     function_name!(),
@@ -555,21 +510,6 @@ impl LoadResponse {
                     ResultDataRepository,
                     "Error while exporting dataset",
                     |repository, transaction| export_dataset(request, &mut repository, &transaction)
-                ),
-
-            KindOfUserFunction::TABLEROWCOUNT =>
-                Common::run_reading_repo_transaction!(
-                    function_name!(),
-                    connector,
-                    request,
-                    ResultDataRepository,
-                    "Error while loading patient list",
-                    |repository, transaction|
-                        crate::Transformation::Query::PatientRowCount::GetPatientRowCount(
-                            &request.queries,
-                            &mut repository,
-                            &transaction
-                        )
                 ),
 
             KindOfUserFunction::VIEWBYPROCESSIDROWCOUNT =>

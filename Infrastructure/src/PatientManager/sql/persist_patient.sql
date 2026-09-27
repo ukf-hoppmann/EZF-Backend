@@ -1,5 +1,5 @@
 /*
- * Parallel PatientManager implementation of the legacy SINGLEPATIENT database operation.
+ * PatientManager patient persistence SQL used by the Infrastructure adapter.
  *
  * Parameter contract:
  *   @p1 username

@@ -1,5 +1,5 @@
 /*
- * Parallel PatientManager implementation of the legacy SINGLEUSER database operation.
+ * PatientManager user persistence SQL used by the new Infrastructure adapter.
  *
  * Parameter contract:
  *   @p1 system user name
@@ -10,8 +10,7 @@
  *   @p6 last name
  *   @p7 generated API key
  *
- * The legacy UserUpdater executes the insert-user script for both regular and system users.
- * That script updates an existing matching record first and inserts it when no row was affected.
+ * This statement preserves the previous insert-or-update semantics for regular and system users.
  */
 
 SET NOCOUNT ON;

@@ -35,12 +35,10 @@
 /// For `PersistDataRepository`:
 /// - `FORMBYPATIENTID` - Insert or update form data
 /// - `RECURSIVEFORMBYPATIENTID` - Insert or update recursive form data
-/// - `SINGLEPATIENT` - Insert or update patient data
 ///
 /// For `ResultDataRepository`:
 /// - `DATASETIMPORTER` - Import patient and process datasets
 /// - `PROCSSTEMPLATEIMPORTER` - Load and persist process templates
-/// - `SINGLEUSER` - Insert or update user data
 use crate::logErrorMessage;
 #[cfg(feature = "support_cache")]
 use crate::{
@@ -263,24 +261,6 @@ impl SaveResponse {
                         )
                 ),
 
-            KindOfUserFunction::SINGLEPATIENT =>
-                Common::run_persist_repo_transaction!(
-                    cache1 = none,
-                    cache2 = none,
-                    function_name!(),
-                    connector,
-                    request,
-                    username,
-                    "Error while persisting patient data.",
-                    |repository, transaction|
-                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
-                            username,
-                            &queries.to_vec(),
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-
             _ =>
                 Some(
                     make_simple_error_repo(
@@ -330,24 +310,6 @@ impl SaveResponse {
                     "Error while persisting recursive form data.",
                     |repository, transaction|
                         crate::Transformation::Write::RecursiveFormUpdater::InsertOrUpdateRecursiveForm(
-                            username,
-                            &queries.to_vec(),
-                            &mut repository,
-                            &transaction
-                        )
-                ),
-
-            KindOfUserFunction::SINGLEPATIENT =>
-                Common::run_persist_repo_transaction!(
-                    cache1 = instance1,
-                    cache2 = instance2,
-                    function_name!(),
-                    connector,
-                    request,
-                    username,
-                    "Error while persisting patient data.",
-                    |repository, transaction|
-                        crate::Transformation::Write::PatientUpdater::InsertOrUpdatePatient(
                             username,
                             &queries.to_vec(),
                             &mut repository,
@@ -409,24 +371,6 @@ impl SaveResponse {
                         )
                 ),
 
-            KindOfUserFunction::SINGLEUSER =>
-                Common::run_result_repo_transaction!(
-                    cache1 = none,
-                    cache2 = none,
-                    function_name!(),
-                    connector,
-                    request,
-                    username,
-                    "{} rows affected.",
-                    "Error while persisting user",
-                    |transaction|
-                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
-                            username,
-                            &queries.to_vec(),
-                            &transaction
-                        )
-                ),
-
             _ =>
                 Some(
                     make_simple_error_repo("User function not implemented for ResultDataRepository")
@@ -475,24 +419,6 @@ impl SaveResponse {
                     "Error while persisting process templates",
                     |transaction|
                         crate::Transformation::Write::DBImport::ProcessTemplate::LoadProcessTemplates(
-                            username,
-                            &queries.to_vec(),
-                            &transaction
-                        )
-                ),
-
-            KindOfUserFunction::SINGLEUSER =>
-                Common::run_result_repo_transaction!(
-                    cache1 = instance1,
-                    cache2 = instance2,
-                    function_name!(),
-                    connector,
-                    request,
-                    username,
-                    "{} rows affected.",
-                    "Error while persisting user",
-                    |transaction|
-                        crate::Transformation::Write::UserUpdater::InsertOrUpdateUser(
                             username,
                             &queries.to_vec(),
                             &transaction

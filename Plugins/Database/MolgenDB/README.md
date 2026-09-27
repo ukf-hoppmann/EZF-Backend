@@ -101,8 +101,8 @@ The active `LoadResponse` dispatch supports these user functions:
 
 | Repository     | User functions                                                                                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
+| `COREDATAREPO` | `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
+| `RESULTREPO`   | `DATASETEXPORTER`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
 
 Both cache modes implement the same public dispatch; the cache-enabled path additionally stores selected patient-count and complex-patient-row filter results.
 `VIEWBYPROCESSIDROWCOUNT` remains here only as a compatibility route; the ProcessTracker REST
@@ -116,12 +116,12 @@ ProcessTracker `/exportDataset` endpoint.
 
 | Repository    | User functions                                                 |
 | ------------- | -------------------------------------------------------------- |
-| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID`, `SINGLEPATIENT` |
-| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER`      |
+| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID` |
+| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`      |
 
 `PERSISTALLPATIENTSFORANALYSIS` currently returns an error repository because the analysis-database feature is not active in this codebase.
 
-Write operations run through repository transaction macros and invoke transformation modules for insert/update behavior.
+Remaining compatibility write operations run through repository transaction macros. PatientManager user/patient persistence is handled by the application/infrastructure path.
 
 ## Generic database capability
 

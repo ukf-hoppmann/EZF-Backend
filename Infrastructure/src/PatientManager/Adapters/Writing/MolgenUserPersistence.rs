@@ -1,7 +1,7 @@
 //! MolgenDB adapter for the PatientManager user-persistence source port.
 //!
-//! This is a parallel migration path. The legacy `SINGLEUSER` implementation in MolgenDB is
-//! deliberately left intact and continues to support the protocol/repository flow.
+//! This is the active PatientManager user-persistence adapter. The former `SINGLEUSER`
+//! MolgenDB transformation has been removed.
 
 use UseCases::PatientManager::Application::persist_user::{
     PersistUserRequest,

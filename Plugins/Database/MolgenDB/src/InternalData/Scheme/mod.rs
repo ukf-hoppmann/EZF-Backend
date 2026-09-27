@@ -40,7 +40,6 @@
 //! These structs are intended to be used as models for database query results, enabling type-safe
 //! extraction of data from ODBC cursors and integration with the `welds` ORM for Rust.
 pub(crate) mod ProcessViewModels;
-pub(crate) mod PatientViewModel;
 
 use chrono::NaiveDateTime;
 use odbc::safe::AutocommitMode;

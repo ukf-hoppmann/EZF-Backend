@@ -10,8 +10,6 @@
 /// - `Entities`: Entity-related queries
 /// - `FormFieldsByFormId`: Form fields lookup by form ID
 /// - `FormListByProcessId`: Form list retrieval by process ID
-/// - `Patientlist`: Patient list operations
-/// - `PatientRowCount`: Row count for patient queries
 /// - `ProcessListByPatientId`: Process list by patient
 /// - `ProcessListTemplate`: Process template operations
 /// - `RecursiveFormFieldsByFormId`: Recursive form field resolution
@@ -43,8 +41,6 @@ pub(crate) mod DBExport;
 pub(crate) mod Entities;
 pub(crate) mod FormFieldsByFormId;
 pub(crate) mod FormListByProcessId;
-pub(crate) mod Patientlist;
-pub(crate) mod PatientRowCount;
 pub(crate) mod ProcessListByPatientId;
 pub(crate) mod ProcessListTemplate;
 pub(crate) mod RecursiveFormFieldsByFormId;
@@ -73,12 +69,10 @@ use crate::{
 #[derive(Debug, Copy, Clone, Hash, Eq, PartialEq)]
 pub enum CounterFunctions {
     GetViewProcessValuesByProcessIdRowCount = 0x1,
-    GetPatientRowCount = 0x2,
 }
 
 crate::impl_enum_display_from_str!(CounterFunctions {
     GetViewProcessValuesByProcessIdRowCount,
-    GetPatientRowCount,
 });
 
 // #[derive(Debug, Copy, Clone, Hash, Eq, PartialEq)]

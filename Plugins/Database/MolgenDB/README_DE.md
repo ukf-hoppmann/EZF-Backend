@@ -102,8 +102,8 @@ Der aktive `LoadResponse`-Dispatch unterstützt:
 
 | Repository     | User-Funktionen                                                                                                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
+| `COREDATAREPO` | `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
+| `RESULTREPO`   | `DATASETEXPORTER`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
 
 Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfad speichert zusätzlich ausgewählte Patient-Count- und Complex-Patient-Row-Filterergebnisse.
 `VIEWBYPROCESSIDROWCOUNT` bleibt hier nur als Kompatibilitätspfad bestehen; der
@@ -118,12 +118,12 @@ ProcessTracker-Endpunkt `/exportDataset` auf.
 
 | Repository    | User-Funktionen                                                |
 | ------------- | -------------------------------------------------------------- |
-| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID`, `SINGLEPATIENT` |
-| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER`      |
+| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID` |
+| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`      |
 
 `PERSISTALLPATIENTSFORANALYSIS` liefert aktuell ein Error-Repository, weil das Analyse-Datenbank-Feature in diesem Projektstand nicht aktiv ist.
 
-Schreiboperationen laufen über Repository-Transaktionsmakros und rufen Transformationsmodule für Insert-/Update-Verhalten auf.
+Verbliebene Kompatibilitäts-Schreiboperationen laufen über Repository-Transaktionsmakros. Die PatientManager-Patienten-/Benutzerpersistenz erfolgt über den Application-/Infrastructure-Pfad.
 
 ## Generische Datenbank-Capability
 

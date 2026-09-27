@@ -4,12 +4,8 @@
 //! - `DBLoader`: Contains logic for loading data into the database.
 //! - `Entities`: Defines database entity structures and related operations.
 //! - `FormUpdater`: Handles updates to form-related data in the database.
-//! - `PatientUpdater`: Manages updates to patient information in the database.
-//! - `UserUpdater`: Responsible for updating user data in the database.
 
 pub(crate) mod DBImport;
 pub(crate) mod Entities;
 pub(crate) mod FormUpdater;
-pub(crate) mod PatientUpdater;
 pub(crate) mod RecursiveFormUpdater;
-pub(crate) mod UserUpdater;

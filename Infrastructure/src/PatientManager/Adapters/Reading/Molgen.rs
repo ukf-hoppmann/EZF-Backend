@@ -290,7 +290,7 @@ pub(crate) fn parse_filter_root(
     filter_uri: &str
 ) -> Result<Common::Database::Filter::FilterQuery::FilterRoot, String> {
     let Some(encoded) = get_url_query_value_by_key(filter_uri, FILTER_QUERY_KEY) else {
-        // Legacy Patientlist treats the filter URI as optional. With no filter, SQL should
+        // The PatientManager API treats the filter URI as optional. With no filter, SQL should
         // simply receive an empty filter set and continue with its default ordering.
         return Ok(Default::default());
     };

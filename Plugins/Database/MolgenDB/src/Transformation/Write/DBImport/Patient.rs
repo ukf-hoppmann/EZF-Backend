@@ -31,18 +31,16 @@
 /// - Handles the creator (user) information:
 ///   - If a creator is provided and does not exist in the database, inserts the new user.
 ///   - Updates the `userId` accordingly.
-/// - Calls `SavePatient` to persist the patient data.
+/// - Persists the imported patient and its identifiers.
 /// - Returns the patient ID on success.
 use crate::InternalData::users::DBUser;
-use crate::{
-    InternalData::Scheme::PatientResultData,
-    Transformation::Write::PatientUpdater::SavePatient,
-};
+use crate::InternalData::Scheme::{ PatientIdentifierListResultData, PatientResultData };
 use crate::DataAccess::SqlAssets::{ get_query_expression, get_write_expression };
 use serde::{ Deserialize, Serialize };
+use std::collections::BTreeSet;
 use welds::{ Client, WeldsError };
 use Common::Database::MsSqlWorker::{ executeAsync, fetchDataAsync };
-use Entities::Data::PatientCore::PatientCore;
+use Entities::Data::PatientCore::{ PatientCore, Sex };
 use Infrastructure::Datasource::{ QueryType, WriteToDBType };
 use crate::Transformation::Write::DBImport::Creator;
 
@@ -120,7 +118,7 @@ pub(crate) async fn ImportPatient(
             None => userId.to_string(),
         };
 
-        SavePatient(
+        save_imported_patient(
             isNew,
             patient,
             &foundUserId,
@@ -138,4 +136,124 @@ pub(crate) async fn ImportPatient(
     }
 
     Err(WeldsError::InsertFailed("- Fatal error".to_string()))
+}
+
+async fn save_imported_patient(
+    is_new: bool,
+    patient: &mut PatientCore,
+    user_id: &str,
+    insert_patient_expression: &str,
+    update_patient_expression: &str,
+    insert_patient_identifier_expression: &str,
+    update_patient_identifier_expression: &str,
+    affected_rows: &mut u64,
+    transaction: &dyn Client
+) -> anyhow::Result<u64, WeldsError> {
+    let sex = match patient.sex {
+        Sex::Male => "m".to_string(),
+        Sex::Female => "f".to_string(),
+        Sex::Unknown => "u".to_string(),
+    };
+
+    let user_id = user_id.to_string();
+
+    let mut date = None;
+    if let Some(date_str) = patient.date_of_birth.as_str() {
+        date = match chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+            Ok(date) => Some(date),
+            Err(_) => None,
+        };
+        if date.is_none() {
+            date = match chrono::NaiveDateTime::parse_from_str(date_str, "%Y-%m-%dT%H:%M:%S%.fZ") {
+                Ok(date) => Some(date.date()),
+                Err(_) => {
+                    return Err(WeldsError::InsertFailed("- Invalid date".to_string()));
+                }
+            };
+        }
+    }
+
+    if is_new {
+        let result = executeAsync(
+            insert_patient_expression,
+            &[
+                patient.id.as_ref().unwrap(),
+                &patient.first_name,
+                &patient.last_name,
+                &patient.primary_hospital_id,
+                date.as_ref().unwrap(),
+                &sex,
+                &user_id,
+            ],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
+    } else {
+        let result = executeAsync(
+            update_patient_expression,
+            &[
+                patient.id.as_ref().unwrap(),
+                &patient.first_name,
+                &patient.last_name,
+                &patient.primary_hospital_id,
+                &date,
+                &sex,
+            ],
+            transaction
+        ).await?;
+        *affected_rows += result.rows_affected();
+    }
+
+    let patient_ids: BTreeSet<String> = [patient.clone()]
+        .iter()
+        .map(|patient| patient.id.as_ref().unwrap().clone())
+        .collect();
+
+    let sql_identifier_query = get_query_expression(
+        QueryType::QueryPatientIdentifierListResultData
+    )?;
+    let joined_ids = patient_ids
+        .iter()
+        .map(|id| format!("'{}'", id))
+        .collect::<Vec<_>>()
+        .join(",");
+    let query = sql_identifier_query.replacen("{}", &joined_ids, 1);
+    let patient_identifiers = fetchDataAsync::<PatientIdentifierListResultData>(
+        &query,
+        &[],
+        transaction
+    ).await?;
+
+    if let Some(identifiers) = patient.identifiers.as_ref()
+        && !identifiers.is_empty()
+    {
+        for identifier in identifiers {
+            let found = patient_identifiers.iter().any(|existing| {
+                existing.identifier_type
+                    .as_ref()
+                    .is_some_and(|identifier_type| identifier_type == &identifier.identifierType)
+            });
+            let result = if found {
+                executeAsync(
+                    update_patient_identifier_expression,
+                    &[patient.id.as_ref().unwrap(), &identifier.identifierType, &identifier.value],
+                    transaction
+                ).await?
+            } else {
+                executeAsync(
+                    insert_patient_identifier_expression,
+                    &[
+                        patient.id.as_ref().unwrap(),
+                        &identifier.identifierType,
+                        &identifier.value,
+                        &user_id,
+                    ],
+                    transaction
+                ).await?
+            };
+            *affected_rows += result.rows_affected();
+        }
+    }
+
+    Ok(*affected_rows)
 }
