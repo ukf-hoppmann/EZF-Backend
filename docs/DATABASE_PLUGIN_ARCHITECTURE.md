@@ -144,17 +144,15 @@ routes SNV loading through `KindOfUserFunction`.
 | ProcessTracker process-view read | active neutral adapter |
 | ProcessTracker dataset export | active neutral adapter |
 | Remaining ProcessTracker conversion | pending; legacy path remains active |
-| Physical deletion of every dormant SNV legacy source file | pending |
+| Physical deletion of every dormant SNV legacy source file | complete |
 
 The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
 `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, or
 `VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID`, or `DATASETEXPORTER`; all nine legacy dispatches remain temporarily compiled for
-function-based compatibility calls. The repository also contains dormant
-files from the previous VariantFilter implementation, including
-`VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,
-`VariantFilter/src/Operations/`, MolgenDB's `Genetics/` transformation directory, its genetic row
-model, and its old SNV SQL asset. They are not part of the active module graph and must not be used
-as templates for new code.
+function-based compatibility calls. The previous VariantFilter Protocol implementation has been physically removed. Its endpoint-local
+application service and Molgen adapter are the only SNV implementation in the VariantFilter module.
+The old MolgenDB genetic transformation remains a separate legacy artifact until the corresponding
+database-side cleanup is scheduled.
 
 ## Rules for new database-backed use cases
 

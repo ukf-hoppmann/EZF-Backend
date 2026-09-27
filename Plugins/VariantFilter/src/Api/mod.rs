@@ -22,10 +22,6 @@
 /// - `filter_snv_data()` - Filters cached SNV data based on provided filter settings
 /// - `cache_error()` - Converts cache errors to plugin endpoint errors
 /// - `filter_engine_error()` - Converts filter engine errors to plugin endpoint errors
-/// - `call_variant_filter()` - Invokes internal variant filter operations via the protocol layer
-/// - `result_payload()` - Extracts and validates response payload from filter operations
-/// - `error_data()` - Creates error data objects with user and detailed messages
-/// - `plugin_operation_error()` - Converts internal operation errors to plugin endpoint errors
 use UseCases::{
     Plugin::ApiContract::{
         PluginEndpointError,

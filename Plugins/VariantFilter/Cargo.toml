@@ -15,7 +15,6 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [features]
 default = [
     "dep:Common",
-    "dep:Infrastructure",
     "dep:UseCases",
     "dep:anyhow",
     "dep:function_name",
@@ -25,7 +24,6 @@ default = [
 [dependencies]
 DatabaseContracts = { path = "../../DatabaseContracts" }
 Common = { path = "../../Common", features = ["docker"], optional = true }
-Infrastructure = { path = "../../Infrastructure", optional = true }
 UseCases = { path = "../../UseCases", optional = true }
 anyhow = { version = "1.0.80", optional = true }
 chrono = { version = "0.4", features = ["serde"] }

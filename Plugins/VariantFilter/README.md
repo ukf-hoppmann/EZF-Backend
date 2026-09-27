@@ -51,8 +51,8 @@ in-progress load. If an analysis is missing, the response is `NotLoaded` and the
 entry remains unchanged.
 
 The active path uses neither `KindOfUserFunction`, `KindOfRepoType`, `ResultDataRepository`, nor an
-`Any` downcast. Dormant source files from the former Protocol implementation are still present in
-the tree but are not part of the active VariantFilter module graph.
+`Any` downcast. The former VariantFilter Protocol implementation has been removed; the module now
+contains only the endpoint-local application and adapter path.
 
 See [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md) for
 the shared contracts, module ownership, migration state, and extension rules.

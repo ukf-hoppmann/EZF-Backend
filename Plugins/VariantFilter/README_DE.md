@@ -51,8 +51,8 @@ Validierungsfehler brechen den laufenden Load ab. Fehlt eine Analyse, lautet die
 `NotLoaded` und der vorherige Cache-Eintrag bleibt unverändert.
 
 Der aktive Pfad verwendet weder `KindOfUserFunction`, `KindOfRepoType`, `ResultDataRepository` noch
-einen `Any`-Downcast. Im Baum liegen noch inaktive Quelldateien der früheren Protocol-
-Implementierung; sie gehören jedoch nicht zum aktiven VariantFilter-Modulgraph.
+einen `Any`-Downcast. Die frühere VariantFilter-Protocol-Implementierung wurde entfernt; das Modul
+enthält nur noch den endpoint-lokalen Application- und Adapterpfad.
 
 Die [domänenneutrale Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 dokumentiert gemeinsame Contracts, Modulzuständigkeiten, Migrationsstand und Erweiterungsregeln.

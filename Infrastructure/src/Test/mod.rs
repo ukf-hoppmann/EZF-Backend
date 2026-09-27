@@ -176,7 +176,8 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-    fn run_database_load_protocol(
+    #[allow(deprecated)]
+    fn run_legacy_database_load_protocol(
         user_function: KindOfUserFunction,
         repo_type: KindOfRepoType,
         query_parameter: &str
@@ -300,7 +301,7 @@ mod infrastructure_integration_tests {
 
     #[test]
     fn patient_list_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
+        let json = run_legacy_database_load_protocol(
             KindOfUserFunction::PATIENTLIST,
             KindOfRepoType::COREDATAREPO,
             &format!(
@@ -371,7 +372,7 @@ mod infrastructure_integration_tests {
 
     #[test]
     fn process_templates_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
+        let json = run_legacy_database_load_protocol(
             KindOfUserFunction::PROCESSLISTTEMPLATES,
             KindOfRepoType::COREDATAREPO,
             "*"
@@ -382,7 +383,7 @@ mod infrastructure_integration_tests {
 
     #[test]
     fn patient_row_count_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
+        let json = run_legacy_database_load_protocol(
             KindOfUserFunction::TABLEROWCOUNT,
             KindOfRepoType::RESULTREPO,
             &format!(
@@ -427,7 +428,7 @@ mod infrastructure_integration_tests {
     #[test]
     #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
     fn patient_row_count_matches_the_legacy_protocol_for_the_same_filter() -> TestResult {
-        let legacy_json = run_database_load_protocol(
+        let legacy_json = run_legacy_database_load_protocol(
             KindOfUserFunction::TABLEROWCOUNT,
             KindOfRepoType::RESULTREPO,
             &format!(

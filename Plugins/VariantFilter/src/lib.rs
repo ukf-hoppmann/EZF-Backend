@@ -17,15 +17,15 @@
 /// * **Thread-safe**: Implements `Send` and `Sync` traits for concurrent usage
 /// * **Cloneable**: Provides custom `Clone` implementation that properly handles operation cloning
 /// * **Dynamic typing**: Supports downcasting via the `IDynamic` interface
-/// * **Protocol-driven**: Configures operations through `Protocol` definitions supporting both
-///   database and file-based access types
+/// * **Endpoint-driven**: Exposes plugin-local Application services and a Molgen database adapter
+///   without adding new global protocol functions
 ///
 /// # Usage
 ///
 /// The plugin is instantiated via the side-effect-free `CreatePlugin()` factory. Runtime
-/// configuration is initialized in `on_load()`, while `domainSetup()` creates a request-local
-/// operation handler. REST metadata and handlers are exported through the framework-neutral
-/// plugin contract; Rocket and authentication remain in `UserApi`.
+/// configuration is initialized in `on_load()`. The legacy `IDomain` hooks remain only as
+/// compatibility stubs; REST metadata and handlers are exported through the framework-neutral
+/// plugin contract, while Rocket and authentication remain in `UserApi`.
 mod Api;
 mod Adapters;
 pub mod Entities;

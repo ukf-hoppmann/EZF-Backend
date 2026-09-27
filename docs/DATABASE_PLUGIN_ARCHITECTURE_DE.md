@@ -146,19 +146,17 @@ routet den SNV-Load nicht mehr über `KindOfUserFunction`.
 | ProcessTracker-Read der Process-View | neutraler Adapter aktiv |
 | ProcessTracker-Dataset-Export | neutraler Adapter aktiv |
 | Übrige ProcessTracker-Umstellung | offen; Legacy-Pfad bleibt aktiv |
-| Alle inaktiven SNV-Legacy-Dateien physisch löschen | offen |
+| Alle inaktiven SNV-Legacy-Dateien physisch löschen | abgeschlossen |
 
 Die migrierten REST-Endpunkte verwenden weder `PROCESSLISTTEMPLATES` noch
 `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`,
-`RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSIDROWCOUNT` oder
-`VIEWBYPROCESSID` oder `DATASETEXPORTER`; alle neun alten
-Dispatches bleiben vorübergehend für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Im
-Repository liegen außerdem weiterhin inaktive Dateien der früheren VariantFilter-Implementierung,
-darunter
-`VariantFilter/src/Application/source.rs`, `VariantFilter/src/Functions/`,
-`VariantFilter/src/Operations/`, das MolgenDB-Verzeichnis `Genetics/`, das genetische Zeilenmodell
-und das alte SNV-SQL-Asset. Sie gehören nicht zum aktiven Modulgraph und dürfen nicht als Vorlage
-für neue Implementierungen dienen.
+`RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSIDROWCOUNT`,
+`VIEWBYPROCESSID` oder `DATASETEXPORTER`; alle neun alten Dispatches bleiben vorübergehend
+für funktionsbasierte Kompatibilitätsaufrufe kompiliert. Die frühere VariantFilter-Protocol-
+Implementierung wurde physisch entfernt. Für SNV ist dort nur noch der endpoint-lokale
+Application-Service mit seinem Molgen-Adapter vorhanden. Die alte genetische Transformation in
+MolgenDB bleibt als separates Legacy-Artefakt bestehen, bis die entsprechende Datenbankseite
+bereinigt wird.
 
 ## Regeln für neue datenbankgestützte Use Cases
 

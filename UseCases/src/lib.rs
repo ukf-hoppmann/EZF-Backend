@@ -221,6 +221,14 @@ fn getInstance() -> &'static SingletonReader {
     })
 }
 
+/// Legacy compatibility entry point for protocol-based PatientManager execution.
+///
+/// New application code must use the domain-specific Application/Infrastructure entry points
+/// instead. This function remains available temporarily so the legacy protocol path can be
+/// regression-tested until the remaining compatibility surface is retired.
+#[deprecated(
+    note = "legacy PatientManager protocol path; use the domain-specific Application/Infrastructure APIs instead"
+)]
 pub fn apply_patient_manager(
     user: &str,
     database: &str,
