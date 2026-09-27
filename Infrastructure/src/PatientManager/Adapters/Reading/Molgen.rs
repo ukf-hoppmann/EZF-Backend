@@ -48,26 +48,20 @@ pub(crate) struct MolgenPatientSource;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FilterValueType<'a> {
     Static(&'a str),
-    Text,
-    Bool,
-    Number,
-    Enum,
-    DateTime,
-    Form,
 }
 
 impl<'a> FilterValueType<'a> {
     fn json_key(self) -> &'a str {
         match self {
             Self::Static(value) => value,
-            Self::Text => "textValue",
-            Self::Bool => "boolValue",
-            Self::Number => "numberValue",
-            Self::Enum => "enumValue",
-            Self::DateTime => "dateValue",
-            Self::Form => "formFormValue",
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FilterConditions {
+    conditions: Vec<serde_json::Value>,
+    logic: Option<String>,
 }
 
 fn database_error(message: impl Into<String>) -> String {
@@ -324,22 +318,18 @@ fn parse_filter_function(value: &str) -> Option<(&'static str, &'static str)> {
 fn resolve_filter_value_type<'a>(
     filter_type: &str,
     column_label: &'a str,
-    table: &str
+    _table: &str
 ) -> Result<FilterValueType<'a>, String> {
-    match filter_type.trim().to_ascii_uppercase().as_str() {
-        "NAME" => Ok(FilterValueType::Static(column_label)),
-        "ID" =>
-            match table.trim().to_ascii_uppercase().as_str() {
-                "STR" => Ok(FilterValueType::Text),
-                "DATE" => Ok(FilterValueType::DateTime),
-                "BOOL" => Ok(FilterValueType::Bool),
-                "INTEGER" | "FLOAT" => Ok(FilterValueType::Number),
-                "ENUM" => Ok(FilterValueType::Enum),
-                "FORM" => Ok(FilterValueType::Form),
-                _ => Err(format!("Invalid table key: {table}")),
-            }
-        "" => Err("Unknown filter type".to_owned()),
-        value => Err(format!("Unknown filter type: {value}")),
+    if !filter_type.eq_ignore_ascii_case("NAME") {
+        return Err(format!(
+            "PatientManager only supports NAME filters; received type '{filter_type}'"
+        ));
+    }
+
+    match column_label.trim().to_ascii_lowercase().as_str() {
+        "first_name" | "last_name" | "primary_hospital_id" | "date_of_birth" | "sex" =>
+            Ok(FilterValueType::Static(column_label)),
+        _ => Err(format!("Unsupported PatientManager filter column: {column_label}")),
     }
 }
 
@@ -348,62 +338,59 @@ fn build_condition(
     filter_value_type: FilterValueType<'_>,
     function: &str
 ) -> Result<serde_json::Value, String> {
-    let (operator, pattern) = parse_filter_function(function).ok_or_else(||
-        format!("Invalid filter function: {function}")
-    )?;
-
-    let transformed_value = match filter_value_type {
-        FilterValueType::Bool =>
-            match raw.trim().to_ascii_lowercase().as_str() {
-                "true" => "1".to_owned(),
-                "false" => "0".to_owned(),
-                _ => {
-                    return Err(format!("Invalid boolean value: {raw}"));
-                }
-            }
-        _ => raw.to_owned(),
-    };
+    let (operator, pattern) = parse_filter_function(function)
+        .ok_or_else(|| format!("Invalid filter function: {function}"))?;
 
     let value = if pattern.is_empty() {
         None
     } else {
-        Some(pattern.replace("{}", &transformed_value))
+        Some(pattern.replace("{}", raw))
     };
 
-    Ok(
-        json!({
+    Ok(json!({
         "jsonKey": filter_value_type.json_key(),
         "operator": operator,
         "value": value,
-    })
-    )
+    }))
 }
 
-fn build_filter_group(
-    index: usize,
-    column: &Common::Database::Filter::FilterQuery::Column,
-    conjunctions: Option<&[String]>
-) -> Result<serde_json::Value, String> {
-    let parts = column.expression.split('+').collect::<Vec<_>>();
+fn compile_conditions(
+    expression: &str,
+    filter_value_type: FilterValueType<'_>
+) -> Result<FilterConditions, String> {
+    let parts = expression.split('+').collect::<Vec<_>>();
     let mut cursor = 0usize;
     let mut conditions = Vec::new();
-    let filter_value_type = resolve_filter_value_type(
-        &column.type_field,
-        &column.pivot,
-        &column.table
-    )?;
+    let mut logic: Option<String> = None;
 
     while cursor < parts.len() {
-        let function = parts.get(cursor).ok_or_else(|| "Missing filter function".to_owned())?;
-        let raw = parts.get(cursor + 1).ok_or_else(|| "Missing filter value".to_owned())?;
+        let function = parts
+            .get(cursor)
+            .ok_or_else(|| "Missing filter function".to_owned())?;
+        let raw = parts
+            .get(cursor + 1)
+            .ok_or_else(|| format!("Missing filter value for function '{function}'"))?;
 
         conditions.push(build_condition(raw, filter_value_type, function)?);
         cursor += 2;
 
         if cursor < parts.len() {
-            let conjunction = parts.get(cursor).ok_or_else(|| "Missing conjunction".to_owned())?;
-            if !conjunction.eq_ignore_ascii_case("AND") && !conjunction.eq_ignore_ascii_case("OR") {
+            let conjunction = parts
+                .get(cursor)
+                .ok_or_else(|| "Missing conjunction".to_owned())?;
+            let normalized = conjunction.trim().to_ascii_uppercase();
+            if normalized != "AND" && normalized != "OR" {
                 return Err(format!("Invalid logical conjunction: {conjunction}"));
+            }
+            if let Some(existing) = logic.as_ref() {
+                if existing != &normalized {
+                    return Err(
+                        "Mixed AND/OR conjunctions within one PatientManager filter expression are not supported"
+                            .to_owned()
+                    );
+                }
+            } else {
+                logic = Some(normalized);
             }
             cursor += 1;
         }
@@ -413,21 +400,40 @@ fn build_filter_group(
         return Err("No filter conditions detected".to_owned());
     }
 
-    let label = if column.type_field.eq_ignore_ascii_case("NAME") {
-        "STATIC".to_owned()
+    Ok(FilterConditions { conditions, logic })
+}
+
+fn build_filter_group(
+    index: usize,
+    column: &Common::Database::Filter::FilterQuery::Column,
+    conjunctions: Option<&[String]>
+) -> Result<serde_json::Value, String> {
+    let filter_value_type = resolve_filter_value_type(
+        &column.type_field,
+        &column.pivot,
+        &column.table
+    )?;
+    let compiled = compile_conditions(&column.expression, filter_value_type)?;
+
+    let join_logic = if index == 0 {
+        None
     } else {
-        column.pivot.clone()
+        let value = conjunctions
+            .and_then(|items| items.get(index - 1))
+            .map(|value| value.trim().to_ascii_uppercase())
+            .unwrap_or_else(|| "AND".to_owned());
+        if value != "AND" && value != "OR" {
+            return Err(format!("Invalid column conjunction: {value}"));
+        }
+        Some(value)
     };
 
-    let logic = conjunctions.and_then(|items| items.get(index.saturating_sub(1))).cloned();
-
-    Ok(
-        json!({
-        "columnLabel": label,
-        "logic": logic,
-        "conditions": conditions,
-    })
-    )
+    Ok(json!({
+        "columnLabel": "STATIC",
+        "logic": compiled.logic,
+        "joinLogic": join_logic,
+        "conditions": compiled.conditions,
+    }))
 }
 
 pub(crate) fn build_filter_conditions(
@@ -444,10 +450,6 @@ pub(crate) fn build_filter_conditions(
         groups.push(build_filter_group(index, column, conjunctions)?.to_string());
     }
 
-    // Keep the exact JSON shape expected by the legacy SQL asset: OPENJSON consumes
-    // a JSON array. Previously the SQL added the surrounding brackets itself; after
-    // moving the filter into a bound parameter, the parameter must contain valid JSON
-    // on its own, including the unfiltered case (`[]`).
     Ok(format!("[{}]", groups.join(",")))
 }
 
@@ -607,61 +609,142 @@ mod tests {
     }
 
     #[test]
-    fn builds_boolean_filter_value_like_the_legacy_builder() {
-        let mut boolean_root = root();
-        boolean_root.tablefilterquery.properties.filtering = Some(Filtering {
+    fn quick_search_conjunctions_are_stored_between_column_groups() {
+        let mut root = root();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
             type_field: "FILTERING".to_owned(),
-            description: "boolean patient filter".to_owned(),
-            conjunctions: None,
-            columns: vec![Column {
-                type_field: "ID".to_owned(),
-                table: "BOOL".to_owned(),
-                pivot: "active".to_owned(),
-                expression: "EQUALS+true".to_owned(),
-            }],
+            description: "patient quick search".to_owned(),
+            conjunctions: Some(vec!["OR".to_owned(), "OR".to_owned()]),
+            columns: vec![
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "first_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "last_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "primary_hospital_id".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+            ],
         });
 
-        let filters = build_filter_conditions(&boolean_root).expect(
-            "boolean filter should compile"
-        );
+        let json: serde_json::Value = serde_json::from_str(
+            &build_filter_conditions(&root).expect("quick search filter should compile")
+        ).expect("filter JSON should be valid");
 
-        assert!(filters.contains("\"jsonKey\":\"boolValue\""));
-        assert!(filters.contains("\"operator\":\"=\""));
-        assert!(filters.contains("\"value\":\"1\""));
+        assert_eq!(json.as_array().unwrap().len(), 3);
+        assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
+        assert_eq!(json[1]["joinLogic"], "OR");
+        assert_eq!(json[2]["joinLogic"], "OR");
+        assert_eq!(json[0]["logic"], serde_json::Value::Null);
+        assert_eq!(json[1]["logic"], serde_json::Value::Null);
+        assert_eq!(json[2]["logic"], serde_json::Value::Null);
+        assert_eq!(json[0]["conditions"][0]["jsonKey"], "first_name");
+        assert_eq!(json[0]["conditions"][0]["operator"], "LIKE");
+        assert_eq!(json[0]["conditions"][0]["value"], "%andrea%");
     }
 
     #[test]
-    fn builds_multiple_conditions_with_the_same_group_logic() {
-        let mut multi_root = root();
-        multi_root.tablefilterquery.properties.filtering = Some(Filtering {
+    fn multiple_conditions_use_expression_logic_inside_one_column_group() {
+        let mut root = root();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
             type_field: "FILTERING".to_owned(),
-            description: "multiple conditions".to_owned(),
+            description: "internal filter logic".to_owned(),
             conjunctions: Some(vec!["OR".to_owned()]),
             columns: vec![
                 Column {
                     type_field: "NAME".to_owned(),
-                    table: "STR".to_owned(),
+                    table: "patients".to_owned(),
                     pivot: "first_name".to_owned(),
-                    expression: "CONTAINS+Ann+OR+EQUALS+Jane".to_owned(),
+                    expression: "contains+Ann+OR+equals+Jane".to_owned(),
                 },
                 Column {
                     type_field: "NAME".to_owned(),
-                    table: "STR".to_owned(),
+                    table: "patients".to_owned(),
                     pivot: "last_name".to_owned(),
-                    expression: "STARTSWITH+Do".to_owned(),
-                }
+                    expression: "startswith+Do".to_owned(),
+                },
             ],
         });
 
-        let filters = build_filter_conditions(&multi_root).expect(
-            "multiple filters should compile"
-        );
+        let json: serde_json::Value = serde_json::from_str(
+            &build_filter_conditions(&root).expect("filter should compile")
+        ).expect("filter JSON should be valid");
 
-        assert!(filters.contains("\"jsonKey\":\"first_name\""));
-        assert!(filters.contains("\"value\":\"%Ann%\""));
-        assert!(filters.contains("\"value\":\"Jane\""));
-        assert!(filters.contains("\"columnLabel\":\"STATIC\",\"logic\":null"));
-        assert!(filters.contains("\"columnLabel\":\"STATIC\",\"logic\":\"OR\""));
+        assert_eq!(json[0]["logic"], "OR");
+        assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
+        assert_eq!(json[1]["logic"], serde_json::Value::Null);
+        assert_eq!(json[1]["joinLogic"], "OR");
+        assert_eq!(json[0]["conditions"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn patient_manager_rejects_id_filters() {
+        let mut root = root();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "unsupported ID filter".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "ID".to_owned(),
+                table: "BOOL".to_owned(),
+                pivot: "447481bc-47f6-417a-b130-6bfe2d5ca0a4".to_owned(),
+                expression: "true".to_owned(),
+            }],
+        });
+
+        let error = build_filter_conditions(&root)
+            .expect_err("PatientManager does not support ID filters");
+        assert!(error.contains("only supports NAME filters"));
+    }
+
+    #[test]
+    fn patient_manager_rejects_unsupported_name_columns() {
+        let mut root = root();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "unsupported NAME column".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "identifier".to_owned(),
+                expression: "contains+abc".to_owned(),
+            }],
+        });
+
+        let error = build_filter_conditions(&root)
+            .expect_err("unsupported NAME columns must be rejected");
+        assert!(error.contains("Unsupported PatientManager filter column"));
+    }
+
+    #[test]
+    fn mixed_internal_and_or_logic_is_rejected() {
+        let mut root = root();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "mixed expression logic".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "contains+Ann+OR+equals+Jane+AND+startswith+J".to_owned(),
+            }],
+        });
+
+        let error = build_filter_conditions(&root)
+            .expect_err("mixed internal logic must be rejected");
+        assert!(error.contains("Mixed AND/OR conjunctions"));
     }
 
     #[test]

@@ -1,25 +1,38 @@
 DECLARE @filterJson NVARCHAR(MAX) = @p1;
 
 --------------------------------------------------------
--- 1. Filter parsen
+-- 1. JSON Filter
 --------------------------------------------------------
-WITH filterConditions AS (
-    SELECT
-        JSON_VALUE(f.value,'$.columnLabel') AS columnLabel,
-        ISNULL(JSON_VALUE(f.value,'$.logic'),'AND') AS logic,
-        JSON_VALUE(c.value,'$.jsonKey') AS jsonKey,
-        JSON_VALUE(c.value,'$.operator') AS operator,
-        JSON_VALUE(c.value,'$.value') AS rawValue,
-        TRY_CONVERT(DATE, JSON_VALUE(c.value,'$.value')) AS valueDate,
-        TRY_CONVERT(FLOAT, JSON_VALUE(c.value,'$.value')) AS valueNumber
-    FROM OPENJSON(ISNULL(@filterJson,'[]')) f
-    CROSS APPLY OPENJSON(f.value,'$.conditions') c
-),
+DECLARE @FilterConditions TABLE (
+    groupIndex INT,
+    columnLabel NVARCHAR(100),
+    logic NVARCHAR(10),
+    joinLogic NVARCHAR(10),
+    jsonKey NVARCHAR(100),
+    operator NVARCHAR(20),
+    rawValue NVARCHAR(200),
+    valueDate DATE,
+    valueNumber FLOAT
+);
+
+INSERT INTO @FilterConditions
+SELECT
+    TRY_CONVERT(INT, f.[key]),
+    JSON_VALUE(f.value,'$.columnLabel'),
+    ISNULL(JSON_VALUE(f.value,'$.logic'),'AND'),
+    JSON_VALUE(f.value,'$.joinLogic'),
+    JSON_VALUE(c.value,'$.jsonKey'),
+    JSON_VALUE(c.value,'$.operator'),
+    JSON_VALUE(c.value,'$.value'),
+    TRY_CONVERT(DATE, JSON_VALUE(c.value,'$.value')),
+    TRY_CONVERT(FLOAT, JSON_VALUE(c.value,'$.value'))
+FROM OPENJSON(ISNULL(@filterJson,'[]')) f
+CROSS APPLY OPENJSON(f.value,'$.conditions') c;
 
 --------------------------------------------------------
 -- 2. Nur Patienten (STATIC)
 --------------------------------------------------------
-baseValues AS (
+WITH baseValues AS (
     SELECT
         pat.created_by AS createdBy,
         pat.id AS patientId,
@@ -33,11 +46,13 @@ baseValues AS (
 ),
 
 --------------------------------------------------------
--- 3. Vergleichswerte bauen
+-- 3. Vergleichswerte
 --------------------------------------------------------
 allValues AS (
     SELECT
         v.*,
+        fc.groupIndex,
+        fc.joinLogic,
         fc.jsonKey,
         fc.operator,
         fc.logic,
@@ -59,7 +74,7 @@ allValues AS (
         END AS cmpValue
 
     FROM baseValues v
-    LEFT JOIN filterConditions fc
+    LEFT JOIN @FilterConditions fc
         ON fc.columnLabel = 'STATIC'
 ),
 
@@ -88,7 +103,7 @@ evaluatedConditions AS (
             WHEN operator = '='        THEN IIF(cmpValue = rawValue, 1, 0)
             WHEN operator = '!='       THEN IIF(cmpValue <> rawValue, 1, 0)
 
-            -- NUMBER
+            -- NUMBER (kept for SQL contract compatibility)
             WHEN valueNumber IS NOT NULL THEN
                 CASE operator
                     WHEN '>'  THEN IIF(TRY_CONVERT(FLOAT, cmpValue) > valueNumber, 1, 0)
@@ -106,40 +121,91 @@ evaluatedConditions AS (
 ),
 
 --------------------------------------------------------
--- 5. Label-Auswertung (nur STATIC!)
+-- 5. Match je Patient und Spaltengruppe
 --------------------------------------------------------
-labelMatches AS (
+groupMatches AS (
     SELECT
         patientId,
-        logic,
-        COUNT(jsonKey) AS totalConditions,
-        SUM(conditionMatch) AS matchedConditions,
+        groupIndex,
+        MAX(joinLogic) AS joinLogic,
         CASE
-            WHEN COUNT(jsonKey) = 0 THEN 1
-            WHEN logic = 'AND' AND SUM(conditionMatch) = COUNT(jsonKey) THEN 1
-            WHEN logic = 'OR'  AND SUM(conditionMatch) > 0 THEN 1
+            WHEN ISNULL(MAX(logic), 'AND') = 'OR' AND SUM(conditionMatch) > 0 THEN 1
+            WHEN ISNULL(MAX(logic), 'AND') = 'AND' AND SUM(conditionMatch) = COUNT(*) THEN 1
+            WHEN COUNT(*) = 0 THEN 1
             ELSE 0
-        END AS labelMatched
+        END AS groupMatched
     FROM evaluatedConditions
-    GROUP BY patientId, logic
+    WHERE groupIndex IS NOT NULL
+    GROUP BY patientId, groupIndex
 ),
 
 --------------------------------------------------------
--- 6. Patient Match
+-- 6. Gruppen mit SQL-AND/OR-Vorrang aus joinLogic verbinden
 --------------------------------------------------------
-patientMatches AS (
+filterEvaluation AS (
     SELECT
         patientId,
-        CASE WHEN SUM(labelMatched) = COUNT(*) THEN 1 ELSE 0 END AS patientMatched
-    FROM labelMatches
-    GROUP BY patientId
+        groupIndex,
+        CAST(groupMatched AS INT) AS andChainMatched,
+        CAST(0 AS INT) AS orChainMatched
+    FROM groupMatches
+    WHERE groupIndex = 0
+
+    UNION ALL
+
+    SELECT
+        nextGroup.patientId,
+        nextGroup.groupIndex,
+        CASE
+            WHEN UPPER(ISNULL(nextGroup.joinLogic, 'AND')) = 'OR'
+                THEN CAST(nextGroup.groupMatched AS INT)
+            ELSE
+                CASE
+                    WHEN previous.andChainMatched = 1 AND nextGroup.groupMatched = 1 THEN 1
+                    ELSE 0
+                END
+        END AS andChainMatched,
+        CASE
+            WHEN UPPER(ISNULL(nextGroup.joinLogic, 'AND')) = 'OR'
+                THEN CASE
+                    WHEN previous.orChainMatched = 1 OR previous.andChainMatched = 1 THEN 1
+                    ELSE 0
+                END
+            ELSE
+                previous.orChainMatched
+        END AS orChainMatched
+    FROM filterEvaluation previous
+    INNER JOIN groupMatches nextGroup
+        ON nextGroup.patientId = previous.patientId
+       AND nextGroup.groupIndex = previous.groupIndex + 1
+),
+
+--------------------------------------------------------
+-- 7. Patienten, die den gesamten Filter erfüllen
+--------------------------------------------------------
+filteredPatients AS (
+    SELECT b.patientId
+    FROM baseValues b
+    WHERE NOT EXISTS (SELECT 1 FROM @FilterConditions)
+       OR EXISTS (
+            SELECT 1
+            FROM filterEvaluation finalEvaluation
+            WHERE finalEvaluation.patientId = b.patientId
+              AND (finalEvaluation.andChainMatched = 1 OR finalEvaluation.orChainMatched = 1)
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM groupMatches laterGroup
+                    WHERE laterGroup.patientId = finalEvaluation.patientId
+                      AND laterGroup.groupIndex = finalEvaluation.groupIndex + 1
+              )
+       )
 )
 
 --------------------------------------------------------
--- 7. COUNT
+-- 8. COUNT
 --------------------------------------------------------
 SELECT COUNT(*) AS totalCount
-FROM patientMatches pm
-JOIN patients pat ON pat.id = pm.patientId
-WHERE pm.patientMatched = 1
-  AND pat.created_by IN ({});
+FROM filteredPatients fp
+JOIN patients pat ON pat.id = fp.patientId
+WHERE pat.created_by IN ({})
+OPTION (MAXRECURSION 0);

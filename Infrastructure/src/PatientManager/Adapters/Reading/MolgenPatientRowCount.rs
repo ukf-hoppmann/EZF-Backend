@@ -239,6 +239,54 @@ mod tests {
     }
 
     #[test]
+    fn count_query_preserves_cross_column_or_for_quick_search() {
+        let mut quick_search = root();
+        quick_search.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "patient quick search".to_owned(),
+            conjunctions: Some(vec!["OR".to_owned(), "OR".to_owned()]),
+            columns: vec![
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "first_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "last_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "primary_hospital_id".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+            ],
+        });
+
+        let patient_id = "55555555-5555-5555-5555-555555555555".parse().unwrap();
+        let encoded = base64::engine::general_purpose::STANDARD.encode(
+            serde_json::to_vec(&quick_search).expect("filter root should serialize")
+        );
+        let query = build_patient_row_count_query(
+            &format!("table=patients&filter={encoded}"),
+            &[patient_id]
+        ).expect("quick search count query should build");
+
+        let DatabaseValue::Text(filter_json) = &query.parameters[0].value else {
+            panic!("filter parameter must be text JSON");
+        };
+        let json: serde_json::Value = serde_json::from_str(filter_json)
+            .expect("filter JSON should be valid");
+        assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
+        assert_eq!(json[1]["joinLogic"], "OR");
+        assert_eq!(json[2]["joinLogic"], "OR");
+    }
+
+    #[test]
     fn result_maps_typed_count_and_rejects_invalid_results() {
         let row = DatabaseRow {
             columns: vec![DatabaseColumn {
