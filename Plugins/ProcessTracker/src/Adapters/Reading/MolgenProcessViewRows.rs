@@ -95,11 +95,27 @@ fn compile_conditions(
                 }
             }
         }
-        let function = parts.get(cursor).ok_or_else(|| "missing filter function".to_owned())?;
-        let raw = parts
-            .get(cursor + 1)
-            .ok_or_else(|| format!("missing value for filter function '{function}'"))?;
-        cursor += 2;
+
+        let token = parts.get(cursor).ok_or_else(|| "missing filter function".to_owned())?;
+
+        // Boolean ID filters emitted by MolgenProcessViewRows may use the
+        // literal expression directly ("true" / "false") instead of the
+        // general FUNCTION+VALUE form used by other filter types. Treat the
+        // literal as an equality condition and keep the existing grammar for
+        // expressions such as "EQUALS+true".
+        let (function, raw, consumed) = if
+            boolean_value &&
+            matches!(token.to_ascii_lowercase().as_str(), "true" | "false")
+        {
+            ("EQUALS", *token, 1usize)
+        } else {
+            let raw = parts
+                .get(cursor + 1)
+                .ok_or_else(|| format!("missing value for filter function '{token}'"))?;
+            (*token, *raw, 2usize)
+        };
+        cursor += consumed;
+
         let normalized = if boolean_value {
             match raw.to_ascii_lowercase().as_str() {
                 "true" => "1".to_owned(),
@@ -109,7 +125,7 @@ fn compile_conditions(
                 }
             }
         } else {
-            (*raw).to_owned()
+            raw.to_owned()
         };
         let (operator, value) = filter_operator(function, &normalized)?;
         conditions.push(SqlCondition {
@@ -253,6 +269,69 @@ mod tests {
         assert!(json.contains("\"columnLabel\":\"STATIC\""));
         assert!(json.contains("\"jsonKey\":\"last_name\""));
         assert!(json.contains("\"value\":\"%Miller%\""));
+    }
+
+    #[test]
+    fn boolean_literal_true_is_compiled_as_equality() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "ID".to_owned(),
+                table: "BOOL".to_owned(),
+                pivot: "447481bc-47f6-417a-b130-6bfe2d5ca0a4".to_owned(),
+                expression: "true".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect("boolean literal filter should compile");
+        assert!(json.contains("\"jsonKey\":\"boolValue\""));
+        assert!(json.contains("\"operator\":\"=\""));
+        assert!(json.contains("\"value\":\"1\""));
+    }
+
+    #[test]
+    fn boolean_literal_false_is_compiled_as_equality() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "ID".to_owned(),
+                table: "BOOL".to_owned(),
+                pivot: "447481bc-47f6-417a-b130-6bfe2d5ca0a4".to_owned(),
+                expression: "false".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect("boolean literal filter should compile");
+        assert!(json.contains("\"jsonKey\":\"boolValue\""));
+        assert!(json.contains("\"operator\":\"=\""));
+        assert!(json.contains("\"value\":\"0\""));
+    }
+
+    #[test]
+    fn boolean_literals_can_be_combined_with_conjunctions() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "ID".to_owned(),
+                table: "BOOL".to_owned(),
+                pivot: "447481bc-47f6-417a-b130-6bfe2d5ca0a4".to_owned(),
+                expression: "true+OR+false".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect(
+            "combined boolean literal filter should compile"
+        );
+        assert_eq!(json.matches("\"jsonKey\":\"boolValue\"").count(), 2);
+        assert_eq!(json.matches("\"operator\":\"=\"").count(), 2);
+        assert!(json.contains("\"value\":\"1\""));
+        assert!(json.contains("\"value\":\"0\""));
     }
 
     #[test]
