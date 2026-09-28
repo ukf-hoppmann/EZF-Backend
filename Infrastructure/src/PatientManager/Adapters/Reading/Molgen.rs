@@ -334,7 +334,7 @@ fn resolve_filter_value_type<'a>(
 }
 
 fn build_condition(
-    raw: &str,
+    raw: Option<&str>,
     filter_value_type: FilterValueType<'_>,
     function: &str
 ) -> Result<serde_json::Value, String> {
@@ -344,6 +344,7 @@ fn build_condition(
     let value = if pattern.is_empty() {
         None
     } else {
+        let raw = raw.ok_or_else(|| format!("Missing filter value for function '{function}'"))?;
         Some(pattern.replace("{}", raw))
     };
 
@@ -367,12 +368,26 @@ fn compile_conditions(
         let function = parts
             .get(cursor)
             .ok_or_else(|| "Missing filter function".to_owned())?;
-        let raw = parts
-            .get(cursor + 1)
-            .ok_or_else(|| format!("Missing filter value for function '{function}'"))?;
+        let is_unary = matches!(
+            function.trim().to_ascii_uppercase().as_str(),
+            "BLANK" | "NOTBLANK"
+        );
+
+        // BLANK and NOTBLANK are unary filter functions. They intentionally
+        // consume no value token; the following token, when present, is the
+        // logical conjunction (AND/OR) between conditions.
+        let raw = if is_unary {
+            None
+        } else {
+            Some(
+                *parts
+                    .get(cursor + 1)
+                    .ok_or_else(|| format!("Missing filter value for function '{function}'"))?
+            )
+        };
 
         conditions.push(build_condition(raw, filter_value_type, function)?);
-        cursor += 2;
+        cursor += if is_unary { 1 } else { 2 };
 
         if cursor < parts.len() {
             let conjunction = parts
@@ -745,6 +760,60 @@ mod tests {
         let error = build_filter_conditions(&root)
             .expect_err("mixed internal logic must be rejected");
         assert!(error.contains("Mixed AND/OR conjunctions"));
+    }
+
+    #[test]
+    fn blank_filter_is_compiled_as_unary_is_null_condition() {
+        let mut test_root = root();
+        test_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(), description: "blank patient filter".to_owned(), conjunctions: None,
+            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK".to_owned() }],
+        });
+        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("BLANK filter should compile")).unwrap();
+        assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
+        assert_eq!(json[0]["conditions"][0]["value"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn notblank_filter_is_compiled_as_unary_is_not_null_condition() {
+        let mut test_root = root();
+        test_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(), description: "notblank patient filter".to_owned(), conjunctions: None,
+            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "last_name".to_owned(), expression: "NOTBLANK".to_owned() }],
+        });
+        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("NOTBLANK filter should compile")).unwrap();
+        assert_eq!(json[0]["conditions"][0]["operator"], "IS NOT NULL");
+        assert_eq!(json[0]["conditions"][0]["value"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn unary_blank_and_notblank_conditions_support_and_logic() {
+        let mut test_root = root();
+        test_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(), description: "unary AND patient filter".to_owned(), conjunctions: None,
+            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK+AND+NOTBLANK".to_owned() }],
+        });
+        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("unary AND filter should compile")).unwrap();
+        assert_eq!(json[0]["logic"], "AND");
+        assert_eq!(json[0]["conditions"].as_array().unwrap().len(), 2);
+        assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
+        assert_eq!(json[0]["conditions"][1]["operator"], "IS NOT NULL");
+        assert_eq!(json[0]["conditions"][0]["value"], serde_json::Value::Null);
+        assert_eq!(json[0]["conditions"][1]["value"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn unary_blank_and_notblank_conditions_support_or_logic() {
+        let mut test_root = root();
+        test_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(), description: "unary OR patient filter".to_owned(), conjunctions: None,
+            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK+OR+NOTBLANK".to_owned() }],
+        });
+        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("unary OR filter should compile")).unwrap();
+        assert_eq!(json[0]["logic"], "OR");
+        assert_eq!(json[0]["conditions"].as_array().unwrap().len(), 2);
+        assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
+        assert_eq!(json[0]["conditions"][1]["operator"], "IS NOT NULL");
     }
 
     #[test]
