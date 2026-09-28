@@ -40,10 +40,8 @@ pub mod Plugin;
 pub mod Protocol;
 pub mod Requests;
 
-use std::{ io::{ Error, ErrorKind }, path::PathBuf, sync::{ Mutex, OnceLock } };
+use std::path::PathBuf;
 use Common::Helper::Functions::getPluginRootDir;
-use Interfaces::{ IDomain::IDomain, IResponse::IResponse };
-use Plugin::Factory::BuildOperationHandling;
 
 #[macro_use]
 extern crate custom_derive;
@@ -208,48 +206,4 @@ pub mod GeneralFunctionFactory {
 
         unimplemented!()
     }
-}
-
-struct SingletonReader {
-    inner: Mutex<PatientManager::PaatientManager>,
-}
-
-fn getInstance() -> &'static SingletonReader {
-    static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
-    INSTANCE.get_or_init(|| SingletonReader {
-        inner: Mutex::new(PatientManager::PaatientManager::default()),
-    })
-}
-
-/// Legacy compatibility entry point for protocol-based PatientManager execution.
-///
-/// New application code must use the domain-specific Application/Infrastructure entry points
-/// instead. This function remains available temporarily so the legacy protocol path can be
-/// regression-tested until the remaining compatibility surface is retired.
-#[deprecated(
-    note = "legacy PatientManager protocol path; use the domain-specific Application/Infrastructure APIs instead"
-)]
-pub fn apply_patient_manager(
-    user: &str,
-    database: &str,
-    path: Option<&str>,
-    protocol: &Protocol::Builder::Protocol,
-    callback: BuildOperationHandling
-) -> anyhow::Result<Box<dyn IResponse>, std::io::Error> {
-    let s = getInstance();
-    let seq_manager = s.inner
-        .lock()
-        .map_err(|error| {
-            Error::new(ErrorKind::Other, format!("patient manager mutex poisoned: {}", error))
-        })?;
-
-    let mut domain = seq_manager.setup(database, path, protocol, &callback);
-    domain
-        .apply(user)
-        .map_err(|error| {
-            Error::new(
-                ErrorKind::PermissionDenied,
-                format!("patient manager operation failed: {}", error)
-            ).into()
-        })
 }

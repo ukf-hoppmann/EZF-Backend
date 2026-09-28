@@ -67,8 +67,6 @@ fn plugin_lifecycle_has_no_protocol_operation() {
     assert!(plugin.on_load());
     assert!(plugin.to_box().isLoaded());
 
-    assert!(plugin.getDomain().getOperation().is_none());
-
     assert!(plugin.on_unload());
     assert!(!plugin.isLoaded());
 }

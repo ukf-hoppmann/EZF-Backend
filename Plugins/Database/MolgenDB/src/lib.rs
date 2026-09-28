@@ -67,11 +67,7 @@ use Entities::{
     Interfaces::KindOfUserFunction,
     Repositories::ErrorRepository::ErrorRepository,
 };
-use Infrastructure::{
-    BuildDatabaseRequestHandler,
-    Datasource::KindOfDatabase,
-    Responses::ErrorResponse::ErrorResponse,
-};
+use Infrastructure::{ Datasource::KindOfDatabase, Responses::ErrorResponse::ErrorResponse };
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -83,7 +79,6 @@ use UseCases::{
         IResponse::IResponse,
     },
     Operation::KindOfOperation,
-    Protocol::Builder::Protocol,
 };
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
@@ -121,12 +116,7 @@ pub(crate) fn logErrorMessage(
         })
         .unwrap_or("Unknown error");
 
-    log::error!(
-        "Internal {} -> function ID: {}, error: {}",
-        functionName,
-        userFunction,
-        message
-    );
+    log::error!("Internal {} -> function ID: {}, error: {}", functionName, userFunction, message);
 }
 
 #[repr(C)]
@@ -248,10 +238,7 @@ impl IPlugin for MolgenDb {
 
         let read_result = Common::Helper::Functions::readfiletostring(configfile);
         let Ok(json) = read_result.as_ref() else {
-            log::error!(
-                "Internal MolgenDb::on_load -> failed to read config file: {}",
-                configfile
-            );
+            log::error!("Internal MolgenDb::on_load -> failed to read config file: {}", configfile);
             return false;
         };
 
@@ -270,10 +257,7 @@ impl IPlugin for MolgenDb {
                 true
             }
             Err(err) => {
-                log::error!(
-                    "Internal MolgenDb::on_load -> failed to parse config: {}",
-                    err
-                );
+                log::error!("Internal MolgenDb::on_load -> failed to parse config: {}", err);
                 false
             }
         }
@@ -290,14 +274,6 @@ impl IPlugin for MolgenDb {
 
         self.loaded = false;
         true
-    }
-
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
-        self.request = Some(BuildDatabaseRequestHandler(protocol));
     }
 
     fn isLoaded(&self) -> bool {

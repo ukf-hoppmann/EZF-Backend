@@ -39,17 +39,10 @@ mod Api;
 mod Adapters;
 mod Application;
 
-use function_name::named;
-use std::{ any::Any, io::{ Error, ErrorKind } };
+use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::BuildOperationHandler;
 use UseCases::{
-    Interfaces::{
-        IDomain::IDomain,
-        IOperation::IOperation,
-        IPlugin::IPlugin,
-        IResponse::IResponse,
-    },
+    Interfaces::{ IOperation::IOperation, IPlugin::IPlugin },
     Plugin::{
         ApiContract::{
             PluginEndpointError,
@@ -57,9 +50,8 @@ use UseCases::{
             PluginEndpointResponse,
             PluginManifest,
         },
-        Factory::{ BuildOperationHandling, database_domain_setup },
+        //Legacy::{ BuildOperationHandling, database_domain_setup },
     },
-    Protocol::Builder::Protocol,
     declare_plugin,
 };
 
@@ -119,15 +111,6 @@ impl IPlugin for ProcessTracker {
         !self.loaded
     }
 
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        let callback = BuildOperationHandler as BuildOperationHandling;
-        database_domain_setup(path, protocol, &mut self.database, &mut self.operation, &callback);
-    }
-
     fn isLoaded(&self) -> bool {
         self.loaded
     }
@@ -144,42 +127,42 @@ impl IPlugin for ProcessTracker {
     }
 }
 
-impl IDomain for ProcessTracker {
-    #[named]
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        log::debug!("{} invoked ...", "ProcessTracker::".to_string() + function_name!());
+// impl IDomain for ProcessTracker {
+//     #[named]
+//     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
+//         log::debug!("{} invoked ...", "ProcessTracker::".to_string() + function_name!());
 
-        let default_err = || Err(Error::from(ErrorKind::Other).into());
+//         let default_err = || Err(Error::from(ErrorKind::Other).into());
 
-        let apply_result = match
-            UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
-                if !plugin.isLoaded() {
-                    return default_err();
-                }
+//         let apply_result = match
+//             UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
+//                 if !plugin.isLoaded() {
+//                     return default_err();
+//                 }
 
-                let mut binding = plugin.getDomain().getOperation();
-                let Some(_) = binding.as_mut() else {
-                    return default_err();
-                };
+//                 let mut binding = plugin.getDomain().getOperation();
+//                 let Some(_) = binding.as_mut() else {
+//                     return default_err();
+//                 };
 
-                binding.unwrap().as_mut().apply(user)
-            })
-        {
-            Some(result) => result,
-            None =>
-                match self.operation.as_mut() {
-                    Some(op) => op.apply(user),
-                    None => default_err(),
-                }
-        };
+//                 binding.unwrap().as_mut().apply(user)
+//             })
+//         {
+//             Some(result) => result,
+//             None =>
+//                 match self.operation.as_mut() {
+//                     Some(op) => op.apply(user),
+//                     None => default_err(),
+//                 }
+//         };
 
-        apply_result
-    }
+//         apply_result
+//     }
 
-    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        self.operation.as_ref().map(|operation| operation.to_op_box())
-    }
-}
+//     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
+//         self.operation.as_ref().map(|operation| operation.to_op_box())
+//     }
+// }
 
 impl ProcessTracker {
     pub(crate) fn new() -> Self {

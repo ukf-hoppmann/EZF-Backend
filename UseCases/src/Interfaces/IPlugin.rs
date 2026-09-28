@@ -1,82 +1,11 @@
-/// Defines the core contract for a dynamically loadable plugin.
-///
-/// Implementors are expected to be thread-safe (`Send + Sync`) and have a `'static` lifetime,
-/// making them suitable for long-lived runtime/plugin-host integration.
-///
-/// # Lifecycle
-/// A plugin typically follows this lifecycle:
-/// 1. Construction by the host.
-/// 2. `on_load` initialization.
-/// 3. Request handling via `buildProtocol` and/or `handle_endpoint`.
-/// 4. Optional session lifecycle notifications via `on_session_closed`.
-/// 5. `domainSetup` configuration updates when required.
-/// 6. `on_unload` cleanup before shutdown/unload.
-///
-/// # Notes
-/// - Default implementations are provided for selected methods.
-/// - Endpoint handling defaults to "not supported".
-/// - Protocol building is unimplemented by default and must be overridden when used.
-///
-/// Returns whether the plugin is currently loaded and operational.
-///
-/// Default: `false`.
-///
-/// Returns the plugin manifest describing metadata and optional API surface.
-///
-/// Default: a manifest without API information, based on `name()`.
-///
-/// Builds a protocol object for a function call with serialized parameters.
-///
-/// # Parameters
-/// - `function`: Logical function/action name to execute.
-/// - `params`: Serialized parameters payload.
-///
-/// # Panics
-/// The default implementation panics via `unimplemented!()`.
-/// Override this method if protocol-based invocation is supported.
-///
-/// Handles a typed endpoint request and returns a typed endpoint response.
-///
-/// # Errors
-/// Default implementation returns `PluginEndpointError::not_supported`
-/// for the requested endpoint id.
-///
-/// Returns the plugin's human-readable unique name/identifier.
-///
-/// Creates a boxed clone/copy of this plugin as a trait object.
-///
-/// Useful for host abstractions that need owned polymorphic plugin instances.
-///
-/// Called when the plugin is being loaded.
-///
-/// Return `true` on successful initialization, `false` otherwise.
-///
-/// Called when the plugin is being unloaded.
-///
-/// Return `true` on successful cleanup, `false` otherwise.
-///
-/// Returns mutable access to the plugin's domain object.
-///
-/// The domain is typically used to expose business-specific capabilities
-/// to the host/runtime.
-///
-/// Applies domain-level setup using an optional path and a protocol reference.
-///
-/// # Parameters
-/// - `path`: Optional setup/configuration path.
-/// - `protocol`: Protocol context used to initialize/configure the domain.
-use super::IDomain::IDomain;
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
-use crate::{
-    Plugin::ApiContract::{
-        PluginEndpointError,
-        PluginEndpointRequest,
-        PluginEndpointResponse,
-        PluginLifecycleError,
-        PluginManifest,
-        PluginSessionContext,
-    },
-    Protocol::Builder::Protocol,
+use crate::Plugin::ApiContract::{
+    PluginEndpointError,
+    PluginEndpointRequest,
+    PluginEndpointResponse,
+    PluginLifecycleError,
+    PluginManifest,
+    PluginSessionContext,
 };
 
 #[macro_export]
@@ -144,7 +73,7 @@ pub trait IPlugin: Send + Sync + 'static {
         Ok(())
     }
 
-    fn getDomain(&mut self) -> &mut dyn IDomain;
+    // fn getDomain(&mut self) -> &mut dyn IDomain;
 
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
+    // fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
 }

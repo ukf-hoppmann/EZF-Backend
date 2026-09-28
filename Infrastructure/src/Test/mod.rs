@@ -25,7 +25,7 @@
 
 #[cfg(test)]
 mod infrastructure_integration_tests {
-    use crate::{ Datasource::{ KindOfDatabase, PLUGIN_CONFIGFILE } };
+    use crate::Datasource::PLUGIN_CONFIGFILE;
     use Common::{
         Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
         Helper::Functions::getHomeDir,
@@ -368,7 +368,9 @@ mod infrastructure_integration_tests {
         )?;
 
         let templates = serde_json::from_str::<Option<Vec<Process>>>(&json)?;
-        let templates = templates.ok_or_else(|| anyhow::anyhow!("ProcessTracker returned no process template list"))?;
+        let templates = templates.ok_or_else(||
+            anyhow::anyhow!("ProcessTracker returned no process template list")
+        )?;
         anyhow::ensure!(
             !templates.is_empty(),
             "ProcessTracker returned an empty process template list"

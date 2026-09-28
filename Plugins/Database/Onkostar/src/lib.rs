@@ -43,11 +43,7 @@ use Common::{
     },
     Interfaces::IDynamic::IDynamic,
 };
-use Infrastructure::{
-    BuildDatabaseRequestHandler,
-    Datasource::KindOfDatabase,
-    Responses::ErrorResponse::ErrorResponse,
-};
+use Infrastructure::{ Datasource::KindOfDatabase, Responses::ErrorResponse::ErrorResponse };
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -60,7 +56,6 @@ use UseCases::{
     },
     Operation::KindOfOperation,
     Plugin::ApiContract::{ PluginKind, PluginManifest },
-    Protocol::Builder::Protocol,
 };
 
 pub(crate) mod DataAccess;
@@ -232,20 +227,6 @@ impl IPlugin for Onkostar {
         }
 
         true
-    }
-
-    /*
-     * This function returns the domain of the plugin
-     */
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    /*
-     * This function is used to setup the domain
-     */
-    fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
-        self.request = Some(BuildDatabaseRequestHandler(protocol));
     }
 
     /*

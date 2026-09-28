@@ -74,7 +74,6 @@
 use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
-use Infrastructure::BuildOperationHandler;
 use UseCases::{
     declare_plugin,
     Interfaces::{
@@ -84,7 +83,6 @@ use UseCases::{
         IResponse::IResponse,
     },
     Plugin::ApiContract::{ PluginKind, PluginManifest },
-    Protocol::Builder::Protocol,
 };
 
 #[repr(C)]
@@ -143,14 +141,6 @@ impl IPlugin for Panels {
     fn on_unload(&mut self) -> bool {
         self.loaded = false;
         !self.loaded
-    }
-
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol) {
-        self.operation = Some(BuildOperationHandler(path, protocol));
     }
 
     fn isLoaded(&self) -> bool {

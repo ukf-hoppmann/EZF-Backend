@@ -10,7 +10,7 @@
 //! - Load one plugin file or scan/load many plugin files from a directory pattern.
 //! - Check whether a plugin is already loaded (by plugin runtime name).
 //! - Resolve plugin IDs by name.
-//! - Execute plugin operations (`apply_plugin`) and endpoint requests (`handle_endpoint`).
+//! - Execute endpoint requests (`handle_endpoint`).
 //! - Broadcast sanitized backend-session lifecycle events to loaded plugins.
 //! - Expose inspection helpers (loaded names/ids, count, catalog, `has_plugins`).
 //! - Unload a single plugin or all plugins.
@@ -44,7 +44,7 @@
 //! - Name-based lookup is the canonical way to select a plugin at runtime.
 //! - `with_plugin_by_name` and `with_all_plugins` provide scoped mutable access
 //!   to plugin instances via closures.
-//! - `apply_plugin` builds protocol, runs domain setup, and applies the domain.
+//! - Legacy protocol/domain execution is kept separately in [`Legacy`].
 //!
 //! # Return conventions
 //!
@@ -53,11 +53,13 @@
 //! - `with_*` helpers: `None` when no matching plugin (or no plugins) is present.
 //! - bulk load/unload functions return counts of affected plugins.
 pub mod ApiContract;
-pub(crate) mod PluginManager;
+pub mod PluginManager;
+
+//pub mod Legacy;
 pub mod Factory {
     use super::PluginManager::{ PluginManager };
     use crate::{
-        Interfaces::{ IOperation::IOperation, IPlugin::IPlugin },
+        Interfaces::IPlugin::IPlugin,
         Plugin::ApiContract::{
             PluginCatalog,
             PluginCatalogError,
@@ -67,18 +69,14 @@ pub mod Factory {
             PluginLifecycleError,
             PluginSessionContext,
         },
-        Protocol::Builder::Protocol,
     };
     use Common::Helper::Functions::getPluginRootDir;
-    use Entities::Interfaces::KindOfDataAccessType;
     use glob::PatternError;
     use std::{
         panic::{ AssertUnwindSafe, catch_unwind },
         path::{ Path, PathBuf },
         sync::{ Mutex, OnceLock },
     };
-
-    pub type BuildOperationHandling = fn(Option<&str>, &Protocol) -> Box<dyn IOperation>;
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct PluginSessionNotificationFailure {
@@ -240,41 +238,6 @@ pub mod Factory {
         let mut manager = singleton.inner.lock().unwrap();
         let report = manager.load_plugins(plugin_path)?;
         Ok(report.loaded_count())
-    }
-
-    pub fn database_domain_setup(
-        path: Option<&str>,
-        protocol: &Protocol,
-        database: &mut String,
-        operation: &mut Option<Box<dyn IOperation>>,
-        callback: &BuildOperationHandling
-    ) {
-        if protocol.accesstype == KindOfDataAccessType::DATABASE {
-            let paramsRef = protocol.params.split_once('|');
-            if let Some(params) = paramsRef {
-                *database = params.0.into();
-
-                let plugin_dir = crate
-                    ::GetPluginDatabaseConfigPath(database)
-                    .to_string_lossy()
-                    .to_string();
-
-                let _ = crate::Plugin::Factory
-                    ::load_plugin_if_missing(database, &plugin_dir)
-                    .is_ok();
-
-                let _ = crate::Plugin::Factory::with_plugin_by_name(database, |plugin| {
-                    if plugin.isLoaded() {
-                        let mut protocol = protocol.clone();
-                        protocol.params = params.1.to_string();
-                        plugin.domainSetup(None, &protocol);
-                    }
-                });
-            }
-        } else {
-            let op = callback(path, protocol);
-            *operation = Some(op);
-        }
     }
 
     pub fn load_plugin_if_missing(

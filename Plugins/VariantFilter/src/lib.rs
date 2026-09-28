@@ -51,7 +51,6 @@ use UseCases::{
             PluginSessionContext,
         },
     },
-    Protocol::Builder::Protocol,
     declare_plugin,
 };
 use function_name::named;
@@ -129,12 +128,6 @@ impl IPlugin for VariantFilter {
             })
     }
 
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    fn domainSetup(&mut self, _path: Option<&str>, _protocol: &Protocol) {}
-
     fn isLoaded(&self) -> bool {
         self.loaded
     }
@@ -154,10 +147,7 @@ impl IPlugin for VariantFilter {
 impl IDomain for VariantFilter {
     #[named]
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        log::debug!(
-            "{} invoked ...",
-            "VariantFilter::".to_string() + function_name!()
-        );
+        log::debug!("{} invoked ...", "VariantFilter::".to_string() + function_name!());
 
         let _ = user;
         Err(Error::new(ErrorKind::Unsupported, "VariantFilter uses endpoint-local services").into())
