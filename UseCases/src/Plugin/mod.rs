@@ -57,7 +57,7 @@ pub(crate) mod PluginManager;
 pub mod Factory {
     use super::PluginManager::{ PluginManager };
     use crate::{
-        Interfaces::{ IOperation::IOperation, IPlugin::IPlugin, IResponse::IResponse },
+        Interfaces::{ IOperation::IOperation, IPlugin::IPlugin },
         Plugin::ApiContract::{
             PluginCatalog,
             PluginCatalogError,
@@ -73,7 +73,6 @@ pub mod Factory {
     use Entities::Interfaces::KindOfDataAccessType;
     use glob::PatternError;
     use std::{
-        io::{ Error, ErrorKind },
         panic::{ AssertUnwindSafe, catch_unwind },
         path::{ Path, PathBuf },
         sync::{ Mutex, OnceLock },
@@ -373,55 +372,6 @@ pub mod Factory {
         }
 
         report
-    }
-
-    pub fn apply_plugin_request_scoped(
-        user: &str,
-        plugin_name: &str,
-        path: Option<&str>,
-        function: &str,
-        params: &str
-    ) -> anyhow::Result<Box<dyn IResponse>> {
-        if !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(anyhow::Error::from)? {
-            return Err(Error::from(ErrorKind::NotFound).into());
-        }
-
-        let mut plugin = with_plugin_by_name(plugin_name, |plugin| plugin.to_box()).ok_or_else(||
-            Error::from(ErrorKind::NotFound)
-        )?;
-
-        let protocol = plugin.buildProtocol(function, params);
-        plugin.domainSetup(path, &protocol);
-        plugin.getDomain().apply(user)
-    }
-
-    pub fn apply_plugin(
-        user: &str,
-        plugin_name: &str,
-        path: Option<&str>,
-        function: &str,
-        params: &str
-    ) -> anyhow::Result<Box<dyn IResponse>> {
-        if !load_plugin_if_missing(plugin_name, &getPluginRootDir()).map_err(anyhow::Error::from)? {
-            return Err(Error::from(ErrorKind::NotFound).into());
-        }
-
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-
-        let id = manager
-            .plugin_ids()
-            .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
-            .ok_or_else(|| Error::from(ErrorKind::NotFound))?;
-
-        let plugin = manager.get_plugin_mut(id).ok_or_else(|| Error::from(ErrorKind::NotFound))?;
-
-        let protocol = plugin.buildProtocol(function, params);
-        plugin.domainSetup(path, &protocol);
-        let response = plugin.getDomain().apply(user)?;
-
-        Ok(response)
     }
 
     pub fn loaded_plugin_names() -> Vec<String> {

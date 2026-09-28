@@ -38,12 +38,10 @@
 mod Api;
 mod Adapters;
 mod Application;
-pub(crate) mod Functions;
 
 use function_name::named;
 use std::{ any::Any, io::{ Error, ErrorKind } };
 use Common::Interfaces::IDynamic::IDynamic;
-use Functions::FunctionFactory;
 use Infrastructure::BuildOperationHandler;
 use UseCases::{
     Interfaces::{
@@ -134,10 +132,6 @@ impl IPlugin for ProcessTracker {
         self.loaded
     }
 
-    fn buildProtocol(&mut self, function: &str, params: &str) -> Protocol {
-        FunctionFactory::CreateProtocol(function, params)
-    }
-
     fn manifest(&self) -> PluginManifest {
         Api::manifest()
     }
@@ -153,10 +147,7 @@ impl IPlugin for ProcessTracker {
 impl IDomain for ProcessTracker {
     #[named]
     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        log::debug!(
-            "{} invoked ...",
-            "ProcessTracker::".to_string() + function_name!()
-        );
+        log::debug!("{} invoked ...", "ProcessTracker::".to_string() + function_name!());
 
         let default_err = || Err(Error::from(ErrorKind::Other).into());
 

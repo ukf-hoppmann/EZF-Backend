@@ -66,7 +66,7 @@
 /// - `path`: Optional setup/configuration path.
 /// - `protocol`: Protocol context used to initialize/configure the domain.
 use super::IDomain::IDomain;
-use DatabaseContracts::{DatabaseError, DatabaseRequest, DatabaseResponse};
+use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 use crate::{
     Plugin::ApiContract::{
         PluginEndpointError,
@@ -98,12 +98,13 @@ pub trait IPlugin: Send + Sync + 'static {
     /// Executes a domain-neutral database request when this plugin exposes database capability.
     fn execute_database(
         &mut self,
-        _request: DatabaseRequest,
+        _request: DatabaseRequest
     ) -> Result<DatabaseResponse, DatabaseError> {
-        Err(DatabaseError::unsupported(format!(
-            "plugin '{}' does not provide database execution",
-            self.name()
-        )))
+        Err(
+            DatabaseError::unsupported(
+                format!("plugin '{}' does not provide database execution", self.name())
+            )
+        )
     }
 
     fn isLoaded(&self) -> bool {
@@ -112,10 +113,6 @@ pub trait IPlugin: Send + Sync + 'static {
 
     fn manifest(&self) -> PluginManifest {
         PluginManifest::without_api(self.name())
-    }
-
-    fn buildProtocol(&mut self, _function: &str, _params: &str) -> Protocol {
-        unimplemented!()
     }
 
     fn handle_endpoint(
