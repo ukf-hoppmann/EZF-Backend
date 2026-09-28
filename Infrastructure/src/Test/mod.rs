@@ -30,9 +30,9 @@ mod infrastructure_integration_tests {
         Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
         Helper::Functions::getHomeDir,
     };
-    use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
+    use Entities::Data::ProcessCore::Process;
+    use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
     use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
-    use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
     use welds_connections::row::MssqlRowWrapper;
 
     type TestResult<T = ()> = anyhow::Result<T>;
@@ -176,38 +176,42 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-    #[allow(deprecated)]
-    fn run_legacy_database_load_protocol(
-        user_function: KindOfUserFunction,
-        repo_type: KindOfRepoType,
-        query_parameter: &str
+    fn run_process_tracker_endpoint(
+        endpoint_id: &str,
+        raw_path: &str,
+        query: &str
     ) -> TestResult<String> {
         setup_runtime_environment()?;
 
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            user_function,
-            repo_type,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!("{}|{}", database, query_parameter)
-        ).build();
+        let user = test_user();
+        let request = PluginEndpointRequest {
+            endpoint_id: endpoint_id.to_owned(),
+            method: PluginHttpMethod::Get,
+            raw_path: raw_path.to_owned(),
+            base_path: "/".to_owned(),
+            raw_query: Some(format!("query={query}")),
+            content_type: None,
+            body: Vec::new(),
+            principal: PluginPrincipal {
+                user_id: user.clone(),
+                username: user,
+                given_name: String::new(),
+                family_name: String::new(),
+                groups: Vec::new(),
+                session_id: String::new(),
+            },
+        };
 
-        let callback =
-            crate::BuildOperationHandler as UseCases::Plugin::Factory::BuildOperationHandling;
+        let response = UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request)?;
+        anyhow::ensure!(
+            (200..300).contains(&response.status),
+            "ProcessTracker endpoint returned HTTP {}: {}",
+            response.status,
+            String::from_utf8_lossy(&response.body)
+        );
 
-        let response = UseCases::apply_patient_manager(
-            &test_user(),
-            &database,
-            None,
-            &protocol,
-            callback
-        )?;
-
-        anyhow::ensure!(response.hasRepository(), "database response did not contain a repository");
-        let json = response.getRepository().to_json(true)?;
+        let json = String::from_utf8(response.body)?;
         assert_repository_json_not_empty(&json)?;
-
         Ok(json)
     }
 
@@ -355,14 +359,22 @@ mod infrastructure_integration_tests {
     }
 
     #[test]
-    fn process_templates_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_legacy_database_load_protocol(
-            KindOfUserFunction::PROCESSLISTTEMPLATES,
-            KindOfRepoType::COREDATAREPO,
-            "*"
+    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
+    fn process_templates_can_be_loaded_from_process_tracker_endpoint() -> TestResult {
+        let json = run_process_tracker_endpoint(
+            "get-process-list-by-id",
+            "/getProcessListById",
+            "template=true&includeInactives=false"
         )?;
 
-        assert_repository_json_not_empty(&json)
+        let templates = serde_json::from_str::<Option<Vec<Process>>>(&json)?;
+        let templates = templates.ok_or_else(|| anyhow::anyhow!("ProcessTracker returned no process template list"))?;
+        anyhow::ensure!(
+            !templates.is_empty(),
+            "ProcessTracker returned an empty process template list"
+        );
+
+        Ok(())
     }
 
     #[test]
