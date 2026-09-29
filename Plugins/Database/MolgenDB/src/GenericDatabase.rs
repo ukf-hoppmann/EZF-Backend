@@ -16,6 +16,7 @@ use DatabaseContracts::{
     ResultSet,
 };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
+use uuid::Uuid;
 use welds::{ Client, TransactStart };
 use welds::connections::Param;
 
@@ -33,7 +34,7 @@ fn bind_parameter(parameter: &DatabaseParameter) -> Box<dyn Param + Sync> {
         DatabaseValue::Null(DatabaseType::F64) => Box::new(Option::<f64>::None),
         DatabaseValue::Null(DatabaseType::Text) => Box::new(Option::<String>::None),
         DatabaseValue::Null(DatabaseType::Bytes) => Box::new(Option::<Vec<u8>>::None),
-        DatabaseValue::Null(DatabaseType::Uuid) => Box::new(Option::<uuid::Uuid>::None),
+        DatabaseValue::Null(DatabaseType::Uuid) => Box::new(Option::<Uuid>::None),
         DatabaseValue::Null(DatabaseType::Date) => Box::new(Option::<chrono::NaiveDate>::None),
         DatabaseValue::Null(DatabaseType::Time) => Box::new(Option::<chrono::NaiveTime>::None),
         DatabaseValue::Null(DatabaseType::DateTime) => {

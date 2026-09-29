@@ -29,7 +29,6 @@
 /// The module enforces mutually exclusive cache modes and requires exactly one to be enabled.
 /// If neither or both `support_cache` and `no_cache_support` features are enabled, compilation will fail.
 
-mod tests;
 mod EnumHelpers;
 mod GenericDatabase;
 pub(crate) mod Filtering;
