@@ -1,59 +1,9 @@
-/// Represents the value of a form field, including metadata and possible value types.
-///
-/// # Fields
-/// - `formId`: Optional identifier of the form.
-/// - `formPos`: Optional position of the form.
-/// - `fieldId`: Optional identifier of the field.
-/// - `fieldLabel`: Optional label of the field.
-/// - `fieldName`: Optional name of the field.
-/// - `fieldAbbreviation`: Optional abbreviation of the field.
-/// - `fieldType`: Optional type of the field.
-/// - `fieldPos`: Optional position of the field.
-/// - `fieldActive`: Optional flag indicating if the field is active.
-/// - `parentFormValueId`: Optional parent form value ID, used for field options with child forms.
-/// - `textvalue`: Optional string value.
-/// - `numbervalue`: Optional numeric value.
-/// - `boolvalue`: Optional boolean value.
-/// - `datevalue`: Optional date value as a string.
-/// - `enumvalue`: Optional enum value as a string.
-use odbc::safe::AutocommitMode;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use chrono::NaiveDate;
-use std::{ collections::HashMap, error::Error };
-use welds::{ WeldsModel, connections::row::MssqlRowWrapper };
-use Common::Database::{ MsSql::SequentiallyData, Odbc::OdbcSupportedType };
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct FieldValue {
-    // ───────── Metadaten ─────────
-    pub formId: Option<String>,
-    pub formPos: Option<i32>,
-    pub fieldId: Option<String>,
-    pub fieldLabel: Option<String>,
-    pub fieldName: Option<String>,
-    pub fieldAbbreviation: Option<String>,
-    pub fieldType: Option<String>,
-    pub fieldMandatory: Option<bool>,
-    pub fieldPos: Option<i32>,
-    pub fieldActive: Option<bool>,
-
-    // only for field options with child forms
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parentFormValueId: Option<String>,
-
-    // ───────── Werte ─────────
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub textvalue: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub numbervalue: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub boolvalue: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub datevalue: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enumvalue: Option<String>,
-}
+use std::collections::HashMap;
+use welds::connections::row::MssqlRowWrapper;
+use Common::Database::MsSql::SequentiallyData;
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ComplexPatientRow {
@@ -131,32 +81,6 @@ impl SequentiallyData<MssqlRowWrapper> for ComplexPatientRow {
                 }
             }
         }
-        Ok(this)
-    }
-}
-
-#[derive(Default, Debug, WeldsModel)]
-#[welds(table = "aggregatedPivotColumns")]
-pub(crate) struct AggregatedPivotColumns {
-    #[welds(primary_key)]
-    pub pivotColumns: String,
-}
-
-impl OdbcSupportedType for AggregatedPivotColumns {
-    fn extract_from_row<'a, 'con, S, AC: AutocommitMode>(
-        cursor: &mut odbc::Cursor<'a, 'con, 'con, S, AC>,
-        cols: i16
-    ) -> anyhow::Result<Self, Box<dyn Error>> {
-        let mut this = Self::default();
-        for i in 1..cols + 1 {
-            match i {
-                1 => {
-                    this.pivotColumns = cursor.get_data::<String>(i as u16)?.unwrap();
-                }
-                _ => unreachable!(),
-            }
-        }
-
         Ok(this)
     }
 }

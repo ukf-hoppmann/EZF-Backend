@@ -2,10 +2,10 @@
 
 [English documentation](README.md) · [Hauptdokumentation](../../../README_DE.md)
 
-`MolgenDB` ist das Microsoft-SQL-Server-Plugin für `ProcessTracker` und `VariantFilter`. Es stellt
-derzeit zwei Pfade bereit: den vorhandenen Protocol-/Repository-Dispatch für die meisten
-ProcessTracker-Use-Cases und eine domänenneutrale Query-/Execute-Capability für die Adapter von
-VariantFilter sowie die migrierten Read-Adapter von ProcessTracker.
+`MolgenDB` ist das Microsoft-SQL-Server-Plugin für die datenbankbezogenen Adapter von
+`PatientManager`, `ProcessTracker` und `VariantFilter`. Der produktive Zugriff erfolgt ausschließlich
+über die domänenneutrale `DatabaseContracts`-Query-/Execute-Capability. Der frühere
+Protocol-/Request-/Repository-Dispatch ist aus dem MolgenDB-Plugin entfernt.
 
 ## Status
 
@@ -27,22 +27,17 @@ Genau ein Cache-Feature muss aktiv sein. Ein Build mit beiden oder mit keinem de
 
 ```mermaid
 flowchart TB
-    DomainAdapters["VariantFilter- und ProcessTracker-Adapter"] --> Contracts["DatabaseContracts"]
-    Contracts --> Generic["execute_database / GenericDatabase"]
-    PT["ProcessTracker"] --> Protocol["Protocol und Repositories"]
-    Protocol --> Dispatch["LoadResponse / SaveResponse"]
+    Adapters["PatientManager / ProcessTracker / VariantFilter Adapter"] --> Contracts["DatabaseContracts"]
+    Contracts --> Generic["IPlugin::execute_database / GenericDatabase"]
     Generic --> DB[(Microsoft SQL Server)]
-    Dispatch --> DB
 ```
 
-Der neutrale Pfad bindet Parameter und dekodiert vom Aufrufer deklarierte Spalten, ohne
-Domain-Modelle zu importieren. Der Legacy-Pfad bildet weiterhin ProcessTracker-Protokolle auf
-gemeinsame Repositories und Transformationen ab. Er bleibt aktiv, bis ProcessTracker schrittweise
-migriert wurde.
+Der produktive Pfad bindet typisierte Parameter und dekodiert die vom Aufrufer deklarierten
+Spalten. MolgenDB enthält keine Protocol-/Request-/Response-/Repository-Dispatchschicht mehr.
 
 `on_load()` liest und parst `config.json`; damit ist noch nicht bewiesen, dass die Datenbank
-erreichbar ist. Ein Connector wird aufgebaut, wenn einer der beiden Ausführungspfade einen Request
-bearbeitet. `domainSetup()` gehört ausschließlich zum Legacy-Protocol-Pfad.
+erreichbar ist. Der Connector wird durch `GenericDatabase::execute()` pro Datenbankoperation
+eröffnet.
 
 ## Konfigurationsdateien
 
@@ -96,34 +91,10 @@ Relevante Felder:
 | `max_connection_trials` | Anzahl Verbindungsversuche, mindestens eins                                                                     |
 | `max_poolsize`          | maximale Poolgröße                                                                                              |
 
-## Unterstützte Load-Funktionen
+## Aktive Datenbank-Capability
 
-Der aktive `LoadResponse`-Dispatch unterstützt:
-
-| Repository     | User-Funktionen                                                                                                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COREDATAREPO` | `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `DATASETEXPORTER`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                                    |
-
-Beide Cache-Modi besitzen denselben öffentlichen Dispatch. Der cachefähige Pfad speichert zusätzlich ausgewählte Patient-Count- und Complex-Patient-Row-Filterergebnisse.
-`VIEWBYPROCESSIDROWCOUNT` bleibt hier nur als Kompatibilitätspfad bestehen; der
-ProcessTracker-REST-Endpunkt verwendet nun seinen pluginlokalen Adapter über die generische
-Datenbank-Capability.
-Dasselbe gilt für `VIEWBYPROCESSID`: Der REST-Endpunkt fordert nun ein stabiles normalisiertes
-Result-Schema an und setzt die Domain-View innerhalb von ProcessTracker zusammen.
-`DATASETEXPORTER` bleibt ebenfalls nur für Kompatibilität erhalten; `UserApi` ruft nun den
-ProcessTracker-Endpunkt `/exportDataset` auf.
-
-## Unterstützte Save-Funktionen
-
-| Repository    | User-Funktionen                                                |
-| ------------- | -------------------------------------------------------------- |
-| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID` |
-| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`      |
-
-`PERSISTALLPATIENTSFORANALYSIS` liefert aktuell ein Error-Repository, weil das Analyse-Datenbank-Feature in diesem Projektstand nicht aktiv ist.
-
-Verbliebene Kompatibilitäts-Schreiboperationen laufen über Repository-Transaktionsmakros. Die PatientManager-Patienten-/Benutzerpersistenz erfolgt über den Application-/Infrastructure-Pfad.
+Die fachlichen SQL-Statements und Row-Mappings liegen in den jeweiligen Application-/Adapter-
+Schichten. MolgenDB übernimmt nur die generische Datenbankausführung über `DatabaseContracts`.
 
 ## Generische Datenbank-Capability
 
@@ -164,24 +135,23 @@ Ohne Cache:
 cargo build -p MolgenDB --no-default-features --features no_cache_support
 ```
 
-Der Cache ist prozesslokal und wird nach Benutzer, Funktion, Page/Startrow und Filter-URI indiziert. Sortierung kann Cache-Reuse verhindern; Schreibereignisse invalidieren betroffene Daten.
+Der bestehende Cache-Invalidierungsmechanismus bleibt für die aktuelle Plugin-Lifecycle-
+Implementierung erhalten. Die Cache-Verwaltung ist unabhängig vom früheren Protocol-/Repository-
+Dispatch.
 
-## SQL- und Transformationsstruktur
+## Quellstruktur
 
 ```text
 Plugins/Database/MolgenDB/
-├── sqlscripts/
-│   ├── read/                  # eingebettete Select-Queries
-│   └── write/                 # Insert-/Update-Queries
 └── src/
-    ├── DataAccess/            # Reader und eingebettete SQL-Assets
-    ├── Filtering/             # optionale Filter-/Result-Caches
-    ├── InternalData/          # datenbanknahe Modelle
-    ├── Transformation/        # Query- und Schreibtransformationen
-    ├── LoadResponse.rs
-    ├── SaveResponse.rs
-    └── lib.rs
+    ├── Filtering/             # optionale Filter-/Cache-Hilfen
+    ├── InternalData/          # datenbanknahe Modelle für den bestehenden Cache-Zustand
+    ├── GenericDatabase.rs     # einzige Datenbankausführung des Plugins
+    └── lib.rs                 # Plugin-Lifecycle und IPlugin-Implementierung
 ```
+
+SQL und fachliche Transformationen werden von den jeweiligen Adaptern innerhalb der
+Application-/Infrastructure-Schichten bereitgestellt.
 
 ## Build, Laufzeitabhängigkeiten und Tests
 
@@ -197,15 +167,9 @@ Ein Produktionsbuild benötigt die plattformspezifischen SQL-Server-/ODBC-Biblio
 
 - Das hochgeladene Archiv enthält Datenbankkonfigurationsdateien. Alle dort jemals gespeicherten realen Zugangsdaten müssen als offengelegt behandelt und rotiert werden.
 - `on_load()` markiert das Plugin bereits nach erfolgreichem Parsen der Konfiguration als geladen, noch vor einem erfolgreichen Verbindungsversuch.
-- Mehrere Request- und Transformationspfade verwenden weiterhin `unwrap()`, `expect()`, `unimplemented!()` oder geleakte Fehlerstrings. Fehlerhafte Eingaben können dadurch zu Panic oder Speicherleck statt zu einem typisierten Fehler führen.
 - Caches sind weder verteilt noch persistent.
 - `Send` und `Sync` werden manuell mit `unsafe` implementiert.
 - Die Grenzen der gemeinsamen Rust-Trait-Object-ABI und der Plugin-Library-Lebensdauer aus der Haupt-README gelten weiterhin.
-- Der Protocol-/Repository-Pfad wird weiterhin von ProcessTracker benötigt; MolgenDB ist deshalb
-  noch nicht vollständig frei von gemeinsamen Domain- und Repository-Typen.
-- Im Baum liegen noch inaktive genetische Quelldateien, die nicht mehr zum aktiven MolgenDB-
-  Modulgraph gehören. Neue Implementierungen müssen die neutrale Capability verwenden, statt diese
-  Dateien wiederzubeleben.
 
 ## Weiterführende Dokumentation
 

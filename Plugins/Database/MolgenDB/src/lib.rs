@@ -16,12 +16,9 @@
 /// ## Modules
 ///
 /// - `EnumHelpers`: Helper functions for enum operations
-/// - `DataAccess`: Data access layer implementation
-/// - `Filtering`: Filtering and caching mechanisms (requires `support_cache` feature)
-/// - `InternalData`: Internal data structures and schemes
-/// - `LoadResponse`: Handles load operation responses
-/// - `SaveResponse`: Handles save operation responses
-/// - `Transformation`: Data transformation utilities
+/// - `Filtering`: Filtering and cache invalidation helpers (requires `support_cache` feature)
+/// - `InternalData`: Internal data structures used by cache state
+/// - `GenericDatabase`: Domain-neutral database execution
 ///
 /// ## String Representation
 ///
@@ -34,52 +31,23 @@
 
 mod tests;
 mod EnumHelpers;
-mod LoadResponse;
-mod SaveResponse;
 mod GenericDatabase;
-pub(crate) mod DataAccess;
 pub(crate) mod Filtering;
 pub(crate) mod InternalData;
-pub(crate) mod Transformation;
 
 #[cfg(feature = "support_cache")]
 use crate::Filtering::CachedFilterManager::{
     cache_factory::SingletonReader,
     raw_cache_factory::SingletonRawReader,
 };
-use function_name::named;
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
-use std::{ any::Any, path::PathBuf };
+use std::path::PathBuf;
 
-use welds::connections::mssql::MssqlClient;
-
-use Common::{
-    Database::{
-        MsSql::Config::MsSqlConfig::Config,
-        MsSqlWorker::{ establishConnector, removeConnector },
-    },
-    Interfaces::IDynamic::IDynamic,
-};
-use Entities::{
-    Data::Error::ErrorData,
-    Interfaces::KindOfUserFunction,
-    Repositories::ErrorRepository::ErrorRepository,
-};
-use Infrastructure::{ Datasource::KindOfDatabase, Responses::ErrorResponse::ErrorResponse };
-use UseCases::{
-    declare_plugin,
-    Interfaces::{
-        IDataSource::IDataSource,
-        IDomain::IDomain,
-        IOperation::IOperation,
-        IPlugin::IPlugin,
-        IRequest::IRequest,
-        IResponse::IResponse,
-    },
-    Operation::KindOfOperation,
-};
+use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
+use Infrastructure::Datasource::KindOfDatabase;
+use UseCases::{ declare_plugin, Interfaces::IPlugin::IPlugin };
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
 compile_error!("Features `support_cache` and `no_cache_support` are mutually exclusive.");
@@ -103,73 +71,12 @@ fn runtime() -> anyhow::Result<&'static tokio::runtime::Runtime> {
         .map_err(|err| anyhow::anyhow!("Failed to create Tokio runtime for MolgenDb plugin: {err}"))
 }
 
-pub(crate) fn logErrorMessage(
-    functionName: &str,
-    userFunction: &KindOfUserFunction,
-    errorRepo: &Box<ErrorRepository>
-) {
-    let message = errorRepo.error
-        .as_ref()
-        .and_then(|e| e.downcast_ref::<ErrorData>())
-        .map(|error_data| {
-            error_data.detailedMessage.as_deref().unwrap_or(error_data.userMessage.as_str())
-        })
-        .unwrap_or("Unknown error");
-
-    log::error!("Internal {} -> function ID: {}, error: {}", functionName, userFunction, message);
-}
-
 #[repr(C)]
 #[repr(align(1))]
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct MolgenDb {
     loaded: bool,
     config: Config,
-    request: Option<Box<dyn IRequest>>,
-}
-
-impl IDynamic for MolgenDb {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-impl Clone for MolgenDb {
-    fn clone(&self) -> Self {
-        Self {
-            loaded: self.loaded,
-            config: self.config.clone(),
-            request: self.request.as_ref().map(|r| r.to_box()),
-        }
-    }
-}
-
-impl IOperation for MolgenDb {
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_src_box().apply(user)
-    }
-
-    fn getDatasource(&self) -> Option<Box<dyn IDataSource>> {
-        Some(self.to_src_box())
-    }
-
-    fn to_op_box(&self) -> Box<dyn IOperation> {
-        Box::new(self.clone())
-    }
-}
-
-impl IDomain for MolgenDb {
-    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        Some(self.to_op_box())
-    }
-
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_op_box().apply(user)
-    }
 }
 
 fn cache_actor_for_request(request: &DatabaseRequest) -> Option<String> {
@@ -281,129 +188,9 @@ impl IPlugin for MolgenDb {
     }
 }
 
-impl IDataSource for MolgenDb {
-    #[named]
-    fn apply(&mut self, _user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        log::debug!("{} invoked ...", "MolgenDB::".to_string() + function_name!());
-
-        let Some(request) = self.request.as_deref() else {
-            let x: &'static str = Box::leak(
-                "MolgenDb request missing; domainSetup() was not called"
-                    .to_string()
-                    .into_boxed_str()
-            );
-
-            let error = welds::connections::Error::Bb8(x);
-            return Ok(Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None)));
-        };
-
-        let operation = request.getOperation();
-
-        #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::cache_factory::register_dataset_changed(
-            &CACHE_INSTANCE_1,
-            _user
-        );
-
-        #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::raw_cache_factory::register_dataset_changed(
-            &CACHE_INSTANCE_2,
-            _user
-        );
-
-        let runtime = match runtime() {
-            Ok(runtime) => runtime,
-            Err(err) => {
-                let x: &'static str = Box::leak(err.to_string().into_boxed_str());
-                let error = welds::connections::Error::Bb8(x);
-                return Ok(
-                    Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
-                );
-            }
-        };
-        let _guard = runtime.enter();
-
-        let mut connector_result = establishConnector(&self.config);
-
-        let response: Box<dyn IResponse> = match connector_result.as_mut() {
-            Ok(connector) =>
-                self.build_response(
-                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_1,
-                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_2,
-                    connector,
-                    request.to_box(),
-                    operation
-                ),
-            Err(err) => { Box::new(ErrorResponse::build::<welds::connections::Error>(&err, None)) }
-        };
-
-        Ok(response)
-    }
-
-    fn getRequest(&self) -> &dyn IRequest {
-        self.request.as_deref().expect("MolgenDb request missing; did you call domainSetup()?")
-    }
-
-    fn to_src_box(&self) -> Box<dyn IDataSource> {
-        Box::new(self.clone())
-    }
-}
-
 impl MolgenDb {
     pub(crate) fn new() -> Self {
         Self::default()
-    }
-
-    fn build_response(
-        &self,
-        #[cfg(
-            feature = "support_cache"
-        )] instance1: &'static OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>>,
-        #[cfg(
-            feature = "support_cache"
-        )] instance2: &'static OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
-        connector: &mut MssqlClient,
-        request: Box<dyn IRequest>,
-        operation: KindOfOperation
-    ) -> Box<dyn IResponse> {
-        match operation {
-            KindOfOperation::Load => {
-                #[cfg(feature = "support_cache")]
-                let response = LoadResponse::LoadResponse::build(
-                    instance1,
-                    instance2,
-                    connector,
-                    &self.config,
-                    request
-                );
-
-                #[cfg(feature = "no_cache_support")]
-                let response = LoadResponse::LoadResponse::build(connector, &self.config, request);
-
-                Box::new(response)
-            }
-            KindOfOperation::Save => {
-                #[cfg(feature = "support_cache")]
-                let response = SaveResponse::SaveResponse::build(
-                    instance1,
-                    instance2,
-                    connector,
-                    &self.config,
-                    request
-                );
-
-                #[cfg(feature = "no_cache_support")]
-                let response = SaveResponse::SaveResponse::build(connector, &self.config, request);
-
-                Box::new(response)
-            }
-            _ => {
-                let error = welds::connections::Error::ColumnNotFound(
-                    "Configuration setup failed".to_string()
-                );
-                Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
-            }
-        }
     }
 }
 

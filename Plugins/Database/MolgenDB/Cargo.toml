@@ -17,23 +17,15 @@ no_cache_support = []
 DatabaseContracts = {path = "../../../DatabaseContracts"}
 odbc = { path = "../../../odbc-rs"}
 Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
-Entities = {path = "../../../Entities"}
 UseCases = {path = "../../../UseCases"}
 Infrastructure = {path = "../../../Infrastructure"}
 welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"] }
 anyhow = "1.0.80"
-base64 = "0.22.0"
 chrono = { version = "0.4.38", features = ["serde"] }
-dyn-fmt = "0.4.0"
-function_name = "0.3.0"
 log = "0.4.20"
-ordermap = "1.0.0"
-rust-embed = "8.2.0"
 serde = { version = "1.0.197", features = ["derive"] }
 serde_json = "1.0.114"
 sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }
-string-builder = "0.2.0"
-async-std = { version = "1", features = ["attributes"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
 uuid = { version = "1.8.0", features = ["v4", "serde"] }
 
