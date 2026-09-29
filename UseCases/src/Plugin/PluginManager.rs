@@ -31,7 +31,10 @@
 extern crate glob;
 use crate::{
     Plugin::IPlugin::IPlugin,
-    Plugin::{ ApiContract::{ PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest }, Factory::PluginManagerError },
+    Plugin::{
+        ApiContract::{ PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest },
+        Factory::PluginManagerError,
+    },
 };
 use function_name::named;
 use glob::{ glob, GlobError };
@@ -113,12 +116,6 @@ impl LoadPluginsReport {
 pub(crate) struct UnloadPluginsReport {
     pub(crate) unloaded_ids: Vec<i64>,
     pub(crate) unload_errors: Vec<(i64, String)>,
-}
-
-impl UnloadPluginsReport {
-    pub(crate) fn unloaded_count(&self) -> usize {
-        self.unloaded_ids.len()
-    }
 }
 
 impl Drop for PluginManager {
@@ -402,35 +399,31 @@ impl PluginManager {
     }
 }
 
-    unsafe extern "C" fn host_log(
-        level: PluginLogLevel,
-        message_ptr: *const u8,
-        message_len: usize,
-    ) {
-        let message = if message_len == 0 {
-            "".to_owned()
-        } else if message_ptr.is_null() {
-            "<plugin logger supplied a null message pointer>".to_owned()
-        } else {
-            let bytes = unsafe { std::slice::from_raw_parts(message_ptr, message_len) };
-            String::from_utf8_lossy(bytes).into_owned()
-        };
+unsafe extern "C" fn host_log(level: PluginLogLevel, message_ptr: *const u8, message_len: usize) {
+    let message = if message_len == 0 {
+        "".to_owned()
+    } else if message_ptr.is_null() {
+        "<plugin logger supplied a null message pointer>".to_owned()
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(message_ptr, message_len) };
+        String::from_utf8_lossy(bytes).into_owned()
+    };
 
-        let level_filter = match level {
-            PluginLogLevel::Error => LevelFilter::Error,
-            PluginLogLevel::Warn => LevelFilter::Warn,
-            PluginLogLevel::Info => LevelFilter::Info,
-            PluginLogLevel::Debug => LevelFilter::Debug,
-            PluginLogLevel::Trace => LevelFilter::Trace,
-        };
+    let level_filter = match level {
+        PluginLogLevel::Error => LevelFilter::Error,
+        PluginLogLevel::Warn => LevelFilter::Warn,
+        PluginLogLevel::Info => LevelFilter::Info,
+        PluginLogLevel::Debug => LevelFilter::Debug,
+        PluginLogLevel::Trace => LevelFilter::Trace,
+    };
 
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            level_filter,
-            &[message.as_str()],
-        );
-    }
+    Common::Logging::Logger::Log::Dump(
+        "{}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        level_filter,
+        &[message.as_str()]
+    );
+}
 
 struct LoadedPlugin {
     plugin: Box<dyn IPlugin>,

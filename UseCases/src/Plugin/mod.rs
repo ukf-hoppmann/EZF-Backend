@@ -199,13 +199,6 @@ pub mod Factory {
         manager.unload_plugin(id)
     }
 
-    pub(crate) fn unload_plugins() -> Result<usize, PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        let report = manager.unload_plugins()?;
-        Ok(report.unloaded_count())
-    }
-
     pub(crate) fn is_plugin_loaded(
         plugin_name: &str,
         plugin_path: &str

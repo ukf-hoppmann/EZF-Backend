@@ -72,8 +72,4 @@ pub trait IPlugin: Send + Sync + 'static {
     ) -> Result<(), PluginLifecycleError> {
         Ok(())
     }
-
-    // fn getDomain(&mut self) -> &mut dyn IDomain;
-
-    // fn domainSetup(&mut self, path: Option<&str>, protocol: &Protocol);
 }
