@@ -16,7 +16,7 @@ Der migrierte SNV-Pfad folgt dieser Regel:
 - `DatabaseContracts` definiert domänenneutrale Requests, Werte, Ergebnisse und Fehler.
 - `IPlugin::execute_database` stellt eine optionale Datenbank-Capability bereit.
 - `MolgenDB::GenericDatabase` implementiert diese Capability für Microsoft SQL Server.
-- der Molgen-Adapter von `VariantFilter` besitzt SNV-Query und Payload-Extraktion.
+- der Molgen-Adapter von `VariantFilter` besitzt SNV-Query und Payload-Extraktion; Laden und Ausführung des Datenbank-Plugins werden an den gemeinsamen Infrastructure-Executor delegiert.
 - der Application Service von `VariantFilter` besitzt Validierung, Normalisierung und Cache-Publish.
 
 Beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, der direkte und der
@@ -32,15 +32,25 @@ flowchart TB
     API["VariantFilter-Endpunkt"] --> Load["SNV-Load-Service"]
     Load --> Port["SnvLoadSource"]
     Port --> Adapter["VariantFilter-Molgen-Adapter"]
-    Adapter --> Contracts["DatabaseContracts"]
+    Adapter --> VFExec["Infrastructure-Datenbank-Executor"]
+    VFExec --> Contracts["DatabaseContracts"]
     Contracts --> Generic["MolgenDB GenericDatabase"]
     Generic --> MSSQL[(Microsoft SQL Server)]
-    PT["Migrierte ProcessTracker-Reads"] --> PTAdapter["ProcessTracker-Molgen-Adapter"]
-    PTAdapter --> Contracts
+    PT["Migrierte ProcessTracker-Reads/Writes"] --> PTAdapter["ProcessTracker-Molgen-Adapter"]
+    PTAdapter --> Exec["Infrastructure-Datenbank-Executor"]
+    Exec --> Contracts
     Remaining["Übrige ProcessTracker Reads/Writes"] --> Legacy["Protocol und Repositories"]
     Legacy --> Molgen["MolgenDB Legacy-Dispatch"]
     Molgen --> MSSQL
 ```
+
+## Gemeinsame Datenbank-Ausführungsgrenze
+
+`Infrastructure::Datasource::DatabaseExecutor` ist die einzige Runtime-Grenze für die Datenbank-
+Ausführung der migrierten Adapter von PatientManager, ProcessTracker und VariantFilter. Er übernimmt
+Plugin-Auflösung, Lazy-Loading, den Aufruf von `IPlugin::execute_database` sowie die Prüfung von
+Query- und Execute-Ergebnissen. Die Adapter bleiben für SQL-Aufbau, Parameter-Mapping und das
+fachliche Ergebnis-Mapping verantwortlich.
 
 ## Verantwortlichkeiten
 
@@ -49,9 +59,9 @@ flowchart TB
 | `DatabaseContracts` | skalare Typen, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse, Datenbankfehler | SNV-, Prozess-, API- oder Cache-Begriffe |
 | `UseCases::IPlugin` | optionale `execute_database`-Capability und deren Unsupported-Default | SQL und Ergebnis-Mapping |
 | `MolgenDB::GenericDatabase` | Verbindung, Transaktion, Binding, Ausführung, typisierte Dekodierung | SNV-SQL und Domain-DTOs |
-| `VariantFilter::Adapters::Molgen` | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion | Cache-Transaktion und Domain-Validierung |
+| `VariantFilter::Adapters::Molgen` | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion | Plugin-Laden, Cache-Transaktion und Domain-Validierung |
 | `VariantFilter::Application::load` | Request-Prüfung, Load-Ticket, Normalisierung, Modellvalidierung, Cache-Publish | Connector-Details |
-| `ProcessTracker` | Prozess-Use-Cases, Read-Adapter und Protocol-Erzeugung für verbleibende Slices | generische Datenbankausführung |
+| `ProcessTracker` | Prozess-Use-Cases, SQL und Ergebnis-Mapping in den Adaptern | Laden des Plugins und generische Datenbankausführung |
 | gemeinsames `Entities` | Modelle und Repositories für verbleibende Legacy-Use-Cases | neue pluginlokale VariantFilter-Verträge |
 
 ## Database-Contracts

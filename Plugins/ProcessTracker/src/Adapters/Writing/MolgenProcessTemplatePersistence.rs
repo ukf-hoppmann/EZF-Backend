@@ -8,7 +8,6 @@ use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseValue,
     ExecuteRequest,
 };
@@ -18,7 +17,6 @@ use rust_embed::RustEmbed;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const PERSIST_PROCESS_TEMPLATE: &str = "persist_process_template.sql";
 
 #[derive(Debug, Default)]
@@ -49,24 +47,10 @@ fn build_execute_request(
 }
 
 fn execute_database(request: ExecuteRequest) -> Result<(), String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    UseCases::Plugin::Factory::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?;
-
-    let response = UseCases::Plugin::Factory::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-        plugin.execute_database(DatabaseRequest::Execute(request))
-    })
-        .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Execute(_) => Ok(()),
-        DatabaseResponse::Query(_) => Err(
-            "MolgenDB returned a query result for a process-template execute request".to_owned()
-        ),
-    }
+    Infrastructure::Datasource::DatabaseExecutor::execute_statement(
+        DatabaseRequest::Execute(request),
+        "process-template persistence",
+    )
 }
 
 impl PersistProcessTemplateSource for MolgenProcessTemplatePersistence {

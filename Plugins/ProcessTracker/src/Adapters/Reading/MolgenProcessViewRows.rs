@@ -8,7 +8,6 @@ use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseType,
     DatabaseValue,
     QueryRequest,
@@ -22,7 +21,6 @@ use serde::Serialize;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const VIEW_ROW_COUNT_QUERY: &str = "get_process_view_rows.sql";
 
 #[derive(Debug, Serialize)]
@@ -101,13 +99,18 @@ fn compile_conditions(
         // Boolean ID filters emitted by MolgenProcessViewRows may use the
         // literal expression directly ("true" / "false") instead of the
         // general FUNCTION+VALUE form used by other filter types. Treat the
-        // literal as an equality condition and keep the existing grammar for
-        // expressions such as "EQUALS+true".
+        // literal as an equality condition. BLANK and NOTBLANK are unary
+        // functions and therefore intentionally consume no value token.
         let (function, raw, consumed) = if
             boolean_value &&
             matches!(token.to_ascii_lowercase().as_str(), "true" | "false")
         {
             ("EQUALS", *token, 1usize)
+        } else if matches!(
+            token.trim().to_ascii_uppercase().as_str(),
+            "BLANK" | "NOTBLANK"
+        ) {
+            (*token, "", 1usize)
         } else {
             let raw = parts
                 .get(cursor + 1)
@@ -116,7 +119,10 @@ fn compile_conditions(
         };
         cursor += consumed;
 
-        let normalized = if boolean_value {
+        let normalized = if
+            boolean_value &&
+            !matches!(function.trim().to_ascii_uppercase().as_str(), "BLANK" | "NOTBLANK")
+        {
             match raw.to_ascii_lowercase().as_str() {
                 "true" => "1".to_owned(),
                 "false" => "0".to_owned(),
@@ -173,23 +179,10 @@ pub(crate) fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String
 }
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    UseCases::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?;
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-        .map_err(|error| error.to_string())?;
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) =>
-            Err("MolgenDB returned an execution result for a view-row-count query".to_owned()),
-    }
+    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(request),
+        "view-row-count",
+    )
 }
 
 fn build_query(request: &GetViewRowCountRequest) -> Result<QueryRequest, String> {
@@ -332,6 +325,88 @@ mod tests {
         assert_eq!(json.matches("\"operator\":\"=\"").count(), 2);
         assert!(json.contains("\"value\":\"1\""));
         assert!(json.contains("\"value\":\"0\""));
+    }
+
+    #[test]
+    fn blank_filter_is_compiled_as_unary_is_null_condition() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect("BLANK filter should compile");
+        assert!(json.contains("\"jsonKey\":\"first_name\""));
+        assert!(json.contains("\"operator\":\"IS NULL\""));
+        assert!(json.contains("\"value\":null"));
+    }
+
+    #[test]
+    fn notblank_filter_is_compiled_as_unary_is_not_null_condition() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                pivot: "last_name".to_owned(),
+                expression: "NOTBLANK".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect("NOTBLANK filter should compile");
+        assert!(json.contains("\"jsonKey\":\"last_name\""));
+        assert!(json.contains("\"operator\":\"IS NOT NULL\""));
+        assert!(json.contains("\"value\":null"));
+    }
+
+    #[test]
+    fn blank_and_notblank_filters_support_conjunctions() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK+AND+NOTBLANK".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect(
+            "BLANK/NOTBLANK filter with AND should compile"
+        );
+        assert_eq!(json.matches("\"jsonKey\":\"first_name\"").count(), 2);
+        assert_eq!(json.matches("\"value\":null").count(), 2);
+        assert!(json.contains("\"operator\":\"IS NULL\""));
+        assert!(json.contains("\"operator\":\"IS NOT NULL\""));
+    }
+
+    #[test]
+    fn blank_and_notblank_filters_support_or_conjunctions() {
+        let mut root = FilterRoot::default();
+        root.tablefilterquery.properties.filtering = Some(Filtering {
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK+OR+NOTBLANK".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let json = compile_filter(Some(&root)).expect(
+            "BLANK/NOTBLANK filter with OR should compile"
+        );
+        assert_eq!(json.matches("\"jsonKey\":\"first_name\"").count(), 2);
+        assert_eq!(json.matches("\"value\":null").count(), 2);
+        assert!(json.contains("\"operator\":\"IS NULL\""));
+        assert!(json.contains("\"operator\":\"IS NOT NULL\""));
     }
 
     #[test]

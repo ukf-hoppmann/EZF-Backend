@@ -9,7 +9,6 @@ use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseRow,
     DatabaseType,
     DatabaseValue,
@@ -24,7 +23,6 @@ use rust_embed::RustEmbed;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const PROCESS_FORMS_QUERY: &str = "get_process_forms.sql";
 const PATIENT_PROCESS_QUERY: &str = "list_patient_processes.sql";
 const PROCESS_TEMPLATE_QUERY: &str = "list_process_templates.sql";
@@ -259,26 +257,10 @@ fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRe
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    UseCases::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?;
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("MolgenDB returned an execution result for a {operation} query"))
-        }
-    }
+    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(request),
+        operation,
+    )
 }
 
 impl ProcessTemplateSource for MolgenProcessSource {

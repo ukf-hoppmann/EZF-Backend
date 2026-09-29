@@ -11,7 +11,6 @@ use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseRow,
     DatabaseType,
     DatabaseValue,
@@ -28,7 +27,6 @@ use uuid::Uuid;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const CONTEXT_QUERY: &str = "get_form_field_context.sql";
 const FIELDS_QUERY: &str = "get_form_fields.sql";
 const ENUM_OPTIONS_QUERY: &str = "get_enum_options.sql";
@@ -54,26 +52,10 @@ fn sql_asset(name: &str) -> Result<String, String> {
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    UseCases::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?;
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("MolgenDB returned an execution result for a {operation} query"))
-        }
-    }
+    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(request),
+        operation,
+    )
 }
 
 fn required_text(row: &DatabaseRow, name: &str) -> Result<String, String> {

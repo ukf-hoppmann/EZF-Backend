@@ -14,15 +14,13 @@ use Common::{
     Net::get_url_query_value_by_key,
 };
 use DatabaseContracts::{
-    DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
+    DatabaseParameter,
     DatabaseRow,
     DatabaseType,
     DatabaseValue,
     QueryRequest,
     ResultColumn,
-    ResultSet,
 };
 use Entities::Data::PatientCore::{ Identifier, PatientCore, Sex };
 use serde_json::json;
@@ -34,7 +32,6 @@ use rust_embed::RustEmbed;
 #[folder = "src/PatientManager/sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const PATIENT_TABLE: &str = "patients";
 const TABLE_QUERY_KEY: &str = "table";
 const FILTER_QUERY_KEY: &str = "filter";
@@ -187,63 +184,9 @@ fn build_user_ids_query() -> QueryRequest {
     }
 }
 
-fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    if
-        !UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?
-    {
-        return Err(format!("MolgenDB plugin is not loaded for {operation}"));
-    }
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| format!("MolgenDB plugin is not loaded for {operation}"))?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("MolgenDB returned an execution result for {operation}"))
-        }
-    }
-}
-
-pub(crate) fn execute_database_query(
-    request: DatabaseRequest,
-    operation: &str
-) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    if
-        !UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?
-    {
-        return Err(format!("MolgenDB plugin is not loaded for {operation}"));
-    }
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| plugin.execute_database(request))
-        .ok_or_else(|| format!("MolgenDB plugin is not loaded for {operation}"))?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("MolgenDB returned an execution result for {operation}"))
-        }
-    }
-}
-
 pub(crate) fn load_user_ids() -> Result<Vec<Uuid>, String> {
-    execute_query(build_user_ids_query(), "patient user scope")?
+    crate::Datasource::DatabaseExecutor
+        ::execute_query(DatabaseRequest::Query(build_user_ids_query()), "patient user scope")?
         .rows.iter()
         .map(|row| required_uuid(row, "id"))
         .collect()
@@ -254,7 +197,10 @@ fn load_identifiers(patient_ids: &[Uuid]) -> Result<BTreeMap<Uuid, Vec<Identifie
         return Ok(BTreeMap::new());
     }
 
-    let result_set = execute_query(build_identifier_query(patient_ids)?, "patient identifiers")?;
+    let result_set = crate::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(build_identifier_query(patient_ids)?),
+        "patient identifiers"
+    )?;
 
     let mut identifier_map = BTreeMap::<Uuid, Vec<Identifier>>::new();
 
@@ -321,9 +267,9 @@ fn resolve_filter_value_type<'a>(
     _table: &str
 ) -> Result<FilterValueType<'a>, String> {
     if !filter_type.eq_ignore_ascii_case("NAME") {
-        return Err(format!(
-            "PatientManager only supports NAME filters; received type '{filter_type}'"
-        ));
+        return Err(
+            format!("PatientManager only supports NAME filters; received type '{filter_type}'")
+        );
     }
 
     match column_label.trim().to_ascii_lowercase().as_str() {
@@ -338,8 +284,9 @@ fn build_condition(
     filter_value_type: FilterValueType<'_>,
     function: &str
 ) -> Result<serde_json::Value, String> {
-    let (operator, pattern) = parse_filter_function(function)
-        .ok_or_else(|| format!("Invalid filter function: {function}"))?;
+    let (operator, pattern) = parse_filter_function(function).ok_or_else(||
+        format!("Invalid filter function: {function}")
+    )?;
 
     let value = if pattern.is_empty() {
         None
@@ -348,11 +295,13 @@ fn build_condition(
         Some(pattern.replace("{}", raw))
     };
 
-    Ok(json!({
+    Ok(
+        json!({
         "jsonKey": filter_value_type.json_key(),
         "operator": operator,
         "value": value,
-    }))
+    })
+    )
 }
 
 fn compile_conditions(
@@ -365,9 +314,7 @@ fn compile_conditions(
     let mut logic: Option<String> = None;
 
     while cursor < parts.len() {
-        let function = parts
-            .get(cursor)
-            .ok_or_else(|| "Missing filter function".to_owned())?;
+        let function = parts.get(cursor).ok_or_else(|| "Missing filter function".to_owned())?;
         let is_unary = matches!(
             function.trim().to_ascii_uppercase().as_str(),
             "BLANK" | "NOTBLANK"
@@ -390,9 +337,7 @@ fn compile_conditions(
         cursor += if is_unary { 1 } else { 2 };
 
         if cursor < parts.len() {
-            let conjunction = parts
-                .get(cursor)
-                .ok_or_else(|| "Missing conjunction".to_owned())?;
+            let conjunction = parts.get(cursor).ok_or_else(|| "Missing conjunction".to_owned())?;
             let normalized = conjunction.trim().to_ascii_uppercase();
             if normalized != "AND" && normalized != "OR" {
                 return Err(format!("Invalid logical conjunction: {conjunction}"));
@@ -400,8 +345,7 @@ fn compile_conditions(
             if let Some(existing) = logic.as_ref() {
                 if existing != &normalized {
                     return Err(
-                        "Mixed AND/OR conjunctions within one PatientManager filter expression are not supported"
-                            .to_owned()
+                        "Mixed AND/OR conjunctions within one PatientManager filter expression are not supported".to_owned()
                     );
                 }
             } else {
@@ -443,12 +387,14 @@ fn build_filter_group(
         Some(value)
     };
 
-    Ok(json!({
+    Ok(
+        json!({
         "columnLabel": "STATIC",
         "logic": compiled.logic,
         "joinLogic": join_logic,
         "conditions": compiled.conditions,
-    }))
+    })
+    )
 }
 
 pub(crate) fn build_filter_conditions(
@@ -562,7 +508,10 @@ impl PatientListSource for MolgenPatientSource {
     ) -> Result<Vec<PatientCore>, String> {
         let user_ids = load_user_ids()?;
         let patient_query = build_patient_query(&request.filter_uri, &user_ids)?;
-        let patient_result = execute_query(patient_query, "patient list")?;
+        let patient_result = crate::Datasource::DatabaseExecutor::execute_query(
+            DatabaseRequest::Query(patient_query),
+            "patient list"
+        )?;
 
         if patient_result.rows.is_empty() {
             return Ok(Vec::new());
@@ -648,13 +597,13 @@ mod tests {
                     table: "patients".to_owned(),
                     pivot: "primary_hospital_id".to_owned(),
                     expression: "contains+andrea".to_owned(),
-                },
+                }
             ],
         });
 
-        let json: serde_json::Value = serde_json::from_str(
-            &build_filter_conditions(&root).expect("quick search filter should compile")
-        ).expect("filter JSON should be valid");
+        let json: serde_json::Value = serde_json
+            ::from_str(&build_filter_conditions(&root).expect("quick search filter should compile"))
+            .expect("filter JSON should be valid");
 
         assert_eq!(json.as_array().unwrap().len(), 3);
         assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
@@ -687,13 +636,13 @@ mod tests {
                     table: "patients".to_owned(),
                     pivot: "last_name".to_owned(),
                     expression: "startswith+Do".to_owned(),
-                },
+                }
             ],
         });
 
-        let json: serde_json::Value = serde_json::from_str(
-            &build_filter_conditions(&root).expect("filter should compile")
-        ).expect("filter JSON should be valid");
+        let json: serde_json::Value = serde_json
+            ::from_str(&build_filter_conditions(&root).expect("filter should compile"))
+            .expect("filter JSON should be valid");
 
         assert_eq!(json[0]["logic"], "OR");
         assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
@@ -717,8 +666,9 @@ mod tests {
             }],
         });
 
-        let error = build_filter_conditions(&root)
-            .expect_err("PatientManager does not support ID filters");
+        let error = build_filter_conditions(&root).expect_err(
+            "PatientManager does not support ID filters"
+        );
         assert!(error.contains("only supports NAME filters"));
     }
 
@@ -737,8 +687,9 @@ mod tests {
             }],
         });
 
-        let error = build_filter_conditions(&root)
-            .expect_err("unsupported NAME columns must be rejected");
+        let error = build_filter_conditions(&root).expect_err(
+            "unsupported NAME columns must be rejected"
+        );
         assert!(error.contains("Unsupported PatientManager filter column"));
     }
 
@@ -757,8 +708,9 @@ mod tests {
             }],
         });
 
-        let error = build_filter_conditions(&root)
-            .expect_err("mixed internal logic must be rejected");
+        let error = build_filter_conditions(&root).expect_err(
+            "mixed internal logic must be rejected"
+        );
         assert!(error.contains("Mixed AND/OR conjunctions"));
     }
 
@@ -766,10 +718,19 @@ mod tests {
     fn blank_filter_is_compiled_as_unary_is_null_condition() {
         let mut test_root = root();
         test_root.tablefilterquery.properties.filtering = Some(Filtering {
-            type_field: "FILTERING".to_owned(), description: "blank patient filter".to_owned(), conjunctions: None,
-            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK".to_owned() }],
+            type_field: "FILTERING".to_owned(),
+            description: "blank patient filter".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK".to_owned(),
+            }],
         });
-        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("BLANK filter should compile")).unwrap();
+        let json: serde_json::Value = serde_json
+            ::from_str(&build_filter_conditions(&test_root).expect("BLANK filter should compile"))
+            .unwrap();
         assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
         assert_eq!(json[0]["conditions"][0]["value"], serde_json::Value::Null);
     }
@@ -778,10 +739,21 @@ mod tests {
     fn notblank_filter_is_compiled_as_unary_is_not_null_condition() {
         let mut test_root = root();
         test_root.tablefilterquery.properties.filtering = Some(Filtering {
-            type_field: "FILTERING".to_owned(), description: "notblank patient filter".to_owned(), conjunctions: None,
-            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "last_name".to_owned(), expression: "NOTBLANK".to_owned() }],
+            type_field: "FILTERING".to_owned(),
+            description: "notblank patient filter".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "last_name".to_owned(),
+                expression: "NOTBLANK".to_owned(),
+            }],
         });
-        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("NOTBLANK filter should compile")).unwrap();
+        let json: serde_json::Value = serde_json
+            ::from_str(
+                &build_filter_conditions(&test_root).expect("NOTBLANK filter should compile")
+            )
+            .unwrap();
         assert_eq!(json[0]["conditions"][0]["operator"], "IS NOT NULL");
         assert_eq!(json[0]["conditions"][0]["value"], serde_json::Value::Null);
     }
@@ -790,10 +762,21 @@ mod tests {
     fn unary_blank_and_notblank_conditions_support_and_logic() {
         let mut test_root = root();
         test_root.tablefilterquery.properties.filtering = Some(Filtering {
-            type_field: "FILTERING".to_owned(), description: "unary AND patient filter".to_owned(), conjunctions: None,
-            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK+AND+NOTBLANK".to_owned() }],
+            type_field: "FILTERING".to_owned(),
+            description: "unary AND patient filter".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK+AND+NOTBLANK".to_owned(),
+            }],
         });
-        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("unary AND filter should compile")).unwrap();
+        let json: serde_json::Value = serde_json
+            ::from_str(
+                &build_filter_conditions(&test_root).expect("unary AND filter should compile")
+            )
+            .unwrap();
         assert_eq!(json[0]["logic"], "AND");
         assert_eq!(json[0]["conditions"].as_array().unwrap().len(), 2);
         assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
@@ -806,10 +789,21 @@ mod tests {
     fn unary_blank_and_notblank_conditions_support_or_logic() {
         let mut test_root = root();
         test_root.tablefilterquery.properties.filtering = Some(Filtering {
-            type_field: "FILTERING".to_owned(), description: "unary OR patient filter".to_owned(), conjunctions: None,
-            columns: vec![Column { type_field: "NAME".to_owned(), table: "patients".to_owned(), pivot: "first_name".to_owned(), expression: "BLANK+OR+NOTBLANK".to_owned() }],
+            type_field: "FILTERING".to_owned(),
+            description: "unary OR patient filter".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "patients".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "BLANK+OR+NOTBLANK".to_owned(),
+            }],
         });
-        let json: serde_json::Value = serde_json::from_str(&build_filter_conditions(&test_root).expect("unary OR filter should compile")).unwrap();
+        let json: serde_json::Value = serde_json
+            ::from_str(
+                &build_filter_conditions(&test_root).expect("unary OR filter should compile")
+            )
+            .unwrap();
         assert_eq!(json[0]["logic"], "OR");
         assert_eq!(json[0]["conditions"].as_array().unwrap().len(), 2);
         assert_eq!(json[0]["conditions"][0]["operator"], "IS NULL");
@@ -835,12 +829,14 @@ mod tests {
     #[test]
     fn filter_parameter_is_always_a_valid_json_array() {
         let filtered = build_filter_conditions(&root()).expect("filter JSON should be generated");
-        let filtered_json: serde_json::Value = serde_json::from_str(&filtered)
+        let filtered_json: serde_json::Value = serde_json
+            ::from_str(&filtered)
             .expect("filtered patient JSON must be valid");
         assert!(filtered_json.is_array());
 
-        let unfiltered = build_filter_conditions(&FilterRoot::default())
-            .expect("unfiltered patient JSON should be generated");
+        let unfiltered = build_filter_conditions(&FilterRoot::default()).expect(
+            "unfiltered patient JSON should be generated"
+        );
         assert_eq!(unfiltered, "[]");
     }
 
@@ -919,10 +915,12 @@ mod tests {
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert!(!query.statement.contains("DROP TABLE patients"));
         assert_eq!(query.parameters.len(), 1);
-        assert!(matches!(
+        assert!(
+            matches!(
             &query.parameters[0].value,
             DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
-        ));
+        )
+        );
     }
 
     #[test]

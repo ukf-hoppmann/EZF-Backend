@@ -12,7 +12,6 @@ use DatabaseContracts::{
     DatabaseExecutionContext,
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseType,
     DatabaseValue,
     ExecuteRequest,
@@ -28,7 +27,6 @@ use uuid::Uuid;
 #[folder = "src/PatientManager/sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const PERSIST_PATIENT_SQL: &str = "persist_patient.sql";
 
 #[derive(Debug, Default)]
@@ -109,32 +107,6 @@ fn build_execute_request(
     })
 }
 
-fn execute_database(request: ExecuteRequest, operation: &str) -> Result<(), String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    if
-        !UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?
-    {
-        return Err(format!("MolgenDB plugin is not loaded for {operation}"));
-    }
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Execute(request))
-        })
-        .ok_or_else(|| format!("MolgenDB plugin is not loaded for {operation}"))?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Execute(_) => Ok(()),
-        DatabaseResponse::Query(_) =>
-            Err(format!("MolgenDB returned a query result for {operation}")),
-    }
-}
-
 fn build_verification_query(patient_id: Uuid) -> QueryRequest {
     QueryRequest {
         statement: "SELECT id FROM patients WHERE id = @p1".to_owned(),
@@ -144,30 +116,12 @@ fn build_verification_query(patient_id: Uuid) -> QueryRequest {
 }
 
 fn execute_verification_query(request: QueryRequest) -> Result<bool, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    if
-        !UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?
-    {
-        return Err("MolgenDB plugin is not loaded for patient verification".to_owned());
-    }
+    let result = crate::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(request),
+        "patient verification",
+    )?;
 
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded for patient verification".to_owned())?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Query(result) => Ok(!result.rows.is_empty()),
-        DatabaseResponse::Execute(_) => {
-            Err("MolgenDB returned an execution result for patient verification".to_owned())
-        }
-    }
+    Ok(!result.rows.is_empty())
 }
 
 impl PatientPersistenceSource for MolgenPatientPersistence {
@@ -182,7 +136,10 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
             .parse::<Uuid>()
             .map_err(|error| format!("patient id is not a valid UUID: {error}"))?;
 
-        execute_database(build_execute_request(user_id, request)?, "patient persistence")?;
+        crate::Datasource::DatabaseExecutor::execute_statement(
+            DatabaseRequest::Execute(build_execute_request(user_id, request)?),
+            "patient persistence",
+        )?;
 
         if !execute_verification_query(build_verification_query(patient_id))? {
             return Err(format!("patient '{patient_id}' was not found after persistence"));

@@ -3,12 +3,7 @@
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
 
-use super::Molgen::{
-    build_filter_conditions,
-    execute_database_query,
-    load_user_ids,
-    parse_filter_root,
-};
+use super::Molgen::{build_filter_conditions, load_user_ids, parse_filter_root};
 use UseCases::PatientManager::Application::patient_row_count::{
     GetPatientRowCountRequest,
     PatientRowCountSource,
@@ -111,7 +106,10 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
     ) -> Result<u32, String> {
         let user_ids = load_user_ids()?;
         let query = build_patient_row_count_query(&request.filter_uri, &user_ids)?;
-        map_result(execute_database_query(DatabaseRequest::Query(query), "patient row count")?)
+        map_result(crate::Datasource::DatabaseExecutor::execute_query(
+            DatabaseRequest::Query(query),
+            "patient row count",
+        )?)
     }
 }
 

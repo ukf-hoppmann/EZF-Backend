@@ -16,14 +16,16 @@ The migrated SNV path follows this rule:
 - `DatabaseContracts` defines domain-neutral requests, values, results, and errors.
 - `IPlugin::execute_database` exposes an optional database capability.
 - `MolgenDB::GenericDatabase` implements that capability for Microsoft SQL Server.
-- the `VariantFilter` Molgen adapter owns the SNV query and payload extraction.
+- the `VariantFilter` Molgen adapter owns the SNV query and payload extraction; database-plugin loading and execution are delegated to the shared Infrastructure executor.
 - the `VariantFilter` application service owns validation, normalization, and cache publication.
 
 Both ProcessTracker process-list reads, the process/form-list read, the direct and recursive
 form-field reads, the field-extension read, and both process-view reads now use the same
-neutral capability. Its remaining
-use cases still use the existing Protocol/Repository path, so both paths intentionally coexist
-while migration proceeds one vertical slice at a time.
+neutral capability. The PatientManager migration uses the same capability for patient list,
+patient row count, patient persistence, and user persistence. Its infrastructure adapters now
+share one central database-plugin execution boundary, so they no longer duplicate plugin lookup,
+lazy loading, or `execute_database` dispatch. Legacy compatibility paths remain available while
+migration proceeds one vertical slice at a time.
 
 ## Current topology
 
@@ -32,15 +34,27 @@ flowchart TB
     API["VariantFilter endpoint"] --> Load["SNV load service"]
     Load --> Port["SnvLoadSource"]
     Port --> Adapter["VariantFilter Molgen adapter"]
-    Adapter --> Contracts["DatabaseContracts"]
+    Adapter --> VFExec["Infrastructure database-plugin executor"]
+    VFExec --> Contracts["DatabaseContracts"]
     Contracts --> Generic["MolgenDB GenericDatabase"]
     Generic --> MSSQL[(Microsoft SQL Server)]
-    PT["ProcessTracker migrated reads"] --> PTAdapter["ProcessTracker Molgen adapter"]
-    PTAdapter --> Contracts
+    PT["ProcessTracker migrated reads/writes"] --> PTAdapter["ProcessTracker Molgen adapters"]
+    PTAdapter --> Exec["Infrastructure database-plugin executor"]
+    Exec --> Contracts
+    PM["PatientManager"] --> PMAdapter["Infrastructure PatientManager adapters"]
+    PMAdapter --> PMExec["Infrastructure database-plugin executor"]
+    PMExec --> Contracts
     Remaining["Remaining ProcessTracker reads/writes"] --> Legacy["Protocol and repositories"]
     Legacy --> Molgen["MolgenDB legacy dispatch"]
     Molgen --> MSSQL
 ```
+
+## Shared database execution boundary
+
+`Infrastructure::Datasource::DatabaseExecutor` is the single runtime boundary used by the migrated
+PatientManager, ProcessTracker, and VariantFilter adapters. It owns database-plugin discovery, lazy
+loading, dispatch through `IPlugin::execute_database`, and validation of query versus execute results.
+The adapters remain responsible for SQL construction, parameter mapping, and domain/result mapping.
 
 ## Responsibilities
 
@@ -49,9 +63,9 @@ flowchart TB
 | `DatabaseContracts` | scalar types, parameters, query/execute requests, result sets, execution results, database errors | SNV, process, API, or cache concepts |
 | `UseCases::IPlugin` | optional `execute_database` capability and its unsupported default | SQL or result mapping |
 | `MolgenDB::GenericDatabase` | connection, transaction, binding, execution, typed decoding | SNV SQL or domain DTOs |
-| `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | cache transactions and domain validation |
+| `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | plugin loading, cache transactions, and domain validation |
 | `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication | connector details |
-| `ProcessTracker` | process use cases, read adapters, and Protocol construction for remaining slices | generic database execution internals |
+| `ProcessTracker` | process use cases, SQL, and result mapping in its adapters | plugin loading and generic database execution |
 | shared `Entities` | models and repositories still shared by legacy use cases | new plugin-local VariantFilter contracts |
 
 ## Database contracts

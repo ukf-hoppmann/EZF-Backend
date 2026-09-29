@@ -11,6 +11,7 @@
 //! - [`NO_STEP_NEXT_RECURSIVE_VALUE`] - Indicates stepping to the next recursive level is disabled
 //! - [`PLUGIN_CONFIGFILE`] - Default filename for plugin configuration (`config.json`)
 //! - [`PLUGIN_CONFIGUSERGROUPFILE`] - Default filename for plugin user group configuration (`config_groupusers.json`)
+//! - [`DatabaseExecutor`] - Central runtime boundary for invoking the configured database plugin
 //!
 //! ## Enumerations
 //!
@@ -47,6 +48,8 @@ pub const NO_STEP_NEXT_RECURSIVE_VALUE: bool = false;
 
 pub const PLUGIN_CONFIGFILE: &str = "config.json";
 pub const PLUGIN_CONFIGUSERGROUPFILE: &str = "config_groupusers.json";
+
+pub mod DatabaseExecutor;
 
 macro_rules! impl_display_and_from_str {
     ($enum_name:ident { $($variant:ident),+ $(,)? }) => {

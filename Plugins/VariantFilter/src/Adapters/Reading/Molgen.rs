@@ -5,7 +5,6 @@ use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseType,
     DatabaseValue,
     QueryRequest,
@@ -18,7 +17,6 @@ use uuid::Uuid;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const SNV_QUERY: &str = "snv_loaded.sql";
 
 #[derive(Debug, Default)]
@@ -40,21 +38,10 @@ impl SnvLoadSource for MolgenSnvSource {
             columns: vec![ResultColumn::new("payload", DatabaseType::Text)],
         });
 
-        let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-            .to_string_lossy()
-            .to_string();
-        UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?;
-
-        let response = UseCases::Plugin::Factory
-            ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| { plugin.execute_database(request) })
-            .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-            .map_err(|error| error.to_string())?;
-
-        let DatabaseResponse::Query(result_set) = response else {
-            return Err("MolgenDB returned an execution result for an SNV query".to_owned());
-        };
+        let result_set = Infrastructure::Datasource::DatabaseExecutor::execute_query(
+            request,
+            "SNV load",
+        )?;
         let row = result_set.rows.first().ok_or_else(|| "SNV payload was not returned".to_owned())?;
         match row.get("payload") {
             Some(DatabaseValue::Text(payload)) => Ok(payload.clone()),

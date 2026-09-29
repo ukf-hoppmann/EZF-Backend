@@ -8,7 +8,6 @@ use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseRow,
     DatabaseType,
     DatabaseValue,
@@ -25,27 +24,13 @@ use uuid::Uuid;
 #[folder = "sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const DATASET_EXPORT_QUERY: &str = "datasets_export.sql";
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    UseCases::Plugin::Factory
-        ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-        .map_err(|error| error.to_string())?;
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Query(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded".to_owned())?
-        .map_err(|error| error.to_string())?;
-    match response {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) =>
-            Err("MolgenDB returned an execution result for a dataset export query".to_owned()),
-    }
+    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+        DatabaseRequest::Query(request),
+        "dataset export",
+    )
 }
 
 fn build_query(user_id: &str, template: bool) -> Result<QueryRequest, String> {

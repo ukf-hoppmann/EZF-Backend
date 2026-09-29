@@ -12,7 +12,6 @@ use DatabaseContracts::{
     DatabaseExecutionContext,
     DatabaseParameter,
     DatabaseRequest,
-    DatabaseResponse,
     DatabaseValue,
     ExecuteRequest,
 };
@@ -24,7 +23,6 @@ use uuid::Uuid;
 #[folder = "src/PatientManager/sql/"]
 struct SqlAssets;
 
-const DATABASE_PLUGIN: &str = "MolgenDB";
 const PERSIST_USER_SQL: &str = "persist_user.sql";
 
 #[derive(Debug, Default)]
@@ -63,36 +61,12 @@ fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest,
     })
 }
 
-fn execute_database(request: ExecuteRequest) -> Result<(), String> {
-    let plugin_dir = UseCases::GetPluginDatabaseConfigPath(DATABASE_PLUGIN)
-        .to_string_lossy()
-        .to_string();
-    if
-        !UseCases::Plugin::Factory
-            ::load_plugin_if_missing(DATABASE_PLUGIN, &plugin_dir)
-            .map_err(|error| error.to_string())?
-    {
-        return Err("MolgenDB plugin is not loaded for user persistence".to_owned());
-    }
-
-    let response = UseCases::Plugin::Factory
-        ::with_plugin_by_name(DATABASE_PLUGIN, |plugin| {
-            plugin.execute_database(DatabaseRequest::Execute(request))
-        })
-        .ok_or_else(|| "MolgenDB plugin is not loaded for user persistence".to_owned())?
-        .map_err(|error| error.to_string())?;
-
-    match response {
-        DatabaseResponse::Execute(_) => Ok(()),
-        DatabaseResponse::Query(_) => {
-            Err("MolgenDB returned a query result for user persistence".to_owned())
-        }
-    }
-}
-
 impl UserPersistenceSource for MolgenUserPersistence {
     fn persist_user(&self, request: &PersistUserRequest) -> Result<(), String> {
-        execute_database(build_execute_request(request)?)
+        crate::Datasource::DatabaseExecutor::execute_statement(
+            DatabaseRequest::Execute(build_execute_request(request)?),
+            "user persistence",
+        )
     }
 }
 
