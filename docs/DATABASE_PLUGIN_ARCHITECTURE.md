@@ -52,9 +52,12 @@ flowchart TB
 ## Shared database execution boundary
 
 `Infrastructure::Datasource::DatabaseExecutor` is the single runtime boundary used by the migrated
-PatientManager, ProcessTracker, and VariantFilter adapters. It owns database-plugin discovery, lazy
-loading, dispatch through `IPlugin::execute_database`, and validation of query versus execute results.
-The adapters remain responsible for SQL construction, parameter mapping, and domain/result mapping.
+PatientManager, ProcessTracker, and VariantFilter adapters. It does not identify a concrete database
+implementation such as MolgenDB. Instead, it asks the plugin factory for the unique loaded plugin whose
+manifest declares `PluginKind::DataSource`, and it lazily discovers database plugins below the runtime
+`plugins/database` directory when necessary. It then dispatches through `IPlugin::execute_database`
+and validates query versus execute results. The adapters remain responsible for SQL construction,
+parameter mapping, and domain/result mapping.
 
 ## Responsibilities
 

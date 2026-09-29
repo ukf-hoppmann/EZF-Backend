@@ -44,8 +44,8 @@
 //!
 //! - `load_plugin_if_missing` attempts lazy loading from the plugin root path.
 //! - Name-based lookup is the canonical way to select a plugin at runtime.
-//! - `with_plugin_by_name` and `with_all_plugins` provide scoped mutable access
-//!   to plugin instances via closures.
+//! - `with_plugin_by_name`, `with_all_plugins`, and `with_database_plugin` provide scoped mutable
+//!   access to plugin instances via closures. Database execution is selected by manifest capability.
 //! - Legacy protocol/domain execution is kept separately in [`Legacy`].
 //!
 //! # Return conventions
@@ -69,6 +69,7 @@ pub mod Factory {
             PluginEndpointError,
             PluginEndpointRequest,
             PluginEndpointResponse,
+            PluginKind,
             PluginLifecycleError,
             PluginSessionContext,
         },
@@ -76,6 +77,7 @@ pub mod Factory {
     use Common::Helper::Functions::getPluginRootDir;
     use glob::PatternError;
     use std::{
+        fs,
         panic::{ AssertUnwindSafe, catch_unwind },
         path::{ Path, PathBuf },
         sync::{ Mutex, OnceLock },
@@ -374,6 +376,113 @@ pub mod Factory {
         plugin_path: &str
     ) -> Result<bool, PluginManagerError> {
         is_plugin_loaded(plugin_name, plugin_path)
+    }
+
+    /// Returns whether a database-capable data-source plugin is currently loaded.
+    ///
+    /// Database execution is selected by the plugin manifest kind rather than by a
+    /// concrete plugin name. This keeps the infrastructure boundary independent of
+    /// MolgenDB or any other specific database implementation.
+    pub fn has_database_plugin() -> bool {
+        let singleton = instance();
+        let manager = singleton.inner.lock().unwrap();
+
+        manager
+            .plugin_ids()
+            .into_iter()
+            .any(|id| {
+                manager
+                    .get_manifest(id)
+                    .is_some_and(|manifest| manifest.kind == PluginKind::DataSource)
+            })
+    }
+
+    /// Executes a callback against the unique loaded data-source plugin.
+    ///
+    /// A database invocation is intentionally rejected when zero or multiple
+    /// data-source plugins are loaded. Silent first-match selection would make the
+    /// active database depend on plugin discovery order.
+    pub fn with_database_plugin<R, F>(func: F) -> Result<R, String>
+        where F: FnOnce(&mut dyn IPlugin) -> R
+    {
+        let (runtimes, names) = {
+            let singleton = instance();
+            let manager = singleton.inner.lock().unwrap();
+
+            let mut runtimes = Vec::new();
+            let mut names = Vec::new();
+
+            for id in manager.plugin_ids() {
+                let Some(manifest) = manager.get_manifest(id) else {
+                    continue;
+                };
+                if manifest.kind != PluginKind::DataSource {
+                    continue;
+                }
+
+                let Some(runtime) = manager.get_runtime(id) else {
+                    continue;
+                };
+
+                names.push(manifest.name.clone());
+                runtimes.push(runtime);
+            }
+
+            (runtimes, names)
+        };
+
+        match runtimes.len() {
+            0 => Err("no database data-source plugin is loaded".to_owned()),
+            1 =>
+                crate::Plugin::PluginManager::PluginRuntime
+                    ::execute(&runtimes[0], func)
+                    .ok_or_else(|| "database plugin runtime is unavailable".to_owned()),
+            _ =>
+                Err(
+                    format!(
+                        "multiple database data-source plugins are loaded: {}",
+                        names.join(", ")
+                    )
+                ),
+        }
+    }
+
+    /// Loads all database plugins found in the runtime `plugins/database` tree.
+    ///
+    /// Database plugins are deployed one directory below `plugins/database` so
+    /// that their configuration can live alongside the shared library. The host
+    /// deliberately discovers those directories instead of encoding a plugin name.
+    pub fn load_database_plugins() -> Result<usize, String> {
+        let database_root = PathBuf::from(getPluginRootDir()).join("database");
+        let entries = fs
+            ::read_dir(&database_root)
+            .map_err(|error|
+                format!(
+                    "failed to read database plugin root '{}': {error}",
+                    database_root.display()
+                )
+            )?;
+
+        let mut loaded_count = 0usize;
+        for entry in entries {
+            let entry = entry.map_err(|error|
+                format!(
+                    "failed to inspect database plugin root '{}': {error}",
+                    database_root.display()
+                )
+            )?;
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+
+            let path = path.to_string_lossy().into_owned();
+            loaded_count += load_plugins(&path).map_err(|error|
+                format!("failed to load database plugins from '{}': {error}", path)
+            )?;
+        }
+
+        Ok(loaded_count)
     }
 
     pub fn with_plugin_by_name<R, F>(plugin_name: &str, func: F) -> Option<R>

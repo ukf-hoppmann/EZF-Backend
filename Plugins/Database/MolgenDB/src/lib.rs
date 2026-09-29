@@ -46,7 +46,10 @@ use std::path::PathBuf;
 
 use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
 use Infrastructure::Datasource::KindOfDatabase;
-use UseCases::{ declare_plugin, Plugin::IPlugin::IPlugin };
+use UseCases::{
+    declare_plugin,
+    Plugin::{ApiContract::{PluginKind, PluginManifest}, IPlugin::IPlugin},
+};
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
 compile_error!("Features `support_cache` and `no_cache_support` are mutually exclusive.");
@@ -127,6 +130,10 @@ impl IPlugin for MolgenDb {
 
     fn name(&self) -> String {
         KindOfDatabase::MolgenDB.to_string()
+    }
+
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest::new(self.name(), env!("CARGO_PKG_VERSION"), PluginKind::DataSource)
     }
 
     fn on_load(&mut self) -> bool {

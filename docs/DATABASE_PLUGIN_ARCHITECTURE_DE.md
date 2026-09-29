@@ -47,10 +47,13 @@ flowchart TB
 ## Gemeinsame Datenbank-Ausführungsgrenze
 
 `Infrastructure::Datasource::DatabaseExecutor` ist die einzige Runtime-Grenze für die Datenbank-
-Ausführung der migrierten Adapter von PatientManager, ProcessTracker und VariantFilter. Er übernimmt
-Plugin-Auflösung, Lazy-Loading, den Aufruf von `IPlugin::execute_database` sowie die Prüfung von
-Query- und Execute-Ergebnissen. Die Adapter bleiben für SQL-Aufbau, Parameter-Mapping und das
-fachliche Ergebnis-Mapping verantwortlich.
+Ausführung der migrierten Adapter von PatientManager, ProcessTracker und VariantFilter. Er kennt
+keine konkrete Datenbankimplementierung wie MolgenDB. Stattdessen fordert er vom Plugin-Factory das
+aktuell eindeutig geladene Plugin an, dessen Manifest `PluginKind::DataSource` deklariert. Falls noch
+kein solches Plugin geladen ist, werden Datenbank-Plugins unterhalb von `plugins/database` des
+Runtime-Verzeichnisses lazy entdeckt. Anschließend erfolgt der Aufruf über
+`IPlugin::execute_database`; Query- und Execute-Ergebnisse werden zentral geprüft. Die Adapter bleiben
+für SQL-Aufbau, Parameter-Mapping und das fachliche Ergebnis-Mapping verantwortlich.
 
 ## Verantwortlichkeiten
 
