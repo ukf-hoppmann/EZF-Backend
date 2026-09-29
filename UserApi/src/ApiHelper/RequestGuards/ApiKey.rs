@@ -50,7 +50,7 @@ pub enum ApiKeyError {
 }
 
 fn getMyKey() -> String {
-    let mainConfig = MainConfigFactory::getConfig();
+    let mainConfig = MainConfigFactory::get_config();
     return mainConfig.apikey;
 }
 

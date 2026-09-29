@@ -1,12 +1,7 @@
 //! # Datasource Module
 //!
-//! This module provides the core data source abstractions and types used throughout the infrastructure layer.
-//! It includes submodules for database and file based data sources, as well as shared enumerations and constants.
-//!
-//! ## Submodules
-//!
-//! - [`Database`] - Database related data source implementations
-//! - [`File`] - File based data source implementations
+//! This module provides shared database identifiers, query/write enums, and
+//! configuration constants used by the infrastructure and database adapters.
 //!
 //! ## Constants
 //!
@@ -43,15 +38,7 @@
 //! for a given enum. The `Display` implementation uses the variant name as its string representation,
 //! and the `FromStr` implementation performs case-insensitive matching against variant names.
 //!
-//! ## Functions
-//!
-//! ### [`get_main_config_path`]
-//! Returns the main configuration [`PathBuf`] by joining the user's home directory with `"deployment"`.
-pub mod Database;
-pub mod File;
-
-use Common::Helper::Functions::getHomeDir;
-use std::{ fmt, path::PathBuf, str::FromStr };
+use std::{ fmt, str::FromStr };
 
 pub const RECURSIVE_VALUE: bool = true;
 pub const NO_RECURSIVE_VALUE: bool = false;
@@ -60,10 +47,6 @@ pub const NO_STEP_NEXT_RECURSIVE_VALUE: bool = false;
 
 pub const PLUGIN_CONFIGFILE: &str = "config.json";
 pub const PLUGIN_CONFIGUSERGROUPFILE: &str = "config_groupusers.json";
-
-pub(crate) fn get_main_config_path() -> PathBuf {
-    PathBuf::from(getHomeDir()).join("deployment")
-}
 
 macro_rules! impl_display_and_from_str {
     ($enum_name:ident { $($variant:ident),+ $(,)? }) => {
