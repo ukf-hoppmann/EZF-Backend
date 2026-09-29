@@ -21,7 +21,6 @@ use UseCases::{
         get,
         post,
     },
-    Protocol::ProcessTrackerFuncton,
 };
 use base64::{ Engine, engine::general_purpose };
 use serde::Deserialize;
@@ -169,22 +168,22 @@ pub(crate) fn manifest() -> PluginManifest {
     );
 
     manifest.functions = [
-        ProcessTrackerFuncton::GetTemplateProcessList,
-        ProcessTrackerFuncton::GetFormListByProcessId,
-        ProcessTrackerFuncton::GetFormFieldsByFormId,
-        ProcessTrackerFuncton::GetRecursiveFormFieldsByFormId,
-        ProcessTrackerFuncton::GetFieldExtension,
-        ProcessTrackerFuncton::GetProcessListByPatientId,
-        ProcessTrackerFuncton::GetViewByProcessIdRowCount,
-        ProcessTrackerFuncton::GetViewByProcessId,
-        ProcessTrackerFuncton::DatasetExporter,
-        ProcessTrackerFuncton::PersistProcessForm,
-        ProcessTrackerFuncton::PersistRecursiveProcessForm,
-        ProcessTrackerFuncton::ProcessTemplateImporter,
-        ProcessTrackerFuncton::DatasetImporter,
+        "GetTemplateProcessList",
+        "GetFormListByProcessId",
+        "GetFormFieldsByFormId",
+        "GetRecursiveFormFieldsByFormId",
+        "GetFieldExtension",
+        "GetProcessListByPatientId",
+        "GetViewByProcessIdRowCount",
+        "GetViewByProcessId",
+        "DatasetExporter",
+        "PersistProcessForm",
+        "PersistRecursiveProcessForm",
+        "ProcessTemplateImporter",
+        "DatasetImporter",
     ]
         .into_iter()
-        .map(|function| function.to_string())
+        .map(str::to_owned)
         .collect();
 
     manifest.endpoints = vec![

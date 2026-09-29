@@ -1,39 +1,9 @@
 #![allow(non_snake_case)]
 
-//! ProcessTracker plugin entry point and domain implementation.
+//! ProcessTracker plugin entry point.
 //!
-//! This crate provides a plugin named `ProcessTracker` that can either:
-//! - delegate work to another database-backed plugin (when protocol access type is `DATABASE`), or
-//! - execute a locally built operation handler.
-//!
-//! The plugin implements both `IPlugin` and `IDomain`, supports dynamic downcasting via
-//! `IDynamic`, and exposes API/manifest endpoint handling through `Api`.
-/// Runtime state for the `ProcessTracker` plugin.
-///
-/// # Fields
-/// - `loaded`: Indicates whether the plugin is currently loaded.
-/// - `database`: Name of the delegated database plugin (if configured).
-/// - `operation`: Locally configured operation handler when not delegating to a database plugin.
-///
-
-/// Plugin lifecycle and integration contract implementation.
-///
-/// Responsibilities include:
-/// - lifecycle management (`on_load`, `on_unload`, `isLoaded`)
-/// - domain routing (`getDomain`, `domainSetup`)
-/// - protocol construction (`buildProtocol`)
-/// - plugin metadata and endpoint handling (`manifest`, `handle_endpoint`)
-///
-/// - If protocol access type is `DATABASE`, parses `protocol.params` as `"<db>|<inner_params>"`,
-///   ensures the target plugin is available, and delegates setup to that plugin.
-/// - Otherwise, builds and stores a local operation handler.
-
-/// Applies the domain operation for a user.
-///
-/// Execution order:
-/// 1. Try delegated database plugin (if configured and loaded).
-/// 2. Fallback to local `operation`.
-/// 3. Return a generic I/O error when no executable operation is available.
+//! The plugin exposes its application services through the framework-neutral
+//! endpoint contract implemented by `Api`.
 
 mod Api;
 mod Adapters;
@@ -42,45 +12,25 @@ mod Application;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 use UseCases::{
-    Interfaces::{ IOperation::IOperation, IPlugin::IPlugin },
-    Plugin::{
-        ApiContract::{
-            PluginEndpointError,
-            PluginEndpointRequest,
-            PluginEndpointResponse,
-            PluginManifest,
-        },
-        //Legacy::{ BuildOperationHandling, database_domain_setup },
+    Interfaces::IPlugin::IPlugin,
+    Plugin::ApiContract::{
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginManifest,
     },
     declare_plugin,
 };
 
 #[repr(C)]
 #[repr(align(1))]
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct ProcessTracker {
     loaded: bool,
-    database: String,
-    pub(crate) operation: Option<Box<dyn IOperation>>,
 }
 
 unsafe impl Send for ProcessTracker {}
 unsafe impl Sync for ProcessTracker {}
-
-impl Clone for ProcessTracker {
-    fn clone(&self) -> Self {
-        let mut clonedOperation = None;
-        if self.operation.is_some() {
-            clonedOperation = Some(self.operation.as_ref().unwrap().to_op_box());
-        }
-
-        Self {
-            loaded: self.loaded,
-            database: self.database.clone(),
-            operation: clonedOperation,
-        }
-    }
-}
 
 impl IDynamic for ProcessTracker {
     fn as_any(&self) -> &dyn Any {
@@ -126,43 +76,6 @@ impl IPlugin for ProcessTracker {
         Api::handle(request)
     }
 }
-
-// impl IDomain for ProcessTracker {
-//     #[named]
-//     fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-//         log::debug!("{} invoked ...", "ProcessTracker::".to_string() + function_name!());
-
-//         let default_err = || Err(Error::from(ErrorKind::Other).into());
-
-//         let apply_result = match
-//             UseCases::Plugin::Factory::with_plugin_by_name(&self.database, |plugin| {
-//                 if !plugin.isLoaded() {
-//                     return default_err();
-//                 }
-
-//                 let mut binding = plugin.getDomain().getOperation();
-//                 let Some(_) = binding.as_mut() else {
-//                     return default_err();
-//                 };
-
-//                 binding.unwrap().as_mut().apply(user)
-//             })
-//         {
-//             Some(result) => result,
-//             None =>
-//                 match self.operation.as_mut() {
-//                     Some(op) => op.apply(user),
-//                     None => default_err(),
-//                 }
-//         };
-
-//         apply_result
-//     }
-
-//     fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-//         self.operation.as_ref().map(|operation| operation.to_op_box())
-//     }
-// }
 
 impl ProcessTracker {
     pub(crate) fn new() -> Self {

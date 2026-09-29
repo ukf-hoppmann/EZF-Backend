@@ -1,31 +1,25 @@
 #![allow(non_snake_case)]
-/// A plugin implementation for variant filtering operations within the EZF-Backend system.
+/// Plugin implementation for variant filtering operations within the EZF-Backend system.
 ///
-/// The `VariantFilter` struct serves as the main entry point for variant filtering functionality,
-/// implementing the `IPlugin` and `IDomain` interfaces. It manages the lifecycle of filtering
-/// operations and coordinates with the underlying database or operation handlers based on the
-/// configured access type.
+/// `VariantFilter` exposes its functionality through the framework-neutral endpoint contract.
 ///
 /// # Fields
 ///
 /// * `loaded` - Boolean flag indicating whether the plugin has been successfully loaded
-/// * `database` - String identifier for the database configuration used by this plugin
-/// * `operation` - Optional boxed operation handler that executes the actual filtering logic
 ///
 /// # Features
 ///
 /// * **Thread-safe**: Implements `Send` and `Sync` traits for concurrent usage
-/// * **Cloneable**: Provides custom `Clone` implementation that properly handles operation cloning
+/// * **Cloneable**: Clones the plugin lifecycle state
 /// * **Dynamic typing**: Supports downcasting via the `IDynamic` interface
 /// * **Endpoint-driven**: Exposes plugin-local Application services and a Molgen database adapter
 ///   without adding new global protocol functions
 ///
 /// # Usage
 ///
-/// The plugin is instantiated via the side-effect-free `CreatePlugin()` factory. Runtime
-/// configuration is initialized in `on_load()`. The legacy `IDomain` hooks remain only as
-/// compatibility stubs; REST metadata and handlers are exported through the framework-neutral
-/// plugin contract, while Rocket and authentication remain in `UserApi`.
+/// The plugin is instantiated via the side-effect-free `CreatePlugin()` factory. REST metadata and
+/// handlers are exported through the framework-neutral plugin contract, while Rocket and
+/// authentication remain in `UserApi`.
 mod Api;
 mod Adapters;
 pub mod Entities;
@@ -35,12 +29,7 @@ pub mod Application;
 use Common::Interfaces::IDynamic::IDynamic;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use UseCases::{
-    Interfaces::{
-        IDomain::IDomain,
-        IOperation::IOperation,
-        IPlugin::IPlugin,
-        IResponse::IResponse,
-    },
+    Interfaces::IPlugin::IPlugin,
     Plugin::{
         ApiContract::{
             PluginEndpointError,
@@ -53,8 +42,7 @@ use UseCases::{
     },
     declare_plugin,
 };
-use function_name::named;
-use std::{ any::Any, io::{ Error, ErrorKind } };
+use std::any::Any;
 
 #[repr(C)]
 #[repr(align(1))]
@@ -141,20 +129,6 @@ impl IPlugin for VariantFilter {
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
         Api::handle(request)
-    }
-}
-
-impl IDomain for VariantFilter {
-    #[named]
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        log::debug!("{} invoked ...", "VariantFilter::".to_string() + function_name!());
-
-        let _ = user;
-        Err(Error::new(ErrorKind::Unsupported, "VariantFilter uses endpoint-local services").into())
-    }
-
-    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        None
     }
 }
 

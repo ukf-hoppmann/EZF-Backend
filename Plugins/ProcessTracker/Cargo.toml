@@ -14,15 +14,11 @@ Common = {path = "../../Common", features = ["docker"]}
 Entities = {path = "../../Entities"}
 UseCases = {path = "../../UseCases"}
 Infrastructure = {path = "../../Infrastructure"}
-anyhow = "1.0.80"
 base64 = "0.22.0"
 log = "0.4.20"
 serde = "*"
 serde_json = "*"
 serde_derive = "*"
-enum_derive = "0.1.7"
-custom_derive = "0.1.7"
-function_name = "0.3.0"
 rust-embed = "8.2.0"
 urlencoding = "2.1.3"
 uuid = { version = "1", features = ["serde"] }
