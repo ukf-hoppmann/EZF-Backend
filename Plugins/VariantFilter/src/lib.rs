@@ -29,7 +29,7 @@ pub mod Application;
 use Common::Interfaces::IDynamic::IDynamic;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use UseCases::{
-    Interfaces::IPlugin::IPlugin,
+    Plugin::IPlugin::IPlugin,
     Plugin::{
         ApiContract::{
             PluginEndpointError,

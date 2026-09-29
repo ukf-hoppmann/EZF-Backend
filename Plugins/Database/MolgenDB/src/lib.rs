@@ -47,7 +47,7 @@ use std::path::PathBuf;
 
 use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
 use Infrastructure::Datasource::KindOfDatabase;
-use UseCases::{ declare_plugin, Interfaces::IPlugin::IPlugin };
+use UseCases::{ declare_plugin, Plugin::IPlugin::IPlugin };
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
 compile_error!("Features `support_cache` and `no_cache_support` are mutually exclusive.");

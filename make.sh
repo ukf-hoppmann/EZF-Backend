@@ -28,18 +28,12 @@ if cargo "$@"; then
         sleep 0.1
         mkdir $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB > /dev/null 2>&1 &
         sleep 0.1
-        mkdir $DEPLOYMENT_DIR/debug/plugins/database/Onkostar > /dev/null 2>&1 &  
-        sleep 0.1
 
         cp $PWD/Plugins/Database/MolgenDB/config.json $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.
         cp $PWD/Plugins/Database/MolgenDB/database.ini $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.
-        cp $PWD/Plugins/Database/Onkostar/config.json $DEPLOYMENT_DIR/debug/plugins/database/Onkostar/.
-        cp $PWD/Plugins/Database/Onkostar/database.ini $DEPLOYMENT_DIR/debug/plugins/database/Onkostar/.
 
         mv $PWD/target/debug/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.        
-        mv $PWD/target/debug/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/Onkostar/.
         mv $PWD/target/debug/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
-        mv $PWD/target/debug/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
         mv $PWD/target/debug/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
     elif [ "$#" -ne 3 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
@@ -54,18 +48,12 @@ if cargo "$@"; then
         sleep 0.1 
         mkdir $DEPLOYMENT_DIR/release/plugins/database/MolgenDB > /dev/null 2>&1 &
         sleep 0.1
-        mkdir $DEPLOYMENT_DIR/release/plugins/database/Onkostar > /dev/null 2>&1 &      
-        sleep 0.1
         
         cp $PWD/Plugins/Database/MolgenDB/config.json $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.
         cp $PWD/Plugins/Database/MolgenDB/database.ini $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.
-        cp $PWD/Plugins/Database/Onkostar/config.json $DEPLOYMENT_DIR/release/plugins/database/Onkostar/.
-        cp $PWD/Plugins/Database/Onkostar/database.ini $DEPLOYMENT_DIR/release/plugins/database/Onkostar/.
 
         mv $PWD/target/release/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.        
-        mv $PWD/target/release/libOnkostar.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/Onkostar/.
         mv $PWD/target/release/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
-        mv $PWD/target/release/libPanels.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
         mv $PWD/target/release/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
 
     fi

@@ -71,7 +71,7 @@ database plugin to decode rows without importing a business-specific row model.
 
 ## Plugin capability
 
-`UseCases/src/Interfaces/IPlugin.rs` defines:
+`UseCases/src/Plugin/IPlugin.rs` defines:
 
 ```rust
 fn execute_database(
@@ -200,7 +200,7 @@ contract against a dedicated non-production MSSQL database.
 | Purpose | Path |
 |---|---|
 | Neutral contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin capability | `UseCases/src/Interfaces/IPlugin.rs` |
+| Plugin capability | `UseCases/src/Plugin/IPlugin.rs` |
 | Generic MSSQL execution | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
 | MolgenDB capability implementation | `Plugins/Database/MolgenDB/src/lib.rs` |
 | VariantFilter application port and load service | `Plugins/VariantFilter/src/Application/load.rs` |

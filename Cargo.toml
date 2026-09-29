@@ -16,10 +16,8 @@ members = [
 	"BackendSrv",
 	"Entities",
 	"Infrastructure",
-    "Plugins/Panels",
 	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
-    "Plugins/Database/Onkostar",
 	"Plugins/Database/MolgenDB"
 ]
 

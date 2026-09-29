@@ -12,7 +12,7 @@ mod Application;
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
 use UseCases::{
-    Interfaces::IPlugin::IPlugin,
+    Plugin::IPlugin::IPlugin,
     Plugin::ApiContract::{
         PluginEndpointError,
         PluginEndpointRequest,

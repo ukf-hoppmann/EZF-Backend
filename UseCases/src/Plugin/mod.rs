@@ -52,6 +52,7 @@
 //!   available after optional lazy loading.
 //! - `with_*` helpers: `None` when no matching plugin (or no plugins) is present.
 //! - bulk load/unload functions return counts of affected plugins.
+pub mod IPlugin;
 pub mod ApiContract;
 pub mod PluginManager;
 
@@ -59,7 +60,7 @@ pub mod PluginManager;
 pub mod Factory {
     use super::PluginManager::{ PluginManager };
     use crate::{
-        Interfaces::IPlugin::IPlugin,
+        Plugin::IPlugin::IPlugin,
         Plugin::ApiContract::{
             PluginCatalog,
             PluginCatalogError,

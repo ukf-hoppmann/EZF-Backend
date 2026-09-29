@@ -991,7 +991,7 @@ PY
 | [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Query-input layout                                             |
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger textarea component                                     |
 | [`UseCases/src/Plugin/ApiContract.rs`](../UseCases/src/Plugin/ApiContract.rs)                       | Manifest, endpoint, request, response, and catalog types       |
-| [`UseCases/src/Interfaces/IPlugin.rs`](../UseCases/src/Interfaces/IPlugin.rs)                       | Plugin trait and exported constructor                          |
+| [`UseCases/src/Plugin/IPlugin.rs`](../UseCases/src/Plugin/IPlugin.rs)                       | Plugin trait and exported constructor                          |
 | [`UseCases/src/Plugin/PluginManager.rs`](../UseCases/src/Plugin/PluginManager.rs)                   | Library and plugin lifecycle                                   |
 | [`UseCases/src/Plugin/mod.rs`](../UseCases/src/Plugin/mod.rs)                                       | Global factory and dispatch                                    |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker manifest and handlers                           |

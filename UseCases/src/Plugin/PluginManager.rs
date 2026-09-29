@@ -30,7 +30,7 @@
 //! Emits debug/warn/error logs for invocation tracing, scan/load failures, and unload failures.
 extern crate glob;
 use crate::{
-    Interfaces::IPlugin::IPlugin,
+    Plugin::IPlugin::IPlugin,
     Plugin::{ ApiContract::{ PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest }, Factory::PluginManagerError },
 };
 use function_name::named;

@@ -50,12 +50,11 @@ use UseCases::{
         IDataSource::IDataSource,
         IDomain::IDomain,
         IOperation::IOperation,
-        IPlugin::IPlugin,
         IRequest::IRequest,
         IResponse::IResponse,
     },
     Operation::KindOfOperation,
-    Plugin::ApiContract::{ PluginKind, PluginManifest },
+    Plugin::{ IPlugin::IPlugin, ApiContract::{ PluginKind, PluginManifest } },
 };
 
 pub(crate) mod DataAccess;

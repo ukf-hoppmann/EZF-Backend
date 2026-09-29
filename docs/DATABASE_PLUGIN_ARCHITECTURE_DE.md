@@ -71,7 +71,7 @@ Datenbank-Plugin Zeilen dekodieren, ohne ein fachliches Zeilenmodell zu importie
 
 ## Plugin-Capability
 
-`UseCases/src/Interfaces/IPlugin.rs` definiert:
+`UseCases/src/Plugin/IPlugin.rs` definiert:
 
 ```rust
 fn execute_database(
@@ -204,7 +204,7 @@ gegen eine dedizierte Nicht-Produktions-MSSQL-Datenbank prüfen.
 | Zweck | Pfad |
 |---|---|
 | Neutrale Contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin-Capability | `UseCases/src/Interfaces/IPlugin.rs` |
+| Plugin-Capability | `UseCases/src/Plugin/IPlugin.rs` |
 | Generische MSSQL-Ausführung | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
 | MolgenDB-Capability-Implementierung | `Plugins/Database/MolgenDB/src/lib.rs` |
 | VariantFilter-Port und Load-Service | `Plugins/VariantFilter/src/Application/load.rs` |
