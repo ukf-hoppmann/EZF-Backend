@@ -1,10 +1,6 @@
-//! Defines shared interface modules and strongly typed enums used to classify
-//! data, repositories, user-facing operations, and data access strategies
-//! across the application.
+//! Defines shared data interfaces and strongly typed enums used across the application.
 
 /// Declares the core data interface abstractions.
-
-/// Declares repository interface abstractions for working with application data.
 
 /// Identifies the logical type of data handled by the system.
 ///
@@ -20,13 +16,6 @@
 /// while `FromStr` performs a case-insensitive match against variant names.
 /// Unknown input results in `Err(())`.
 
-/// Identifies the repository category responsible for a specific data source
-/// or persistence concern.
-///
-/// This enum is commonly used to route requests to the correct repository
-/// implementation, such as core data, configuration, results, persistence,
-/// or error handling repositories.
-
 /// Identifies a supported user-facing function or operation within the system.
 ///
 /// Variants represent higher-level application actions such as fetching
@@ -38,7 +27,6 @@
 /// This enum distinguishes between file-based and database-backed access
 /// patterns and can be used to select the appropriate data provider at runtime.
 pub mod IData;
-pub mod IDataRepository;
 
 use serde::{ Deserialize, Serialize };
 use std::{ fmt, str::FromStr };
@@ -82,30 +70,6 @@ macro_rules! impl_display_from_str {
         }
     };
 }
-
-#[derive(Debug, Default, Serialize, Deserialize, Copy, Clone, Hash, Eq, PartialEq)]
-pub enum KindOfRepoType {
-    #[default]
-    Unknown = 0x0,
-    COREDATAREPO = 0x1,
-    CONFIGREPO = 0x2,
-    PANELREPO = 0x3,
-    ERRORREPO = 0x4,
-    RESULTREPO = 0x5,
-    PERSISTREPO = 0x6,
-    TESTREPO = 0x100,
-}
-
-impl_display_from_str!(KindOfRepoType {
-    Unknown,
-    COREDATAREPO,
-    CONFIGREPO,
-    PANELREPO,
-    ERRORREPO,
-    RESULTREPO,
-    PERSISTREPO,
-    TESTREPO,
-});
 
 #[derive(Debug, Default, Serialize, Deserialize, Copy, Clone, Hash, Eq, PartialEq)]
 pub enum KindOfUserFunction {

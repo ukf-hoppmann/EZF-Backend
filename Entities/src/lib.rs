@@ -20,7 +20,6 @@
 /// and will write log output to a `log` subdirectory within the home directory.
 pub mod Data;
 pub mod Interfaces;
-pub mod Repositories;
 
 use Common::Logging::LogConstants::VALUE_DEF_LOGFILENAME;
 

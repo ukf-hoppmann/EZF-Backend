@@ -8,7 +8,6 @@
 /// - `MsSql`: MS SQL Server specific implementations
 /// - `MySql`: MySQL specific implementations
 /// - `Odbc`: ODBC connection support
-/// - `TransactionMacros`: Transaction-related macro utilities
 ///
 /// # Database Configuration
 /// Supports configuration via constants for connection parameters:
@@ -50,7 +49,6 @@ pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;
-pub mod TransactionMacros;
 
 use chrono::{ NaiveDateTime, Timelike };
 use rust_embed::RustEmbed;
