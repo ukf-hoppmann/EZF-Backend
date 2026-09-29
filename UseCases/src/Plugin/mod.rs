@@ -34,9 +34,11 @@
 //!
 //! # Concurrency notes
 //!
-//! All public operations synchronize on a global mutex. Calls are serialized to
-//! guarantee manager consistency. Session lifecycle callbacks are also invoked
-//! under this lock and therefore must not re-enter the plugin factory.
+//! The global mutex protects only plugin-manager state (registration, lookup,
+//! catalog and lifecycle bookkeeping). Plugin execution is synchronized by a
+//! per-plugin mutex after the manager lock has been released. This is important
+//! because a plugin may legitimately call back into the factory for another
+//! plugin, for example a domain plugin using the database plugin.
 //!
 //! # Behavior notes
 //!
@@ -194,9 +196,22 @@ pub mod Factory {
 
     #[allow(unused)]
     pub(crate) fn unload_plugin(id: i64) -> Result<(), PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        manager.unload_plugin(id)
+        // Detach under the manager lock, execute on_unload() without it, and only restore on failure.
+        let mut item = {
+            let singleton = instance();
+            let mut manager = singleton.inner.lock().unwrap();
+            manager.detach_plugin(id)?
+        };
+
+        if item.unload() {
+            drop(item);
+            Ok(())
+        } else {
+            let singleton = instance();
+            let mut manager = singleton.inner.lock().unwrap();
+            manager.restore_plugin(id, item);
+            Err(PluginManagerError::PluginUnloadFailed { id })
+        }
     }
 
     pub(crate) fn is_plugin_loaded(
@@ -218,20 +233,140 @@ pub mod Factory {
         manager
             .plugin_ids()
             .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+            .find(|id|
+                manager.get_manifest(*id).is_some_and(|manifest| manifest.name == plugin_name)
+            )
     }
 
     pub fn load_plugin_file(path: &Path) -> Result<i64, PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        manager.load_plugin_file(path)
+        let canonical_path = PluginManager::normalize_path(path);
+
+        // Avoid invoking plugin code at all when the path is already registered. The check is
+        // repeated after load to cover concurrent load attempts.
+        {
+            let singleton = instance();
+            let manager = singleton.inner.lock().unwrap();
+            if let Some(existing_id) = manager.paths.get(&canonical_path).copied() {
+                return Err(PluginManagerError::PluginAlreadyLoaded {
+                    path: canonical_path,
+                    id: existing_id,
+                });
+            }
+        }
+
+        let loaded = PluginManager::load_plugin(&canonical_path)?;
+        let plugin_manifest = loaded.manifest().clone();
+
+        let result = {
+            let singleton = instance();
+            let mut manager = singleton.inner.lock().unwrap();
+
+            if let Some(existing_id) = manager.paths.get(&canonical_path).copied() {
+                Err(PluginManagerError::PluginAlreadyLoaded {
+                    path: canonical_path.clone(),
+                    id: existing_id,
+                })
+            } else {
+                let catalog = manager.catalog_with_manifest(&plugin_manifest)?;
+                Ok(manager.insert_loaded_plugin(&canonical_path, loaded, catalog))
+            }
+        };
+
+        // On a duplicate or catalog error `loaded` was not consumed and is therefore dropped here,
+        // outside the manager lock, so its on_unload() callback cannot re-enter the locked manager.
+        result
     }
 
     pub fn load_plugins(plugin_path: &str) -> Result<usize, PluginManagerError> {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-        let report = manager.load_plugins(plugin_path)?;
-        Ok(report.loaded_count())
+        let entries = PluginManager::discover_plugin_paths(plugin_path)?;
+        let mut loaded_count = 0usize;
+        let mut had_entries = false;
+
+        for entry in entries {
+            let canonical_path = match entry {
+                Ok(path) => {
+                    had_entries = true;
+                    path
+                }
+                Err(error) => {
+                    Common::Logging::Logger::Log::Dump(
+                        "{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Error,
+                        &[&format!("Plugin scan failed: {error}")]
+                    );
+                    continue;
+                }
+            };
+
+            {
+                let singleton = instance();
+                let manager = singleton.inner.lock().unwrap();
+                if manager.paths.contains_key(&canonical_path) {
+                    continue;
+                }
+            }
+
+            let loaded = match PluginManager::load_plugin(&canonical_path) {
+                Ok(loaded) => loaded,
+                Err(error) => {
+                    Common::Logging::Logger::Log::Dump(
+                        "{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Error,
+                        &[&format!("Plugin loading failed: {error}")]
+                    );
+                    continue;
+                }
+            };
+            let manifest = loaded.manifest().clone();
+
+            let registration = {
+                let singleton = instance();
+                let mut manager = singleton.inner.lock().unwrap();
+
+                if let Some(existing_id) = manager.paths.get(&canonical_path).copied() {
+                    Err((
+                        PluginManagerError::PluginAlreadyLoaded {
+                            path: canonical_path.clone(),
+                            id: existing_id,
+                        },
+                        loaded,
+                    ))
+                } else {
+                    match manager.catalog_with_manifest(&manifest) {
+                        Ok(catalog) =>
+                            Ok(manager.insert_loaded_plugin(&canonical_path, loaded, catalog)),
+                        Err(error) => Err((error, loaded)),
+                    }
+                }
+            };
+
+            match registration {
+                Ok(_) => {
+                    loaded_count += 1;
+                }
+                Err((error, _loaded)) => {
+                    Common::Logging::Logger::Log::Dump(
+                        "{}",
+                        Common::Logging::LogConstants::LOGGERDEF,
+                        log::LevelFilter::Error,
+                        &[&format!("Plugin registration failed: {error}")]
+                    );
+                }
+            }
+        }
+
+        if loaded_count == 0 && !had_entries {
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Warn,
+                &["No plugins were found in the configured plugin directory."]
+            );
+        }
+
+        Ok(loaded_count)
     }
 
     pub fn load_plugin_if_missing(
@@ -248,16 +383,19 @@ pub mod Factory {
             return None;
         }
 
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
+        let runtime = {
+            let singleton = instance();
+            let manager = singleton.inner.lock().unwrap();
+            let id = manager
+                .plugin_ids()
+                .into_iter()
+                .find(|id|
+                    manager.get_manifest(*id).is_some_and(|manifest| manifest.name == plugin_name)
+                )?;
+            manager.get_runtime(id)?
+        };
 
-        let id = manager
-            .plugin_ids()
-            .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))?;
-
-        let plugin = manager.get_plugin_mut(id)?;
-        Some(func(plugin))
+        crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, func)
     }
 
     pub fn plugin_catalog() -> PluginCatalog {
@@ -269,21 +407,25 @@ pub mod Factory {
     }
 
     pub fn with_all_plugins<R, F>(func: F) -> Option<Vec<R>> where F: Fn(&mut dyn IPlugin) -> R {
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
-
-        let ids = manager.plugin_ids();
-        if ids.is_empty() {
-            return None;
-        }
-
-        let mut results = Vec::with_capacity(ids.len());
-
-        for id in ids {
-            if let Some(plugin) = manager.get_plugin_mut(id) {
-                results.push(func(plugin));
+        let runtimes = {
+            let singleton = instance();
+            let manager = singleton.inner.lock().unwrap();
+            let ids = manager.plugin_ids();
+            if ids.is_empty() {
+                return None;
             }
-        }
+
+            ids.into_iter()
+                .filter_map(|id| manager.get_runtime(id))
+                .collect::<Vec<_>>()
+        };
+
+        let results = runtimes
+            .into_iter()
+            .filter_map(|runtime|
+                crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, &func)
+            )
+            .collect::<Vec<_>>();
 
         Some(results)
     }
@@ -291,31 +433,47 @@ pub mod Factory {
     pub fn notify_session_closed(
         context: &PluginSessionContext
     ) -> PluginSessionNotificationReport {
-        let singleton = instance();
-        let mut manager = match singleton.inner.lock() {
-            Ok(manager) => manager,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let mut report = PluginSessionNotificationReport::default();
-
-        for id in manager.plugin_ids() {
-            let Some(plugin) = manager.get_plugin_mut(id) else {
-                continue;
+        let runtimes = {
+            let singleton = instance();
+            let manager = match singleton.inner.lock() {
+                Ok(manager) => manager,
+                Err(poisoned) => poisoned.into_inner(),
             };
 
-            let plugin_name = plugin.name();
-            report.notified_plugins.push(plugin_name.clone());
+            manager
+                .plugin_ids()
+                .into_iter()
+                .filter_map(|id| {
+                    let name = manager.get_manifest(id)?.name.clone();
+                    let runtime = manager.get_runtime(id)?;
+                    Some((name, runtime))
+                })
+                .collect::<Vec<_>>()
+        };
 
-            let notification = catch_unwind(AssertUnwindSafe(|| plugin.on_session_closed(context)));
+        let mut report = PluginSessionNotificationReport::default();
+
+        for (plugin_name, runtime) in runtimes {
+            let notification = catch_unwind(
+                AssertUnwindSafe(||
+                    crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, |plugin| {
+                        plugin.on_session_closed(context)
+                    })
+                )
+            );
 
             match notification {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
+                Ok(Some(Ok(()))) => {
+                    report.notified_plugins.push(plugin_name);
+                }
+                Ok(Some(Err(error))) => {
+                    report.notified_plugins.push(plugin_name.clone());
                     report.failures.push(PluginSessionNotificationFailure {
                         plugin_name,
                         error,
                     });
                 }
+                Ok(None) => {}
                 Err(_) => {
                     report.failures.push(PluginSessionNotificationFailure {
                         plugin_name,
@@ -338,7 +496,7 @@ pub mod Factory {
         manager
             .plugin_ids()
             .into_iter()
-            .filter_map(|id| manager.get_plugin(id).map(|plugin| plugin.name().to_string()))
+            .filter_map(|id| manager.get_manifest(id).map(|manifest| manifest.name.to_string()))
             .collect()
     }
 
@@ -380,31 +538,41 @@ pub mod Factory {
             );
         }
 
-        let singleton = instance();
-        let mut manager = singleton.inner.lock().unwrap();
+        let runtime = {
+            let singleton = instance();
+            let manager = singleton.inner.lock().unwrap();
+            let id = manager
+                .plugin_ids()
+                .into_iter()
+                .find(|id|
+                    manager.get_manifest(*id).is_some_and(|manifest| manifest.name == plugin_name)
+                )
+                .ok_or_else(||
+                    PluginEndpointError::not_found(
+                        "plugin_not_found",
+                        "The specified plugin could not be found",
+                        &format!("Plugin '{}' is not available in the system", plugin_name)
+                    )
+                )?;
+            manager
+                .get_runtime(id)
+                .ok_or_else(||
+                    PluginEndpointError::not_found(
+                        "plugin_not_found",
+                        "The specified plugin could not be found",
+                        &format!("Plugin '{}' is not available in the system", plugin_name)
+                    )
+                )?
+        };
 
-        let id = manager
-            .plugin_ids()
-            .into_iter()
-            .find(|id| manager.get_plugin(*id).is_some_and(|plugin| plugin.name() == plugin_name))
+        crate::Plugin::PluginManager::PluginRuntime
+            ::execute(&runtime, |plugin| plugin.handle_endpoint(request))
             .ok_or_else(||
                 PluginEndpointError::not_found(
                     "plugin_not_found",
                     "The specified plugin could not be found",
                     &format!("Plugin '{}' is not available in the system", plugin_name)
                 )
-            )?;
-
-        let plugin = manager
-            .get_plugin_mut(id)
-            .ok_or_else(||
-                PluginEndpointError::not_found(
-                    "plugin_not_found",
-                    "The specified plugin could not be found",
-                    &format!("Plugin '{}' is not available in the system", plugin_name)
-                )
-            )?;
-
-        plugin.handle_endpoint(request)
+            )?
     }
 }

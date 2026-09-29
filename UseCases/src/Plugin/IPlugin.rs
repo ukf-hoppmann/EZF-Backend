@@ -63,9 +63,9 @@ pub trait IPlugin: Send + Sync + 'static {
     ///
     /// The host passes only an opaque session identifier. The default
     /// implementation is a no-op so plugins without session-scoped state do
-    /// not need to implement the callback. The current factory invokes this
-    /// callback while holding its manager lock, so implementations must not
-    /// call back into `UseCases::Plugin::Factory`.
+    /// not need to implement the callback. The callback is invoked under the
+    /// plugin-specific runtime lock, not the global plugin-manager lock, so it
+    /// may safely call back into `UseCases::Plugin::Factory` for other plugins.
     fn on_session_closed(
         &mut self,
         _context: &PluginSessionContext

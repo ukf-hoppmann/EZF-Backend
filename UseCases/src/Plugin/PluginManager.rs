@@ -1,33 +1,10 @@
-//! Manages dynamic runtime plugins by discovering shared libraries, loading/unloading plugin instances,
+//! Manages dynamic runtime plugins by discovering shared libraries, loading plugin instances,
 //! and maintaining a validated plugin catalog.
 //!
-//! # Responsibilities
-//! - Scans a plugin directory using OS-specific library patterns (`*.so`, `*.dylib`, `*.dll`).
-//! - Loads plugin libraries and resolves the `InstantiateV6` constructor symbol.
-//! - Initializes plugins via `on_load()` and validates runtime/plugin-manifest name consistency.
-//! - Tracks loaded plugins by stable IDs and canonicalized file paths.
-//! - Rebuilds and validates a `PluginCatalog` from loaded plugin manifests after state changes.
-//! - Unloads plugins safely via `on_unload()` and supports best-effort cleanup on drop.
-//!
-//! # Lifecycle
-//! 1. **Discovery**: Files are matched using a glob pattern in the configured plugin directory.
-//! 2. **Load**: A shared library is opened and `InstantiateV6` is invoked to create `Box<dyn IPlugin>`.
-//! 3. **Validation**: `on_load()` must succeed and plugin runtime name must match manifest name.
-//! 4. **Registration**: Plugin is inserted into internal maps (`id -> item`, `path -> id`), then catalog is rebuilt.
-//! 5. **Unload**: Plugin receives `on_unload()`, is removed from maps, and catalog is rebuilt.
-//!
-//! # Error Handling
-//! - Load and unload operations return structured reports containing successes and per-item failures.
-//! - Recoverable issues (scan errors, per-plugin load failures) are collected without aborting full batch operations.
-//! - Internal consistency is preserved by rolling back insertion if catalog rebuild fails.
-//!
-//! # Safety Notes
-//! - Dynamic library loading and symbol resolution are inherently `unsafe` and rely on ABI compatibility.
-//! - The constructor symbol is expected to have signature `unsafe extern "C" fn(PluginHostServices) -> Box<dyn IPlugin>`.
-//! - The loaded `Library` is retained alongside the plugin instance to ensure symbol/code validity for plugin lifetime.
-//!
-//! # Logging
-//! Emits debug/warn/error logs for invocation tracing, scan/load failures, and unload failures.
+//! The manager lock protects only registry metadata. Plugin callbacks are deliberately executed
+//! through per-plugin runtime locks after the manager lock has been released. This prevents a
+//! plugin from deadlocking the factory by calling back into another plugin (for example a domain
+//! plugin invoking the database plugin).
 extern crate glob;
 use crate::{
     Plugin::IPlugin::IPlugin,
@@ -36,36 +13,30 @@ use crate::{
         Factory::PluginManagerError,
     },
 };
-use function_name::named;
 use glob::{ glob, GlobError };
 use libloading::{ Library, Symbol };
 use log::LevelFilter;
-use std::{ collections::HashMap, path::{ Path, PathBuf } };
+use std::{ collections::HashMap, path::{ Path, PathBuf }, sync::{ Arc, Mutex } };
 
 const PLUGIN_AREA_ID: i64 = 0x00ff_ffff;
 
-pub(crate) struct PluginItem {
-    path: PathBuf,
-    manifest: PluginManifest,
+/// Runtime state of one loaded plugin.
+///
+/// The dynamic library is intentionally owned by the same mutex-protected allocation as the
+/// plugin object. Runtime handles can therefore outlive registry membership without unloading
+/// executable code while another caller still holds a handle.
+pub(crate) struct PluginRuntime {
     plugin: Option<Box<dyn IPlugin>>,
     #[allow(dead_code)]
     library: Library,
 }
 
-impl PluginItem {
-    pub(crate) fn plugin(&self) -> Option<&dyn IPlugin> {
-        self.plugin.as_deref()
-    }
-
-    pub(crate) fn plugin_mut(&mut self) -> Option<&mut dyn IPlugin> {
-        match self.plugin.as_mut() {
-            Some(plugin) => Some(plugin.as_mut()),
-            None => None,
-        }
-    }
-
-    pub(crate) fn manifest(&self) -> &PluginManifest {
-        &self.manifest
+impl PluginRuntime {
+    pub(crate) fn execute<R, F>(runtime: &Arc<Mutex<Self>>, func: F) -> Option<R>
+        where F: FnOnce(&mut dyn IPlugin) -> R
+    {
+        let mut runtime = runtime.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        runtime.plugin.as_mut().map(|plugin| func(plugin.as_mut()))
     }
 
     fn unload(&mut self) -> bool {
@@ -82,7 +53,7 @@ impl PluginItem {
     }
 }
 
-impl Drop for PluginItem {
+impl Drop for PluginRuntime {
     fn drop(&mut self) {
         if let Some(mut plugin) = self.plugin.take() {
             let _ = plugin.on_unload();
@@ -91,37 +62,32 @@ impl Drop for PluginItem {
     }
 }
 
+pub(crate) struct PluginItem {
+    path: PathBuf,
+    manifest: PluginManifest,
+    runtime: Arc<Mutex<PluginRuntime>>,
+}
+
+impl PluginItem {
+    pub(crate) fn manifest(&self) -> &PluginManifest {
+        &self.manifest
+    }
+
+    pub(crate) fn runtime(&self) -> Arc<Mutex<PluginRuntime>> {
+        Arc::clone(&self.runtime)
+    }
+
+    pub(crate) fn unload(&mut self) -> bool {
+        let mut runtime = self.runtime.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        runtime.unload()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct PluginManager {
     pub(crate) paths: HashMap<PathBuf, i64>,
     pub(crate) plugins: HashMap<i64, PluginItem>,
     catalog: PluginCatalog,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct LoadPluginsReport {
-    pub(crate) loaded_ids: Vec<i64>,
-    pub(crate) skipped_already_loaded: Vec<(PathBuf, i64)>,
-    pub(crate) scan_errors: Vec<String>,
-    pub(crate) load_errors: Vec<String>,
-}
-
-impl LoadPluginsReport {
-    pub(crate) fn loaded_count(&self) -> usize {
-        self.loaded_ids.len()
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct UnloadPluginsReport {
-    pub(crate) unloaded_ids: Vec<i64>,
-    pub(crate) unload_errors: Vec<(i64, String)>,
-}
-
-impl Drop for PluginManager {
-    fn drop(&mut self) {
-        let _ = self.unload_plugins();
-    }
 }
 
 impl PluginManager {
@@ -133,12 +99,8 @@ impl PluginManager {
         self.plugins.len()
     }
 
-    pub(crate) fn get_plugin(&self, id: i64) -> Option<&dyn IPlugin> {
-        self.plugins.get(&id).and_then(PluginItem::plugin)
-    }
-
-    pub(crate) fn get_plugin_mut(&mut self, id: i64) -> Option<&mut dyn IPlugin> {
-        self.plugins.get_mut(&id).and_then(PluginItem::plugin_mut)
+    pub(crate) fn get_runtime(&self, id: i64) -> Option<Arc<Mutex<PluginRuntime>>> {
+        self.plugins.get(&id).map(PluginItem::runtime)
     }
 
     pub(crate) fn get_manifest(&self, id: i64) -> Option<&PluginManifest> {
@@ -155,13 +117,10 @@ impl PluginManager {
         ids
     }
 
-    #[named]
-    pub(crate) fn load_plugins(
-        &mut self,
+    /// Discovers plugin library paths without loading or executing any plugin code.
+    pub(crate) fn discover_plugin_paths(
         plugin_path: &str
-    ) -> Result<LoadPluginsReport, PluginManagerError> {
-        Self::log_debug(&format!("PluginManager::{} invoked ...", function_name!()));
-
+    ) -> Result<Vec<Result<PathBuf, String>>, PluginManagerError> {
         let pattern = Self::build_plugin_pattern(plugin_path);
         let pattern_str = pattern
             .to_str()
@@ -172,110 +131,79 @@ impl PluginManager {
             source,
         })?;
 
-        let mut report = LoadPluginsReport::default();
-
-        for entry in entries {
-            match entry {
-                Ok(filename) => {
-                    let canonical_path = Self::normalize_path(&filename);
-                    if let Some(existing_id) = self.paths.get(&canonical_path).copied() {
-                        report.skipped_already_loaded.push((canonical_path, existing_id));
-                        continue;
-                    }
-
-                    match self.insert_plugin(&canonical_path) {
-                        Ok(id) => report.loaded_ids.push(id),
-                        Err(error) => {
-                            let message = error.to_string();
-                            report.load_errors.push(message.clone());
-                            Self::log_error(&format!("Plugin loading failed: {message}"));
-                        }
-                    }
-                }
-                Err(error) => {
-                    let message = format!("Plugin scan failed: {}", format_glob_error(&error));
-                    report.scan_errors.push(message.clone());
-                    Self::log_error(&message);
-                }
-            }
-        }
-
-        if report.loaded_ids.is_empty() && report.skipped_already_loaded.is_empty() {
-            Self::log_warn("No plugins were found in the configured plugin directory.");
-        }
-
-        self.rebuild_catalog()?;
-        Ok(report)
+        Ok(
+            entries
+                .map(|entry|
+                    entry
+                        .map(|path| Self::normalize_path(path.as_path()))
+                        .map_err(|error| format_glob_error(&error))
+                )
+                .collect()
+        )
     }
 
-    pub(crate) fn load_plugin_file(&mut self, path: &Path) -> Result<i64, PluginManagerError> {
-        let canonical_path = Self::normalize_path(path);
-        if let Some(existing_id) = self.paths.get(&canonical_path).copied() {
-            return Err(PluginManagerError::PluginAlreadyLoaded {
-                path: canonical_path,
-                id: existing_id,
-            });
-        }
-
-        self.insert_plugin(&canonical_path)
+    /// Builds a candidate catalog without mutating manager state.
+    pub(crate) fn catalog_with_manifest(
+        &self,
+        manifest: &PluginManifest
+    ) -> Result<PluginCatalog, PluginManagerError> {
+        let mut manifests = self
+            .plugin_ids()
+            .into_iter()
+            .filter_map(|id| self.get_manifest(id).cloned())
+            .collect::<Vec<_>>();
+        manifests.push(manifest.clone());
+        PluginCatalog::from_manifests(manifests).map_err(PluginManagerError::InvalidCatalog)
     }
 
-    fn insert_plugin(&mut self, canonical_path: &Path) -> Result<i64, PluginManagerError> {
-        let loaded = Self::load_plugin(canonical_path)?;
+    /// Registers a fully initialized plugin. No plugin callback is invoked here.
+    pub(crate) fn insert_loaded_plugin(
+        &mut self,
+        canonical_path: &Path,
+        loaded: LoadedPlugin,
+        catalog: PluginCatalog
+    ) -> i64 {
         let id = self.next_plugin_id();
         let item = PluginItem {
             path: canonical_path.to_path_buf(),
-            manifest: loaded.manifest,
-            plugin: Some(loaded.plugin),
-            library: loaded.library,
+            manifest: loaded.manifest.clone(),
+            runtime: Arc::new(
+                Mutex::new(PluginRuntime {
+                    plugin: Some(loaded.plugin),
+                    library: loaded.library,
+                })
+            ),
         };
 
         self.plugins.insert(id, item);
         self.paths.insert(canonical_path.to_path_buf(), id);
-
-        if let Err(error) = self.rebuild_catalog() {
-            self.paths.remove(canonical_path);
-            self.plugins.remove(&id);
-            return Err(error);
-        }
-
-        Ok(id)
+        self.catalog = catalog;
+        id
     }
 
-    #[named]
-    pub(crate) fn unload_plugins(&mut self) -> Result<UnloadPluginsReport, PluginManagerError> {
-        Self::log_debug(&format!("PluginManager::{} invoked ...", function_name!()));
-        let ids = self.plugin_ids();
-        let mut report = UnloadPluginsReport::default();
+    /// Detaches a plugin from the registry without invoking plugin lifecycle code.
+    pub(crate) fn detach_plugin(&mut self, id: i64) -> Result<PluginItem, PluginManagerError> {
+        let manifests = self
+            .plugin_ids()
+            .into_iter()
+            .filter(|plugin_id| *plugin_id != id)
+            .filter_map(|plugin_id| self.get_manifest(plugin_id).cloned())
+            .collect::<Vec<_>>();
+        let new_catalog = PluginCatalog::from_manifests(manifests).map_err(
+            PluginManagerError::InvalidCatalog
+        )?;
 
-        for id in ids {
-            match self.unload_plugin(id) {
-                Ok(()) => report.unloaded_ids.push(id),
-                Err(error) => {
-                    let message = error.to_string();
-                    report.unload_errors.push((id, message.clone()));
-                    Self::log_error(&format!("Failed to unload plugin {id}: {message}"));
-                }
-            }
-        }
-
-        Ok(report)
-    }
-
-    #[named]
-    pub(crate) fn unload_plugin(&mut self, id: i64) -> Result<(), PluginManagerError> {
-        Self::log_debug(&format!("PluginManager::{} invoked for id {id}", function_name!()));
-        let mut item = self.plugins.remove(&id).ok_or(PluginManagerError::PluginNotFound { id })?;
-
-        if !item.unload() {
-            self.plugins.insert(id, item);
-            return Err(PluginManagerError::PluginUnloadFailed { id });
-        }
-
+        let item = self.plugins.remove(&id).ok_or(PluginManagerError::PluginNotFound { id })?;
         self.paths.remove(&item.path);
-        drop(item);
-        self.rebuild_catalog()?;
-        Ok(())
+        self.catalog = new_catalog;
+        Ok(item)
+    }
+
+    /// Restores a previously detached plugin. No plugin callback is invoked here.
+    pub(crate) fn restore_plugin(&mut self, id: i64, item: PluginItem) {
+        self.paths.insert(item.path.clone(), id);
+        self.plugins.insert(id, item);
+        let _ = self.rebuild_catalog();
     }
 
     fn rebuild_catalog(&mut self) -> Result<(), PluginManagerError> {
@@ -284,13 +212,13 @@ impl PluginManager {
             .into_iter()
             .filter_map(|id| self.get_manifest(id).cloned())
             .collect::<Vec<_>>();
-        self.catalog = PluginCatalog::from_manifests(manifests).map_err(|error|
-            PluginManagerError::InvalidCatalog(error)
+        self.catalog = PluginCatalog::from_manifests(manifests).map_err(
+            PluginManagerError::InvalidCatalog
         )?;
         Ok(())
     }
 
-    fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
+    pub(crate) fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
         #[allow(improper_ctypes_definitions)]
         type PluginCreate = unsafe extern "C" fn(PluginHostServices) -> Box<dyn IPlugin>;
 
@@ -314,6 +242,8 @@ impl PluginManager {
             unsafe { constructor(PluginHostServices::new(host_log)) }
         };
 
+        // IMPORTANT: plugin initialization happens before registration, and therefore without the
+        // global manager lock. A plugin can safely call back into Factory during on_load().
         if !plugin.on_load() {
             let _ = plugin.on_unload();
             return Err(PluginManagerError::PluginInitializationFailed {
@@ -329,7 +259,7 @@ impl PluginManager {
             return Err(PluginManagerError::PluginNameMismatch {
                 path: path.to_path_buf(),
                 runtime_name: plugin_name,
-                manifest_name: manifest_name,
+                manifest_name,
             });
         }
 
@@ -367,35 +297,8 @@ impl PluginManager {
         }
     }
 
-    fn normalize_path(path: &Path) -> PathBuf {
+    pub(crate) fn normalize_path(path: &Path) -> PathBuf {
         path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
-    }
-
-    fn log_debug(message: &str) {
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Debug,
-            &[message]
-        );
-    }
-
-    fn log_warn(message: &str) {
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Warn,
-            &[message]
-        );
-    }
-
-    fn log_error(message: &str) {
-        Common::Logging::Logger::Log::Dump(
-            "{}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            LevelFilter::Error,
-            &[message]
-        );
     }
 }
 
@@ -425,10 +328,16 @@ unsafe extern "C" fn host_log(level: PluginLogLevel, message_ptr: *const u8, mes
     );
 }
 
-struct LoadedPlugin {
+pub(crate) struct LoadedPlugin {
     plugin: Box<dyn IPlugin>,
     library: Library,
     manifest: PluginManifest,
+}
+
+impl LoadedPlugin {
+    pub(crate) fn manifest(&self) -> &PluginManifest {
+        &self.manifest
+    }
 }
 
 fn format_glob_error(error: &GlobError) -> String {
