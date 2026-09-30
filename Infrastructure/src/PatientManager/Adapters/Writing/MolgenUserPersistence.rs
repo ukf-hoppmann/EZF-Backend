@@ -8,13 +8,7 @@ use UseCases::PatientManager::Application::persist_user::{
     UserPersistenceSource,
 };
 use Common::Database::read_sql_asset;
-use DatabaseContracts::{
-    DatabaseExecutionContext,
-    DatabaseParameter,
-    DatabaseRequest,
-    DatabaseValue,
-    ExecuteRequest,
-};
+use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use Entities::Data::UserCore::UserCore;
 use rust_embed::RustEmbed;
 use uuid::Uuid;
@@ -57,7 +51,6 @@ fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest,
             DatabaseParameter::new(DatabaseValue::Text(request.user.last_name.clone())),
             DatabaseParameter::new(DatabaseValue::Text(api_key))
         ],
-        context: DatabaseExecutionContext::for_actor(&request.authenticated_user),
     })
 }
 
@@ -65,7 +58,7 @@ impl UserPersistenceSource for MolgenUserPersistence {
     fn persist_user(&self, request: &PersistUserRequest) -> Result<(), String> {
         crate::Datasource::DatabaseExecutor::execute_statement(
             DatabaseRequest::Execute(build_execute_request(request)?),
-            "user persistence",
+            "user persistence"
         )
     }
 }
@@ -97,7 +90,6 @@ mod tests {
         );
 
         assert_eq!(execute.parameters.len(), 7);
-        assert_eq!(execute.context.actor.as_deref(), Some("jane,subject-123"));
         assert!(
             matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "system_generator")
         );

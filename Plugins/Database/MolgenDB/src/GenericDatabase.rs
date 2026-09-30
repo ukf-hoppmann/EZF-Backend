@@ -16,9 +16,58 @@ use DatabaseContracts::{
     ResultSet,
 };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
+use std::time::Instant;
 use uuid::Uuid;
 use welds::{ Client, TransactStart };
 use welds::connections::Param;
+
+
+fn log_sql(level: log::LevelFilter, operation: &str, statement: &str) {
+    Common::Logging::Logger::Log::Dump(
+        "MolgenDB {} -> SQL: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        level,
+        &[operation, statement]
+    );
+}
+
+fn log_request_started(kind: &str, statement: &str, parameter_count: usize, column_count: Option<usize>) {
+    let columns = column_count
+        .map(|count| count.to_string())
+        .unwrap_or_else(|| "-".to_string());
+
+    Common::Logging::Logger::Log::Dump(
+        "MolgenDB database {} started -> parameters: {}, columns: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[kind, &parameter_count.to_string(), &columns]
+    );
+
+    // SQL text is deliberately kept at DEBUG level. Parameter values are never logged.
+    log_sql(log::LevelFilter::Debug, kind, statement);
+}
+
+fn log_request_finished(kind: &str, duration: &std::time::Duration, detail: &str) {
+    Common::Logging::Logger::Log::Dump(
+        "MolgenDB database {} completed in {} ms -> {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[kind, &duration.as_millis().to_string(), detail]
+    );
+}
+
+fn log_request_failed(
+    kind: &str,
+    duration: &std::time::Duration,
+    error: &DatabaseError
+) {
+    Common::Logging::Logger::Log::Dump(
+        "MolgenDB database {} failed after {} ms -> {}: {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Error,
+        &[kind, &duration.as_millis().to_string(), &format!("{:?}", error.kind), &error.message]
+    );
+}
 
 fn database_error(kind: DatabaseErrorKind, error: impl std::fmt::Display) -> DatabaseError {
     DatabaseError::new(kind, error.to_string())
@@ -99,11 +148,24 @@ async fn query(
         );
     }
 
+    let started = Instant::now();
+    log_request_started(
+        "Query",
+        &request.statement,
+        request.parameters.len(),
+        Some(request.columns.len())
+    );
+
     let bound: Vec<Box<dyn Param + Sync>> = request.parameters.iter().map(bind_parameter).collect();
     let parameters: Vec<&(dyn Param + Sync)> = bound.iter().map(Box::as_ref).collect();
-    let transaction = connector
-        .begin().await
-        .map_err(|error| database_error(DatabaseErrorKind::Connection, error))?;
+    let transaction = match connector.begin().await {
+        Ok(transaction) => transaction,
+        Err(error) => {
+            let error = database_error(DatabaseErrorKind::Connection, error);
+            log_request_failed("Query", &started.elapsed(), &error);
+            return Err(error);
+        }
+    };
     let rows = transaction
         .fetch_rows(&request.statement, &parameters).await
         .map_err(|error| database_error(DatabaseErrorKind::Query, error));
@@ -128,16 +190,22 @@ async fn query(
                 Ok(rows) => rows,
                 Err(error) => {
                     let _ = transaction.rollback().await;
+                    log_request_failed("Query", &started.elapsed(), &error);
                     return Err(error);
                 }
             };
             if let Err(error) = transaction.commit().await {
-                return Err(database_error(DatabaseErrorKind::Query, error));
+                let error = database_error(DatabaseErrorKind::Query, error);
+                log_request_failed("Query", &started.elapsed(), &error);
+                return Err(error);
             }
+            let row_count = decoded_rows.len().to_string();
+            log_request_finished("Query", &started.elapsed(), &format!("rows: {}", row_count));
             Ok(DatabaseResponse::Query(ResultSet { rows: decoded_rows }))
         }
         Err(error) => {
             let _ = transaction.rollback().await;
+            log_request_failed("Query", &started.elapsed(), &error);
             Err(error)
         }
     }
@@ -156,28 +224,45 @@ async fn execute_statement(
         );
     }
 
+    let started = Instant::now();
+    log_request_started("Execute", &request.statement, request.parameters.len(), None);
+
     let bound: Vec<Box<dyn Param + Sync>> = request.parameters.iter().map(bind_parameter).collect();
     let parameters: Vec<&(dyn Param + Sync)> = bound.iter().map(Box::as_ref).collect();
-    let transaction = connector
-        .begin().await
-        .map_err(|error| database_error(DatabaseErrorKind::Connection, error))?;
+    let transaction = match connector.begin().await {
+        Ok(transaction) => transaction,
+        Err(error) => {
+            let error = database_error(DatabaseErrorKind::Connection, error);
+            log_request_failed("Execute", &started.elapsed(), &error);
+            return Err(error);
+        }
+    };
     let result = transaction
         .execute(&request.statement, &parameters).await
         .map_err(|error| database_error(DatabaseErrorKind::Query, error));
 
     match result {
         Ok(result) => {
-            transaction
-                .commit().await
-                .map_err(|error| database_error(DatabaseErrorKind::Query, error))?;
+            let rows_affected = result.rows_affected();
+            if let Err(error) = transaction.commit().await {
+                let error = database_error(DatabaseErrorKind::Query, error);
+                log_request_failed("Execute", &started.elapsed(), &error);
+                return Err(error);
+            }
+            log_request_finished(
+                "Execute",
+                &started.elapsed(),
+                &format!("rows affected: {}", rows_affected)
+            );
             Ok(
                 DatabaseResponse::Execute(ExecutionResult {
-                    rows_affected: result.rows_affected(),
+                    rows_affected,
                 })
             )
         }
         Err(error) => {
             let _ = transaction.rollback().await;
+            log_request_failed("Execute", &started.elapsed(), &error);
             Err(error)
         }
     }
@@ -190,9 +275,14 @@ pub(crate) fn execute(
 ) -> Result<DatabaseResponse, DatabaseError> {
     let _guard = runtime.enter();
 
-    let connector = establishConnector(config).map_err(|error|
+    let connector = establishConnector(config).map_err(|error| {
+        log::error!(
+            target: Common::Logging::LogConstants::LOGGERDEF,
+            "MolgenDB -> failed to establish database connector: {}",
+            error
+        );
         database_error(DatabaseErrorKind::Connection, error)
-    )?;
+    })?;
 
     runtime.block_on(async {
         match request {

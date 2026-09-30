@@ -8,23 +8,16 @@ description = "Molgen database access (MS SQL Server)"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
-[features]
-default = ["support_cache"]
-support_cache = []
-no_cache_support = []
-
 [dependencies]
 DatabaseContracts = {path = "../../../DatabaseContracts"}
 PluginContracts = {path = "../../../PluginContracts"}
-odbc = { path = "../../../odbc-rs"}
-Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
-UseCases = {path = "../../../UseCases"}
-welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"] }
+Common = {path = "../../../Common", features = ["docker", "db_mssql"]}
+welds = { path = "../../../welds", features = ["mssql"] }
 anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }
 log = "0.4.20"
-serde = { version = "1.0.197", features = ["derive"] }
-serde_json = "1.0.114"
+serde = "*"
+serde_json = "*"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
 uuid = { version = "1.8.0", features = ["v4", "serde"] }
 sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }

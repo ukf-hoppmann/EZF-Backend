@@ -9,7 +9,6 @@ use UseCases::PatientManager::Application::persist_patient::{
 };
 use Common::Database::read_sql_asset;
 use DatabaseContracts::{
-    DatabaseExecutionContext,
     DatabaseParameter,
     DatabaseRequest,
     DatabaseType,
@@ -103,7 +102,6 @@ fn build_execute_request(
             DatabaseParameter::new(DatabaseValue::Text(sex_value(&request.patient.sex).to_owned())),
             DatabaseParameter::new(DatabaseValue::Text(identifiers_json))
         ],
-        context: DatabaseExecutionContext::for_actor(user_id),
     })
 }
 
@@ -118,7 +116,7 @@ fn build_verification_query(patient_id: Uuid) -> QueryRequest {
 fn execute_verification_query(request: QueryRequest) -> Result<bool, String> {
     let result = crate::Datasource::DatabaseExecutor::execute_query(
         DatabaseRequest::Query(request),
-        "patient verification",
+        "patient verification"
     )?;
 
     Ok(!result.rows.is_empty())
@@ -138,7 +136,7 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
 
         crate::Datasource::DatabaseExecutor::execute_statement(
             DatabaseRequest::Execute(build_execute_request(user_id, request)?),
-            "patient persistence",
+            "patient persistence"
         )?;
 
         if !execute_verification_query(build_verification_query(patient_id))? {
@@ -183,7 +181,6 @@ mod tests {
         );
 
         assert_eq!(execute.parameters.len(), 9);
-        assert_eq!(execute.context.actor.as_deref(), Some("user-1"));
         assert!(
             matches!(&execute.parameters[0].value, DatabaseValue::Text(value) if value == "user-1")
         );

@@ -52,12 +52,11 @@ pub(crate) mod MsSqlConnection {
     };
     #[derive(Default)]
     pub(crate) struct DbConnection {
-        pub(crate) connected: bool,
+        pub(crate) client: Option<MssqlClient>,
     }
 
     impl DbConnection {
         pub(crate) async fn establish_connection(
-            &self,
             config: &Config
         ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
             let pool_size = config.max_poolsize;

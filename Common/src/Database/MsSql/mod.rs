@@ -96,44 +96,61 @@ pub(crate) mod MsSqlConnectionFactory {
     pub(crate) fn establishConnector(
         config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        let max_loop = config.max_connection_trials.max(1);
-        let mut last_error: Option<welds_connections::Error> = None;
+        let s = getInstance();
+        let mut data = s.inner.lock().map_err(|error|
+            welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
+        )?;
 
-        for _ in 0..max_loop {
-            match async_std::task::block_on(fetchMssqlConnection(config)) {
-                Ok(client) if isConnected() => {
-                    return Ok(client);
-                }
-                Ok(client) => {
-                    return Ok(client);
-                }
-                Err(error) => {
-                    last_error = Some(error);
-                }
-            }
+        if let Some(client) = data.client.as_ref() {
+            crate::Logging::Logger::Log::Dump(
+                "MSSQL connector reused from existing connection pool",
+                crate::Logging::LogConstants::LOGGERDEF,
+                log::LevelFilter::Debug,
+                &[]
+            );
+            return Ok(client.clone());
         }
 
-        Err(
-            last_error.unwrap_or_else(||
-                welds_connections::Error::Tiberius(
-                    tiberius::error::Error::Tls(
-                        format!("No MSSQL connection could be established after {} attempts", max_loop)
-                    )
-                )
-            )
-        )
+        crate::Logging::Logger::Log::Dump(
+            "MSSQL connector -> creating connection pool",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Info,
+            &[]
+        );
+
+        let client = match async_std::task::block_on(fetchMssqlConnection(config)) {
+            Ok(client) => client,
+            Err(error) => {
+                crate::Logging::Logger::Log::Dump(
+                    "MSSQL connector -> connection pool creation/validation failed: {}",
+                    crate::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&error.to_string()]
+                );
+                return Err(error);
+            }
+        };
+        data.client = Some(client.clone());
+        crate::Logging::Logger::Log::Dump(
+            "MSSQL connector -> connection pool ready",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Info,
+            &[]
+        );
+        Ok(client)
     }
 
     pub(crate) fn removeConnector() -> anyhow::Result<(), String> {
         let s = getInstance();
         let mut data = s.inner.lock().map_err(|error| error.to_string())?;
-
-        if data.connected {
-            data.connected = false;
-            return Ok(());
-        }
-
-        Err("Database already closed.".to_string())
+        let had_client = data.client.take().is_some();
+        crate::Logging::Logger::Log::Dump(
+            "MSSQL connector -> pool released (active: {})",
+            crate::Logging::LogConstants::LOGGERDEF,
+            log::LevelFilter::Info,
+            &[&had_client.to_string()]
+        );
+        Ok(())
     }
 
     pub fn fetchData<T>(
@@ -144,13 +161,6 @@ pub(crate) mod MsSqlConnectionFactory {
         -> anyhow::Result<Vec<DbState<T>>, WeldsError>
         where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
 
@@ -179,13 +189,6 @@ pub(crate) mod MsSqlConnectionFactory {
         -> anyhow::Result<Vec<DbState<T>>, WeldsError>
         where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
 
         let mut builder = SqlBuilder::new(sql);
         for param in params.into_iter() {
@@ -206,13 +209,6 @@ pub(crate) mod MsSqlConnectionFactory {
             T: SequentiallyData<MssqlRowWrapper>,
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
 
@@ -246,13 +242,6 @@ pub(crate) mod MsSqlConnectionFactory {
             T: SequentiallyData<MssqlRowWrapper>,
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
 
         let mut builder = SqlBuilder::new(sql);
         for param in params.into_iter() {
@@ -267,13 +256,6 @@ pub(crate) mod MsSqlConnectionFactory {
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
         let result = async_std::task::block_on(async {
             let transaction = connector.begin().await?;
 
@@ -299,13 +281,6 @@ pub(crate) mod MsSqlConnectionFactory {
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &dyn Client
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        let s = getInstance();
-        let _data = s.inner
-            .lock()
-            .map_err(|error| {
-                WeldsError::Other(anyhow::anyhow!("Database connection mutex poisoned: {}", error))
-            })?;
-        drop(_data);
 
         let mut builder = SqlBuilder::new(sql);
         for param in params.into_iter() {
@@ -320,22 +295,13 @@ pub(crate) mod MsSqlConnectionFactory {
         let s = getInstance();
         s.inner
             .lock()
-            .map(|data| data.connected)
+            .map(|data| data.client.is_some())
             .unwrap_or(false)
     }
 
     async fn fetchMssqlConnection(
         config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        let s = getInstance();
-        let mut data = s.inner
-            .lock()
-            .map_err(|error| {
-                welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
-            })?;
-
-        let connection_result = data.establish_connection(config).await;
-        data.connected = connection_result.is_ok();
-        connection_result
+        DbConnection::establish_connection(config).await
     }
 }

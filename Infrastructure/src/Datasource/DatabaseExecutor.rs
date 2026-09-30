@@ -8,18 +8,36 @@
 use PluginAbi;
 use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
+
+fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
+    Common::Logging::Logger::Log::Dump(
+        "DatabaseExecutor {} -> {}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        level,
+        &[operation, message]
+    );
+}
+
 fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
     if PluginHost::Factory::has_database_plugin() {
         return Ok(());
     }
+
+    log_request(
+        log::LevelFilter::Info,
+        operation,
+        "database plugin not loaded; requesting plugin discovery"
+    );
 
     PluginHost::Factory
         ::load_database_plugins()
         .map_err(|error| format!("failed to load database plugins for {operation}: {error}"))?;
 
     if PluginHost::Factory::has_database_plugin() {
+        log_request(log::LevelFilter::Info, operation, "database plugin is available");
         Ok(())
     } else {
+        log_request(log::LevelFilter::Error, operation, "no database data-source plugin is loaded");
         Err(format!("no database data-source plugin is loaded for {operation}"))
     }
 }
@@ -27,9 +45,37 @@ fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
 fn execute_raw(request: DatabaseRequest, operation: &str) -> Result<DatabaseResponse, String> {
     ensure_database_plugin_loaded(operation)?;
 
-    PluginHost::Factory
+    let request_kind = match &request {
+        DatabaseRequest::Query(_) => "query",
+        DatabaseRequest::Execute(_) => "execute",
+    };
+    log_request(log::LevelFilter::Info, operation, &format!("dispatching {} request", request_kind));
+
+    let result = PluginHost::Factory
         ::with_database_plugin(|plugin| { plugin.execute_database(request) })?
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string());
+
+    match &result {
+        Ok(DatabaseResponse::Query(result_set)) => {
+            log_request(
+                log::LevelFilter::Info,
+                operation,
+                &format!("query returned {} rows", result_set.rows.len())
+            );
+        }
+        Ok(DatabaseResponse::Execute(result)) => {
+            log_request(
+                log::LevelFilter::Info,
+                operation,
+                &format!("execute affected {} rows", result.rows_affected)
+            );
+        }
+        Err(error) => {
+            log_request(log::LevelFilter::Error, operation, &format!("database request failed: {}", error));
+        }
+    }
+
+    result
 }
 
 pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
