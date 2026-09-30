@@ -1053,7 +1053,7 @@ Datenbankgestützte Domain-Plugins sollen die [domänenneutrale Datenbank-Plugin
 
 ### Lade-, Katalog-, Lebenszyklus- und Endpunktvertrag der Version 6
 
-1. `UserApi::startApi()` ruft `Factory::load_plugins()` auf, bevor Rocket-Routen erzeugt werden.
+1. `UserApi::startApi()` ruft `Factory::load_plugins_with_policy()` auf, bevor Rocket-Routen erzeugt werden. `ProcessTracker` und `VariantFilter` sind dabei als Pflichtplugins konfiguriert; weitere gefundene Plugins sind optional.
 2. `PluginManager` öffnet jede Plattformbibliothek, löst den ABI-v1-Konstruktor `InstantiateV1` auf; der Konstruktor initialisiert das Plugin, danach validiert der Host Runtime- und Manifestnamen und hält `libloading::Library` während der gesamten Lebenszeit des Pluginobjekts.
 3. `PluginCatalog` validiert Vertragsversion, Namen, Funktionszuständigkeiten, Endpunkt-IDs, Eindeutigkeit von `(Methode, Pfad)`, reservierte statische Routen, Querymetadata, Request-Body-Beschreibungen/-Beispiele, Medientypen und Body-Limits.
 4. `PluginRouteFactory` wandelt Katalog-Endpunktbeschreibungen in generische Rocket-Routen und OpenAPI-Operationen um.

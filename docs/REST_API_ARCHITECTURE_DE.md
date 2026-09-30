@@ -187,7 +187,7 @@ Der aktuelle Ablauf in `ApiStartUp.rs` ist:
 
 1. Rocket-Konfiguration über `Config::figment()` laden.
 2. Hauptkonfiguration lesen.
-3. Pluginverzeichnis mit `Factory::load_plugins()` scannen.
+3. Pluginverzeichnis mit `Factory::load_plugins_with_policy()` scannen; der Rückgabewert enthält Load-Report und Pflicht-/Optional-Fehler.
 4. Den vollständig validierten `PluginCatalog` übernehmen.
 5. Mit `openapi_get_routes_spec!` statische Routen und die statische OpenAPI-Spezifikation erzeugen.
 6. Statische Metadaten ergänzen.
@@ -879,7 +879,7 @@ Ein dynamischer Pfad wird nicht allein durch sein Manifest freigegeben. Die zent
 - Pluginpfade sind derzeit statisch; `<path_parameter>` wird absichtlich abgelehnt.
 - Dynamische Routen benötigen eine frisch gebaute und gestagete Pluginbibliothek. Der aktuelle Workspace und `make.sh` enthalten `VariantFilter`; bei einem ABI-Upgrade müssen veraltete Bibliotheken in Deployment-Verzeichnissen dennoch entfernt werden.
 - Rust-Traitobjekte über eine dynamische Bibliotheksgrenze bilden kein langfristig stabiles ABI. Host und Plugins müssen gemeinsam gebaut werden.
-- Im hochgeladenen Quellstand serialisiert `Factory::handle_endpoint()` Pluginaufrufe über einen globalen `Mutex`. Länger laufende Pluginoperationen können dadurch andere Pluginaufrufe blockieren. Eine spätere Verbesserung sollte unter dem Lock eine request-spezifische Kopie erzeugen und den Lock vor der Fachausführung freigeben.
+- `Factory::handle_endpoint()` hält den globalen Manager-Lock nicht während der Plugin-Ausführung. Nach der Registry-Auflösung wird der konkrete Plugin-Laufzeitobjekt über einen Plugin-spezifischen `Mutex` synchronisiert. Der globale Lock wird damit vor der eigentlichen Fachausführung freigegeben.
 - logische Vertragsversion 6 und der ABI-v1-Konstruktor `InstantiateV1` müssen gemeinsam ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
 - `openapi_content()` darf Request-/Response-Bodies nicht pauschal als `format: multiline` markieren. Das Multiline-Format gehört ausschließlich an die dafür deklarierten Queryparameter.
 - Dynamische POST-Beispiele dokumentieren repräsentative Payloads, der Host veröffentlicht derzeit jedoch weiterhin ein generisches Request-Body-Schema. Das Manifestbeispiel muss deshalb mit dem tatsächlich deserialisierten Typ synchron gehalten und bei Typänderungen durch einen Deserialisierungstest abgesichert werden.

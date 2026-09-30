@@ -37,7 +37,7 @@ use crate::RestApi::query::{
 };
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::PluginCatalog;
-use PluginHost::Factory::{ self, PluginManagerError };
+use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError };
 use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
@@ -191,7 +191,7 @@ pub fn prepareRocketConfig() -> Config {
 pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError> {
     PluginHost::Factory::register_database_executor(
         Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
-        Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer,
+        Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer
     ).map_err(ApiStartupError::DatabaseCapabilityRegistration)?;
 
     let config = prepareRocketConfig();
@@ -199,15 +199,35 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError
     let main_config = MainConfigFactory::get_config();
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    Factory::load_plugins(&plugin_path).map_err(ApiStartupError::Plugin)?;
+    let plugin_policy = PluginLoadPolicy::optional_all()
+        .require("ProcessTracker")
+        .require("VariantFilter");
+    let plugin_report = Factory::load_plugins_with_policy(&plugin_path, plugin_policy).map_err(
+        ApiStartupError::Plugin
+    )?;
+
+    Common::Logging::Logger::Log::Dump(
+        "{}",
+        Common::Logging::LogConstants::LOGGERDEF,
+        log::LevelFilter::Info,
+        &[
+            &format!(
+                "Plugin startup completed: loaded={}, skipped={}, optional failures={}",
+                plugin_report.loaded_count(),
+                plugin_report.skipped_already_loaded.len(),
+                plugin_report.failure_count()
+            ),
+        ]
+    );
 
     let catalog = Factory::plugin_catalog();
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
 
     let patient_manager = Infrastructure::PatientManager::build_service();
 
-    let routes_map = prepareRocketRoutes(&catalog, &base_url_extension)
-        .map_err(ApiStartupError::RoutePreparation)?;
+    let routes_map = prepareRocketRoutes(&catalog, &base_url_extension).map_err(
+        ApiStartupError::RoutePreparation
+    )?;
 
     let apiThread = thread::spawn(move || {
         let oidc_config = StaticApi::OidcConfig {

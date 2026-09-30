@@ -1051,7 +1051,7 @@ Database-backed domain plugins should use the [domain-neutral database plugin ar
 
 ### Version-6 loading, catalog, lifecycle, and endpoint contract
 
-1. `UserApi::startApi()` calls `Factory::load_plugins()` before Rocket routes are built.
+1. `UserApi::startApi()` calls `Factory::load_plugins_with_policy()` before Rocket routes are built. `ProcessTracker` and `VariantFilter` are configured as required plugins; additional discovered plugins are optional.
 2. `PluginManager` opens each platform library, resolves ABI-v1 `InstantiateV1`; the constructor initializes the plugin, then the host validates runtime/manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
 3. `PluginCatalog` validates contract version, names, function ownership, endpoint IDs, `(method, path)` uniqueness, reserved static routes, query metadata, request-body descriptions/examples, media types, and body limits.
 4. `PluginRouteFactory` converts catalog endpoint descriptors into generic Rocket routes and OpenAPI operations.
