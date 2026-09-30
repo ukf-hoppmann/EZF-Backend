@@ -10,7 +10,6 @@ use Entities::Data::{
     ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
-use Infrastructure::Datasource::VerifiedTables;
 use UseCases::{
     Plugin::ApiContract::{
         PluginEndpointError,
@@ -395,17 +394,17 @@ fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
         UriQueryKey::Table,
         "Table name is missing for this operation"
     )?;
-    match table.to_uppercase().parse::<VerifiedTables>() {
-        Ok(VerifiedTables::PATIENTS) => Ok(()),
-        _ =>
-            Err(
-                PluginEndpointError::bad_request(
-                    "unsupported_table",
-                    "'patients' table only is supported for this operation",
-                    table
-                )
-            ),
+    if table.eq_ignore_ascii_case("PATIENTS") {
+        return Ok(());
     }
+
+    Err(
+        PluginEndpointError::bad_request(
+            "unsupported_table",
+            "'patients' table only is supported for this operation",
+            table
+        )
+    )
 }
 
 fn error_data(message: &str, details: impl Into<String>) -> ErrorData {
@@ -721,15 +720,22 @@ fn get_view_row_count(
                     error.to_string()
                 )
             })?;
-            serde_json
-                ::from_slice(&decoded)
+            let value: Value = serde_json::from_slice(&decoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must contain valid JSON",
+                    error.to_string()
+                )
+            })?;
+            serde_json::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",
-                        "Filter must contain valid JSON",
+                        "Filter JSON has an invalid structure",
                         error.to_string()
                     )
-                })
+                })?;
+            Ok::<Value, PluginEndpointError>(value)
         })
         .transpose()?;
 
@@ -766,15 +772,22 @@ fn get_view(
                     error.to_string()
                 )
             })?;
-            serde_json
-                ::from_slice(&decoded)
+            let value: Value = serde_json::from_slice(&decoded).map_err(|error| {
+                PluginEndpointError::bad_request(
+                    "invalid_filter",
+                    "Filter must contain valid JSON",
+                    error.to_string()
+                )
+            })?;
+            serde_json::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",
-                        "Filter must contain valid JSON",
+                        "Filter JSON has an invalid structure",
                         error.to_string()
                     )
-                })
+                })?;
+            Ok::<Value, PluginEndpointError>(value)
         })
         .transpose()?;
 

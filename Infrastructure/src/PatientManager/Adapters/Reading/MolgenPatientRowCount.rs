@@ -3,7 +3,7 @@
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
 
-use super::Molgen::{build_filter_conditions, load_user_ids, parse_filter_root};
+use super::Molgen::{ build_filter_conditions, load_user_ids, parse_filter_root };
 use UseCases::PatientManager::Application::patient_row_count::{
     GetPatientRowCountRequest,
     PatientRowCountSource,
@@ -106,10 +106,12 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
     ) -> Result<u32, String> {
         let user_ids = load_user_ids()?;
         let query = build_patient_row_count_query(&request.filter_uri, &user_ids)?;
-        map_result(crate::Datasource::DatabaseExecutor::execute_query(
-            DatabaseRequest::Query(query),
-            "patient row count",
-        )?)
+        map_result(
+            crate::Datasource::DatabaseExecutor::execute_query(
+                DatabaseRequest::Query(query),
+                "patient row count"
+            )?
+        )
     }
 }
 
@@ -158,7 +160,10 @@ mod tests {
 
         assert!(query.statement.contains("11111111-1111-1111-1111-111111111111"));
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
-        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]);
+        assert_eq!(
+            query.parameters,
+            vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
+        );
         assert_eq!(query.columns, vec![ResultColumn::new("totalCount", DatabaseType::I32)]);
     }
 
@@ -171,7 +176,10 @@ mod tests {
 
         assert!(query.statement.contains("22222222-2222-2222-2222-222222222222"));
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
-        assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]);
+        assert_eq!(
+            query.parameters,
+            vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
+        );
     }
 
     #[test]
@@ -180,9 +188,9 @@ mod tests {
         let error = build_patient_row_count_query(
             "table=patients&filter=not-valid-base64",
             &[patient_id]
-        ).expect_err("invalid filters must be rejected");
+        ).expect_err("Filter query JSON is invalid");
 
-        assert_eq!(error, "Filter query is not valid base64");
+        assert_eq!(error, "Filter query JSON is invalid");
     }
 
     #[test]
@@ -211,10 +219,12 @@ mod tests {
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert!(!query.statement.contains("DROP TABLE patients"));
         assert_eq!(query.parameters.len(), 1);
-        assert!(matches!(
+        assert!(
+            matches!(
             &query.parameters[0].value,
             DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
-        ));
+        )
+        );
     }
 
     #[test]
@@ -261,7 +271,7 @@ mod tests {
                     table: "patients".to_owned(),
                     pivot: "primary_hospital_id".to_owned(),
                     expression: "contains+andrea".to_owned(),
-                },
+                }
             ],
         });
 
@@ -277,7 +287,8 @@ mod tests {
         let DatabaseValue::Text(filter_json) = &query.parameters[0].value else {
             panic!("filter parameter must be text JSON");
         };
-        let json: serde_json::Value = serde_json::from_str(filter_json)
+        let json: serde_json::Value = serde_json
+            ::from_str(filter_json)
             .expect("filter JSON should be valid");
         assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
         assert_eq!(json[1]["joinLogic"], "OR");

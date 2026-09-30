@@ -179,13 +179,20 @@ pub(crate) fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String
 }
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+    UseCases::Plugin::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         "view-row-count",
     )
 }
 
+pub(crate) fn parse_filter(value: Option<&serde_json::Value>) -> Result<Option<FilterRoot>, String> {
+    value
+        .map(|value| serde_json::from_value::<FilterRoot>(value.clone()).map_err(|error| format!("invalid process-view filter: {error}")))
+        .transpose()
+}
+
 fn build_query(request: &GetViewRowCountRequest) -> Result<QueryRequest, String> {
+    let filter = parse_filter(request.filter.as_ref())?;
     let statement = read_sql_asset::<SqlAssets>(VIEW_ROW_COUNT_QUERY).ok_or_else(||
         format!("ProcessTracker SQL asset '{VIEW_ROW_COUNT_QUERY}' is missing")
     )?;
@@ -193,7 +200,7 @@ fn build_query(request: &GetViewRowCountRequest) -> Result<QueryRequest, String>
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Uuid(request.process_id)),
-            DatabaseParameter::new(DatabaseValue::Text(compile_filter(request.filter.as_ref())?))
+            DatabaseParameter::new(DatabaseValue::Text(compile_filter(filter.as_ref())?))
         ],
         columns: vec![ResultColumn::new("total_count", DatabaseType::I32)],
     })

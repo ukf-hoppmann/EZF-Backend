@@ -1,6 +1,5 @@
 //! Application boundary for loading the patient rows of a process view.
 
-use Common::Database::Filter::FilterQuery::FilterRoot;
 use Entities::Data::ViewByProcessCore::ViewByPatient;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
@@ -9,7 +8,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct GetProcessViewRequest {
     pub process_id: Uuid,
-    pub filter: Option<FilterRoot>,
+    pub filter: Option<serde_json::Value>,
 }
 
 pub(crate) trait ProcessViewSource: Send + Sync {

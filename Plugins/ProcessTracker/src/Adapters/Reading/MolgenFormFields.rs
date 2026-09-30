@@ -52,7 +52,7 @@ fn sql_asset(name: &str) -> Result<String, String> {
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+    UseCases::Plugin::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         operation,
     )

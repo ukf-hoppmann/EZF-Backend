@@ -32,6 +32,7 @@
 /// );
 /// let catalog = PluginCatalog::from_manifests([plugin])?;
 /// ```
+use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use std::{ collections::{ BTreeMap, BTreeSet }, fmt, sync::{ atomic::{ AtomicBool, Ordering }, OnceLock } };
@@ -47,7 +48,7 @@ pub const MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES: usize = 128 * 1024;
 /// This version is intentionally independent from [`PLUGIN_CONTRACT_VERSION`].
 /// It allows the host-services payload to evolve without conflating it with
 /// manifest/endpoint contract changes.
-pub const PLUGIN_HOST_SERVICES_VERSION: u32 = 1;
+pub const PLUGIN_HOST_SERVICES_VERSION: u32 = 2;
 
 /// Log levels exposed by the host to dynamically loaded plugins.
 ///
@@ -69,6 +70,47 @@ pub type PluginLogFn = unsafe extern "C" fn(
     message_len: usize,
 );
 
+/// Opaque host callback used by dynamically loaded domain plugins for database execution.
+///
+/// The request is borrowed through a raw pointer and the host returns an owned heap response.
+/// This keeps the ABI boundary pointer-based instead of moving `Vec`/`String`-backed contract
+/// values directly through the foreign-function call. The response must be reclaimed by the
+/// plugin with [`PluginDatabaseResponse::into_result`].
+#[allow(improper_ctypes_definitions)]
+pub type PluginDatabaseExecuteFn = unsafe extern "C" fn(
+    request: *const DatabaseRequest,
+) -> *mut PluginDatabaseResponse;
+
+/// Heap-owned result returned by the host database callback.
+///
+/// The struct is intentionally opaque across the ABI. Both sides are rebuilt together when the
+/// plugin contract changes, as documented for `InstantiateV6`.
+pub struct PluginDatabaseResponse {
+    result: Result<DatabaseResponse, DatabaseError>,
+}
+
+impl PluginDatabaseResponse {
+    pub fn new(result: Result<DatabaseResponse, DatabaseError>) -> Self {
+        Self { result }
+    }
+
+    /// Reclaims a response allocated by the host callback.
+    ///
+    /// # Safety
+    /// `response` must be either null or a pointer previously returned by the registered host
+    /// database callback and not already reclaimed.
+    pub unsafe fn into_result(response: *mut Self) -> Result<DatabaseResponse, DatabaseError> {
+        if response.is_null() {
+            return Err(DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Connection,
+                "host database callback returned a null response",
+            ));
+        }
+
+        unsafe { Box::from_raw(response) }.result
+    }
+}
+
 /// Host-owned logging service exposed to a plugin.
 ///
 /// The plugin never receives the host's `log` or `log4rs` objects. It only
@@ -86,13 +128,15 @@ pub struct PluginLogger {
 pub struct PluginHostServices {
     pub version: u32,
     pub logger: PluginLogger,
+    pub database: Option<PluginDatabaseExecuteFn>,
 }
 
 impl PluginHostServices {
-    pub const fn new(logger: PluginLogFn) -> Self {
+    pub const fn new(logger: PluginLogFn, database: Option<PluginDatabaseExecuteFn>) -> Self {
         Self {
             version: PLUGIN_HOST_SERVICES_VERSION,
             logger: PluginLogger { emit: logger },
+            database,
         }
     }
 
@@ -105,6 +149,82 @@ impl PluginLogger {
     pub fn log(&self, level: PluginLogLevel, message: &str) {
         unsafe {
             (self.emit)(level, message.as_ptr(), message.len());
+        }
+    }
+}
+
+static HOST_DATABASE_EXECUTOR: OnceLock<PluginDatabaseExecuteFn> = OnceLock::new();
+
+/// Registers the host-owned database bridge used for all subsequently loaded plugins.
+///
+/// Registration belongs to the composition root (`Infrastructure`) and must happen before any
+/// dynamic plugin is instantiated. Re-registering the same process-wide bridge is treated as a
+/// success so application startup remains idempotent.
+pub fn register_database_executor(
+    executor: PluginDatabaseExecuteFn
+) -> Result<(), String> {
+    if HOST_DATABASE_EXECUTOR.get().is_some() {
+        return Ok(());
+    }
+
+    HOST_DATABASE_EXECUTOR
+        .set(executor)
+        .map_err(|_| "plugin database executor was already initialized".to_owned())
+}
+
+/// Returns the database bridge that will be injected into newly instantiated plugins.
+pub fn database_executor() -> Option<PluginDatabaseExecuteFn> {
+    HOST_DATABASE_EXECUTOR.get().copied()
+}
+
+/// Executes a neutral database request through the host capability supplied to this plugin.
+pub fn execute_database(
+    request: DatabaseRequest
+) -> Result<DatabaseResponse, DatabaseError> {
+    let host = HOST_FORWARDING_HOST_SERVICES.get().copied().ok_or_else(|| {
+        DatabaseError::new(
+            DatabaseContracts::DatabaseErrorKind::Connection,
+            "plugin host services are not initialized",
+        )
+    })?;
+
+    let Some(executor) = host.database else {
+        return Err(DatabaseError::unsupported(
+            "plugin host does not expose database execution",
+        ));
+    };
+
+    let response = unsafe { executor(&request as *const DatabaseRequest) };
+    unsafe { PluginDatabaseResponse::into_result(response) }
+}
+
+pub fn execute_database_query(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<DatabaseContracts::ResultSet, String> {
+    match execute_database(request).map_err(|error| error.to_string())? {
+        DatabaseResponse::Query(result_set) => Ok(result_set),
+        DatabaseResponse::Execute(_) => {
+            Err(format!("database host returned an execution result for {operation}"))
+        }
+    }
+}
+
+pub fn execute_database_statement(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<(), String> {
+    execute_database_statement_result(request, operation).map(|_| ())
+}
+
+pub fn execute_database_statement_result(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<DatabaseContracts::ExecutionResult, String> {
+    match execute_database(request).map_err(|error| error.to_string())? {
+        DatabaseResponse::Execute(result) => Ok(result),
+        DatabaseResponse::Query(_) => {
+            Err(format!("database host returned a query result for {operation}"))
         }
     }
 }
@@ -140,6 +260,7 @@ impl log::Log for HostForwardingLogger {
 
 static HOST_FORWARDING_LOGGER: OnceLock<HostForwardingLogger> = OnceLock::new();
 static HOST_FORWARDING_LOGGER_INSTALLED: AtomicBool = AtomicBool::new(false);
+static HOST_FORWARDING_HOST_SERVICES: OnceLock<PluginHostServices> = OnceLock::new();
 
 /// Installs the plugin-local logging bridge before `on_load()` is invoked.
 ///
@@ -156,6 +277,7 @@ pub fn initialize_plugin_logging(host: PluginHostServices) -> bool {
         return true;
     }
 
+    let _ = HOST_FORWARDING_HOST_SERVICES.set(host);
     let logger = HOST_FORWARDING_LOGGER.get_or_init(|| HostForwardingLogger { host });
 
     if log::set_logger(logger).is_ok() {

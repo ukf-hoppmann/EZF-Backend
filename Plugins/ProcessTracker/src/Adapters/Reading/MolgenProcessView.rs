@@ -102,22 +102,23 @@ fn query_options(root: Option<&FilterRoot>) -> Result<ViewQueryOptions, String> 
 }
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    Infrastructure::Datasource::DatabaseExecutor::execute_query(
+    UseCases::Plugin::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         "process-view",
     )
 }
 
 fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> {
+    let filter = crate::Adapters::Reading::MolgenProcessViewRows::parse_filter(request.filter.as_ref())?;
     let statement = read_sql_asset::<SqlAssets>(PROCESS_VIEW_QUERY).ok_or_else(||
         format!("ProcessTracker SQL asset '{PROCESS_VIEW_QUERY}' is missing")
     )?;
-    let options = query_options(request.filter.as_ref())?;
+    let options = query_options(filter.as_ref())?;
     Ok(QueryRequest {
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Uuid(request.process_id)),
-            DatabaseParameter::new(DatabaseValue::Text(compile_filter(request.filter.as_ref())?)),
+            DatabaseParameter::new(DatabaseValue::Text(compile_filter(filter.as_ref())?)),
             DatabaseParameter::new(DatabaseValue::Text(options.sort_column)),
             DatabaseParameter::new(DatabaseValue::Bool(options.dynamic_sort)),
             DatabaseParameter::new(DatabaseValue::Bool(options.descending)),

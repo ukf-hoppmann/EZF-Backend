@@ -13,7 +13,6 @@ DatabaseContracts = {path = "../../DatabaseContracts"}
 Common = {path = "../../Common", features = ["docker"]}
 Entities = {path = "../../Entities"}
 UseCases = {path = "../../UseCases"}
-Infrastructure = {path = "../../Infrastructure"}
 base64 = "0.22.0"
 serde = "*"
 serde_json = "*"

@@ -54,3 +54,32 @@ pub fn execute_statement_result(
         }
     }
 }
+
+
+/// ABI callback registered with the plugin host. Domain plugins call this capability instead of
+/// importing `Infrastructure` directly.
+#[allow(improper_ctypes_definitions)]
+pub unsafe extern "C" fn execute_database_callback(
+    request: *const DatabaseContracts::DatabaseRequest,
+) -> *mut UseCases::Plugin::ApiContract::PluginDatabaseResponse {
+    if request.is_null() {
+        let response = UseCases::Plugin::ApiContract::PluginDatabaseResponse::new(Err(
+            DatabaseContracts::DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::InvalidRequest,
+                "host database callback received a null request",
+            )
+        ));
+        return Box::into_raw(Box::new(response));
+    }
+
+    let request = unsafe { (*request).clone() };
+    let result = execute_raw(request, "plugin-host-database-capability")
+        .map_err(|error| DatabaseContracts::DatabaseError::new(
+            DatabaseContracts::DatabaseErrorKind::Query,
+            error,
+        ));
+
+    Box::into_raw(Box::new(
+        UseCases::Plugin::ApiContract::PluginDatabaseResponse::new(result)
+    ))
+}

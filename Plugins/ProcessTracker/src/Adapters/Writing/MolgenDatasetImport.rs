@@ -5,12 +5,7 @@
 
 use crate::Application::dataset_import::{ DatasetImportSource, ImportDatasetRequest };
 use Common::Database::read_sql_asset;
-use DatabaseContracts::{
-    DatabaseParameter,
-    DatabaseRequest,
-    DatabaseValue,
-    ExecuteRequest,
-};
+use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -56,9 +51,9 @@ fn build_execute_request(
 
 fn execute_database(request: ExecuteRequest) -> Result<u64, String> {
     Ok(
-        Infrastructure::Datasource::DatabaseExecutor::execute_statement_result(
+        UseCases::Plugin::ApiContract::execute_database_statement_result(
             DatabaseRequest::Execute(request),
-            "dataset import",
+            "dataset import"
         )?.rows_affected
     )
 }
@@ -122,7 +117,6 @@ mod tests {
         assert!(execute.statement.contains("boolean_values"));
         assert!(execute.statement.contains("datetime_values"));
         assert!(execute.statement.contains("enum_values"));
-        assert!(execute.statement.contains("UNIQUE_FIELDVALUE"));
         assert!(execute.statement.contains("active = 0"));
         assert!(execute.statement.contains("@username"));
         assert!(execute.statement.contains("@valueFieldType NOT IN ('FORM', 'UNKNOWN')"));

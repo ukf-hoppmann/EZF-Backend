@@ -162,6 +162,10 @@ pub fn prepareRocketConfig() -> Config {
 }
 
 pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, PluginManagerError> {
+    UseCases::Plugin::ApiContract::register_database_executor(
+        Infrastructure::Datasource::DatabaseExecutor::execute_database_callback
+    ).map_err(|error| PluginManagerError::RoutePreparation(error))?;
+
     let config = prepareRocketConfig();
     let threadName = "EZFService".to_string();
     let main_config = MainConfigFactory::get_config();

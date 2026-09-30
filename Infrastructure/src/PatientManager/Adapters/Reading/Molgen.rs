@@ -862,9 +862,9 @@ mod tests {
         let error = build_patient_query(
             "table=patients&filter=not-valid-base64",
             &[patient_id]
-        ).expect_err("an invalid explicit filter must fail");
+        ).expect_err("Filter query JSON is invalid");
 
-        assert_eq!(error, "Filter query is not valid base64");
+        assert_eq!(error, "Filter query JSON is invalid");
     }
 
     #[test]

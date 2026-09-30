@@ -1,6 +1,5 @@
 //! Application boundary for counting rows in a process-oriented patient view.
 
-use Common::Database::Filter::FilterQuery::FilterRoot;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;
@@ -8,7 +7,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct GetViewRowCountRequest {
     pub process_id: Uuid,
-    pub filter: Option<FilterRoot>,
+    pub filter: Option<serde_json::Value>,
 }
 
 pub(crate) trait ViewRowCountSource: Send + Sync {

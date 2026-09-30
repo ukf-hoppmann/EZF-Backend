@@ -9,7 +9,7 @@ extern crate glob;
 use crate::{
     Plugin::IPlugin::IPlugin,
     Plugin::{
-        ApiContract::{ PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest },
+        ApiContract::{ database_executor, PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest },
         Factory::PluginManagerError,
     },
 };
@@ -239,7 +239,7 @@ impl PluginManager {
                 symbol: "InstantiateV6",
                 source,
             })?;
-            unsafe { constructor(PluginHostServices::new(host_log)) }
+            unsafe { constructor(PluginHostServices::new(host_log, database_executor())) }
         };
 
         // IMPORTANT: plugin initialization happens before registration, and therefore without the
