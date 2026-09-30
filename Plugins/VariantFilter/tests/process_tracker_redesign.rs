@@ -1,5 +1,5 @@
 use std::sync::atomic::{ AtomicUsize, Ordering };
-use UseCases::Plugin::ApiContract::PluginSessionContext;
+use PluginContracts::ApiContract::PluginSessionContext;
 use uuid::Uuid;
 use VariantFilter::{
     Application::{

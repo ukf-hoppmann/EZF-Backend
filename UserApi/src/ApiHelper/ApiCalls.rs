@@ -132,7 +132,7 @@ use Entities::Data::{
     PersistCore::PersistData,
     ProcessCore::Process,
 };
-use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 use UseCases::PatientManager::Application::service::PatientManagerService;
 
 pub(crate) fn processPersistUser(
@@ -215,7 +215,7 @@ pub(crate) fn processGetProcessById(
         },
     };
 
-    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
         Ok(response) if (200..300).contains(&response.status) => {
             match serde_json::from_slice::<Option<Process>>(&response.body) {
                 Ok(Some(process)) => Ok(process),
@@ -291,7 +291,7 @@ pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) ->
         },
     };
 
-    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json
@@ -337,7 +337,7 @@ pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) ->
         },
     };
 
-    match UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json

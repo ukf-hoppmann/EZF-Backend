@@ -26,7 +26,7 @@
 /// 5. Response validation and sanitization
 /// 6. HTTP response returned to client
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
-use UseCases::Plugin::{
+use PluginContracts::{
     ApiContract::{
         PluginCatalog,
         PluginEndpointDescriptor,
@@ -39,8 +39,8 @@ use UseCases::Plugin::{
         PluginQueryParameterDescriptor,
         MAX_PLUGIN_REQUEST_BODY_BYTES,
     },
-    Factory,
 };
+use PluginHost::Factory;
 use rocket::{
     Data,
     Request,
@@ -527,7 +527,7 @@ impl Handler for PluginEndpointHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use UseCases::Plugin::ApiContract::{ PluginKind, PluginManifest };
+    use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
 
     #[test]
     fn openapi_extension_does_not_duplicate_response_keys() {

@@ -51,7 +51,7 @@ fn build_execute_request(
 
 fn execute_database(request: ExecuteRequest) -> Result<u64, String> {
     Ok(
-        UseCases::Plugin::ApiContract::execute_database_statement_result(
+        PluginContracts::ApiContract::execute_database_statement_result(
             DatabaseRequest::Execute(request),
             "dataset import"
         )?.rows_affected

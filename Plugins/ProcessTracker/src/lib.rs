@@ -11,9 +11,9 @@ mod Application;
 
 use std::any::Any;
 use Common::Interfaces::IDynamic::IDynamic;
-use UseCases::{
-    Plugin::IPlugin::IPlugin,
-    Plugin::ApiContract::{
+use PluginContracts::{
+    IPlugin::IPlugin,
+    ApiContract::{
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
@@ -82,7 +82,7 @@ impl IPlugin for ProcessTracker {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        UseCases::Plugin::ApiContract::with_database_executor(
+        PluginContracts::ApiContract::with_database_executor(
             self.database_executor,
             || Api::handle(request),
         )

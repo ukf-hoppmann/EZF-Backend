@@ -642,7 +642,7 @@ Ein Endpunkt ist dynamisch, wenn seine gesamte fachliche Bedeutung einem Plugin 
 Beispiel für einen GET-Endpunkt mit äußerem `query`-Parameter im Vertrag v3:
 
 ```rust
-use UseCases::Plugin::ApiContract::{
+use PluginContracts::ApiContract::{
     PluginEndpointDescriptor,
     PluginQueryParameterDescriptor,
 };
@@ -990,10 +990,10 @@ PY
 | [`UserApi/src/RestApi/query.rs`](../UserApi/src/RestApi/query.rs)                                   | statische Querymetadata und OpenAPI-Multiline-Markierung            |
 | [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Layout der Queryeingabe                                             |
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger-Textarea-Komponente                                         |
-| [`UseCases/src/Plugin/ApiContract.rs`](../UseCases/src/Plugin/ApiContract.rs)                       | Manifest-, Endpunkt-, Request-, Response- und Katalogtypen          |
-| [`UseCases/src/Plugin/IPlugin.rs`](../UseCases/src/Plugin/IPlugin.rs)                       | Plugintrait und exportierter Constructor                            |
-| [`UseCases/src/Plugin/PluginManager.rs`](../UseCases/src/Plugin/PluginManager.rs)                   | Bibliotheks- und Plugin-Lifecycle                                   |
-| [`UseCases/src/Plugin/mod.rs`](../UseCases/src/Plugin/mod.rs)                                       | globale Factory und Dispatch                                        |
+| [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest-, Endpunkt-, Request-, Response- und Katalogtypen          |
+| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                       | Plugintrait und exportierter Constructor                            |
+| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                   | Bibliotheks- und Plugin-Lifecycle                                   |
+| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                       | globale Factory und Dispatch                                        |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker-Manifest und Handler                                 |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter-Manifest und Handler                                  |
 

@@ -38,7 +38,7 @@ impl SnvLoadSource for MolgenSnvSource {
             columns: vec![ResultColumn::new("payload", DatabaseType::Text)],
         });
 
-        let result_set = UseCases::Plugin::ApiContract::execute_database_query(
+        let result_set = PluginContracts::ApiContract::execute_database_query(
             request,
             "SNV load",
         )?;

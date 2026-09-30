@@ -44,9 +44,10 @@ use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 use std::sync::OnceLock;
 
 use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
-use UseCases::{
+use PluginContracts::{
     declare_plugin,
-    Plugin::{ApiContract::{PluginHostServices, PluginKind, PluginManifest}, IPlugin::IPlugin},
+    ApiContract::{ PluginHostServices, PluginKind, PluginManifest },
+    IPlugin::IPlugin,
 };
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]

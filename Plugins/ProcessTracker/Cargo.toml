@@ -10,6 +10,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 DatabaseContracts = {path = "../../DatabaseContracts"}
+PluginContracts = {path = "../../PluginContracts"}
 Common = {path = "../../Common", features = ["docker"]}
 Entities = {path = "../../Entities"}
 UseCases = {path = "../../UseCases"}

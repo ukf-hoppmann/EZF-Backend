@@ -22,8 +22,7 @@
 /// - `filter_snv_data()` - Filters cached SNV data based on provided filter settings
 /// - `cache_error()` - Converts cache errors to plugin endpoint errors
 /// - `filter_engine_error()` - Converts filter engine errors to plugin endpoint errors
-use UseCases::{
-    Plugin::ApiContract::{
+use PluginContracts::ApiContract::{
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
@@ -31,7 +30,6 @@ use UseCases::{
         PluginManifest,
         get,
         post,
-    },
 };
 use crate::{
     Adapters::Reading::Molgen::MolgenSnvSource,

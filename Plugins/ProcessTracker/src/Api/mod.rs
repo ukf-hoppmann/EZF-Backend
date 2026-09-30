@@ -10,16 +10,14 @@ use Entities::Data::{
     ProcessCore::Process,
     ViewByProcessCore::ViewByPatient,
 };
-use UseCases::{
-    Plugin::ApiContract::{
-        PluginEndpointError,
-        PluginEndpointRequest,
-        PluginEndpointResponse,
-        PluginKind,
-        PluginManifest,
-        get,
-        post,
-    },
+use PluginContracts::ApiContract::{
+    PluginEndpointError,
+    PluginEndpointRequest,
+    PluginEndpointResponse,
+    PluginKind,
+    PluginManifest,
+    get,
+    post,
 };
 use base64::{ Engine, engine::general_purpose };
 use serde::Deserialize;
@@ -282,7 +280,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "Exports process datasets to files",
             Some("Query: path={directory}[&template={true/false}]")
         ).query_parameter(
-            UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor
+            PluginContracts::ApiContract::PluginQueryParameterDescriptor
                 ::required("query")
                 .documented("Export directory and optional template flag")
                 .multiline()
@@ -294,7 +292,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "Imports process datasets to database",
             Some("Query: data={dbdata blob}[&template={true/false}]")
         ).query_parameter(
-            UseCases::Plugin::ApiContract::PluginQueryParameterDescriptor
+            PluginContracts::ApiContract::PluginQueryParameterDescriptor
                 ::required("query")
                 .documented("Import data and optional template flag")
                 .multiline()
@@ -720,14 +718,17 @@ fn get_view_row_count(
                     error.to_string()
                 )
             })?;
-            let value: Value = serde_json::from_slice(&decoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must contain valid JSON",
-                    error.to_string()
-                )
-            })?;
-            serde_json::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
+            let value: Value = serde_json
+                ::from_slice(&decoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must contain valid JSON",
+                        error.to_string()
+                    )
+                })?;
+            serde_json
+                ::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",
@@ -772,14 +773,17 @@ fn get_view(
                     error.to_string()
                 )
             })?;
-            let value: Value = serde_json::from_slice(&decoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must contain valid JSON",
-                    error.to_string()
-                )
-            })?;
-            serde_json::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
+            let value: Value = serde_json
+                ::from_slice(&decoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must contain valid JSON",
+                        error.to_string()
+                    )
+                })?;
+            serde_json
+                ::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",

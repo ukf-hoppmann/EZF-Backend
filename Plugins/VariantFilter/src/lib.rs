@@ -28,19 +28,17 @@ pub mod Application;
 
 use Common::Interfaces::IDynamic::IDynamic;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
-use UseCases::{
-    Plugin::IPlugin::IPlugin,
-    Plugin::{
-        ApiContract::{
-            PluginEndpointError,
-            PluginEndpointRequest,
-            PluginEndpointResponse,
-            PluginLifecycleError,
-            PluginManifest,
-            PluginSessionContext,
-            PluginHostServices,
-            PluginDatabaseCapability,
-        },
+use PluginContracts::{
+    IPlugin::IPlugin,
+    ApiContract::{
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginLifecycleError,
+        PluginManifest,
+        PluginSessionContext,
+        PluginHostServices,
+        PluginDatabaseCapability,
     },
     declare_plugin,
 };
@@ -138,9 +136,8 @@ impl IPlugin for VariantFilter {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        UseCases::Plugin::ApiContract::with_database_executor(
-            self.database_executor,
-            || Api::handle(request),
+        PluginContracts::ApiContract::with_database_executor(self.database_executor, ||
+            Api::handle(request)
         )
     }
 }

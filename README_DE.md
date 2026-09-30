@@ -85,9 +85,9 @@ flowchart LR
         Dynamic[DynamicApi / PluginRouteFactory\nManifest zu Rocket und OpenAPI]
         Auth[OIDC-Authentifizierung\nSessions und UMA-Autorisierung]
         OpenAPI[Gemeinsames OpenAPI\nund Swagger UI]
-        PM[PluginManager\nBibliotheks-Lifecycle]
+        PH[PluginHost\nPluginManager / Bibliotheks-Lifecycle]
         Catalog[PluginCatalog\nFunktionen und Endpunkte]
-        UC[UseCases\nProtokolle und Pluginvertrag]
+        UC[UseCases\nPatientManager / Application Ports]
         DBC[DatabaseContracts\ndomänenneutrale DB-Requests]
         Infra[Infrastructure\nKonfiguration und Datenquellen]
         Model[Entities\nDTOs und Repositories]
@@ -118,12 +118,12 @@ flowchart LR
     Browser --> UserApi
     Client --> UserApi
     Operator --> Entry
-    Entry --> PM
+    Entry --> PH
     Entry --> UserApi
-    PM --> Catalog
-    PM --> PT
-    PM --> VF
-    PM --> Panels
+    PH --> Catalog
+    PH --> PT
+    PH --> VF
+    PH --> Panels
     UserApi --> Static
     UserApi --> Dynamic
     UserApi --> Auth
@@ -139,7 +139,7 @@ flowchart LR
     PT --> DBC
     VF --> DBC --> Molgen
     VF --> SnvCache
-    PM -. verfügbares Datenquellen-Plugin .-> Onkostar
+    PH -. verfügbares Datenquellen-Plugin .-> Onkostar
     Molgen --> MSSQL
     Onkostar --> MYSQL
     UC --> Infra
@@ -157,7 +157,9 @@ flowchart LR
 | `UserApi/src/RestApi/StaticApi`                                       | zur Compilezeit definierte Rocket-Handler für Login, Logout, Sessions, Version, UI-Logging und Patienten-Stammdaten                   |
 | `UserApi/src/RestApi/DynamicApi`                                      | generischer authentifizierter Plugin-Handler, dynamische Rocket-Routen, Response-Härtung und Plugin-OpenAPI-Operationen               |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                                 | Plugins vorladen, Katalog übernehmen, statische und dynamische Routen/OpenAPI zusammenführen, Swagger/CORS mounten und Rocket starten |
-| `UseCases`                                                            | Protokolle, `PatientManager`, `IPlugin`, Vertragsversion 5, `PluginManager` und validierter `PluginCatalog`                           |
+| `UseCases`                                                            | Fachliche Application-Services und Ports, insbesondere `PatientManager`                                                           |
+| `PluginContracts`                                                    | Rust-seitige Plugin-SDK-Verträge (`IPlugin`, `ApiContract`) ohne Loader-/Host-Runtime                                                |
+| `PluginHost`                                                         | Dynamic-Library-Loader, Plugin-Lifecycle, Registry, Catalog und Host-Capabilities                                                   |
 | [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)        | domänenneutrale Werte, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse und Datenbankfehler                        |
 | `Infrastructure`                                                      | Laden der Hauptkonfiguration, Erzeugung von Datenquellen und konkrete Operationsverdrahtung                                           |
 | `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper und Fehler                                         |
@@ -266,7 +268,9 @@ Jedes Plugin-Verzeichnis enthält eine englische `README.md` und eine deutsche `
 EZF-Backend/
 ├── BackendSrv/                 # Executable und administrative CLI
 ├── UserApi/                    # Rocket-API, Auth-Guards, CORS, OpenAPI
-├── UseCases/                   # Protokolle, PatientManager, Plugin-System
+├── UseCases/                   # PatientManager und Application-Ports
+├── PluginContracts/            # Rust-seitige Plugin-Verträge / SDK
+├── PluginHost/                 # Plugin-Lifecycle und Dynamic-Library-Host
 ├── DatabaseContracts/          # domänenneutrale Datenbankrequests und -ergebnisse
 ├── Infrastructure/            # Konfiguration und Datenquellen
 ├── Entities/                  # Modelle, Repositories, Konfigurationsschema
@@ -793,7 +797,7 @@ Wird `baseUrlExtension` geändert, muss es an `BASE_URL` angehängt werden. `/lo
 
 ### Zuständigkeit statischer und dynamischer Routen
 
-Statische Plattform-, Identitäts-, Session-, UI-Log- und Patienten-Stammdaten-Handler bleiben in `UserApi::StaticApi` kompiliert. ProcessTracker und VariantFilter veröffentlichen ihre Fachendpunkte über Pluginmanifeste der Vertragsversion 5; `DynamicApi::PluginRouteFactory` erzeugt aus dem validierten Katalog Rocket-Routen und OpenAPI-Operationen. Authentifizierung, Keycloak-/LDAP-Verfahren, UMA-Autorisierung, CORS und die Rocket-Startup-Sequenz bleiben statisch.
+Statische Plattform-, Identitäts-, Session-, UI-Log- und Patienten-Stammdaten-Handler bleiben in `UserApi::StaticApi` kompiliert. ProcessTracker und VariantFilter veröffentlichen ihre Fachendpunkte über Pluginmanifeste der Vertragsversion 6; `DynamicApi::PluginRouteFactory` erzeugt aus dem validierten Katalog Rocket-Routen und OpenAPI-Operationen. Authentifizierung, Keycloak-/LDAP-Verfahren, UMA-Autorisierung, CORS und die Rocket-Startup-Sequenz bleiben statisch.
 
 Die [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) beschreibt Startup, Verträge, Request-Flüsse, OpenAPI-Erzeugung und die schrittweise Erstellung beider Endpunkttypen.
 

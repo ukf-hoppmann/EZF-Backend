@@ -13,8 +13,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-UserApi = {path = "../UserApi"}
 Common = {path = "../Common", features = ["docker", "db_mssql"]}
+PluginHost = {path = "../PluginHost"}
+UserApi = {path = "../UserApi"}
 UseCases = {path = "../UseCases"}
 Entities = {path = "../Entities"}
 Infrastructure = {path = "../Infrastructure"}

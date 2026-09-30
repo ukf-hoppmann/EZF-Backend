@@ -257,7 +257,7 @@ fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRe
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    UseCases::Plugin::ApiContract::execute_database_query(
+    PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         operation,
     )

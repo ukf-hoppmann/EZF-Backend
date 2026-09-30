@@ -74,7 +74,7 @@ use Common::{
 };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
 use Infrastructure::MainSetup::MainConfigFactory;
-use UseCases::Plugin::Factory;
+use PluginHost::Factory;
 use UserApi::ApiHelper::ApiCalls::{
     processDatasetExporter,
     processDatasetImporter,
@@ -157,7 +157,7 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), ErrorData>
 }
 
 pub(crate) fn test_database_connection() -> bool {
-    let plugin_config_path = UseCases::GetPluginDatabaseConfigPath(
+    let plugin_config_path = Infrastructure::Datasource::plugin_config_path(
         &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string()
     );
     let absolute_path = plugin_config_path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE);

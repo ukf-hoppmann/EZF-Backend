@@ -31,7 +31,7 @@ mod infrastructure_integration_tests {
         Helper::Functions::getHomeDir,
     };
     use Entities::Data::ProcessCore::Process;
-    use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+    use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
     use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
     use welds_connections::row::MssqlRowWrapper;
 
@@ -202,7 +202,7 @@ mod infrastructure_integration_tests {
             },
         };
 
-        let response = UseCases::Plugin::Factory::handle_endpoint("ProcessTracker", request)?;
+        let response = PluginHost::Factory::handle_endpoint("ProcessTracker", request)?;
         anyhow::ensure!(
             (200..300).contains(&response.status),
             "ProcessTracker endpoint returned HTTP {}: {}",
@@ -288,14 +288,14 @@ mod infrastructure_integration_tests {
     fn molgendb_plugin_can_be_loaded_with_database_ini_configuration() -> TestResult {
         setup_runtime_environment()?;
 
-        let loaded = UseCases::Plugin::Factory::load_plugin_if_missing(
+        let loaded = PluginHost::Factory::load_plugin_if_missing(
             MOLGEN_DB,
             &runtime_molgendb_dir().to_string_lossy()
         )?;
 
         anyhow::ensure!(loaded, "MolgenDB plugin was not loaded");
 
-        let is_loaded = UseCases::Plugin::Factory
+        let is_loaded = PluginHost::Factory
             ::with_plugin_by_name(MOLGEN_DB, |plugin| { plugin.isLoaded() })
             .unwrap_or(false);
 

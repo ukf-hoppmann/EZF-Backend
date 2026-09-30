@@ -34,7 +34,7 @@ mod tests {
     use crate::{ ApiHelper::ApiStartUp, RestApi::StaticApi::OidcConfig };
     use Entities::Data::ConfigCore::MainConfig;
     use Infrastructure::MainSetup::MainConfigFactory;
-    use UseCases::Plugin::Factory;
+    use PluginHost::Factory;
     use rocket::{
         http::{ ContentType, Header, Status },
         local::blocking::{ Client, LocalResponse },

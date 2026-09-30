@@ -36,15 +36,42 @@ use crate::RestApi::query::{
     set_static_get_query_parameter_description,
 };
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
-use UseCases::Plugin::ApiContract::PluginCatalog;
-use UseCases::Plugin::Factory::{ self, PluginManagerError };
+use PluginContracts::ApiContract::PluginCatalog;
+use PluginHost::Factory::{ self, PluginManagerError };
 use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
 use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
-use std::{ collections::HashMap, thread };
+use std::{ collections::HashMap, fmt, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
+
+#[derive(Debug)]
+pub enum ApiStartupError {
+    Plugin(PluginManagerError),
+    DatabaseCapabilityRegistration(String),
+    RoutePreparation(String),
+}
+
+impl fmt::Display for ApiStartupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Plugin(error) => write!(f, "Plugin startup failed: {error}"),
+            Self::DatabaseCapabilityRegistration(error) =>
+                write!(f, "Database capability registration failed: {error}"),
+            Self::RoutePreparation(error) => write!(f, "Route preparation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for ApiStartupError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Plugin(error) => Some(error),
+            Self::DatabaseCapabilityRegistration(_) | Self::RoutePreparation(_) => None,
+        }
+    }
+}
 
 fn normalize_base_path(path: &str) -> String {
     let trimmed = path.trim();
@@ -161,27 +188,26 @@ pub fn prepareRocketConfig() -> Config {
     return rocketConfig;
 }
 
-pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, PluginManagerError> {
-    UseCases::Plugin::ApiContract::register_database_executor(
+pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError> {
+    PluginHost::Factory::register_database_executor(
         Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
         Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer,
-    ).map_err(|error| PluginManagerError::RoutePreparation(error))?;
+    ).map_err(ApiStartupError::DatabaseCapabilityRegistration)?;
 
     let config = prepareRocketConfig();
     let threadName = "EZFService".to_string();
     let main_config = MainConfigFactory::get_config();
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    Factory::load_plugins(&plugin_path)?;
+    Factory::load_plugins(&plugin_path).map_err(ApiStartupError::Plugin)?;
 
     let catalog = Factory::plugin_catalog();
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
 
     let patient_manager = Infrastructure::PatientManager::build_service();
 
-    let routes_map = prepareRocketRoutes(&catalog, &base_url_extension).map_err(|error| {
-        PluginManagerError::RoutePreparation(error)
-    })?;
+    let routes_map = prepareRocketRoutes(&catalog, &base_url_extension)
+        .map_err(ApiStartupError::RoutePreparation)?;
 
     let apiThread = thread::spawn(move || {
         let oidc_config = StaticApi::OidcConfig {

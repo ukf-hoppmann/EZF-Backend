@@ -7,6 +7,8 @@ rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 members = [
 	"DatabaseContracts",
     "PluginAbi",
+    "PluginHost",
+    "PluginContracts",
 	"welds-macros",
 	"welds",
 	"welds-connections",

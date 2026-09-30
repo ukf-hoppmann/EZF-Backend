@@ -85,9 +85,9 @@ flowchart LR
         Dynamic[DynamicApi / PluginRouteFactory\nmanifest to Rocket and OpenAPI]
         Auth[OIDC authentication\nsessions and UMA authorization]
         OpenAPI[Combined OpenAPI\nand Swagger UI]
-        PM[PluginManager\nlibrary lifecycle]
+        PH[PluginHost\nPluginManager / library lifecycle]
         Catalog[PluginCatalog\nfunctions and endpoints]
-        UC[UseCases\nprotocol and plugin contract]
+        UC[UseCases\nPatientManager / application ports]
         DBC[DatabaseContracts\ndomain-neutral DB requests]
         Infra[Infrastructure\nconfiguration and data sources]
         Model[Entities\nDTOs and repositories]
@@ -118,12 +118,12 @@ flowchart LR
     Browser --> UserApi
     Client --> UserApi
     Operator --> Entry
-    Entry --> PM
+    Entry --> PH
     Entry --> UserApi
-    PM --> Catalog
-    PM --> PT
-    PM --> VF
-    PM --> Panels
+    PH --> Catalog
+    PH --> PT
+    PH --> VF
+    PH --> Panels
     UserApi --> Static
     UserApi --> Dynamic
     UserApi --> Auth
@@ -139,7 +139,7 @@ flowchart LR
     PT --> DBC
     VF --> DBC --> Molgen
     VF --> SnvCache
-    PM -. available data-source plugin .-> Onkostar
+    PH -. available data-source plugin .-> Onkostar
     Molgen --> MSSQL
     Onkostar --> MYSQL
     UC --> Infra
@@ -157,7 +157,9 @@ flowchart LR
 | `UserApi/src/RestApi/StaticApi`                                    | compile-time Rocket handlers for login, logout, sessions, version, UI logging, and patient master data                     |
 | `UserApi/src/RestApi/DynamicApi`                                   | generic authenticated plugin handler, dynamic Rocket route construction, response hardening, and plugin OpenAPI operations |
 | `UserApi/src/ApiHelper/ApiStartUp.rs`                              | preload plugins, obtain the catalog, merge static and dynamic routes/OpenAPI, mount Swagger/CORS, and launch Rocket        |
-| `UseCases`                                                         | protocols, `PatientManager`, `IPlugin`, contract version 6, `PluginManager`, and validated `PluginCatalog`                 |
+| `UseCases`                                                         | application services and application ports, especially `PatientManager`                                                   |
+| `PluginContracts`                                                   | Rust-side plugin SDK and logical plugin contracts (`IPlugin`, `ApiContract`)                                                |
+| `PluginHost`                                                        | dynamic-library loading, lifecycle, registry, catalog, dispatch, and host capabilities                                    |
 | [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE.md)        | domain-neutral values, parameters, Query/Execute requests, result sets, execution results, and database errors           |
 | `Infrastructure`                                                   | main-configuration loading, data-source creation, and concrete operation wiring                                            |
 | `Entities`                                                         | domain models, DTOs, repository objects, configuration schema, persistence wrappers, and errors                            |

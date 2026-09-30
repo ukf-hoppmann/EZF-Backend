@@ -4,10 +4,8 @@
 //! opaque digest through `PluginPrincipal::session_id` and lifecycle callbacks.
 //! This keeps cookie and identity-provider material inside the static API layer.
 
-use UseCases::Plugin::{
-    ApiContract::PluginSessionContext,
-    Factory,
-};
+use PluginContracts::ApiContract::PluginSessionContext;
+use PluginHost::Factory;
 use base64::{ Engine, engine::general_purpose::URL_SAFE_NO_PAD };
 use sha2::{ Digest, Sha256 };
 

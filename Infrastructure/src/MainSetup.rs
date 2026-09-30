@@ -9,7 +9,7 @@ use Entities::Data::ConfigCore::MainConfig;
 use std::{ io, io::ErrorKind, path::PathBuf };
 
 pub fn prepare_startup() -> Result<(), io::Error> {
-    UseCases::Plugin::ApiContract::register_database_executor(
+    PluginHost::Factory::register_database_executor(
         crate::Datasource::DatabaseExecutor::execute_database_callback,
         crate::Datasource::DatabaseExecutor::free_database_callback_buffer,
     ).map_err(|error| io::Error::new(ErrorKind::Other, error))?;

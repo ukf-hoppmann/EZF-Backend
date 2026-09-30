@@ -179,7 +179,7 @@ pub(crate) fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String
 }
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    UseCases::Plugin::ApiContract::execute_database_query(
+    PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         "view-row-count",
     )

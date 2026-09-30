@@ -60,7 +60,7 @@ für SQL-Aufbau, Parameter-Mapping und das fachliche Ergebnis-Mapping verantwort
 | Komponente | Verantwortlich für | Nicht verantwortlich für |
 |---|---|---|
 | `DatabaseContracts` | skalare Typen, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse, Datenbankfehler | SNV-, Prozess-, API- oder Cache-Begriffe |
-| `UseCases::IPlugin` | optionale `execute_database`-Capability und deren Unsupported-Default | SQL und Ergebnis-Mapping |
+| `PluginContracts::IPlugin` | optionale `execute_database`-Capability und deren Unsupported-Default | SQL und Ergebnis-Mapping |
 | `MolgenDB::GenericDatabase` | Verbindung, Transaktion, Binding, Ausführung, typisierte Dekodierung | SNV-SQL und Domain-DTOs |
 | `VariantFilter::Adapters::Molgen` | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion | Plugin-Laden, Cache-Transaktion und Domain-Validierung |
 | `VariantFilter::Application::load` | Request-Prüfung, Load-Ticket, Normalisierung, Modellvalidierung, Cache-Publish | Connector-Details |
@@ -84,7 +84,7 @@ Datenbank-Plugin Zeilen dekodieren, ohne ein fachliches Zeilenmodell zu importie
 
 ## Plugin-Capability
 
-`UseCases/src/Plugin/IPlugin.rs` definiert:
+`PluginContracts/src/IPlugin.rs` definiert:
 
 ```rust
 fn execute_database(
@@ -217,7 +217,7 @@ gegen eine dedizierte Nicht-Produktions-MSSQL-Datenbank prüfen.
 | Zweck | Pfad |
 |---|---|
 | Neutrale Contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin-Capability | `UseCases/src/Plugin/IPlugin.rs` |
+| Plugin-Capability | `PluginContracts/src/IPlugin.rs` |
 | Generische MSSQL-Ausführung | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
 | MolgenDB-Capability-Implementierung | `Plugins/Database/MolgenDB/src/lib.rs` |
 | VariantFilter-Port und Load-Service | `Plugins/VariantFilter/src/Application/load.rs` |

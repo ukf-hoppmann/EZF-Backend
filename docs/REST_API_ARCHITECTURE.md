@@ -642,7 +642,7 @@ An endpoint is dynamic when its complete domain meaning belongs to a plugin and 
 Example GET endpoint with an outer `query` parameter under contract v3:
 
 ```rust
-use UseCases::Plugin::ApiContract::{
+use PluginContracts::ApiContract::{
     PluginEndpointDescriptor,
     PluginQueryParameterDescriptor,
 };
@@ -990,10 +990,10 @@ PY
 | [`UserApi/src/RestApi/query.rs`](../UserApi/src/RestApi/query.rs)                                   | Static query metadata and OpenAPI multiline marking            |
 | [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Query-input layout                                             |
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger textarea component                                     |
-| [`UseCases/src/Plugin/ApiContract.rs`](../UseCases/src/Plugin/ApiContract.rs)                       | Manifest, endpoint, request, response, and catalog types       |
-| [`UseCases/src/Plugin/IPlugin.rs`](../UseCases/src/Plugin/IPlugin.rs)                       | Plugin trait and exported constructor                          |
-| [`UseCases/src/Plugin/PluginManager.rs`](../UseCases/src/Plugin/PluginManager.rs)                   | Library and plugin lifecycle                                   |
-| [`UseCases/src/Plugin/mod.rs`](../UseCases/src/Plugin/mod.rs)                                       | Global factory and dispatch                                    |
+| [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest, endpoint, request, response, and catalog types       |
+| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                       | Plugin trait and exported constructor                          |
+| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                   | Library and plugin lifecycle                                   |
+| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                       | Global factory and dispatch                                    |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker manifest and handlers                           |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter manifest and handlers                            |
 

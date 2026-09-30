@@ -9,15 +9,15 @@ use PluginAbi;
 use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
 fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
-    if UseCases::Plugin::Factory::has_database_plugin() {
+    if PluginHost::Factory::has_database_plugin() {
         return Ok(());
     }
 
-    UseCases::Plugin::Factory
+    PluginHost::Factory
         ::load_database_plugins()
         .map_err(|error| format!("failed to load database plugins for {operation}: {error}"))?;
 
-    if UseCases::Plugin::Factory::has_database_plugin() {
+    if PluginHost::Factory::has_database_plugin() {
         Ok(())
     } else {
         Err(format!("no database data-source plugin is loaded for {operation}"))
@@ -27,7 +27,7 @@ fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
 fn execute_raw(request: DatabaseRequest, operation: &str) -> Result<DatabaseResponse, String> {
     ensure_database_plugin_loaded(operation)?;
 
-    UseCases::Plugin::Factory
+    PluginHost::Factory
         ::with_database_plugin(|plugin| { plugin.execute_database(request) })?
         .map_err(|error| error.to_string())
 }

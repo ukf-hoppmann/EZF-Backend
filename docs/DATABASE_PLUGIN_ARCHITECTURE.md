@@ -64,7 +64,7 @@ parameter mapping, and domain/result mapping.
 | Component | Owns | Must not own |
 |---|---|---|
 | `DatabaseContracts` | scalar types, parameters, query/execute requests, result sets, execution results, database errors | SNV, process, API, or cache concepts |
-| `UseCases::IPlugin` | optional `execute_database` capability and its unsupported default | SQL or result mapping |
+| `PluginContracts::IPlugin` | optional `execute_database` capability and its unsupported default | SQL or result mapping |
 | `MolgenDB::GenericDatabase` | connection, transaction, binding, execution, typed decoding | SNV SQL or domain DTOs |
 | `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | plugin loading, cache transactions, and domain validation |
 | `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication | connector details |
@@ -88,7 +88,7 @@ database plugin to decode rows without importing a business-specific row model.
 
 ## Plugin capability
 
-`UseCases/src/Plugin/IPlugin.rs` defines:
+`PluginContracts/src/IPlugin.rs` defines:
 
 ```rust
 fn execute_database(
@@ -217,7 +217,7 @@ contract against a dedicated non-production MSSQL database.
 | Purpose | Path |
 |---|---|
 | Neutral contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin capability | `UseCases/src/Plugin/IPlugin.rs` |
+| Plugin capability | `PluginContracts/src/IPlugin.rs` |
 | Generic MSSQL execution | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
 | MolgenDB capability implementation | `Plugins/Database/MolgenDB/src/lib.rs` |
 | VariantFilter application port and load service | `Plugins/VariantFilter/src/Application/load.rs` |

@@ -28,7 +28,7 @@ const UNIQUE_VALUES_QUERY: &str = "get_unique_field_values.sql";
 const UNIQUE_OPTION: &str = "unique_fieldvalue";
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    UseCases::Plugin::ApiContract::execute_database_query(
+    PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         "field-extension",
     )

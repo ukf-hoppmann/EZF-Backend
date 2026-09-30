@@ -49,7 +49,7 @@ fn build_execute_request(
 }
 
 fn execute_database(request: ExecuteRequest) -> Result<(), String> {
-    UseCases::Plugin::ApiContract::execute_database_statement(
+    PluginContracts::ApiContract::execute_database_statement(
         DatabaseRequest::Execute(request),
         "process-form persistence",
     )

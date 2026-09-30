@@ -102,7 +102,7 @@ fn query_options(root: Option<&FilterRoot>) -> Result<ViewQueryOptions, String> 
 }
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
-    UseCases::Plugin::ApiContract::execute_database_query(
+    PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
         "process-view",
     )

@@ -20,6 +20,7 @@ default = [
 
 [dependencies]
 DatabaseContracts = { path = "../../DatabaseContracts" }
+PluginContracts = {path = "../../PluginContracts"}
 Common = { path = "../../Common", features = ["docker"], optional = true }
 UseCases = { path = "../../UseCases", optional = true }
 chrono = { version = "0.4", features = ["serde"] }

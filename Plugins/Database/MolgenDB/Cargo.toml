@@ -15,6 +15,7 @@ no_cache_support = []
 
 [dependencies]
 DatabaseContracts = {path = "../../../DatabaseContracts"}
+PluginContracts = {path = "../../../PluginContracts"}
 odbc = { path = "../../../odbc-rs"}
 Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
 UseCases = {path = "../../../UseCases"}
