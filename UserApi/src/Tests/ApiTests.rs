@@ -111,9 +111,10 @@ mod tests {
             redirect_uri: "https://localhost/redirect".to_string(),
         };
 
-        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes.unwrap()).manage(
-            oidc_config
-        );
+        let patient_manager = Infrastructure::PatientManager::build_service();
+        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes.unwrap())
+            .manage(oidc_config)
+            .manage(patient_manager);
         Client::tracked(rocket).expect("Rocket test client should be created")
     }
 

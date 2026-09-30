@@ -102,7 +102,8 @@ pub(crate) fn create_system_user() -> Result<String, String> {
         ::to_string(&user)
         .map_err(|error| format!("Failed to serialize system user: {error}"))?;
 
-    processSystemtUser(&username, &user_as_json, &main_config.systemuser).map_err(
+    let patient_manager = Infrastructure::PatientManager::build_service();
+    processSystemtUser(&patient_manager, &username, &user_as_json, &main_config.systemuser).map_err(
         |error| error.userMessage
     )?;
     Ok(username)

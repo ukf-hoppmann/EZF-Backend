@@ -133,8 +133,10 @@ use Entities::Data::{
     ProcessCore::Process,
 };
 use UseCases::Plugin::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+use UseCases::PatientManager::Application::service::PatientManagerService;
 
 pub(crate) fn processPersistUser(
+    patient_manager: &PatientManagerService,
     username: &str,
     userAsJson: &str,
     isSystemUser: bool,
@@ -147,7 +149,7 @@ pub(crate) fn processPersistUser(
         }
     )?;
 
-    Infrastructure::PatientManager::persist_user(username, isSystemUser, systemuser, user).map_err(|error|
+    patient_manager.persist_user(username, isSystemUser, systemuser, user).map_err(|error|
         ErrorData {
             userMessage: "Failed to persist user.".to_owned(),
             detailedMessage: Some(error.to_string()),
@@ -156,10 +158,11 @@ pub(crate) fn processPersistUser(
 }
 
 pub(crate) fn processGetPatientCount(
+    patient_manager: &PatientManagerService,
     userIdent: &str,
     query: Option<&String>
 ) -> Result<u32, ErrorData> {
-    match Infrastructure::PatientManager::get_patient_row_count(userIdent, query.map(String::as_str)) {
+    match patient_manager.get_patient_row_count(userIdent, query.map(String::as_str)) {
         Ok(count) => Ok(count),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {
@@ -170,10 +173,11 @@ pub(crate) fn processGetPatientCount(
 }
 
 pub(crate) fn processGetPatientList(
+    patient_manager: &PatientManagerService,
     userIdent: &str,
     query: Option<&String>
 ) -> Result<Vec<PatientCore>, ErrorData> {
-    match Infrastructure::PatientManager::get_patient_list(userIdent, query.map(String::as_str)) {
+    match patient_manager.get_patient_list(userIdent, query.map(String::as_str)) {
         Ok(patients) => Ok(patients),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {
@@ -247,11 +251,12 @@ pub(crate) fn processGetProcessById(
 }
 
 pub(crate) fn processPersistPatient(
+    patient_manager: &PatientManagerService,
     username: &str,
     isNew: bool,
     patient: PatientCore
 ) -> Result<PersistData, ErrorData> {
-    match Infrastructure::PatientManager::persist_patient(username, isNew, patient) {
+    match patient_manager.persist_patient(username, isNew, patient) {
         Ok(patient) =>
             Ok(PersistData {
                 data: Some(Box::new(patient)),
@@ -354,10 +359,11 @@ pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) ->
 }
 
 pub fn processSystemtUser(
+    patient_manager: &PatientManagerService,
     username: &str,
     userAsJson: &str,
     systemuser: &str
 ) -> Result<(), ErrorData> {
     let isSystemUser = true;
-    processPersistUser(username, userAsJson, isSystemUser, systemuser)
+    processPersistUser(patient_manager, username, userAsJson, isSystemUser, systemuser)
 }

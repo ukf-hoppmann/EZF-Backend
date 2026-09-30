@@ -33,6 +33,8 @@ use crate::ApiHelper::{
 };
 use Common::{ Helper::Functions::getHomeDir, Logging::Logger::Log };
 use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
+use UseCases::PatientManager::Application::service::PatientManagerService;
+use rocket::State;
 use Infrastructure::MainSetup::MainConfigFactory;
 use rocket::serde::json::Json;
 use super::{ query, response };
@@ -93,6 +95,7 @@ fn read_backend_version() -> Result<String, NetworkResponse> {
 }
 
 fn get_table_row_count(
+    patient_manager: &PatientManagerService,
     user_ident: &str,
     query_value: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
@@ -101,10 +104,11 @@ fn get_table_row_count(
         log_query("Table row count parameter setting: {}", query_text);
     }
 
-    Ok(response::json_optional(processGetPatientCount(user_ident, query_value.as_ref())))
+    Ok(response::json_optional(processGetPatientCount(patient_manager, user_ident, query_value.as_ref())))
 }
 
 fn get_patient_list(
+    patient_manager: &PatientManagerService,
     user_ident: &str,
     query_value: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
@@ -113,15 +117,16 @@ fn get_patient_list(
         log_query("Patient list parameter setting: {}", query_text);
     }
 
-    Ok(response::json_optional(processGetPatientList(user_ident, query_value.as_ref())))
+    Ok(response::json_optional(processGetPatientList(patient_manager, user_ident, query_value.as_ref())))
 }
 
 fn persist_patient(
+    patient_manager: &PatientManagerService,
     user_ident: &str,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let data = patient.into_inner();
-    let result = processPersistPatient(user_ident, data.isNew, data.patient);
+    let result = processPersistPatient(patient_manager, user_ident, data.isNew, data.patient);
 
     Ok(response::persist_error(result))
 }
@@ -317,6 +322,7 @@ pub(crate) async fn login(
 pub async fn redirect(
     query: RedirectQuery,
     cfg: &rocket::State<OidcConfig>,
+    patient_manager: &State<PatientManagerService>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<Redirector, NetworkResponse> {
     if let Some(error) = query.error {
@@ -377,6 +383,7 @@ pub async fn redirect(
 
     let cookie =
         crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
+            patient_manager.inner(),
             &path,
             &tokens.access_token,
             tokens.id_token.as_ref(),
@@ -412,10 +419,11 @@ pub async fn isAuthenticated(
 #[get("/getTableRowCount?<query..>")]
 pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    patient_manager: &State<PatientManagerService>,
     query: Option<String>
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_table_row_count(&user_id, query)
+    get_table_row_count(patient_manager.inner(), &user_id, query)
 }
 
 #[function_name::named]
@@ -423,10 +431,11 @@ pub fn getTableRowCount(
 #[get("/getPatientList?<query>")]
 pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    patient_manager: &State<PatientManagerService>,
     query: Option<String>
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_patient_list(&user_id, query)
+    get_patient_list(patient_manager.inner(), &user_id, query)
 }
 
 #[function_name::named]
@@ -434,10 +443,11 @@ pub fn getPatientList(
 #[post("/persistPatient", format = "json", data = "<patient>")]
 pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    patient_manager: &State<PatientManagerService>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    persist_patient(&user_id, patient)
+    persist_patient(patient_manager.inner(), &user_id, patient)
 }
 
 #[function_name::named]

@@ -172,6 +172,8 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, PluginManagerEr
     let catalog = Factory::plugin_catalog();
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
 
+    let patient_manager = Infrastructure::PatientManager::build_service();
+
     let routes_map = prepareRocketRoutes(&catalog, &base_url_extension).map_err(|error| {
         PluginManagerError::RoutePreparation(error)
     })?;
@@ -195,6 +197,7 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, PluginManagerEr
         runtime.block_on(async move {
             let _ = preapreRocketRestApi(swagger, config, routes_map)
                 .manage(oidc_config)
+                .manage(patient_manager)
                 .launch().await;
         });
     });

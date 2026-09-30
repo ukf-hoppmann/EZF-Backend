@@ -308,7 +308,8 @@ mod infrastructure_integration_tests {
     fn patient_list_can_be_loaded_through_patient_manager() -> TestResult {
         setup_runtime_environment()?;
 
-        let patients = crate::PatientManager::get_patient_list(
+        let patient_manager = crate::PatientManager::build_service();
+        let patients = patient_manager.get_patient_list(
             &test_user(),
             Some(TEST_PATIENT_FILTER)
         )?;
@@ -349,7 +350,8 @@ mod infrastructure_integration_tests {
     fn patient_list_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
         setup_runtime_environment()?;
 
-        let patients = crate::PatientManager::get_patient_list(
+        let patient_manager = crate::PatientManager::build_service();
+        let patients = patient_manager.get_patient_list(
             &test_user(),
             Some("table=patients")
         )?;
@@ -384,7 +386,8 @@ mod infrastructure_integration_tests {
     fn patient_row_count_can_be_loaded_through_patient_manager() -> TestResult {
         setup_runtime_environment()?;
 
-        let count = crate::PatientManager::get_patient_row_count(
+        let patient_manager = crate::PatientManager::build_service();
+        let count = patient_manager.get_patient_row_count(
             &test_user(),
             Some(TEST_PATIENT_FILTER)
         )?;
@@ -398,7 +401,8 @@ mod infrastructure_integration_tests {
     fn patient_row_count_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
         setup_runtime_environment()?;
 
-        let count = crate::PatientManager::get_patient_row_count(
+        let patient_manager = crate::PatientManager::build_service();
+        let count = patient_manager.get_patient_row_count(
             &test_user(),
             Some("table=patients")
         )?;

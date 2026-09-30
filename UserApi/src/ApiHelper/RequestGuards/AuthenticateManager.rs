@@ -73,12 +73,9 @@ use Common::{
 use Entities::Data::UserCore::UserCore;
 use Infrastructure::MainSetup::MainConfigFactory;
 use rand::TryRngCore;
+use UseCases::PatientManager::Application::service::PatientManagerService;
 use crate::ApiHelper::{
-    RequestGuards::{
-        IdentitySource,
-        NetworkResponse::NetworkResponse,
-        OidcVerifier::OidcVerifier,
-    },
+    RequestGuards::{ IdentitySource, NetworkResponse::NetworkResponse, OidcVerifier::OidcVerifier },
     SessionContext::notify_plugins_session_closed,
 };
 
@@ -457,6 +454,7 @@ impl AuthenticateManager {
 
     fn create_authenticated_session(
         &mut self,
+        patient_manager: &PatientManagerService,
         user_token_data: &TokenData<HashMap<String, Value>>,
         resource: &str,
         identity_token: &str,
@@ -521,6 +519,7 @@ impl AuthenticateManager {
         *lastname = family_name;
 
         let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
+            patient_manager,
             &userident,
             &userAsJson,
             false,
@@ -586,6 +585,7 @@ impl AuthenticateManager {
 
     async fn authenticate_with_ldap_boundary(
         &mut self,
+        patient_manager: &PatientManagerService,
         path: &PathBuf,
         kc_token: &str,
         kc_refresh_token: Option<&String>,
@@ -613,6 +613,7 @@ impl AuthenticateManager {
         match jwtResult.as_ref() {
             Ok(token_data) =>
                 self.create_authenticated_session(
+                    patient_manager,
                     token_data,
                     &ldap_token.resource,
                     ld_token,
@@ -639,6 +640,7 @@ impl AuthenticateManager {
 
     fn authenticate_with_keycloak_identity(
         &mut self,
+        patient_manager: &PatientManagerService,
         kc_token: &str,
         kc_id_token: Option<&String>,
         kc_refresh_token: Option<&String>,
@@ -667,6 +669,7 @@ impl AuthenticateManager {
         match jwt_result.as_ref() {
             Ok(token_data) =>
                 self.create_authenticated_session(
+                    patient_manager,
                     token_data,
                     &identity_audience,
                     identity_token,
@@ -694,6 +697,7 @@ impl AuthenticateManager {
 
     async fn authenticate(
         &mut self,
+        patient_manager: &PatientManagerService,
         path: &PathBuf,
         kc_token: &str,
         kc_id_token: Option<&String>,
@@ -713,6 +717,7 @@ impl AuthenticateManager {
         match identity_source {
             IdentitySource::LdapBoundary =>
                 self.authenticate_with_ldap_boundary(
+                    patient_manager,
                     path,
                     kc_token,
                     kc_refresh_token,
@@ -723,6 +728,7 @@ impl AuthenticateManager {
                 ).await,
             IdentitySource::Keycloak =>
                 self.authenticate_with_keycloak_identity(
+                    patient_manager,
                     kc_token,
                     kc_id_token,
                     kc_refresh_token,
@@ -734,6 +740,7 @@ impl AuthenticateManager {
             IdentitySource::Auto =>
                 self
                     .authenticate_with_ldap_boundary(
+                        patient_manager,
                         path,
                         kc_token,
                         kc_refresh_token,
@@ -754,6 +761,7 @@ impl AuthenticateManager {
                             &[]
                         );
                         self.authenticate_with_keycloak_identity(
+                            patient_manager,
                             kc_token,
                             kc_id_token,
                             kc_refresh_token,
@@ -878,6 +886,7 @@ pub(crate) mod AuthenticateTokenFactory {
         NetworkResponse::NetworkResponse,
         get_oi_endpoint,
     };
+    use UseCases::PatientManager::Application::service::PatientManagerService;
     use chrono::Utc;
     use dyn_fmt::AsStrFormatExt;
     use jsonwebtoken::{ errors::ErrorKind, TokenData };
@@ -935,6 +944,7 @@ pub(crate) mod AuthenticateTokenFactory {
     }
 
     pub(crate) async fn Authenticate(
+        patient_manager: &PatientManagerService,
         path: &PathBuf,
         token: &str,
         id_token: Option<&String>,
@@ -949,6 +959,7 @@ pub(crate) mod AuthenticateTokenFactory {
         let mut local_lastname = String::default();
 
         let cookie = manager.authenticate(
+            patient_manager,
             path,
             token,
             id_token,
