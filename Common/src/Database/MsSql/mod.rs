@@ -1,35 +1,8 @@
 /// Module for MS SQL database operations and connection management.
 ///
-/// This module provides:
-/// - Configuration management through `MsSqlConfigFactory` singleton pattern
-/// - Connection pooling and lifecycle management via `MsSqlConnectionFactory`
-/// - Query execution (sync and async) for typed and sequential data retrieval
-/// - Transaction support with automatic rollback on errors
-///
-/// # Features
-/// The MS SQL connection factory is only compiled when the `db_mssql` feature is enabled.
-///
-/// # Traits
-/// - `SequentiallyData<T>`: Trait for converting database rows to domain types
-///
-/// # Usage
-/// ```ignore
-/// // Establish connection
-/// let config = MsSqlConfigFactory::create(path, json_config)?;
-/// let client = MsSqlConnectionFactory::establishConnector(&config)?;
-///
-/// // Execute query
-/// let results = MsSqlConnectionFactory::fetchData::<MyType>(sql, &params, &mut client)?;∂∂∂∂∂∂∂∂∂∂
-///
-/// // Clean up
-/// MsSqlConnectionFactory::removeConnector()?;
-/// ```
-///
-/// # Transaction Handling
-/// All database operations are wrapped in transactions that automatically:
-/// - Commit on successful operations
-/// - Rollback on errors
-/// - Release connection locks safely
+/// The module keeps the MSSQL connection pool lifecycle in `Connector` and the
+/// query construction/execution in `Engine`. Connection pooling remains
+/// process-local and is reused across connector requests.
 pub mod Config;
 pub(crate) mod Connector;
 pub(crate) mod Engine;
@@ -69,239 +42,173 @@ pub(crate) mod MsSqlConfigFactory {
 }
 
 #[cfg(feature = "db_mssql")]
-pub(crate) mod MsSqlConnectionFactory {
-    use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::MsSql::Connector::MsSqlConnection::DbConnection;
-    use crate::Database::MsSql::Engine::ms_sql_query_factory::{ self };
-    use crate::Database::MsSql::SequentiallyData;
-    use crate::Database::SqlBuilder;
-    use std::sync::{ Mutex, OnceLock };
-    use welds::state::DbState;
-    use welds::{ Client, Row, TransactStart, WeldsError };
-    use welds_connections::mssql::MssqlClient;
-    use welds_connections::ExecuteResult;
-    use welds_connections::row::MssqlRowWrapper;
+use crate::Database::MsSql::Engine::ms_sql_query_factory;
+#[cfg(feature = "db_mssql")]
+use crate::Database::SqlBuilder;
+#[cfg(feature = "db_mssql")]
+use welds::state::DbState;
+#[cfg(feature = "db_mssql")]
+use welds::{ Client, Row, TransactStart };
+#[cfg(feature = "db_mssql")]
+use welds_connections::mssql::MssqlClient;
+#[cfg(feature = "db_mssql")]
+use welds_connections::row::MssqlRowWrapper;
+#[cfg(feature = "db_mssql")]
+use welds_connections::ExecuteResult;
 
-    pub(crate) struct SingletonReader {
-        pub inner: Mutex<DbConnection>,
-    }
+#[cfg(feature = "db_mssql")]
+pub(crate) fn establish_connector(
+    config: &crate::Database::MsSql::Config::MsSqlConfig::Config
+) -> anyhow::Result<MssqlClient, welds_connections::Error> {
+    Connector::establish_connector(config)
+}
 
-    pub(crate) fn getInstance() -> &'static SingletonReader {
-        static INSTANCE: OnceLock<SingletonReader> = OnceLock::new();
-        INSTANCE.get_or_init(|| SingletonReader {
-            inner: Mutex::new(DbConnection::default()),
-        })
-    }
+#[cfg(feature = "db_mssql")]
+pub(crate) fn remove_connector() -> anyhow::Result<(), String> {
+    Connector::remove_connector()
+}
 
-    pub(crate) fn establishConnector(
-        config: &Config
-    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        let s = getInstance();
-        let mut data = s.inner.lock().map_err(|error|
-            welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
-        )?;
-
-        if let Some(client) = data.client.as_ref() {
-            crate::Logging::Logger::Log::Dump(
-                "MSSQL connector reused from existing connection pool",
-                crate::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Debug,
-                &[]
-            );
-            return Ok(client.clone());
-        }
-
-        crate::Logging::Logger::Log::Dump(
-            "MSSQL connector -> creating connection pool",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[]
-        );
-
-        let client = match async_std::task::block_on(fetchMssqlConnection(config)) {
-            Ok(client) => client,
-            Err(error) => {
-                crate::Logging::Logger::Log::Dump(
-                    "MSSQL connector -> connection pool creation/validation failed: {}",
-                    crate::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&error.to_string()]
-                );
-                return Err(error);
-            }
-        };
-        data.client = Some(client.clone());
-        crate::Logging::Logger::Log::Dump(
-            "MSSQL connector -> connection pool ready",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[]
-        );
-        Ok(client)
-    }
-
-    pub(crate) fn removeConnector() -> anyhow::Result<(), String> {
-        let s = getInstance();
-        let mut data = s.inner.lock().map_err(|error| error.to_string())?;
-        let had_client = data.client.take().is_some();
-        crate::Logging::Logger::Log::Dump(
-            "MSSQL connector -> pool released (active: {})",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[&had_client.to_string()]
-        );
-        Ok(())
-    }
-
-    pub fn fetchData<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
-        let result = async_std::task::block_on(async {
-            let transaction = connector.begin().await?;
-
-            let mut builder = SqlBuilder::new(sql);
-            for param in params.into_iter() {
-                builder.push_param(param.clone_box());
-            }
-
-            let result = ms_sql_query_factory::load_data::<T>(&builder, &transaction).await;
-            if result.is_ok() {
-                transaction.commit().await?;
-            } else {
-                transaction.rollback().await?;
-            }
-            result
-        });
-
-        result
-    }
-
-    pub(crate) async fn fetchDataAsync<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
+#[cfg(feature = "db_mssql")]
+pub(crate) fn fetch_data<T>(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &mut MssqlClient
+)
+    -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
+{
+    let result = async_std::task::block_on(async {
+        let transaction = connector.begin().await?;
 
         let mut builder = SqlBuilder::new(sql);
-        for param in params.into_iter() {
+        for param in params {
             builder.push_param(param.clone_box());
         }
 
-        let result = ms_sql_query_factory::load_data::<T>(&builder, connector).await;
+        let result = ms_sql_query_factory::load_data::<T>(&builder, &transaction).await;
+        if result.is_ok() {
+            transaction.commit().await?;
+        } else {
+            transaction.rollback().await?;
+        }
         result
+    });
+
+    result
+}
+
+#[cfg(feature = "db_mssql")]
+pub(crate) async fn fetch_data_async<T>(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &dyn Client
+)
+    -> anyhow::Result<Vec<DbState<T>>, WeldsError>
+    where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
+{
+    let mut builder = SqlBuilder::new(sql);
+    for param in params {
+        builder.push_param(param.clone_box());
     }
 
-    pub(crate) fn fetchDataSequentially<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    )
-        -> anyhow::Result<Vec<T>, WeldsError>
-        where
-            T: SequentiallyData<MssqlRowWrapper>,
-            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
-    {
-        let result = async_std::task::block_on(async {
-            let transaction = connector.begin().await?;
+    ms_sql_query_factory::load_data::<T>(&builder, connector).await
+}
 
-            let mut builder = SqlBuilder::new(sql);
-            for param in params.into_iter() {
-                builder.push_param(param.clone_box());
-            }
-
-            let result = ms_sql_query_factory::load_data_sequentially::<T>(
-                &builder,
-                &transaction
-            ).await;
-            if result.is_ok() {
-                transaction.commit().await?;
-            } else {
-                transaction.rollback().await?;
-            }
-
-            result
-        });
-        result
-    }
-
-    pub(crate) async fn fetchDataSequentiallyAsync<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<T>, WeldsError>
-        where
-            T: SequentiallyData<MssqlRowWrapper>,
-            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
-    {
+#[cfg(feature = "db_mssql")]
+pub(crate) fn fetch_data_sequentially<T>(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &mut MssqlClient
+)
+    -> anyhow::Result<Vec<T>, WeldsError>
+    where
+        T: SequentiallyData<MssqlRowWrapper>,
+        WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+{
+    let result = async_std::task::block_on(async {
+        let transaction = connector.begin().await?;
 
         let mut builder = SqlBuilder::new(sql);
-        for param in params.into_iter() {
+        for param in params {
             builder.push_param(param.clone_box());
         }
 
-        ms_sql_query_factory::load_data_sequentially::<T>(&builder, connector).await
-    }
-
-    pub(crate) fn execute(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        let result = async_std::task::block_on(async {
-            let transaction = connector.begin().await?;
-
-            let mut builder = SqlBuilder::new(sql);
-            for param in params.into_iter() {
-                builder.push_param(param.clone_box());
-            }
-
-            let result = ms_sql_query_factory::execute(&builder, &transaction).await;
-            if result.is_ok() {
-                transaction.commit().await?;
-            } else {
-                transaction.rollback().await?;
-            }
-            result
-        });
+        let result = ms_sql_query_factory::load_data_sequentially::<T>(
+            &builder,
+            &transaction
+        ).await;
+        if result.is_ok() {
+            transaction.commit().await?;
+        } else {
+            transaction.rollback().await?;
+        }
 
         result
+    });
+
+    result
+}
+
+#[cfg(feature = "db_mssql")]
+pub(crate) async fn fetch_data_sequentially_async<T>(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &dyn Client
+)
+    -> anyhow::Result<Vec<T>, WeldsError>
+    where
+        T: SequentiallyData<MssqlRowWrapper>,
+        WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
+{
+    let mut builder = SqlBuilder::new(sql);
+    for param in params {
+        builder.push_param(param.clone_box());
     }
 
-    pub(crate) async fn executeAsync(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    ) -> anyhow::Result<ExecuteResult, WeldsError> {
+    ms_sql_query_factory::load_data_sequentially::<T>(&builder, connector).await
+}
+
+#[cfg(feature = "db_mssql")]
+pub(crate) fn execute(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &mut MssqlClient
+) -> anyhow::Result<ExecuteResult, WeldsError> {
+    let result = async_std::task::block_on(async {
+        let transaction = connector.begin().await?;
 
         let mut builder = SqlBuilder::new(sql);
-        for param in params.into_iter() {
+        for param in params {
             builder.push_param(param.clone_box());
         }
 
-        let result = ms_sql_query_factory::execute(&builder, connector).await;
+        let result = ms_sql_query_factory::execute(&builder, &transaction).await;
+        if result.is_ok() {
+            transaction.commit().await?;
+        } else {
+            transaction.rollback().await?;
+        }
         result
+    });
+
+    result
+}
+
+#[cfg(feature = "db_mssql")]
+pub(crate) async fn execute_async(
+    sql: &str,
+    params: &[&(dyn welds_connections::Param + Sync)],
+    connector: &dyn Client
+) -> anyhow::Result<ExecuteResult, WeldsError> {
+    let mut builder = SqlBuilder::new(sql);
+    for param in params {
+        builder.push_param(param.clone_box());
     }
 
-    pub(crate) fn isConnected() -> bool {
-        let s = getInstance();
-        s.inner
-            .lock()
-            .map(|data| data.client.is_some())
-            .unwrap_or(false)
-    }
+    ms_sql_query_factory::execute(&builder, connector).await
+}
 
-    async fn fetchMssqlConnection(
-        config: &Config
-    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        DbConnection::establish_connection(config).await
-    }
+#[cfg(feature = "db_mssql")]
+pub(crate) fn is_connected() -> bool {
+    Connector::is_connected()
 }

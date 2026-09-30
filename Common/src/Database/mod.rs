@@ -370,11 +370,11 @@ pub mod MsSqlWorker {
     pub fn establishConnector(
         config: &Config
     ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        super::MsSql::MsSqlConnectionFactory::establishConnector(config)
+        super::MsSql::establish_connector(config)
     }
 
     pub fn removeConnector() -> anyhow::Result<(), String> {
-        super::MsSql::MsSqlConnectionFactory::removeConnector()
+        super::MsSql::remove_connector()
     }
 
     pub fn fetchData<T>(
@@ -385,7 +385,7 @@ pub mod MsSqlWorker {
         -> anyhow::Result<Vec<DbState<T>>, WeldsError>
         where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
-        super::MsSql::MsSqlConnectionFactory::fetchData::<T>(sql, params, connector)
+        super::MsSql::fetch_data::<T>(sql, params, connector)
     }
 
     pub async fn fetchDataAsync<T>(
@@ -396,7 +396,7 @@ pub mod MsSqlWorker {
         -> anyhow::Result<Vec<DbState<T>>, WeldsError>
         where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
     {
-        super::MsSql::MsSqlConnectionFactory::fetchDataAsync::<T>(sql, params, connector).await
+        super::MsSql::fetch_data_async::<T>(sql, params, connector).await
     }
 
     pub fn fetchDataSequentially<T>(
@@ -409,7 +409,7 @@ pub mod MsSqlWorker {
             T: SequentiallyData<MssqlRowWrapper>,
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
-        super::MsSql::MsSqlConnectionFactory::fetchDataSequentially::<T>(sql, params, connector)
+        super::MsSql::fetch_data_sequentially::<T>(sql, params, connector)
     }
 
     pub async fn fetchDataSequentiallyAsync<T>(
@@ -422,7 +422,7 @@ pub mod MsSqlWorker {
             T: SequentiallyData<MssqlRowWrapper>,
             WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
     {
-        super::MsSql::MsSqlConnectionFactory::fetchDataSequentiallyAsync::<T>(
+        super::MsSql::fetch_data_sequentially_async::<T>(
             sql,
             params,
             connector
@@ -434,7 +434,7 @@ pub mod MsSqlWorker {
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &mut MssqlClient
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        super::MsSql::MsSqlConnectionFactory::execute(sql, params, connector)
+        super::MsSql::execute(sql, params, connector)
     }
 
     pub async fn executeAsync(
@@ -442,11 +442,11 @@ pub mod MsSqlWorker {
         params: &[&(dyn welds_connections::Param + Sync)],
         connector: &dyn Client
     ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        super::MsSql::MsSqlConnectionFactory::executeAsync(sql, params, connector).await
+        super::MsSql::execute_async(sql, params, connector).await
     }
 
     pub fn isConnected() -> bool {
-        super::MsSql::MsSqlConnectionFactory::isConnected()
+        super::MsSql::is_connected()
     }
 
     pub fn getSortQueryValueByKey(type_field: &str, sortQuery: &str) -> Option<ColumnSort> {
