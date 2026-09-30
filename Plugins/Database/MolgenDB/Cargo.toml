@@ -1,6 +1,6 @@
 [package]
 name = "MolgenDB"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
@@ -18,7 +18,6 @@ DatabaseContracts = {path = "../../../DatabaseContracts"}
 odbc = { path = "../../../odbc-rs"}
 Common = {path = "../../../Common", features = ["docker", "db_mssql"] }
 UseCases = {path = "../../../UseCases"}
-Infrastructure = {path = "../../../Infrastructure"}
 welds = { path = "../../../welds", features = ["mysql", "mssql", "detect", "check", "migrations"] }
 anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }

@@ -22,7 +22,7 @@
 ///
 /// ## String Representation
 ///
-/// The plugin is identified by `KindOfDatabase::MolgenDB` string representation.
+/// The plugin is identified by the stable runtime name `MolgenDB`.
 ///
 /// ## Compile-Time Validation
 ///
@@ -42,13 +42,11 @@ use crate::Filtering::CachedFilterManager::{
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 #[cfg(feature = "support_cache")]
 use std::sync::OnceLock;
-use std::path::PathBuf;
 
 use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
-use Infrastructure::Datasource::KindOfDatabase;
 use UseCases::{
     declare_plugin,
-    Plugin::{ApiContract::{PluginKind, PluginManifest}, IPlugin::IPlugin},
+    Plugin::{ApiContract::{PluginHostServices, PluginKind, PluginManifest}, IPlugin::IPlugin},
 };
 
 #[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
@@ -129,7 +127,7 @@ impl IPlugin for MolgenDb {
     }
 
     fn name(&self) -> String {
-        KindOfDatabase::MolgenDB.to_string()
+        "MolgenDB".to_owned()
     }
 
     fn manifest(&self) -> PluginManifest {
@@ -137,12 +135,19 @@ impl IPlugin for MolgenDb {
     }
 
     fn on_load(&mut self) -> bool {
+        self.loaded
+    }
+
+    fn on_load_with_host(&mut self, host_services: &PluginHostServices) -> bool {
         if self.loaded {
             return true;
         }
 
-        let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
-        let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
+        let Some(plugin_directory) = host_services.plugin_directory() else {
+            log::error!("Internal MolgenDb::on_load -> plugin directory was not supplied by host");
+            return false;
+        };
+        let absolute_path = plugin_directory.join("config.json");
 
         let Some(configfile) = absolute_path.to_str() else {
             log::error!("Internal MolgenDb::on_load -> config path is not valid UTF-8");
@@ -155,13 +160,7 @@ impl IPlugin for MolgenDb {
             return false;
         };
 
-        let binding = PathBuf::from(configfile);
-        let Some(parent) = binding.parent() else {
-            log::error!("Internal MolgenDb::on_load -> config path has no parent directory");
-            return false;
-        };
-
-        let path = parent.to_string_lossy().to_string();
+        let path = plugin_directory.to_string_lossy().to_string();
 
         match Config::builder().read_config(json) {
             Ok(builder) => {

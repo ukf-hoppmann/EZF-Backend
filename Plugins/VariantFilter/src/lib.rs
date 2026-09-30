@@ -38,6 +38,8 @@ use UseCases::{
             PluginLifecycleError,
             PluginManifest,
             PluginSessionContext,
+            PluginHostServices,
+            PluginDatabaseExecuteFn,
         },
     },
     declare_plugin,
@@ -49,6 +51,7 @@ use std::any::Any;
 #[derive(Default)]
 pub struct VariantFilter {
     loaded: bool,
+    database_executor: Option<PluginDatabaseExecuteFn>,
 }
 
 pub type VariantFilterPlugin = VariantFilter;
@@ -60,6 +63,7 @@ impl Clone for VariantFilter {
     fn clone(&self) -> Self {
         Self {
             loaded: self.loaded,
+            database_executor: self.database_executor,
         }
     }
 }
@@ -88,8 +92,14 @@ impl IPlugin for VariantFilter {
         self.loaded
     }
 
+    fn on_load_with_host(&mut self, host_services: &PluginHostServices) -> bool {
+        self.database_executor = host_services.database;
+        self.on_load()
+    }
+
     fn on_unload(&mut self) -> bool {
         self.loaded = false;
+        self.database_executor = None;
         !self.loaded
     }
 
@@ -128,7 +138,10 @@ impl IPlugin for VariantFilter {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        Api::handle(request)
+        UseCases::Plugin::ApiContract::with_database_executor(
+            self.database_executor,
+            || Api::handle(request),
+        )
     }
 }
 

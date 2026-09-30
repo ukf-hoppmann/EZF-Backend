@@ -57,6 +57,18 @@ pub trait IPlugin: Send + Sync + 'static {
 
     fn on_load(&mut self) -> bool;
 
+    /// Initializes the plugin with the host capabilities belonging to this plugin instance.
+    ///
+    /// The default implementation preserves the legacy lifecycle for plugins that do not need
+    /// instance-specific host context. Plugins requiring host-provided resources should override
+    /// this method instead of consulting process-global state.
+    fn on_load_with_host(
+        &mut self,
+        _host_services: &crate::Plugin::ApiContract::PluginHostServices
+    ) -> bool {
+        self.on_load()
+    }
+
     fn on_unload(&mut self) -> bool;
 
     /// Notifies the plugin that a backend session has been discarded.

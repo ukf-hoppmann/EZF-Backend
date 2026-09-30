@@ -17,7 +17,9 @@ use UseCases::{
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
+        PluginHostServices,
         PluginManifest,
+        PluginDatabaseExecuteFn,
     },
     declare_plugin,
 };
@@ -27,6 +29,7 @@ use UseCases::{
 #[derive(Default, Clone)]
 pub(crate) struct ProcessTracker {
     loaded: bool,
+    database_executor: Option<PluginDatabaseExecuteFn>,
 }
 
 unsafe impl Send for ProcessTracker {}
@@ -56,8 +59,14 @@ impl IPlugin for ProcessTracker {
         self.loaded
     }
 
+    fn on_load_with_host(&mut self, host_services: &PluginHostServices) -> bool {
+        self.database_executor = host_services.database;
+        self.on_load()
+    }
+
     fn on_unload(&mut self) -> bool {
         self.loaded = false;
+        self.database_executor = None;
         !self.loaded
     }
 
@@ -73,7 +82,10 @@ impl IPlugin for ProcessTracker {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        Api::handle(request)
+        UseCases::Plugin::ApiContract::with_database_executor(
+            self.database_executor,
+            || Api::handle(request),
+        )
     }
 }
 

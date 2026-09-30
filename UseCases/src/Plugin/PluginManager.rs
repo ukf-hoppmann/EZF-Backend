@@ -229,7 +229,7 @@ impl PluginManager {
             }
         })?;
 
-        let mut plugin = {
+        let (mut plugin, host_services, _plugin_directory_bytes) = {
             let constructor: Symbol<PluginCreate> = (
                 unsafe {
                     library.get(b"InstantiateV6")
@@ -239,12 +239,24 @@ impl PluginManager {
                 symbol: "InstantiateV6",
                 source,
             })?;
-            unsafe { constructor(PluginHostServices::new(host_log, database_executor())) }
+            let plugin_directory = path.parent().unwrap_or_else(|| Path::new("."));
+            let (plugin_directory_descriptor, plugin_directory_bytes) =
+                crate::Plugin::ApiContract::PluginDirectory::from_path(plugin_directory);
+            let host_services = PluginHostServices::new(
+                host_log,
+                database_executor(),
+                plugin_directory_descriptor,
+            );
+
+            // `plugin_directory_bytes` remains alive through `InstantiateV6` and plugin
+            // initialization. Plugins must copy the directory if they retain it.
+            let plugin = unsafe { constructor(host_services) };
+            (plugin, host_services, plugin_directory_bytes)
         };
 
         // IMPORTANT: plugin initialization happens before registration, and therefore without the
         // global manager lock. A plugin can safely call back into Factory during on_load().
-        if !plugin.on_load() {
+        if !plugin.on_load_with_host(&host_services) {
             let _ = plugin.on_unload();
             return Err(PluginManagerError::PluginInitializationFailed {
                 path: path.to_path_buf(),
