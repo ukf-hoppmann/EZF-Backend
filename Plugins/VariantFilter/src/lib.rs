@@ -39,7 +39,7 @@ use UseCases::{
             PluginManifest,
             PluginSessionContext,
             PluginHostServices,
-            PluginDatabaseExecuteFn,
+            PluginDatabaseCapability,
         },
     },
     declare_plugin,
@@ -51,7 +51,7 @@ use std::any::Any;
 #[derive(Default)]
 pub struct VariantFilter {
     loaded: bool,
-    database_executor: Option<PluginDatabaseExecuteFn>,
+    database_executor: Option<PluginDatabaseCapability>,
 }
 
 pub type VariantFilterPlugin = VariantFilter;

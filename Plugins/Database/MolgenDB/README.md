@@ -167,7 +167,7 @@ A production build needs the platform's required SQL Server/ODBC libraries, netw
 - `on_load()` marks the plugin loaded after configuration parsing, before a successful connection attempt.
 - Caches are process-local and are neither distributed nor durable.
 - `Send` and `Sync` are implemented manually with `unsafe`.
-- The shared Rust trait-object ABI and plugin-library lifetime limitations from the main README apply.
+- The dynamic boundary uses ABI-v1 `InstantiateV1` with an opaque instance handle, C-compatible function table, serialized byte buffers, explicit producer-side buffer deallocation, and panic containment. The internal Rust `IPlugin` trait does not cross the dynamic-library boundary. The host retains the plugin library for the complete runtime lifetime.
 
 ## Related documentation
 

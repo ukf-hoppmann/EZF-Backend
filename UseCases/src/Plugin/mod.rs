@@ -60,7 +60,7 @@ pub mod PluginManager;
 
 //pub mod Legacy;
 pub mod Factory {
-    use super::PluginManager::{ PluginManager };
+    use super::PluginManager::{ PluginManager, PluginProxy };
     use crate::{
         Plugin::IPlugin::IPlugin,
         Plugin::ApiContract::{
@@ -119,6 +119,14 @@ pub mod Factory {
             symbol: &'static str,
             source: libloading::Error,
         },
+        PluginAbiIncompatible {
+            path: PathBuf,
+            message: String,
+        },
+        PluginAbiCall {
+            path: PathBuf,
+            message: String,
+        },
         PluginNameMismatch {
             path: PathBuf,
             runtime_name: String,
@@ -154,6 +162,10 @@ pub mod Factory {
                     write!(f, "Failed to load library at {:?}: {}", path, source),
                 PluginManagerError::ConstructorLoad { path, symbol, source } =>
                     write!(f, "Failed to load constructor '{}' at {:?}: {}", symbol, path, source),
+                PluginManagerError::PluginAbiIncompatible { path, message } =>
+                    write!(f, "Plugin at {:?} exposes an incompatible ABI: {}", path, message),
+                PluginManagerError::PluginAbiCall { path, message } =>
+                    write!(f, "Plugin ABI call failed at {:?}: {}", path, message),
                 PluginManagerError::PluginNameMismatch { path, runtime_name, manifest_name } =>
                     write!(
                         f,
@@ -433,10 +445,10 @@ pub mod Factory {
 
         match runtimes.len() {
             0 => Err("no database data-source plugin is loaded".to_owned()),
-            1 =>
-                crate::Plugin::PluginManager::PluginRuntime
-                    ::execute(&runtimes[0], func)
-                    .ok_or_else(|| "database plugin runtime is unavailable".to_owned()),
+            1 => {
+                let mut proxy = PluginProxy::new(runtimes[0].clone());
+                Ok(func(&mut proxy))
+            }
             _ =>
                 Err(
                     format!(
@@ -504,7 +516,10 @@ pub mod Factory {
             manager.get_runtime(id)?
         };
 
-        crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, func)
+        {
+            let mut proxy = PluginProxy::new(runtime);
+            Some(func(&mut proxy))
+        }
     }
 
     pub fn plugin_catalog() -> PluginCatalog {
@@ -531,9 +546,10 @@ pub mod Factory {
 
         let results = runtimes
             .into_iter()
-            .filter_map(|runtime|
-                crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, &func)
-            )
+            .filter_map(|runtime| {
+                let mut proxy = PluginProxy::new(runtime);
+                Some(func(&mut proxy))
+            })
             .collect::<Vec<_>>();
 
         Some(results)
@@ -564,25 +580,23 @@ pub mod Factory {
 
         for (plugin_name, runtime) in runtimes {
             let notification = catch_unwind(
-                AssertUnwindSafe(||
-                    crate::Plugin::PluginManager::PluginRuntime::execute(&runtime, |plugin| {
-                        plugin.on_session_closed(context)
-                    })
-                )
+                AssertUnwindSafe(|| {
+                    let mut proxy = PluginProxy::new(runtime.clone());
+                    proxy.on_session_closed(context)
+                })
             );
 
             match notification {
-                Ok(Some(Ok(()))) => {
+                Ok(Ok(())) => {
                     report.notified_plugins.push(plugin_name);
                 }
-                Ok(Some(Err(error))) => {
+                Ok(Err(error)) => {
                     report.notified_plugins.push(plugin_name.clone());
                     report.failures.push(PluginSessionNotificationFailure {
                         plugin_name,
                         error,
                     });
                 }
-                Ok(None) => {}
                 Err(_) => {
                     report.failures.push(PluginSessionNotificationFailure {
                         plugin_name,

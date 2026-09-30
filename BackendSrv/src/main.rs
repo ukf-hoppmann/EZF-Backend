@@ -114,12 +114,12 @@ async fn run(args: args::Args) -> i32 {
         return EXIT_CLI_ARGUMENTS_INVALID;
     }
 
-    // if args.has_operational_command() {
-    //     if let Err(error) = cli_auth::authorize(&args) {
-    //         eprintln!("CLI authorization failed: {error}");
-    //         return EXIT_CLI_AUTH_FAILED;
-    //     }
-    // }
+    if args.has_operational_command() {
+        if let Err(error) = cli_auth::authorize(&args) {
+            eprintln!("CLI authorization failed: {error}");
+            return EXIT_CLI_AUTH_FAILED;
+        }
+    }
 
     if let Err(error) = prepare_startup() {
         eprintln!("Preparing failed: {error:?}");

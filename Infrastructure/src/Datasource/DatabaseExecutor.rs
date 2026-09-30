@@ -5,6 +5,8 @@
 //! forwards the neutral `DatabaseContracts` request to it. No concrete database
 //! implementation or plugin name is encoded here.
 
+use PluginAbi;
+use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
 fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
     if UseCases::Plugin::Factory::has_database_plugin() {
@@ -57,29 +59,53 @@ pub fn execute_statement_result(
 
 
 /// ABI callback registered with the plugin host. Domain plugins call this capability instead of
-/// importing `Infrastructure` directly.
-#[allow(improper_ctypes_definitions)]
+/// importing `Infrastructure` directly. The ABI exchanges JSON bytes only; Rust data structures
+/// never cross the dynamic-library boundary.
 pub unsafe extern "C" fn execute_database_callback(
-    request: *const DatabaseContracts::DatabaseRequest,
-) -> *mut UseCases::Plugin::ApiContract::PluginDatabaseResponse {
-    if request.is_null() {
-        let response = UseCases::Plugin::ApiContract::PluginDatabaseResponse::new(Err(
-            DatabaseContracts::DatabaseError::new(
-                DatabaseContracts::DatabaseErrorKind::InvalidRequest,
-                "host database callback received a null request",
-            )
-        ));
-        return Box::into_raw(Box::new(response));
+    request: PluginAbi::AbiSlice,
+    response_out: *mut PluginAbi::AbiBuffer,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if response_out.is_null() {
+            return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
+        }
+
+        unsafe { *response_out = PluginAbi::AbiBuffer::EMPTY };
+
+        let request_bytes = unsafe { request.to_vec() };
+        let Some(request_bytes) = request_bytes else {
+            return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
+        };
+
+        let request = match serde_json::from_slice::<DatabaseContracts::DatabaseRequest>(&request_bytes) {
+            Ok(request) => request,
+            Err(_) => return PluginAbi::PLUGIN_STATUS_SERIALIZATION,
+        };
+
+        let result = execute_raw(request, "plugin-host-database-capability")
+            .map_err(|error| DatabaseContracts::DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Query,
+                error,
+            ));
+
+        let payload = match serde_json::to_vec(&result) {
+            Ok(payload) => payload,
+            Err(_) => return PluginAbi::PLUGIN_STATUS_SERIALIZATION,
+        };
+
+        unsafe {
+            *response_out = PluginAbi::AbiBuffer::from_vec(payload);
+        }
+        PluginAbi::PLUGIN_STATUS_OK
+    }));
+
+    match result {
+        Ok(status) => status,
+        Err(_) => PluginAbi::PLUGIN_STATUS_PANIC,
     }
+}
 
-    let request = unsafe { (*request).clone() };
-    let result = execute_raw(request, "plugin-host-database-capability")
-        .map_err(|error| DatabaseContracts::DatabaseError::new(
-            DatabaseContracts::DatabaseErrorKind::Query,
-            error,
-        ));
-
-    Box::into_raw(Box::new(
-        UseCases::Plugin::ApiContract::PluginDatabaseResponse::new(result)
-    ))
+/// Frees a response buffer allocated by the host database callback.
+pub unsafe extern "C" fn free_database_callback_buffer(buffer: PluginAbi::AbiBuffer) {
+    unsafe { buffer.free() };
 }

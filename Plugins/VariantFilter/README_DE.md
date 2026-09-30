@@ -65,7 +65,7 @@ dokumentiert gemeinsame Contracts, Modulzuständigkeiten, Migrationsstand und Er
 
 ## Lebenszyklus
 
-`CreatePlugin()` ist nebenwirkungsfrei; `on_load()` initialisiert die Laufzeitkonfiguration. Endpunktarbeit läuft auf requestbezogenen Plugininstanzen, während die Session-Bereinigung durch die geladene Plugininstanz über `on_session_closed()` erfolgt. Die Vertragsversion ist `6` und das Konstruktorsymbol lautet `InstantiateV6`. Host und alle Plugins müssen nach jeder ABI-relevanten Vertragsänderung gemeinsam neu gebaut werden.
+`CreatePlugin()` ist nebenwirkungsfrei; `on_load()` initialisiert die Laufzeitkonfiguration. Endpunktarbeit läuft auf requestbezogenen Plugininstanzen, während die Session-Bereinigung durch die geladene Plugininstanz über `on_session_closed()` erfolgt. Die Vertragsversion ist `6` und das ABI-v1-Konstruktorsymbol lautet `InstantiateV1`. Host und alle Plugins müssen nach jeder ABI-relevanten Vertragsänderung gemeinsam neu gebaut werden.
 
 ## Build und Tests
 

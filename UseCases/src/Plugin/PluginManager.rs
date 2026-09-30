@@ -1,64 +1,406 @@
-//! Manages dynamic runtime plugins by discovering shared libraries, loading plugin instances,
-//! and maintaining a validated plugin catalog.
-//!
-//! The manager lock protects only registry metadata. Plugin callbacks are deliberately executed
-//! through per-plugin runtime locks after the manager lock has been released. This prevents a
-//! plugin from deadlocking the factory by calling back into another plugin (for example a domain
-//! plugin invoking the database plugin).
-extern crate glob;
 use crate::{
-    Plugin::IPlugin::IPlugin,
     Plugin::{
-        ApiContract::{ database_executor, PluginCatalog, PluginHostServices, PluginLogLevel, PluginManifest },
+        ApiContract::{ database_executor, PluginCatalog, PluginManifest },
+        IPlugin::IPlugin,
         Factory::PluginManagerError,
     },
 };
 use glob::{ glob, GlobError };
 use libloading::{ Library, Symbol };
 use log::LevelFilter;
+use serde::{ de::DeserializeOwned, Serialize };
+use PluginAbi::{
+    AbiBuffer,
+    AbiSlice,
+    PluginCreateFnV1,
+    PluginEndpointFnV1,
+    PluginHostServicesV1,
+    PluginInstanceV1,
+    PluginVTableV1,
+    PLUGIN_ABI_VERSION_V1,
+    PLUGIN_CONSTRUCTOR_SYMBOL_V1,
+    PLUGIN_STATUS_NOT_INITIALIZED,
+    PLUGIN_STATUS_OK,
+};
 use std::{ collections::HashMap, path::{ Path, PathBuf }, sync::{ Arc, Mutex } };
 
 const PLUGIN_AREA_ID: i64 = 0x00ff_ffff;
 
 /// Runtime state of one loaded plugin.
 ///
-/// The dynamic library is intentionally owned by the same mutex-protected allocation as the
-/// plugin object. Runtime handles can therefore outlive registry membership without unloading
-/// executable code while another caller still holds a handle.
+/// The dynamic library and opaque plugin instance remain together so executable code cannot be
+/// unloaded while a runtime handle is still reachable. All interaction with the plugin happens
+/// through the versioned C-compatible ABI and serialized byte payloads.
 pub(crate) struct PluginRuntime {
-    plugin: Option<Box<dyn IPlugin>>,
+    instance: Option<*mut PluginInstanceV1>,
     #[allow(dead_code)]
     library: Library,
 }
 
+// Raw instance pointers are only touched while PluginRuntime is protected by its mutex. The
+// plugin implementation remains Send + Sync internally, and the ABI exposes no Rust references.
+unsafe impl Send for PluginRuntime {}
+unsafe impl Sync for PluginRuntime {}
+
 impl PluginRuntime {
+    fn new(instance: *mut PluginInstanceV1, library: Library) -> Result<Self, String> {
+        if instance.is_null() {
+            return Err("plugin constructor returned a null instance".to_owned());
+        }
+
+        let instance_ref = unsafe { &*instance };
+        if
+            instance_ref.abi_version != PLUGIN_ABI_VERSION_V1 ||
+            instance_ref.struct_size < (std::mem::size_of::<PluginInstanceV1>() as u32) ||
+            instance_ref.vtable.is_null() ||
+            instance_ref.context.is_null()
+        {
+            return Err("plugin instance reported an incompatible ABI layout".to_owned());
+        }
+
+        let vtable = unsafe { &*instance_ref.vtable };
+        if !vtable.is_compatible() {
+            return Err("plugin vtable reported an incompatible ABI layout".to_owned());
+        }
+
+        Ok(Self { instance: Some(instance), library })
+    }
+
     pub(crate) fn execute<R, F>(runtime: &Arc<Mutex<Self>>, func: F) -> Option<R>
-        where F: FnOnce(&mut dyn IPlugin) -> R
+        where F: FnOnce(&mut Self) -> R
     {
         let mut runtime = runtime.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        runtime.plugin.as_mut().map(|plugin| func(plugin.as_mut()))
+        if runtime.instance.is_none() {
+            return None;
+        }
+        Some(func(&mut runtime))
+    }
+
+    fn abi_parts(&self) -> Result<(*mut std::ffi::c_void, &PluginVTableV1), String> {
+        let instance = self.instance.ok_or_else(|| "plugin runtime is unloaded".to_owned())?;
+        let instance_ref = unsafe { &*instance };
+        if instance_ref.vtable.is_null() || instance_ref.context.is_null() {
+            return Err("plugin runtime contains invalid ABI pointers".to_owned());
+        }
+        let vtable = unsafe { &*instance_ref.vtable };
+        if !vtable.is_compatible() {
+            return Err("plugin runtime contains an incompatible ABI vtable".to_owned());
+        }
+        Ok((instance_ref.context, vtable))
+    }
+
+    fn take_buffer(&self, buffer: AbiBuffer) -> Result<Vec<u8>, String> {
+        let (_, vtable) = self.abi_parts()?;
+        let bytes = (unsafe { buffer.to_vec() }).ok_or_else(||
+            "plugin returned an invalid response buffer".to_owned()
+        );
+        unsafe {
+            (vtable.free_buffer)(buffer);
+        }
+        bytes
+    }
+
+    fn call_buffer(
+        &self,
+        call: unsafe extern "C" fn(*mut std::ffi::c_void, *mut AbiBuffer) -> i32
+    ) -> Result<Vec<u8>, String> {
+        let (context, _) = self.abi_parts()?;
+        let mut response = AbiBuffer::EMPTY;
+        let status = unsafe { call(context, &mut response) };
+        if status != PLUGIN_STATUS_OK {
+            if !response.ptr.is_null() {
+                let (_, vtable) = self.abi_parts()?;
+                unsafe {
+                    (vtable.free_buffer)(response);
+                }
+            }
+            return Err(format!("plugin ABI call failed with status {status}"));
+        }
+        self.take_buffer(response)
+    }
+
+    fn call_json<T: Serialize, R: DeserializeOwned>(
+        &self,
+        request: &T,
+        call: PluginEndpointFnV1
+    ) -> Result<R, String> {
+        let request_bytes = serde_json
+            ::to_vec(request)
+            .map_err(|error| format!("failed to encode plugin request: {error}"))?;
+        let (context, _) = self.abi_parts()?;
+        let mut response = AbiBuffer::EMPTY;
+        let status = unsafe { call(context, AbiSlice::from_bytes(&request_bytes), &mut response) };
+        if status != PLUGIN_STATUS_OK {
+            if !response.ptr.is_null() {
+                let (_, vtable) = self.abi_parts()?;
+                unsafe {
+                    (vtable.free_buffer)(response);
+                }
+            }
+            return Err(format!("plugin ABI call failed with status {status}"));
+        }
+        let bytes = self.take_buffer(response)?;
+        serde_json
+            ::from_slice(&bytes)
+            .map_err(|error| format!("failed to decode plugin response: {error}"))
+    }
+
+    pub(crate) fn name(&self) -> Result<String, String> {
+        let (_, vtable) = self.abi_parts()?;
+        let name = vtable.name;
+        let bytes = self.call_buffer(name)?;
+        serde_json
+            ::from_slice(&bytes)
+            .map_err(|error| format!("failed to decode plugin name: {error}"))
+    }
+
+    pub(crate) fn manifest(&self) -> Result<PluginManifest, String> {
+        let (_, vtable) = self.abi_parts()?;
+        let manifest = vtable.manifest;
+        let bytes = self.call_buffer(manifest)?;
+        serde_json
+            ::from_slice(&bytes)
+            .map_err(|error| format!("failed to decode plugin manifest: {error}"))
+    }
+
+    pub(crate) fn is_loaded(&self) -> Result<bool, String> {
+        let (context, vtable) = self.abi_parts()?;
+        let status = unsafe { (vtable.is_loaded)(context) };
+        match status {
+            PLUGIN_STATUS_OK => Ok(true),
+            PLUGIN_STATUS_NOT_INITIALIZED => Ok(false),
+            _ => Err(format!("plugin ABI is_loaded call failed with status {status}")),
+        }
+    }
+
+    pub(crate) fn handle_endpoint(
+        &self,
+        request: crate::Plugin::ApiContract::PluginEndpointRequest
+    ) -> Result<
+        crate::Plugin::ApiContract::PluginEndpointResponse,
+        crate::Plugin::ApiContract::PluginEndpointError
+    > {
+        let (_, vtable) = self
+            .abi_parts()
+            .map_err(|error|
+                crate::Plugin::ApiContract::PluginEndpointError::internal(
+                    "plugin_abi_error",
+                    "The plugin ABI call failed",
+                    &error
+                )
+            )?;
+        self
+            .call_json::<
+                _,
+                Result<
+                    crate::Plugin::ApiContract::PluginEndpointResponse,
+                    crate::Plugin::ApiContract::PluginEndpointError
+                >
+            >(&request, vtable.handle_endpoint)
+            .map_err(|error|
+                crate::Plugin::ApiContract::PluginEndpointError::internal(
+                    "plugin_abi_error",
+                    "The plugin ABI response could not be decoded",
+                    &error
+                )
+            )?
+    }
+
+    pub(crate) fn on_session_closed(
+        &self,
+        context: &crate::Plugin::ApiContract::PluginSessionContext
+    ) -> Result<(), crate::Plugin::ApiContract::PluginLifecycleError> {
+        let (_, vtable) = self
+            .abi_parts()
+            .map_err(|error|
+                crate::Plugin::ApiContract::PluginLifecycleError::new("plugin_abi_error", error)
+            )?;
+        self
+            .call_json::<_, Result<(), crate::Plugin::ApiContract::PluginLifecycleError>>(
+                context,
+                vtable.on_session_closed
+            )
+            .map_err(|error|
+                crate::Plugin::ApiContract::PluginLifecycleError::new("plugin_abi_error", error)
+            )?
+    }
+
+    pub(crate) fn execute_database(
+        &self,
+        request: DatabaseContracts::DatabaseRequest
+    ) -> Result<DatabaseContracts::DatabaseResponse, DatabaseContracts::DatabaseError> {
+        let (_, vtable) = self
+            .abi_parts()
+            .map_err(|error|
+                DatabaseContracts::DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Connection,
+                    error
+                )
+            )?;
+
+        self
+            .call_json::<
+                _,
+                Result<DatabaseContracts::DatabaseResponse, DatabaseContracts::DatabaseError>
+            >(&request, vtable.execute_database)
+            .map_err(|error|
+                DatabaseContracts::DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Decode,
+                    error
+                )
+            )?
     }
 
     fn unload(&mut self) -> bool {
-        let Some(plugin) = self.plugin.as_mut() else {
+        let Some(instance) = self.instance else {
             return true;
         };
 
-        if !plugin.on_unload() {
+        let (status, destroy) = {
+            let (context, vtable) = match self.abi_parts() {
+                Ok(parts) => parts,
+                Err(_) => {
+                    return false;
+                }
+            };
+            (unsafe { (vtable.on_unload)(context) }, vtable.destroy)
+        };
+        if status != PLUGIN_STATUS_OK {
             return false;
         }
 
-        drop(self.plugin.take());
+        self.instance = None;
+        let destroy_status = unsafe { destroy(instance) };
+        if destroy_status != PLUGIN_STATUS_OK {
+            Common::Logging::Logger::Log::Dump(
+                "{}",
+                Common::Logging::LogConstants::LOGGERDEF,
+                LevelFilter::Warn,
+                &["Plugin instance destruction reported an ABI error."]
+            );
+        }
         true
     }
 }
 
 impl Drop for PluginRuntime {
     fn drop(&mut self) {
-        if let Some(mut plugin) = self.plugin.take() {
-            let _ = plugin.on_unload();
-            drop(plugin);
-        }
+        let Some(instance) = self.instance else {
+            return;
+        };
+
+        let (context, on_unload, destroy) = {
+            let (context, vtable) = match self.abi_parts() {
+                Ok(parts) => parts,
+                Err(_) => {
+                    return;
+                }
+            };
+            (context, vtable.on_unload, vtable.destroy)
+        };
+
+        let _ = unsafe { on_unload(context) };
+        self.instance = None;
+        let _ = unsafe { destroy(instance) };
+    }
+}
+
+/// Public trait adapter preserving the existing `IPlugin`-based Factory API while the actual
+/// dynamic-library boundary is represented only by `PluginRuntime` and the stable ABI.
+#[derive(Clone)]
+pub struct PluginProxy {
+    runtime: Arc<Mutex<PluginRuntime>>,
+}
+
+impl PluginProxy {
+    pub(crate) fn new(runtime: Arc<Mutex<PluginRuntime>>) -> Self {
+        Self { runtime }
+    }
+}
+
+impl IPlugin for PluginProxy {
+    fn execute_database(
+        &mut self,
+        request: DatabaseContracts::DatabaseRequest
+    ) -> Result<DatabaseContracts::DatabaseResponse, DatabaseContracts::DatabaseError> {
+        PluginRuntime::execute(&self.runtime, |runtime|
+            runtime.execute_database(request)
+        ).unwrap_or_else(||
+            Err(DatabaseContracts::DatabaseError::unsupported("plugin runtime is unavailable"))
+        )
+    }
+
+    fn isLoaded(&self) -> bool {
+        PluginRuntime::execute(&self.runtime, |runtime| runtime.is_loaded())
+            .and_then(Result::ok)
+            .unwrap_or(false)
+    }
+
+    fn manifest(&self) -> PluginManifest {
+        PluginRuntime::execute(&self.runtime, |runtime| runtime.manifest())
+            .and_then(Result::ok)
+            .unwrap_or_else(|| PluginManifest::without_api("UnavailablePlugin"))
+    }
+
+    fn handle_endpoint(
+        &mut self,
+        request: crate::Plugin::ApiContract::PluginEndpointRequest
+    ) -> Result<
+        crate::Plugin::ApiContract::PluginEndpointResponse,
+        crate::Plugin::ApiContract::PluginEndpointError
+    > {
+        PluginRuntime::execute(&self.runtime, |runtime|
+            runtime.handle_endpoint(request)
+        ).unwrap_or_else(||
+            Err(
+                crate::Plugin::ApiContract::PluginEndpointError::internal(
+                    "plugin_unavailable",
+                    "The plugin is no longer available",
+                    "plugin runtime is unavailable"
+                )
+            )
+        )
+    }
+
+    fn name(&self) -> String {
+        PluginRuntime::execute(&self.runtime, |runtime| runtime.name())
+            .and_then(Result::ok)
+            .unwrap_or_else(|| "UnavailablePlugin".to_owned())
+    }
+
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
+    fn on_load(&mut self) -> bool {
+        self.isLoaded()
+    }
+
+    fn on_load_with_host(
+        &mut self,
+        _host_services: &crate::Plugin::ApiContract::PluginHostServices
+    ) -> bool {
+        self.isLoaded()
+    }
+
+    fn on_unload(&mut self) -> bool {
+        PluginRuntime::execute(&self.runtime, |runtime| runtime.unload()).unwrap_or(false)
+    }
+
+    fn on_session_closed(
+        &mut self,
+        context: &crate::Plugin::ApiContract::PluginSessionContext
+    ) -> Result<(), crate::Plugin::ApiContract::PluginLifecycleError> {
+        PluginRuntime::execute(&self.runtime, |runtime|
+            runtime.on_session_closed(context)
+        ).unwrap_or_else(||
+            Err(
+                crate::Plugin::ApiContract::PluginLifecycleError::new(
+                    "plugin_unavailable",
+                    "plugin runtime is unavailable"
+                )
+            )
+        )
     }
 }
 
@@ -167,12 +509,7 @@ impl PluginManager {
         let item = PluginItem {
             path: canonical_path.to_path_buf(),
             manifest: loaded.manifest.clone(),
-            runtime: Arc::new(
-                Mutex::new(PluginRuntime {
-                    plugin: Some(loaded.plugin),
-                    library: loaded.library,
-                })
-            ),
+            runtime: Arc::new(Mutex::new(loaded.runtime)),
         };
 
         self.plugins.insert(id, item);
@@ -219,9 +556,6 @@ impl PluginManager {
     }
 
     pub(crate) fn load_plugin(path: &Path) -> Result<LoadedPlugin, PluginManagerError> {
-        #[allow(improper_ctypes_definitions)]
-        type PluginCreate = unsafe extern "C" fn(PluginHostServices) -> Box<dyn IPlugin>;
-
         let library = (unsafe { Library::new(path) }).map_err(|source| {
             PluginManagerError::LibraryLoad {
                 path: path.to_path_buf(),
@@ -229,57 +563,56 @@ impl PluginManager {
             }
         })?;
 
-        let (mut plugin, host_services, _plugin_directory_bytes) = {
-            let constructor: Symbol<PluginCreate> = (
-                unsafe {
-                    library.get(b"InstantiateV6")
-                }
-            ).map_err(|source| PluginManagerError::ConstructorLoad {
+        let constructor: Symbol<PluginCreateFnV1> = (
+            unsafe {
+                library.get(PLUGIN_CONSTRUCTOR_SYMBOL_V1)
+            }
+        ).map_err(|source| PluginManagerError::ConstructorLoad {
+            path: path.to_path_buf(),
+            symbol: "InstantiateV1",
+            source,
+        })?;
+
+        let plugin_directory = path.parent().unwrap_or_else(|| Path::new("."));
+        let plugin_directory_bytes = plugin_directory.to_string_lossy().into_owned().into_bytes();
+        let plugin_directory_slice = AbiSlice::from_bytes(&plugin_directory_bytes);
+        let database = database_executor();
+        let host_services = PluginHostServicesV1::new(
+            host_log,
+            database.map(|capability| capability.execute),
+            database.map(|capability| capability.free),
+            plugin_directory_slice
+        );
+
+        // The constructor performs plugin-local initialization before it returns. The borrowed
+        // plugin directory therefore remains valid for every initialization callback without
+        // requiring the plugin to retain host-owned memory.
+        let instance = unsafe { constructor(&host_services) };
+        let runtime = PluginRuntime::new(instance, library).map_err(|message| {
+            PluginManagerError::PluginAbiIncompatible {
                 path: path.to_path_buf(),
-                symbol: "InstantiateV6",
-                source,
-            })?;
-            let plugin_directory = path.parent().unwrap_or_else(|| Path::new("."));
-            let (plugin_directory_descriptor, plugin_directory_bytes) =
-                crate::Plugin::ApiContract::PluginDirectory::from_path(plugin_directory);
-            let host_services = PluginHostServices::new(
-                host_log,
-                database_executor(),
-                plugin_directory_descriptor,
-            );
+                message,
+            }
+        })?;
 
-            // `plugin_directory_bytes` remains alive through `InstantiateV6` and plugin
-            // initialization. Plugins must copy the directory if they retain it.
-            let plugin = unsafe { constructor(host_services) };
-            (plugin, host_services, plugin_directory_bytes)
-        };
+        let plugin_name = runtime.name().map_err(|message| PluginManagerError::PluginAbiCall {
+            path: path.to_path_buf(),
+            message,
+        })?;
+        let manifest = runtime.manifest().map_err(|message| PluginManagerError::PluginAbiCall {
+            path: path.to_path_buf(),
+            message,
+        })?;
 
-        // IMPORTANT: plugin initialization happens before registration, and therefore without the
-        // global manager lock. A plugin can safely call back into Factory during on_load().
-        if !plugin.on_load_with_host(&host_services) {
-            let _ = plugin.on_unload();
-            return Err(PluginManagerError::PluginInitializationFailed {
-                path: path.to_path_buf(),
-            });
-        }
-
-        let plugin_name = plugin.name();
-        let manifest = plugin.manifest();
         if !plugin_name.eq_ignore_ascii_case(&manifest.name) {
-            let manifest_name = manifest.name.clone();
-            let _ = plugin.on_unload();
             return Err(PluginManagerError::PluginNameMismatch {
                 path: path.to_path_buf(),
                 runtime_name: plugin_name,
-                manifest_name,
+                manifest_name: manifest.name.clone(),
             });
         }
 
-        Ok(LoadedPlugin {
-            plugin,
-            library,
-            manifest,
-        })
+        Ok(LoadedPlugin { runtime, manifest })
     }
 
     fn next_plugin_id(&self) -> i64 {
@@ -314,22 +647,18 @@ impl PluginManager {
     }
 }
 
-unsafe extern "C" fn host_log(level: PluginLogLevel, message_ptr: *const u8, message_len: usize) {
-    let message = if message_len == 0 {
-        "".to_owned()
-    } else if message_ptr.is_null() {
-        "<plugin logger supplied a null message pointer>".to_owned()
-    } else {
-        let bytes = unsafe { std::slice::from_raw_parts(message_ptr, message_len) };
-        String::from_utf8_lossy(bytes).into_owned()
-    };
+unsafe extern "C" fn host_log(level: u8, message: PluginAbi::AbiSlice) {
+    let message = (unsafe { message.to_vec() })
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|| "<plugin logger supplied an invalid message buffer>".to_owned());
 
     let level_filter = match level {
-        PluginLogLevel::Error => LevelFilter::Error,
-        PluginLogLevel::Warn => LevelFilter::Warn,
-        PluginLogLevel::Info => LevelFilter::Info,
-        PluginLogLevel::Debug => LevelFilter::Debug,
-        PluginLogLevel::Trace => LevelFilter::Trace,
+        1 => LevelFilter::Error,
+        2 => LevelFilter::Warn,
+        3 => LevelFilter::Info,
+        4 => LevelFilter::Debug,
+        5 => LevelFilter::Trace,
+        _ => { LevelFilter::Error }
     };
 
     Common::Logging::Logger::Log::Dump(
@@ -341,8 +670,7 @@ unsafe extern "C" fn host_log(level: PluginLogLevel, message_ptr: *const u8, mes
 }
 
 pub(crate) struct LoadedPlugin {
-    plugin: Box<dyn IPlugin>,
-    library: Library,
+    runtime: PluginRuntime,
     manifest: PluginManifest,
 }
 

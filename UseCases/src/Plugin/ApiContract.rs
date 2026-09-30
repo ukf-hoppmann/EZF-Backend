@@ -33,13 +33,21 @@
 /// let catalog = PluginCatalog::from_manifests([plugin])?;
 /// ```
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
+use PluginAbi::{
+    AbiBuffer,
+    AbiSlice,
+    PluginDatabaseExecuteFnV1,
+    PluginFreeBufferFnV1,
+    PluginHostServicesV1,
+    PLUGIN_ABI_VERSION_V1,
+};
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use std::{
     cell::RefCell,
     collections::{ BTreeMap, BTreeSet },
     fmt,
-    path::{ Path, PathBuf },
+    path::PathBuf,
     sync::{ atomic::{ AtomicBool, Ordering }, OnceLock },
 };
 
@@ -48,18 +56,11 @@ pub const JSON_BODY_LIMIT: u64 = 2 * 1024 * 1024;
 pub const MAX_PLUGIN_REQUEST_BODY_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_PLUGIN_OPENAPI_EXAMPLE_BYTES: usize = 128 * 1024;
 
-/// Version of the host-services structure passed across the plugin boundary.
-///
-/// This version is intentionally independent from [`PLUGIN_CONTRACT_VERSION`].
-/// It allows the host-services payload to evolve without conflating it with
-/// manifest/endpoint contract changes.
-pub const PLUGIN_HOST_SERVICES_VERSION: u32 = 3;
+/// Internal alias for the stable ABI callback types. These are no longer used to expose Rust
+/// contract objects across the dynamic-library boundary; payloads are serialized bytes.
+pub type PluginDatabaseExecuteFn = PluginDatabaseExecuteFnV1;
+pub type PluginFreeBufferFn = PluginFreeBufferFnV1;
 
-/// Log levels exposed by the host to dynamically loaded plugins.
-///
-/// The enum has a fixed one-byte representation because it crosses the
-/// dynamic-library boundary through an `extern "C"` callback.
-#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PluginLogLevel {
     Error = 1,
@@ -69,257 +70,70 @@ pub enum PluginLogLevel {
     Trace = 5,
 }
 
-pub type PluginLogFn = unsafe extern "C" fn(
-    level: PluginLogLevel,
-    message_ptr: *const u8,
-    message_len: usize
-);
+pub type PluginLogFn = PluginAbi::PluginLogFnV1;
 
-/// Opaque host callback used by dynamically loaded domain plugins for database execution.
-///
-/// The request is borrowed through a raw pointer and the host returns an owned heap response.
-/// This keeps the ABI boundary pointer-based instead of moving `Vec`/`String`-backed contract
-/// values directly through the foreign-function call. The response must be reclaimed by the
-/// plugin with [`PluginDatabaseResponse::into_result`].
-#[allow(improper_ctypes_definitions)]
-pub type PluginDatabaseExecuteFn = unsafe extern "C" fn(
-    request: *const DatabaseRequest
-) -> *mut PluginDatabaseResponse;
-
-/// Heap-owned result returned by the host database callback.
-///
-/// The struct is intentionally opaque across the ABI. Both sides are rebuilt together when the
-/// plugin contract changes, as documented for `InstantiateV6`.
-pub struct PluginDatabaseResponse {
-    result: Result<DatabaseResponse, DatabaseError>,
-}
-
-impl PluginDatabaseResponse {
-    pub fn new(result: Result<DatabaseResponse, DatabaseError>) -> Self {
-        Self { result }
-    }
-
-    /// Reclaims a response allocated by the host callback.
-    ///
-    /// # Safety
-    /// `response` must be either null or a pointer previously returned by the registered host
-    /// database callback and not already reclaimed.
-    pub unsafe fn into_result(response: *mut Self) -> Result<DatabaseResponse, DatabaseError> {
-        if response.is_null() {
-            return Err(
-                DatabaseError::new(
-                    DatabaseContracts::DatabaseErrorKind::Connection,
-                    "host database callback returned a null response"
-                )
-            );
-        }
-
-        (unsafe { Box::from_raw(response) }).result
-    }
-}
-
-/// Host-owned logging service exposed to a plugin.
-///
-/// The plugin never receives the host's `log` or `log4rs` objects. It only
-/// receives a narrow C-compatible callback which forwards log records back to
-/// the host process.
-#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PluginLogger {
     pub emit: PluginLogFn,
 }
 
-/// Services supplied by the host when a plugin library is instantiated.
-/// A borrowed UTF-8 path supplied by the host for the lifetime of plugin instantiation.
-///
-/// The plugin must copy the path if it needs it after `InstantiateV6`/`on_load` returns.
-/// The host keeps the backing bytes alive until plugin initialization has completed.
-/// ABI representation of the directory belonging to one plugin instance.
-///
-/// The raw pointer never escapes this type. Callers construct it through
-/// [`PluginDirectory::from_path`] and consume it through [`PluginDirectory::to_path_buf`].
-/// The host owns the backing bytes for the duration of plugin construction/initialization;
-/// plugins must copy the value if they need it afterwards.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct PluginDirectory {
-    ptr: *const u8,
-    len: usize,
-}
-
-impl PluginDirectory {
-    pub const EMPTY: Self = Self { ptr: std::ptr::null(), len: 0 };
-
-    /// Creates the ABI-safe borrowed representation used in `PluginHostServices`.
-    ///
-    /// The returned value borrows `path`; the caller must keep the path backing storage alive
-    /// until plugin initialization has completed.
-    pub fn from_path(path: &Path) -> (Self, Vec<u8>) {
-        let bytes = path.to_string_lossy().into_owned().into_bytes();
-        let directory = Self {
-            ptr: bytes.as_ptr(),
-            len: bytes.len(),
-        };
-        (directory, bytes)
-    }
-
-    /// Copies the host-owned directory into an owned `PathBuf`.
-    ///
-    /// Invalid UTF-8 is rejected instead of silently converting the path.
-    ///
-    /// # Safety
-    /// The pointer/length pair must remain valid for the duration of this call.
-    pub fn to_path_buf(&self) -> Option<PathBuf> {
-        if self.ptr.is_null() {
-            return None;
-        }
-
-        let bytes = unsafe { std::slice::from_raw_parts(self.ptr, self.len) };
-        let value = std::str::from_utf8(bytes).ok()?;
-        Some(PathBuf::from(value))
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct PluginHostServices {
-    pub version: u32,
-    pub logger: PluginLogger,
-    pub database: Option<PluginDatabaseExecuteFn>,
-    pub plugin_directory: PluginDirectory,
-}
-
-impl PluginHostServices {
-    pub const fn new(
-        logger: PluginLogFn,
-        database: Option<PluginDatabaseExecuteFn>,
-        plugin_directory: PluginDirectory
-    ) -> Self {
-        Self {
-            version: PLUGIN_HOST_SERVICES_VERSION,
-            logger: PluginLogger { emit: logger },
-            database,
-            plugin_directory,
-        }
-    }
-
-    pub const fn is_compatible(&self) -> bool {
-        self.version == PLUGIN_HOST_SERVICES_VERSION
-    }
-
-    pub fn plugin_directory(&self) -> Option<std::path::PathBuf> {
-        self.plugin_directory.to_path_buf()
-    }
-}
-
 impl PluginLogger {
     pub fn log(&self, level: PluginLogLevel, message: &str) {
         unsafe {
-            (self.emit)(level, message.as_ptr(), message.len());
+            (self.emit)(level as u8, AbiSlice::from_bytes(message.as_bytes()));
         }
     }
 }
 
-static HOST_DATABASE_EXECUTOR: OnceLock<PluginDatabaseExecuteFn> = OnceLock::new();
-
-thread_local! {
-    /// Database capability active for the currently executing plugin request.
-    ///
-    /// This is intentionally thread-local rather than process-global: dynamically loaded
-    /// plugins have their own copy of this crate's statics, so a process-wide `OnceLock` cannot
-    /// be used to discover a capability from inside a plugin. The host injects the callback into
-    /// the concrete plugin instance and `with_database_executor` scopes it to the current call.
-    static ACTIVE_DATABASE_EXECUTOR: RefCell<Option<PluginDatabaseExecuteFn>> = const {
-        RefCell::new(None)
-    };
+#[derive(Clone, Copy)]
+pub struct PluginDatabaseCapability {
+    pub execute: PluginDatabaseExecuteFn,
+    pub free: PluginFreeBufferFn,
 }
 
-/// Runs `operation` with the database capability supplied to the current plugin instance.
-///
-/// The previous capability is restored even when `operation` returns normally. This makes nested
-/// plugin calls safe and avoids leaking one plugin's capability into a later request on the same
-/// worker thread.
-struct DatabaseExecutorScope {
-    previous: Option<PluginDatabaseExecuteFn>,
+/// Host services used internally by the Rust `IPlugin` implementation. The dynamic-library ABI
+/// uses `PluginAbi::PluginHostServicesV1` instead; this type is reconstructed inside the plugin
+/// and therefore never crosses the ABI boundary.
+#[derive(Clone)]
+pub struct PluginHostServices {
+    pub version: u32,
+    pub logger: PluginLogger,
+    pub database: Option<PluginDatabaseCapability>,
+    plugin_directory: Option<PathBuf>,
 }
 
-impl Drop for DatabaseExecutorScope {
-    fn drop(&mut self) {
-        ACTIVE_DATABASE_EXECUTOR.with(|slot| {
-            let _ = slot.replace(self.previous.take());
-        });
-    }
-}
-
-pub fn with_database_executor<T>(
-    executor: Option<PluginDatabaseExecuteFn>,
-    operation: impl FnOnce() -> T
-) -> T {
-    let previous = ACTIVE_DATABASE_EXECUTOR.with(|slot| slot.replace(executor));
-    let _scope = DatabaseExecutorScope { previous };
-    operation()
-}
-
-/// Registers the host-owned database bridge used for all subsequently loaded plugins.
-///
-/// Registration belongs to the composition root (`Infrastructure`) and must happen before any
-/// dynamic plugin is instantiated. Re-registering the same process-wide bridge is treated as a
-/// success so application startup remains idempotent.
-pub fn register_database_executor(executor: PluginDatabaseExecuteFn) -> Result<(), String> {
-    if HOST_DATABASE_EXECUTOR.get().is_some() {
-        return Ok(());
-    }
-
-    HOST_DATABASE_EXECUTOR.set(executor).map_err(|_|
-        "plugin database executor was already initialized".to_owned()
-    )
-}
-
-/// Returns the database bridge that will be injected into newly instantiated plugins.
-pub fn database_executor() -> Option<PluginDatabaseExecuteFn> {
-    ACTIVE_DATABASE_EXECUTOR.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .copied()
-            .or_else(|| HOST_DATABASE_EXECUTOR.get().copied())
-    })
-}
-
-/// Executes a neutral database request through the host capability supplied to this plugin.
-pub fn execute_database(request: DatabaseRequest) -> Result<DatabaseResponse, DatabaseError> {
-    let Some(executor) = database_executor() else {
-        return Err(DatabaseError::unsupported("plugin host does not expose database execution"));
-    };
-
-    let response = unsafe { executor(&request as *const DatabaseRequest) };
-    unsafe { PluginDatabaseResponse::into_result(response) }
-}
-
-pub fn execute_database_query(
-    request: DatabaseRequest,
-    operation: &str
-) -> Result<DatabaseContracts::ResultSet, String> {
-    match execute_database(request).map_err(|error| error.to_string())? {
-        DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("database host returned an execution result for {operation}"))
+impl PluginHostServices {
+    pub fn from_abi(host: PluginHostServicesV1) -> Option<Self> {
+        if host.abi_version != PLUGIN_ABI_VERSION_V1 || !host.is_compatible() {
+            return None;
         }
+
+        let plugin_directory = if host.plugin_directory.len == 0 {
+            None
+        } else {
+            let bytes = (unsafe { host.plugin_directory.to_vec() })?;
+            let value = String::from_utf8(bytes).ok()?;
+            Some(PathBuf::from(value))
+        };
+
+        let database = match (host.database, host.database_free) {
+            (Some(execute), Some(free)) => Some(PluginDatabaseCapability { execute, free }),
+            (None, None) => None,
+            _ => {
+                return None;
+            }
+        };
+
+        Some(Self {
+            version: host.abi_version,
+            logger: PluginLogger { emit: host.logger.emit },
+            database,
+            plugin_directory,
+        })
     }
-}
 
-pub fn execute_database_statement(request: DatabaseRequest, operation: &str) -> Result<(), String> {
-    execute_database_statement_result(request, operation).map(|_| ())
-}
-
-pub fn execute_database_statement_result(
-    request: DatabaseRequest,
-    operation: &str
-) -> Result<DatabaseContracts::ExecutionResult, String> {
-    match execute_database(request).map_err(|error| error.to_string())? {
-        DatabaseResponse::Execute(result) => Ok(result),
-        DatabaseResponse::Query(_) => {
-            Err(format!("database host returned a query result for {operation}"))
-        }
+    pub fn plugin_directory(&self) -> Option<PathBuf> {
+        self.plugin_directory.clone()
     }
 }
 
@@ -355,14 +169,8 @@ impl log::Log for HostForwardingLogger {
 static HOST_FORWARDING_LOGGER: OnceLock<HostForwardingLogger> = OnceLock::new();
 static HOST_FORWARDING_LOGGER_INSTALLED: AtomicBool = AtomicBool::new(false);
 
-/// Installs the plugin-local logging bridge before `on_load()` is invoked.
-///
-/// `Common::Logging` and direct `log::*` calls inside a plugin therefore use
-/// the plugin-local `log` facade, whose logger forwards to the host callback.
-/// The host remains the only place that owns `log4rs`, console output, and the
-/// logfile configuration.
 pub fn initialize_plugin_logging(host: PluginHostServices) -> bool {
-    if !host.is_compatible() {
+    if host.version != PLUGIN_ABI_VERSION_V1 {
         return false;
     }
 
@@ -380,9 +188,139 @@ pub fn initialize_plugin_logging(host: PluginHostServices) -> bool {
         return true;
     }
 
-    // `log` only permits one global logger per dynamic library. If another
-    // concurrent InstantiateV6 call installed our bridge first, report success.
     HOST_FORWARDING_LOGGER_INSTALLED.load(Ordering::Acquire)
+}
+
+thread_local! {
+    static ACTIVE_DATABASE_EXECUTOR: RefCell<Option<PluginDatabaseCapability>> = const {
+        RefCell::new(None)
+    };
+}
+
+struct DatabaseExecutorScope {
+    previous: Option<PluginDatabaseCapability>,
+}
+
+impl Drop for DatabaseExecutorScope {
+    fn drop(&mut self) {
+        ACTIVE_DATABASE_EXECUTOR.with(|slot| {
+            let _ = slot.replace(self.previous.take());
+        });
+    }
+}
+
+pub fn with_database_executor<T>(
+    executor: Option<PluginDatabaseCapability>,
+    operation: impl FnOnce() -> T
+) -> T {
+    let previous = ACTIVE_DATABASE_EXECUTOR.with(|slot| slot.replace(executor));
+    let _scope = DatabaseExecutorScope { previous };
+    operation()
+}
+
+static HOST_DATABASE_EXECUTOR: OnceLock<PluginDatabaseCapability> = OnceLock::new();
+
+pub fn register_database_executor(
+    executor: PluginDatabaseExecuteFn,
+    free: PluginFreeBufferFn
+) -> Result<(), String> {
+    if HOST_DATABASE_EXECUTOR.get().is_some() {
+        return Ok(());
+    }
+
+    HOST_DATABASE_EXECUTOR.set(PluginDatabaseCapability { execute: executor, free }).map_err(|_|
+        "plugin database executor was already initialized".to_owned()
+    )
+}
+
+pub fn database_executor() -> Option<PluginDatabaseCapability> {
+    ACTIVE_DATABASE_EXECUTOR.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .copied()
+            .or_else(|| HOST_DATABASE_EXECUTOR.get().copied())
+    })
+}
+
+pub fn execute_database(request: DatabaseRequest) -> Result<DatabaseResponse, DatabaseError> {
+    let Some(capability) = database_executor() else {
+        return Err(DatabaseError::unsupported("plugin host does not expose database execution"));
+    };
+
+    let request_bytes = serde_json
+        ::to_vec(&request)
+        .map_err(|error|
+            DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::InvalidRequest,
+                error.to_string()
+            )
+        )?;
+    let mut response = AbiBuffer::EMPTY;
+    let status = unsafe {
+        (capability.execute)(AbiSlice::from_bytes(&request_bytes), &mut response)
+    };
+
+    if status != PluginAbi::PLUGIN_STATUS_OK {
+        if !response.ptr.is_null() {
+            unsafe {
+                (capability.free)(response);
+            }
+        }
+        return Err(
+            DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Query,
+                format!("host database capability failed with ABI status {status}")
+            )
+        );
+    }
+
+    let bytes = unsafe { response.to_vec() };
+    unsafe {
+        (capability.free)(response);
+    }
+    let bytes = bytes.ok_or_else(||
+        DatabaseError::new(
+            DatabaseContracts::DatabaseErrorKind::Decode,
+            "host database capability returned an invalid response buffer"
+        )
+    )?;
+
+    serde_json
+        ::from_slice::<Result<DatabaseResponse, DatabaseError>>(&bytes)
+        .map_err(|error|
+            DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Decode,
+                format!("failed to decode host database capability response: {error}")
+            )
+        )?
+}
+
+pub fn execute_database_query(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<DatabaseContracts::ResultSet, String> {
+    match execute_database(request).map_err(|error| error.to_string())? {
+        DatabaseResponse::Query(result_set) => Ok(result_set),
+        DatabaseResponse::Execute(_) => {
+            Err(format!("database host returned an execution result for {operation}"))
+        }
+    }
+}
+
+pub fn execute_database_statement(request: DatabaseRequest, operation: &str) -> Result<(), String> {
+    execute_database_statement_result(request, operation).map(|_| ())
+}
+
+pub fn execute_database_statement_result(
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<DatabaseContracts::ExecutionResult, String> {
+    match execute_database(request).map_err(|error| error.to_string())? {
+        DatabaseResponse::Execute(result) => Ok(result),
+        DatabaseResponse::Query(_) => {
+            Err(format!("database host returned a query result for {operation}"))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1537,21 +1475,24 @@ mod tests {
 }
 
 #[cfg(test)]
-mod plugin_directory_tests {
-    use super::PluginDirectory;
-    use std::path::Path;
+mod plugin_host_abi_tests {
+    use super::*;
+
+    unsafe extern "C" fn dummy_log(_level: u8, _message: PluginAbi::AbiSlice) {}
 
     #[test]
-    fn plugin_directory_round_trips_through_abi_representation() {
-        let path = Path::new("/plugins/MolgenDB");
-        let (directory, backing) = PluginDirectory::from_path(path);
+    fn abi_host_services_are_reconstructed_without_rust_owned_ffi_types() {
+        let directory = b"/plugins/MolgenDB".to_vec();
+        let host = PluginHostServicesV1::new(
+            dummy_log,
+            None,
+            None,
+            PluginAbi::AbiSlice::from_bytes(&directory)
+        );
 
-        assert_eq!(directory.to_path_buf(), Some(path.to_path_buf()));
-        assert!(!backing.is_empty());
-    }
-
-    #[test]
-    fn empty_plugin_directory_is_not_a_path() {
-        assert_eq!(PluginDirectory::EMPTY.to_path_buf(), None);
+        let services = PluginHostServices::from_abi(host).expect("host services must decode");
+        assert_eq!(services.version, PLUGIN_ABI_VERSION_V1);
+        assert_eq!(services.plugin_directory(), Some(PathBuf::from("/plugins/MolgenDB")));
+        assert!(services.database.is_none());
     }
 }

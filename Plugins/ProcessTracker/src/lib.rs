@@ -19,7 +19,7 @@ use UseCases::{
         PluginEndpointResponse,
         PluginHostServices,
         PluginManifest,
-        PluginDatabaseExecuteFn,
+        PluginDatabaseCapability,
     },
     declare_plugin,
 };
@@ -29,7 +29,7 @@ use UseCases::{
 #[derive(Default, Clone)]
 pub(crate) struct ProcessTracker {
     loaded: bool,
-    database_executor: Option<PluginDatabaseExecuteFn>,
+    database_executor: Option<PluginDatabaseCapability>,
 }
 
 unsafe impl Send for ProcessTracker {}

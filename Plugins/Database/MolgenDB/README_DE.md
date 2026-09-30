@@ -169,7 +169,7 @@ Ein Produktionsbuild benötigt die plattformspezifischen SQL-Server-/ODBC-Biblio
 - `on_load()` markiert das Plugin bereits nach erfolgreichem Parsen der Konfiguration als geladen, noch vor einem erfolgreichen Verbindungsversuch.
 - Caches sind weder verteilt noch persistent.
 - `Send` und `Sync` werden manuell mit `unsafe` implementiert.
-- Die Grenzen der gemeinsamen Rust-Trait-Object-ABI und der Plugin-Library-Lebensdauer aus der Haupt-README gelten weiterhin.
+- Die dynamische Grenze verwendet ABI-v1 `InstantiateV1` mit opaker Instanz, C-kompatibler Function-Table, serialisierten Byte-Puffern, expliziter Freigabe der vom Erzeuger allokierten Puffer und Panic-Abschirmung. Das interne Rust-`IPlugin`-Trait überschreitet die Dynamic-Library-Grenze nicht. Der Host hält die Plugin-Library über die gesamte Runtime-Lebensdauer.
 
 ## Weiterführende Dokumentation
 

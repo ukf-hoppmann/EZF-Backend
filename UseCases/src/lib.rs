@@ -36,3 +36,6 @@ pub fn GetPluginDatabaseConfigPath(name: &str) -> PathBuf {
     path.push(name);
     path
 }
+
+/// Re-export of the stable plugin ABI crate for the exported plugin constructor macro.
+pub use PluginAbi;

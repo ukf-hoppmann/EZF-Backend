@@ -161,8 +161,8 @@ Datenbank-Integrationstests benötigen eine disposable Microsoft-SQL-Server-Inst
 - `UserApi::ApiCalls` ruft `ProcessTracker` derzeit über `apply_plugin()` auf. Diese Funktion hält den globalen Plugin-Manager-Mutex, während `ProcessTracker::domainSetup()` und `ProcessTracker::apply()` `MolgenDB` erneut über denselben Manager auflösen. Das ist ein reentrenter Lock-Pfad und kann zu einem Deadlock führen. Vor produktiver Nutzung sollte ein request-lokaler Klon oder ein anderes Design für verschachtelte Plugin-Auflösung verwendet werden.
 - Das Plugin hält request-spezifischen Datenbank- und Operationszustand. Request-lokales Klonen ist sicherer als eine gemeinsam mutierte Instanz.
 - `Send` und `Sync` werden manuell mit `unsafe` zugesichert.
-- Dynamische Rust-Trait-Objekte erfordern, dass Host und Plugins mit kompatibler Toolchain und identischem Dependency-Graph gebaut werden.
-- Der aktuelle Loader hält den `libloading::Library`-Handle nicht für die Lebensdauer des Plugin-Objekts.
+- Die dynamische Grenze verwendet ABI-v1 `InstantiateV1` mit opaker Instanz, C-kompatibler Function-Table, serialisierten Byte-Puffern, expliziter Buffer-Ownership und Panic-Abschirmung. Das interne Rust-`IPlugin`-Trait überschreitet die Dynamic-Library-Grenze nicht.
+- `PluginRuntime` hält den `libloading::Library`-Handle über die gesamte Lebensdauer der Plugininstanz. ABI-inkompatible Änderungen an Layout oder Aufrufkonvention erfordern eine neue ABI-Version und ein neues Konstruktorsymbol.
 
 ## Quellstruktur
 

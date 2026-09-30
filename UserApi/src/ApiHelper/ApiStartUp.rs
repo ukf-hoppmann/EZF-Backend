@@ -163,7 +163,8 @@ pub fn prepareRocketConfig() -> Config {
 
 pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, PluginManagerError> {
     UseCases::Plugin::ApiContract::register_database_executor(
-        Infrastructure::Datasource::DatabaseExecutor::execute_database_callback
+        Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
+        Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer,
     ).map_err(|error| PluginManagerError::RoutePreparation(error))?;
 
     let config = prepareRocketConfig();
