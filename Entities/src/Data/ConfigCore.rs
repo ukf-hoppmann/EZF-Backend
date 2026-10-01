@@ -15,8 +15,7 @@
 /// - `to_json`: Serializes the full `MainConfig` instance into a JSON string.
 use crate::Data::ConfigMapper::MappingKey;
 use crate::Interfaces::{ IData::IData, KindOfDataType };
-use Common::Helper::vectorize;
-use Common::Interfaces::IDynamic::IDynamic;
+use crate::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
 use serde_json::{ error, Error };
 use std::{ any::Any, collections::HashMap };
@@ -25,7 +24,7 @@ use uuid::Uuid;
 #[repr(C)]
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
-    #[serde(with = "vectorize")]
+    #[serde(with = "crate::serde_helpers::vectorize")]
     pub authorization_lists: HashMap<MappingKey, String>,
     pub allowedOrigins: Vec<String>,
     pub servicelocation: String,

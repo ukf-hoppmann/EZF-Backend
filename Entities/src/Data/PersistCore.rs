@@ -11,7 +11,7 @@
 /// serialization through `typetag::serde`.
 use crate::Data::Error::ErrorData;
 use crate::Interfaces::{ IData::IData, KindOfDataType };
-use Common::Interfaces::IDynamic::IDynamic;
+use crate::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;

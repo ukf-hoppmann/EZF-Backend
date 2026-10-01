@@ -29,7 +29,7 @@
 /// };
 /// ```
 use crate::Interfaces::{ IData::IData, KindOfDataType };
-use Common::Interfaces::IDynamic::IDynamic;
+use crate::Interfaces::IDynamic::IDynamic;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 use serde_json::{ error, Value };

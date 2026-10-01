@@ -1,5 +1,5 @@
 use raii::Raii;
-use {ffi, Handle, Return};
+use ::{ ffi, Handle, Return };
 use super::types::OdbcType;
 
 /// Indicates that a type can be retrieved using `Cursor::get_data`
@@ -7,18 +7,15 @@ pub unsafe trait Output<'a>: Sized {
     fn get_data(
         stmt: &mut Raii<ffi::Stmt>,
         col_or_param_num: u16,
-        buffer: &'a mut Vec<u8>,
+        buffer: &'a mut Vec<u8>
     ) -> Return<Option<Self>>;
 }
 
-unsafe impl<'a, T> Output<'a> for T
-where
-    T: OdbcType<'a>,
-{
+unsafe impl<'a, T> Output<'a> for T where T: OdbcType<'a> {
     fn get_data(
         stmt: &mut Raii<ffi::Stmt>,
         col_or_param_num: u16,
-        buffer: &'a mut Vec<u8>,
+        buffer: &'a mut Vec<u8>
     ) -> Return<Option<Self>> {
         stmt.get_data(col_or_param_num, buffer)
     }
@@ -30,8 +27,7 @@ impl<'p> Raii<'p, ffi::Stmt> {
         col_or_param_num: u16,
         buffer: &'a mut Vec<u8>
     ) -> Return<Option<T>>
-    where
-        T: OdbcType<'a>,
+        where T: OdbcType<'a>
     {
         self.get_partial_data(col_or_param_num, buffer, 0)
     }
@@ -42,32 +38,36 @@ impl<'p> Raii<'p, ffi::Stmt> {
         buffer: &'a mut Vec<u8>,
         start_pos: usize
     ) -> Return<Option<T>>
-    where
-        T: OdbcType<'a>,
+        where T: OdbcType<'a>
     {
         if buffer.len() - start_pos == 0 {
             panic!("buffer length may not be zero");
         }
-        if buffer.len() - start_pos > ffi::SQLLEN::max_value() as usize {
-            panic!("buffer is larger than {} bytes", ffi::SQLLEN::max_value());
+        if buffer.len() - start_pos > (ffi::SQLLEN::MAX as usize) {
+            panic!("buffer is larger than {} bytes", ffi::SQLLEN::MAX);
         }
         let mut indicator: ffi::SQLLEN = 0;
         // Get buffer length...
-        let result = unsafe { ffi::SQLGetData(
+        let result = unsafe {
+            ffi::SQLGetData(
                 self.handle(),
                 col_or_param_num,
                 T::c_data_type(),
                 buffer.as_mut_ptr().offset(start_pos as isize) as ffi::SQLPOINTER,
                 (buffer.len() - start_pos) as ffi::SQLLEN,
-                &mut indicator as *mut ffi::SQLLEN,
-            ) };
+                &mut indicator as *mut ffi::SQLLEN
+            )
+        };
         match result {
             ffi::SQL_SUCCESS => {
                 if indicator == ffi::SQL_NULL_DATA {
                     Return::Success(None)
                 } else {
-                    assert!(start_pos + indicator as usize <= buffer.len(), "no more data but indicatior outside of data buffer");
-                    let slice = &buffer[..(start_pos + indicator as usize)];
+                    assert!(
+                        start_pos + (indicator as usize) <= buffer.len(),
+                        "no more data but indicatior outside of data buffer"
+                    );
+                    let slice = &buffer[..start_pos + (indicator as usize)];
                     Return::Success(Some(T::convert(slice)))
                 }
             }
@@ -83,14 +83,22 @@ impl<'p> Raii<'p, ffi::Stmt> {
                 let null_offset = T::null_bytes_count();
                 if indicator == ffi::SQL_NO_TOTAL {
                     buffer.resize(initial_len * 2, 0);
-                    return self.get_partial_data(col_or_param_num, buffer, initial_len - null_offset);
+                    return self.get_partial_data(
+                        col_or_param_num,
+                        buffer,
+                        initial_len - null_offset
+                    );
                 } else {
                     // Check if string has been truncated.
-                    if indicator >= initial_len as ffi::SQLLEN {
-                        buffer.resize(indicator as usize + T::null_bytes_count(), 0);
-                        return self.get_partial_data(col_or_param_num, buffer, initial_len - null_offset);
+                    if indicator >= (initial_len as ffi::SQLLEN) {
+                        buffer.resize((indicator as usize) + T::null_bytes_count(), 0);
+                        return self.get_partial_data(
+                            col_or_param_num,
+                            buffer,
+                            initial_len - null_offset
+                        );
                     } else {
-                        let slice = &buffer[..(start_pos + indicator as usize)];
+                        let slice = &buffer[..start_pos + (indicator as usize)];
                         // No truncation. Warning may be due to some other issue.
                         Return::SuccessWithInfo(Some(T::convert(slice)))
                     }

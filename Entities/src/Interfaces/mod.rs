@@ -10,6 +10,7 @@
 /// persistence, and lookup scenarios.
 
 pub mod IData;
+pub mod IDynamic;
 
 use serde::{ Deserialize, Serialize };
 
@@ -27,4 +28,3 @@ pub enum KindOfDataType {
     PersistData = 0x21,
     Error = 0x100,
 }
-

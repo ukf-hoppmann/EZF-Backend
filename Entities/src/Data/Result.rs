@@ -29,7 +29,7 @@
 /// assert_eq!(result_data.result, "some result");
 /// ```
 use crate::Interfaces::{ IData::IData, KindOfDataType };
-use Common::Interfaces::IDynamic::IDynamic;
+use crate::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
 use serde_json::error;
 use std::any::Any;

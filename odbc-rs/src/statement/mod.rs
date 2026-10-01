@@ -386,7 +386,7 @@ impl<'p> Raii<'p, ffi::Stmt> {
         let bytes = (unsafe { crate::environment::DB_ENCODING }).encode(statement_text).0;
 
         let length = bytes.len();
-        if length > (ffi::SQLINTEGER::max_value() as usize) {
+        if length > (ffi::SQLINTEGER::MAX as usize) {
             panic!("Statement text too long");
         }
         #[allow(unused_parens)]
@@ -406,7 +406,7 @@ impl<'p> Raii<'p, ffi::Stmt> {
 
     fn exec_direct_bytes(&mut self, bytes: &[u8]) -> Return<bool> {
         let length = bytes.len();
-        if length > (ffi::SQLINTEGER::max_value() as usize) {
+        if length > (ffi::SQLINTEGER::MAX as usize) {
             panic!("Statement text too long");
         }
         #[allow(unused_parens)]
