@@ -4,7 +4,8 @@ use crate::{
     Adapters::Reading::{ Molgen::MolgenProcessSource, MolgenProcessViewRows::compile_filter },
     Application::process_view::{ GetProcessViewRequest, ProcessViewSource },
 };
-use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };
+use FilterContracts::FilterRoot;
+use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -104,12 +105,14 @@ fn query_options(root: Option<&FilterRoot>) -> Result<ViewQueryOptions, String> 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
-        "process-view",
+        "process-view"
     )
 }
 
 fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> {
-    let filter = crate::Adapters::Reading::MolgenProcessViewRows::parse_filter(request.filter.as_ref())?;
+    let filter = crate::Adapters::Reading::MolgenProcessViewRows::parse_filter(
+        request.filter.as_ref()
+    )?;
     let statement = read_sql_asset::<SqlAssets>(PROCESS_VIEW_QUERY).ok_or_else(||
         format!("ProcessTracker SQL asset '{PROCESS_VIEW_QUERY}' is missing")
     )?;

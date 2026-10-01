@@ -226,9 +226,7 @@ fn replace_legacy_placeholder(template: &str, placeholder: &str, value: &str) ->
     template.replace(placeholder, value)
 }
 
-pub(crate) fn parse_filter_root(
-    filter_uri: &str
-) -> Result<Common::Database::Filter::FilterQuery::FilterRoot, String> {
+pub(crate) fn parse_filter_root(filter_uri: &str) -> Result<FilterContracts::FilterRoot, String> {
     let Some(encoded) = get_url_query_value_by_key(filter_uri, FILTER_QUERY_KEY) else {
         // The PatientManager API treats the filter URI as optional. With no filter, SQL should
         // simply receive an empty filter set and continue with its default ordering.
@@ -239,7 +237,7 @@ pub(crate) fn parse_filter_root(
         "Filter query is not valid base64".to_owned()
     )?;
     serde_json
-        ::from_slice::<Common::Database::Filter::FilterQuery::FilterRoot>(&decoded)
+        ::from_slice::<FilterContracts::FilterRoot>(&decoded)
         .map_err(|_| "Filter query JSON is invalid".to_owned())
 }
 
@@ -364,7 +362,7 @@ fn compile_conditions(
 
 fn build_filter_group(
     index: usize,
-    column: &Common::Database::Filter::FilterQuery::Column,
+    column: &FilterContracts::Column,
     conjunctions: Option<&[String]>
 ) -> Result<serde_json::Value, String> {
     let filter_value_type = resolve_filter_value_type(
@@ -398,7 +396,7 @@ fn build_filter_group(
 }
 
 pub(crate) fn build_filter_conditions(
-    root: &Common::Database::Filter::FilterQuery::FilterRoot
+    root: &FilterContracts::FilterRoot
 ) -> Result<String, String> {
     let Some(filtering) = root.tablefilterquery.properties.filtering.as_ref() else {
         return Ok("[]".to_owned());
@@ -427,7 +425,7 @@ fn resolve_sort_column(column: &str) -> Option<&'static str> {
     }
 }
 
-fn build_sorting(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> String {
+fn build_sorting(root: &FilterContracts::FilterRoot) -> String {
     let fallback = "ORDER BY final.Id";
 
     let Some(sorting) = root.tablefilterquery.properties.sorting.as_ref() else {
@@ -449,7 +447,7 @@ fn build_sorting(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> St
     format!("ORDER BY final.{} {}", column, direction)
 }
 
-fn build_pagination(root: &Common::Database::Filter::FilterQuery::FilterRoot) -> String {
+fn build_pagination(root: &FilterContracts::FilterRoot) -> String {
     let mut pagination = String::new();
 
     if let Some(start) = root.tablefilterquery.properties.startrow.as_ref() {
@@ -534,14 +532,7 @@ impl PatientListSource for MolgenPatientSource {
 mod tests {
     use base64::Engine;
     use super::*;
-    use Common::Database::Filter::FilterQuery::{
-        Column,
-        FilterRoot,
-        Filtering,
-        Properties,
-        Sorting,
-        Tablefilterquery,
-    };
+    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Sorting, Tablefilterquery };
     use DatabaseContracts::DatabaseColumn;
 
     fn root() -> FilterRoot {
@@ -870,20 +861,16 @@ mod tests {
     #[test]
     fn sorting_and_pagination_match_the_legacy_placeholders() {
         let mut test_root = root();
-        test_root.tablefilterquery.properties.startrow = Some(
-            Common::Database::Filter::FilterQuery::Startrow {
-                type_field: "NUMBER".to_owned(),
-                description: String::new(),
-                minimum: 3,
-            }
-        );
-        test_root.tablefilterquery.properties.endrow = Some(
-            Common::Database::Filter::FilterQuery::Endrow {
-                type_field: "NUMBER".to_owned(),
-                description: String::new(),
-                maximum: 7,
-            }
-        );
+        test_root.tablefilterquery.properties.startrow = Some(FilterContracts::Startrow {
+            type_field: "NUMBER".to_owned(),
+            description: String::new(),
+            minimum: 3,
+        });
+        test_root.tablefilterquery.properties.endrow = Some(FilterContracts::Endrow {
+            type_field: "NUMBER".to_owned(),
+            description: String::new(),
+            maximum: 7,
+        });
 
         assert_eq!(build_sorting(&test_root), "ORDER BY final.first_name ASC");
         assert_eq!(build_pagination(&test_root), "OFFSET 3 ROWS\nFETCH NEXT 7 ROWS ONLY");

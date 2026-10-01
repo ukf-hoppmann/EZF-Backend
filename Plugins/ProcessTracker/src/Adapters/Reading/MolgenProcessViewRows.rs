@@ -4,7 +4,8 @@ use crate::{
     Adapters::Reading::Molgen::MolgenProcessSource,
     Application::view_row_count::{ GetViewRowCountRequest, ViewRowCountSource },
 };
-use Common::Database::{ Filter::FilterQuery::FilterRoot, read_sql_asset };
+use FilterContracts::FilterRoot;
+use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -106,10 +107,7 @@ fn compile_conditions(
             matches!(token.to_ascii_lowercase().as_str(), "true" | "false")
         {
             ("EQUALS", *token, 1usize)
-        } else if matches!(
-            token.trim().to_ascii_uppercase().as_str(),
-            "BLANK" | "NOTBLANK"
-        ) {
+        } else if matches!(token.trim().to_ascii_uppercase().as_str(), "BLANK" | "NOTBLANK") {
             (*token, "", 1usize)
         } else {
             let raw = parts
@@ -181,13 +179,19 @@ pub(crate) fn compile_filter(root: Option<&FilterRoot>) -> Result<String, String
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
-        "view-row-count",
+        "view-row-count"
     )
 }
 
-pub(crate) fn parse_filter(value: Option<&serde_json::Value>) -> Result<Option<FilterRoot>, String> {
+pub(crate) fn parse_filter(
+    value: Option<&serde_json::Value>
+) -> Result<Option<FilterRoot>, String> {
     value
-        .map(|value| serde_json::from_value::<FilterRoot>(value.clone()).map_err(|error| format!("invalid process-view filter: {error}")))
+        .map(|value|
+            serde_json
+                ::from_value::<FilterRoot>(value.clone())
+                .map_err(|error| format!("invalid process-view filter: {error}"))
+        )
         .transpose()
 }
 
@@ -233,7 +237,7 @@ impl ViewRowCountSource for MolgenProcessSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Common::Database::Filter::FilterQuery::{ Column, Filtering };
+    use FilterContracts::{ Column, Filtering };
     use DatabaseContracts::{ DatabaseColumn, DatabaseRow };
 
     #[test]

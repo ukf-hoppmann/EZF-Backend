@@ -4,7 +4,7 @@
 /// MS SQL Server, MySQL, and ODBC connections. It includes:
 ///
 /// # Submodules
-/// - `Filter`: Query filtering and conditions
+/// - `Filter`: Legacy compatibility re-export for the database-independent filter contract
 /// - `MsSql`: MS SQL Server specific implementations
 /// - `MySql`: MySQL specific implementations
 /// - `Odbc`: ODBC connection support
@@ -45,7 +45,6 @@
 /// # Connection Management
 /// Database-specific connection and execution infrastructure is exposed through the
 /// corresponding database module; the old MSSQL worker facade is intentionally removed.
-pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
 pub mod Odbc;

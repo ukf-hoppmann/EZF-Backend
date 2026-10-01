@@ -10,6 +10,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [dependencies]
 Common = {path = "../Common", features = ["docker", "db_mssql"]}
 DatabaseContracts = {path = "../DatabaseContracts"}
+FilterContracts = {path = "../FilterContracts"}
 PluginAbi = {path = "../PluginAbi"}
 PluginHost = {path = "../PluginHost"}
 PluginContracts = {path = "../PluginContracts"}

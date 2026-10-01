@@ -17,6 +17,7 @@ docker = []
 without_docker = []
 
 [dependencies]
+FilterContracts = { path = "../FilterContracts" }
 odbc = { path = "../odbc-rs"}
 welds = { path = "../welds", features = ["full"] }
 welds-connections = { path = "../welds-connections", features = [ "full", "mssql", "mssql-chrono"]  }

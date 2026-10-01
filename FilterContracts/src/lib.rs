@@ -1,10 +1,6 @@
-/// Root structure representing the filter query for a table.
-///
-/// # Fields
-/// - `tablefilterquery`: The main filter query parameters for the table.
-use serde_derive::Deserialize;
-use serde_derive::Serialize;
+#![allow(non_snake_case)]
 use serde_json::Value;
+use serde::{ Deserialize, Serialize };
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

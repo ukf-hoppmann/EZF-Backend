@@ -119,13 +119,7 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
 mod tests {
     use base64::Engine;
     use super::*;
-    use Common::Database::Filter::FilterQuery::{
-        Column,
-        FilterRoot,
-        Filtering,
-        Properties,
-        Tablefilterquery,
-    };
+    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Tablefilterquery };
     use DatabaseContracts::{ DatabaseColumn, DatabaseRow };
 
     fn root() -> FilterRoot {

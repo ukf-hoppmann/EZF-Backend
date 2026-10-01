@@ -728,7 +728,7 @@ fn get_view_row_count(
                     )
                 })?;
             serde_json
-                ::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
+                ::from_value::<FilterContracts::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",
@@ -783,7 +783,7 @@ fn get_view(
                     )
                 })?;
             serde_json
-                ::from_value::<Common::Database::Filter::FilterQuery::FilterRoot>(value.clone())
+                ::from_value::<FilterContracts::FilterRoot>(value.clone())
                 .map_err(|error| {
                     PluginEndpointError::bad_request(
                         "invalid_filter",
