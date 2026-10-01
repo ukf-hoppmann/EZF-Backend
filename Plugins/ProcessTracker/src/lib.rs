@@ -68,7 +68,7 @@ impl IPlugin for ProcessTracker {
     }
 
     fn handle_endpoint(
-        &mut self,
+        &self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
         PluginContracts::ApiContract::with_database_executor(self.database_executor, ||

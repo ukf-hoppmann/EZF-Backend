@@ -269,7 +269,7 @@ async fn execute_statement(
 pub(crate) fn execute(
     config: &Config,
     request: DatabaseRequest,
-    runtime: &'static tokio::runtime::Runtime
+    runtime: &tokio::runtime::Runtime
 ) -> Result<DatabaseResponse, DatabaseError> {
     let _guard = runtime.enter();
 

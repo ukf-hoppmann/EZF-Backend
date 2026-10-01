@@ -90,7 +90,7 @@ impl IPlugin for VariantFilter {
     }
 
     fn on_session_closed(
-        &mut self,
+        &self,
         context: &PluginSessionContext
     ) -> Result<(), PluginLifecycleError> {
         if context.session_id.trim().is_empty() {
@@ -121,7 +121,7 @@ impl IPlugin for VariantFilter {
     }
 
     fn handle_endpoint(
-        &mut self,
+        &self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
         PluginContracts::ApiContract::with_database_executor(self.database_executor, ||

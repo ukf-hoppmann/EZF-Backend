@@ -15,30 +15,48 @@ use PluginContracts::{
     IPlugin::IPlugin,
 };
 
-static TOKIO_RUNTIME: std::sync::OnceLock<anyhow::Result<tokio::runtime::Runtime>> = std::sync::OnceLock::new();
 
-fn runtime() -> anyhow::Result<&'static tokio::runtime::Runtime> {
-    TOKIO_RUNTIME.get_or_init(|| tokio::runtime::Runtime::new().map_err(anyhow::Error::from))
-        .as_ref()
-        .map_err(|err| anyhow::anyhow!("Failed to create Tokio runtime for MolgenDB plugin: {err}"))
-}
-
-#[repr(C)]
-#[repr(align(1))]
-#[derive(Default, Clone)]
 pub struct MolgenDb {
     loaded: bool,
     config: Config,
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+impl Default for MolgenDb {
+    fn default() -> Self {
+        Self {
+            loaded: false,
+            config: Config::default(),
+            runtime: None,
+        }
+    }
+}
+
+impl Clone for MolgenDb {
+    fn clone(&self) -> Self {
+        // `to_box()` creates an independent plugin value; the runtime must never be shared
+        // across plugin instances or moved across a dynamic-library unload boundary.
+        Self {
+            // An independent plugin clone cannot safely inherit the live runtime. Treat it as a
+            // fresh, not-yet-loaded instance rather than exposing `loaded == true` without a runtime.
+            loaded: false,
+            config: self.config.clone(),
+            runtime: None,
+        }
+    }
 }
 
 impl IPlugin for MolgenDb {
     fn execute_database(
-        &mut self,
+        &self,
         request: DatabaseRequest
     ) -> Result<DatabaseResponse, DatabaseError> {
-        let runtime = runtime().map_err(|error| {
-            DatabaseError::new(DatabaseContracts::DatabaseErrorKind::Connection, error.to_string())
-        })?;
+        let runtime = self.runtime.as_ref().ok_or_else(||
+            DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Connection,
+                "MolgenDB Tokio runtime is not initialized"
+            )
+        )?;
 
         GenericDatabase::execute(&self.config, request, runtime)
     }
@@ -85,7 +103,19 @@ impl IPlugin for MolgenDb {
 
         match Config::builder().read_config(json) {
             Ok(builder) => {
+                let runtime = match tokio::runtime::Runtime::new() {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        log::error!(
+                            "Internal MolgenDb::on_load -> failed to create Tokio runtime: {}",
+                            error
+                        );
+                        return false;
+                    }
+                };
+
                 self.config = builder.build(Some(&path));
+                self.runtime = Some(runtime);
                 self.loaded = true;
                 true
             }
@@ -109,6 +139,10 @@ impl IPlugin for MolgenDb {
             return false;
         }
 
+        // PluginHost guarantees quiescing before this callback. No database operation can still
+        // hold a clone of the MSSQL client or be executing on the runtime at this point. Dropping
+        // the runtime here therefore joins its worker threads while the DLL is still loaded.
+        drop(self.runtime.take());
         self.loaded = false;
         true
     }
