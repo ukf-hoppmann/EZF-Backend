@@ -4,13 +4,8 @@ use crate::Application::persist_process_template::{
     PersistProcessTemplateRequest,
     PersistProcessTemplateSource,
 };
-use Common::Database::read_sql_asset;
-use DatabaseContracts::{
-    DatabaseParameter,
-    DatabaseRequest,
-    DatabaseValue,
-    ExecuteRequest,
-};
+use crate::Support::read_sql_asset;
+use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -27,20 +22,18 @@ fn build_execute_request(
     request: &PersistProcessTemplateRequest
 ) -> Result<ExecuteRequest, String> {
     let statement = read_sql_asset::<SqlAssets>(PERSIST_PROCESS_TEMPLATE).ok_or_else(||
-        format!(
-            "ProcessTracker SQL asset '{PERSIST_PROCESS_TEMPLATE}' is missing"
-        )
+        format!("ProcessTracker SQL asset '{PERSIST_PROCESS_TEMPLATE}' is missing")
     )?;
 
-    let templates_json = serde_json::to_string(&request.templates).map_err(|error|
-        format!("Failed to serialize process templates: {error}")
-    )?;
+    let templates_json = serde_json
+        ::to_string(&request.templates)
+        .map_err(|error| format!("Failed to serialize process templates: {error}"))?;
 
     Ok(ExecuteRequest {
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Text(username.to_owned())),
-            DatabaseParameter::new(DatabaseValue::Text(templates_json)),
+            DatabaseParameter::new(DatabaseValue::Text(templates_json))
         ],
         ..Default::default()
     })
@@ -49,7 +42,7 @@ fn build_execute_request(
 fn execute_database(request: ExecuteRequest) -> Result<(), String> {
     PluginContracts::ApiContract::execute_database_statement(
         DatabaseRequest::Execute(request),
-        "process-template persistence",
+        "process-template persistence"
     )
 }
 

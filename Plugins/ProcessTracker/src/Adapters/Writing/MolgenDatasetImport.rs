@@ -4,7 +4,7 @@
 //! the parallel implementation through the neutral DatabaseContracts boundary.
 
 use crate::Application::dataset_import::{ DatasetImportSource, ImportDatasetRequest };
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use rust_embed::RustEmbed;
 

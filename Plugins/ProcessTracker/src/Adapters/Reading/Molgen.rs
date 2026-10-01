@@ -5,7 +5,7 @@ use crate::Application::{
     patient_processes::{ ListPatientProcessesRequest, PatientProcessSource },
     process_templates::{ ListProcessTemplatesRequest, ProcessTemplateSource },
 };
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -71,7 +71,7 @@ fn required_datetime_value(row: &DatabaseRow, name: &str) -> Result<serde_json::
         Some(DatabaseValue::DateTime(value)) => {
             Ok(
                 serde_json::Value::from(
-                    value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                    value.format(crate::Support::DATABASE_TIMESTAMP_FORMAT).to_string()
                 )
             )
         }
@@ -99,7 +99,7 @@ fn optional_datetime_value(
             Ok(
                 Some(
                     serde_json::Value::from(
-                        value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
+                        value.format(crate::Support::DATABASE_TIMESTAMP_FORMAT).to_string()
                     )
                 )
             )
@@ -257,10 +257,7 @@ fn build_process_forms_query(request: &GetProcessFormsRequest) -> Result<QueryRe
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    PluginContracts::ApiContract::execute_database_query(
-        DatabaseRequest::Query(request),
-        operation,
-    )
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
 }
 
 impl ProcessTemplateSource for MolgenProcessSource {

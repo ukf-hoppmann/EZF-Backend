@@ -4,7 +4,7 @@ use crate::{
     Adapters::Reading::Molgen::MolgenProcessSource,
     Application::dataset_export::{ DatasetExportSource, ExportDatasetRequest },
 };
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -29,7 +29,7 @@ const DATASET_EXPORT_QUERY: &str = "datasets_export.sql";
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
-        "dataset export",
+        "dataset export"
     )
 }
 

@@ -8,9 +8,8 @@
 mod Api;
 mod Adapters;
 mod Application;
+mod Support;
 
-use std::any::Any;
-use Common::Interfaces::IDynamic::IDynamic;
 use PluginContracts::{
     IPlugin::IPlugin,
     ApiContract::{
@@ -34,16 +33,6 @@ pub(crate) struct ProcessTracker {
 
 unsafe impl Send for ProcessTracker {}
 unsafe impl Sync for ProcessTracker {}
-
-impl IDynamic for ProcessTracker {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
 
 impl IPlugin for ProcessTracker {
     fn to_box(&self) -> Box<dyn IPlugin> {
@@ -82,9 +71,8 @@ impl IPlugin for ProcessTracker {
         &mut self,
         request: PluginEndpointRequest
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-        PluginContracts::ApiContract::with_database_executor(
-            self.database_executor,
-            || Api::handle(request),
+        PluginContracts::ApiContract::with_database_executor(self.database_executor, ||
+            Api::handle(request)
         )
     }
 }

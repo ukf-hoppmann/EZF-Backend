@@ -59,9 +59,6 @@ pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
 
-pub const DATABASE_TIMESTAMP_FORMAT: &'static str = "%Y-%m-%d %H:%M:%S.%f";
-pub const DATABASE_TIMESTAMP_ISO_FORMAT: &'static str = "%Y-%m-%dT%H:%M:%S.%f";
-
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum DatabaseAuth {
@@ -140,23 +137,6 @@ pub fn current_utc_naive() -> Result<NaiveDateTime, WeldsError> {
         )?;
 
     Ok(chrono::NaiveDateTime::new(utc.date_naive(), time))
-}
-
-pub fn convert_db_timestamp_to_str(timestamp: &str) -> anyhow::Result<NaiveDateTime, WeldsError> {
-    let naive_datetime = NaiveDateTime::parse_from_str(
-        timestamp,
-        super::Database::DATABASE_TIMESTAMP_FORMAT
-    )
-        .or_else(|_| {
-            NaiveDateTime::parse_from_str(timestamp, super::Database::DATABASE_TIMESTAMP_ISO_FORMAT)
-        })
-        .map_err(|err| {
-            WeldsError::MigrationError(
-                format!("- failed to parse initial created_at for process: {:?}", err)
-            )
-        })?;
-
-    Ok(naive_datetime)
 }
 
 #[cfg(feature = "db_mysql")]

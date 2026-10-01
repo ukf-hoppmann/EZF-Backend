@@ -1,8 +1,5 @@
-use Common::{
-    Database::{ UriExtensionQueryKey, UriQueryKey },
-    Helper::Functions::DecodeBase64,
-    Net::get_url_query_value_by_key,
-};
+use base64::{ engine::general_purpose, Engine };
+use form_urlencoded::parse as parse_form_urlencoded;
 use Entities::Data::{
     Error::ErrorData,
     FieldExtensions::FieldExtensions,
@@ -19,7 +16,6 @@ use PluginContracts::ApiContract::{
     get,
     post,
 };
-use base64::{ Engine, engine::general_purpose };
 use serde::Deserialize;
 use serde_json::{ json, Value };
 use uuid::Uuid;
@@ -52,6 +48,54 @@ use crate::{
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
     },
 };
+
+#[derive(Debug, Copy, Clone)]
+enum UriQueryKey {
+    PId,
+    FId,
+    Table,
+    Filter,
+    Template,
+    PFvId,
+    CFvId,
+    IncludeInactives,
+}
+
+impl std::fmt::Display for UriQueryKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = match self {
+            Self::PId => "PId",
+            Self::FId => "FId",
+            Self::Table => "Table",
+            Self::Filter => "Filter",
+            Self::Template => "Template",
+            Self::PFvId => "PFvId",
+            Self::CFvId => "CFvId",
+            Self::IncludeInactives => "IncludeInactives",
+        };
+        formatter.write_str(value)
+    }
+}
+
+#[derive(Debug, Copy, Clone)]
+enum UriExtensionQueryKey {
+    FormId,
+    FieldId,
+    OptionNames,
+    FormValueId,
+}
+
+impl std::fmt::Display for UriExtensionQueryKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = match self {
+            Self::FormId => "FormId",
+            Self::FieldId => "FieldId",
+            Self::OptionNames => "OptionNames",
+            Self::FormValueId => "FormValueId",
+        };
+        formatter.write_str(value)
+    }
+}
 
 const TITLE: &str = "Process tracking";
 const DEFAULT_INCLUDE_INACTIVES: bool = false;
@@ -322,6 +366,12 @@ pub(crate) fn handle(
     }
 }
 
+fn query_value(query: &str, key: &str) -> Option<String> {
+    parse_form_urlencoded(query.as_bytes())
+        .find(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
+        .map(|(_, value)| value.into_owned())
+}
+
 fn business_query(request: &PluginEndpointRequest) -> Option<String> {
     let raw = match request.raw_query.as_deref()?.split_once('=') {
         Some((_, value)) => value.to_string(),
@@ -329,7 +379,7 @@ fn business_query(request: &PluginEndpointRequest) -> Option<String> {
     };
 
     let decoded_query = urlencoding::decode(&raw).ok()?.to_string();
-    get_url_query_value_by_key(&decoded_query, "query").or_else(|| Some(decoded_query))
+    query_value(&decoded_query, "query").or_else(|| Some(decoded_query))
 }
 
 fn business_query_lower(request: &PluginEndpointRequest) -> Option<String> {
@@ -348,14 +398,14 @@ fn required_query(
         })?
         .to_string();
 
-    get_url_query_value_by_key(&decoded_query, &key.to_string().to_lowercase()).ok_or_else(|| {
+    query_value(&decoded_query, &key.to_string().to_lowercase()).ok_or_else(|| {
         PluginEndpointError::bad_request("missing_query_parameter", message, key.to_string())
     })
 }
 
 fn optional_query(query: &str, key: impl ToString) -> Option<String> {
     let decoded_query = urlencoding::decode(query).ok()?.to_string();
-    get_url_query_value_by_key(&decoded_query, &key.to_string().to_lowercase())
+    query_value(&decoded_query, &key.to_string().to_lowercase())
 }
 
 fn required_bool(
@@ -711,13 +761,15 @@ fn get_view_row_count(
         })?;
     let filter = optional_query(&query, UriQueryKey::Filter)
         .map(|encoded| {
-            let decoded = DecodeBase64(&encoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must be Base64-encoded JSON",
-                    error.to_string()
-                )
-            })?;
+            let decoded = general_purpose::STANDARD
+                .decode(&encoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must be Base64-encoded JSON",
+                        error.to_string()
+                    )
+                })?;
             let value: Value = serde_json
                 ::from_slice(&decoded)
                 .map_err(|error| {
@@ -766,13 +818,15 @@ fn get_view(
         })?;
     let filter = optional_query(&query, UriQueryKey::Filter)
         .map(|encoded| {
-            let decoded = DecodeBase64(&encoded).map_err(|error| {
-                PluginEndpointError::bad_request(
-                    "invalid_filter",
-                    "Filter must be Base64-encoded JSON",
-                    error.to_string()
-                )
-            })?;
+            let decoded = general_purpose::STANDARD
+                .decode(&encoded)
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_filter",
+                        "Filter must be Base64-encoded JSON",
+                        error.to_string()
+                    )
+                })?;
             let value: Value = serde_json
                 ::from_slice(&decoded)
                 .map_err(|error| {

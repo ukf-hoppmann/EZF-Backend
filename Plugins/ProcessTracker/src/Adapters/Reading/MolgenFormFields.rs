@@ -7,7 +7,7 @@ use crate::{
         recursive_form_fields::{ GetRecursiveFormFieldsRequest, RecursiveFormFieldSource },
     },
 };
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -52,10 +52,7 @@ fn sql_asset(name: &str) -> Result<String, String> {
 }
 
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
-    PluginContracts::ApiContract::execute_database_query(
-        DatabaseRequest::Query(request),
-        operation,
-    )
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
 }
 
 fn required_text(row: &DatabaseRow, name: &str) -> Result<String, String> {
@@ -117,9 +114,7 @@ fn optional_datetime(row: &DatabaseRow, name: &str) -> Result<Option<Value>, Str
         Some(DatabaseValue::DateTime(value)) => {
             Ok(
                 Some(
-                    Value::from(
-                        value.format(Common::Database::DATABASE_TIMESTAMP_FORMAT).to_string()
-                    )
+                    Value::from(value.format(crate::Support::DATABASE_TIMESTAMP_FORMAT).to_string())
                 )
             )
         }

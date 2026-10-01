@@ -4,7 +4,7 @@ use crate::{
     Adapters::Reading::Molgen::MolgenProcessSource,
     Application::field_extensions::{ FieldExtensionSource, GetFieldExtensionRequest },
 };
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -30,7 +30,7 @@ const UNIQUE_OPTION: &str = "unique_fieldvalue";
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
-        "field-extension",
+        "field-extension"
     )
 }
 

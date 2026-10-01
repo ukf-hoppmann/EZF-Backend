@@ -4,13 +4,8 @@ use crate::Application::persist_process_form::{
     PersistProcessFormRequest,
     PersistProcessFormSource,
 };
-use Common::Database::read_sql_asset;
-use DatabaseContracts::{
-    DatabaseParameter,
-    DatabaseRequest,
-    DatabaseValue,
-    ExecuteRequest,
-};
+use crate::Support::read_sql_asset;
+use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -51,7 +46,7 @@ fn build_execute_request(
 fn execute_database(request: ExecuteRequest) -> Result<(), String> {
     PluginContracts::ApiContract::execute_database_statement(
         DatabaseRequest::Execute(request),
-        "process-form persistence",
+        "process-form persistence"
     )
 }
 
