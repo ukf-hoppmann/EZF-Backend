@@ -49,10 +49,11 @@ use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
 use base64::Engine;
 use rand::TryRngCore;
-use rocket::http::{ Cookie, SameSite };
+use rocket::http::{ Cookie, SameSite, Status };
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
+use serde::Serialize;
 
 #[derive(Clone, rocket::form::FromForm, JsonSchema)]
 pub struct OidcConfig {
@@ -104,7 +105,11 @@ fn get_table_row_count(
         log_query("Table row count parameter setting: {}", query_text);
     }
 
-    Ok(response::json_optional(processGetPatientCount(patient_manager, user_ident, query_value.as_ref())))
+    Ok(
+        response::json_optional(
+            processGetPatientCount(patient_manager, user_ident, query_value.as_ref())
+        )
+    )
 }
 
 fn get_patient_list(
@@ -117,7 +122,11 @@ fn get_patient_list(
         log_query("Patient list parameter setting: {}", query_text);
     }
 
-    Ok(response::json_optional(processGetPatientList(patient_manager, user_ident, query_value.as_ref())))
+    Ok(
+        response::json_optional(
+            processGetPatientList(patient_manager, user_ident, query_value.as_ref())
+        )
+    )
 }
 
 fn persist_patient(
@@ -211,6 +220,67 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
         .iter()
         .zip(right.as_bytes())
         .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReadinessResponse {
+    pub status: String,
+    pub missing_required_plugins: Vec<String>,
+    pub database: String,
+}
+
+#[openapi(skip = true)]
+#[get("/healthz")]
+pub fn healthz() -> &'static str {
+    "ok"
+}
+
+/// Returns HTTP 200 only when all API-required plugins are loaded and the
+/// configured database capability responds to a read-only connectivity probe.
+/// This endpoint is intentionally unauthenticated so an orchestrator can use
+/// it as a readiness gate. Failure details are logged server-side rather than
+/// exposing database connection information to the caller.
+#[openapi(skip = true)]
+#[get("/readyz")]
+pub fn readyz() -> (Status, Json<ReadinessResponse>) {
+    let loaded_plugins = PluginHost::Factory::loaded_plugin_names();
+    let missing_required_plugins = crate::ApiHelper::ApiStartUp::REQUIRED_API_PLUGINS
+        .iter()
+        .filter(|required| {
+            !loaded_plugins.iter().any(|loaded| loaded.eq_ignore_ascii_case(required))
+        })
+        .map(|required| (*required).to_owned())
+        .collect::<Vec<_>>();
+
+    let database = if missing_required_plugins.is_empty() {
+        match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
+            Ok(()) => "ok".to_owned(),
+            Err(error) => {
+                Log::Dump(
+                    "Readiness database probe failed: {}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Warn,
+                    &[&error]
+                );
+                "unavailable".to_owned()
+            }
+        }
+    } else {
+        "not_checked".to_owned()
+    };
+
+    let ready = missing_required_plugins.is_empty() && database == "ok";
+    let response = ReadinessResponse {
+        status: (if ready { "ready" } else { "not_ready" }).to_owned(),
+        missing_required_plugins,
+        database,
+    };
+
+    if ready {
+        (Status::Ok, Json(response))
+    } else {
+        (Status::ServiceUnavailable, Json(response))
+    }
 }
 
 #[options("/<_..>")]

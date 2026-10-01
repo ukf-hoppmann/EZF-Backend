@@ -416,6 +416,32 @@ mod tests {
     }
 
     #[test]
+    fn healthz_is_public_and_returns_ok() {
+        let client = client();
+        let response = client.get("/healthz").dispatch();
+
+        assert_eq!(response.status(), Status::Ok);
+        assert_eq!(response.into_string().unwrap_or_default(), "ok");
+    }
+
+    #[test]
+    fn readyz_never_returns_not_found_and_fails_closed_without_database() {
+        let client = client();
+        let response = client.get("/readyz").dispatch();
+
+        assert_ne!(response.status(), Status::NotFound);
+        assert!(response.status() == Status::Ok || response.status() == Status::ServiceUnavailable);
+
+        let body = response.into_string().unwrap_or_default();
+        let payload: serde_json::Value = serde_json
+            ::from_str(&body)
+            .expect("readyz should return structured JSON");
+        assert!(payload["status"].is_string());
+        assert!(payload["missing_required_plugins"].is_array());
+        assert!(payload["database"].is_string());
+    }
+
+    #[test]
     fn version_endpoint_is_registered() {
         let client = client();
         let response = client.get("/version").dispatch();

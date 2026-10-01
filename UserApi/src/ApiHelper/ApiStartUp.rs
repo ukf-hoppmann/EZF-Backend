@@ -46,6 +46,8 @@ use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, fmt, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
 
+pub const REQUIRED_API_PLUGINS: &[&str] = &["ProcessTracker", "VariantFilter"];
+
 #[derive(Debug)]
 pub enum ApiStartupError {
     Plugin(PluginManagerError),
@@ -199,9 +201,10 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError
     let main_config = MainConfigFactory::get_config();
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    let plugin_policy = PluginLoadPolicy::optional_all()
-        .require("ProcessTracker")
-        .require("VariantFilter");
+    let plugin_policy = REQUIRED_API_PLUGINS.iter().fold(
+        PluginLoadPolicy::optional_all(),
+        |policy, plugin_name| policy.require(*plugin_name)
+    );
     let plugin_report = Factory::load_plugins_with_policy(&plugin_path, plugin_policy).map_err(
         ApiStartupError::Plugin
     )?;
@@ -289,6 +292,7 @@ pub fn preapreRocketRestApi(
     api = api.mount("/", routes![StaticApi::logout]);
     api = api.mount("/", routes![StaticApi::redirect]);
     api = api.mount("/", routes![StaticApi::isAuthenticated]);
+    api = api.mount("/", routes![StaticApi::healthz, StaticApi::readyz]);
     api = api.mount(
         &base_url_extension,
         routes![StaticApi::getLogout, StaticApi::getLogoutUrl, StaticApi::getVersion]

@@ -129,7 +129,7 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
     assert_eq!(current.patient_ids, vec![patient_id]);
     assert!(current_cache_response(cache, &session_key, "other-user").is_err());
 
-    let mut plugin = VariantFilter::CreatePlugin();
+    let plugin = VariantFilter::CreatePlugin();
 
     plugin.on_session_closed(&PluginSessionContext::new(session_key.clone())).unwrap();
 
@@ -140,7 +140,7 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
 
 #[test]
 fn session_close_rejects_an_empty_opaque_identifier() {
-    let mut plugin = VariantFilter::CreatePlugin();
+    let plugin = VariantFilter::CreatePlugin();
 
     let error = plugin.on_session_closed(&PluginSessionContext::new("   ")).unwrap_err();
 

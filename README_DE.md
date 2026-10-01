@@ -1080,26 +1080,30 @@ Wenn eine Backend-Session explizit entfernt wird oder abläuft, erzeugt `UserApi
 > [!WARNING]
 > Die Dynamic-Library-Grenze verwendet keine Rust-Trait-Objekte mehr. ABI v1 verwendet einen opaken Instanz-Handle, eine versionierte C-kompatible Function-Table, geliehene Byte-Slices, explizite Freigabe der vom Erzeuger allokierten Puffer und Panic-Abschirmung. Der logische Pluginvertrag bleibt Version `6`; Änderungen am JSON-Vertrag werden getrennt von Änderungen der binären ABI versioniert. ABI-relevante Änderungen an C-Layout oder Aufrufkonvention erfordern die nächste ABI-Konstruktversion. Der Host führt Plugins über pluginbezogene Runtime-Locks aus, sodass Plugin-Callbacks re-entrant in die Factory zurückkehren können, ohne den globalen Manager-Lock zu halten.
 
+## Produktions-Readiness und CI-Gates
+
+Der Backend-Prozess stellt zwei unauthentifizierte Betriebsendpunkte bereit:
+
+- `GET /healthz` ist der Liveness-Check. Er prüft ausschließlich, ob der HTTP-Prozess antwortet, und darf deshalb nicht von Datenbank oder Plugins abhängen.
+- `GET /readyz` ist der Readiness-Check. Er liefert HTTP `200` nur dann, wenn die für die API erforderlichen Plugins `ProcessTracker` und `VariantFilter` geladen sind und die konfigurierte `DataSource`-Capability einen schreibfreien `SELECT 1` erfolgreich ausführt. Andernfalls wird HTTP `503` geliefert. Interne Datenbankfehler werden nur serverseitig geloggt.
+
+Der Production-GitHub-Workflow ist kein reiner Docker-Build mehr. Vor einer Veröffentlichung müssen Formatierung, Shell-Syntax, Konfigurations-JSON, der vollständige Workspace-Test inklusive Dynamic-Library-Integrationstest und ein vollständiger Release-Build mit `--locked` erfolgreich sein. Erst danach wird das Production-Image gebaut; Push nach GHCR erfolgt nur bei einem Push auf `main` oder bei einem manuellen Workflow-Lauf, der auf `main` ausgeführt wird.
+
+Das Production-Image ist ein Multi-Stage-Image mit gepinnter Rust-Version und unprivilegiertem Runtime-Benutzer. Anwendungskonfiguration, DB-Plugin-Konfiguration, `database.ini` und `ROCKET_SECRET_KEY` werden nicht in das Image eingebaut, sondern zur Laufzeit bereitgestellt. Der Container besitzt zusätzlich einen Docker-Healthcheck auf `/healthz`.
+
 ## Docker, CI und Reverse Proxy
 
 ### Aktuelle Dockerfiles
 
-`Docker/dockerfile_dev`, `dockerfile_test` und `dockerfile_prod`:
+`Docker/dockerfile_prod` ist das Production-Runtime-Image. Es verwendet einen gepinnten Multi-Stage-Build, installiert nur Runtime-Abhängigkeiten, läuft als unprivilegierter Benutzer, enthält einen `/healthz`-Healthcheck und startet `BackendSrv` direkt. Produktionskonfiguration und Secrets werden nicht in das Image kopiert.
 
-- verwenden `rust:latest` statt einer gepinnten Toolchain;
-- installieren Buildwerkzeuge und Datenbankabhängigkeiten in das finale Image;
-- kopieren das vollständige Projekt und führen `cargo update` aus;
-- bauen über den mutierenden Shell-Workflow;
-- enden mit `tail -f /dev/null`, statt BackendSrv zu starten;
-- laufen als standardmäßig privilegierter Image-Benutzer.
+`Docker/Dockerfile` bleibt das bestehende Entwicklungs-/Build-Image. Es ist nicht das Artefakt des Production-Gates.
 
-Es handelt sich um Entwicklungs-/Build-Images, nicht um produktionsreife Runtime-Images. Erforderlich sind ein gepinnter Multi-Stage-Build, ein minimales Runtime-Image, ein unprivilegierter Benutzer, zur Laufzeit gemountete Konfiguration/Secrets, Healthcheck und ein echter `BackendSrv`-Entrypoint.
-
-Die aktuelle `.dockerignore` enthält `*.ini.*`; dadurch wird eine einfache Datei `database.ini` nicht zuverlässig ausgeschlossen. Den Build-Kontext explizit prüfen.
+Die Produktions-`.dockerignore` schließt Runtime-Konfiguration, Secrets und `database.ini` explizit aus dem Docker-Build-Kontext aus; `Cargo.lock` bleibt für reproduzierbare `--locked`-Builds im Kontext.
 
 ### GitHub Actions
 
-Die vorhandenen Development- und Production-Workflows sind manuell gestartete `workflow_dispatch`-Image-Builds mit Push nach GHCR. Formatierung, Compiler-Checks, Clippy, Unit-Tests, Secret-Scanning und Image-Vulnerability-Checks sind derzeit nicht enthalten.
+Der Production-Workflow ist ein verpflichtender Verify-then-Publish-Flow: Formatierung, Shell-Syntax, JSON-Syntax, Workspace-Tests, Dynamic-Library-Integrationstest und Release-Build laufen vor dem Container-Build. GHCR-Pushes sind auf `main` begrenzt.
 
 ### Reverse Proxy
 
