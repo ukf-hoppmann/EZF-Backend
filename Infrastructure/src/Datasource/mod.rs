@@ -278,11 +278,3 @@ impl Default for KindOfDatabase {
 }
 
 impl_display_and_from_str!(KindOfDatabase { OnkoStar, MolgenDB });
-
-
-/// Resolves the deployment directory of a database plugin without depending on application use cases.
-pub fn plugin_config_path(name: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(Common::Helper::Functions::getPluginRootDir())
-        .join("database")
-        .join(name)
-}

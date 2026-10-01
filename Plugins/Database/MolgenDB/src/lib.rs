@@ -8,7 +8,7 @@
 mod GenericDatabase;
 
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
-use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSqlWorker::removeConnector };
+use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSql::remove_connector };
 use PluginContracts::{
     declare_plugin,
     ApiContract::{ PluginHostServices, PluginKind, PluginManifest },
@@ -101,7 +101,7 @@ impl IPlugin for MolgenDb {
             return true;
         }
 
-        if let Err(error) = removeConnector() {
+        if let Err(error) = remove_connector() {
             log::error!(
                 "Internal MolgenDb::on_unload -> failed to close MSSQL connector: {}",
                 error

@@ -26,14 +26,10 @@
 #[cfg(test)]
 mod infrastructure_integration_tests {
     use crate::Datasource::PLUGIN_CONFIGFILE;
-    use Common::{
-        Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
-        Helper::Functions::getHomeDir,
-    };
+    use Common::{ Database::MsSql::Config::MsSqlConfig::Config, Helper::Functions::getHomeDir };
     use Entities::Data::ProcessCore::Process;
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
     use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
-    use welds_connections::row::MssqlRowWrapper;
 
     type TestResult<T = ()> = anyhow::Result<T>;
 
@@ -44,20 +40,20 @@ mod infrastructure_integration_tests {
         "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
     static TEST_ENV: Once = Once::new();
 
-    #[derive(Debug, Default, Clone, PartialEq)]
-    struct ScalarI32 {
-        value: i32,
-    }
+    // #[derive(Debug, Default, Clone, PartialEq)]
+    // struct ScalarI32 {
+    //     value: i32,
+    // }
 
-    impl SequentiallyData<MssqlRowWrapper> for ScalarI32 {
-        type Error = welds_connections::Error;
+    // impl SequentiallyData<MssqlRowWrapper> for ScalarI32 {
+    //     type Error = welds_connections::Error;
 
-        fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
-            Ok(Self {
-                value: row.try_get("value")?,
-            })
-        }
-    }
+    //     fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
+    //         Ok(Self {
+    //             value: row.try_get("value")?,
+    //         })
+    //     }
+    // }
 
     fn repository_root() -> PathBuf {
         Path::new(getHomeDir()).to_path_buf()
@@ -265,23 +261,33 @@ mod infrastructure_integration_tests {
     }
 
     #[test]
-    #[ignore = "requires a reachable MSSQL database configured by database.ini"]
-    fn mssql_connection_can_be_established_from_database_ini() -> TestResult {
-        let config = load_mssql_config_from_database_ini()?;
-        let mut connector = Common::Database::MsSqlWorker::establishConnector(&config)?;
+    #[ignore = "requires deployed database plugins and a reachable database"]
+    fn database_connection_can_be_verified_through_database_capability() -> TestResult {
+        setup_runtime_environment()?;
 
-        let rows = Common::Database::MsSqlWorker::fetchDataSequentially::<ScalarI32>(
-            "SELECT CAST(1 AS INT) AS value",
-            &[],
-            &mut connector
-        )?;
-
-        Common::Database::MsSqlWorker::removeConnector().ok();
-
-        anyhow::ensure!(rows.len() == 1, "expected exactly one health-check row");
-        assert_eq!(rows[0].value, 1);
-        Ok(())
+        crate::Datasource::DatabaseExecutor
+            ::test_connection()
+            .map_err(|error| anyhow::anyhow!(error))
     }
+
+    // #[test]
+    // #[ignore = "requires a reachable MSSQL database configured by database.ini"]
+    // fn mssql_connection_can_be_established_from_database_ini() -> TestResult {
+    //     let config = load_mssql_config_from_database_ini()?;
+    //     let mut connector = Common::Database::MsSql::establish_connector(&config)?;
+
+    //     let rows = Common::Database::MsSql::fetch_data_sequentially::<ScalarI32>(
+    //         "SELECT CAST(1 AS INT) AS value",
+    //         &[],
+    //         &mut connector
+    //     )?;
+
+    //     Common::Database::MsSql::remove_connector().ok();
+
+    //     anyhow::ensure!(rows.len() == 1, "expected exactly one health-check row");
+    //     assert_eq!(rows[0].value, 1);
+    //     Ok(())
+    // }
 
     #[test]
     #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
@@ -295,9 +301,9 @@ mod infrastructure_integration_tests {
 
         anyhow::ensure!(loaded, "MolgenDB plugin was not loaded");
 
-        let is_loaded = PluginHost::Factory
-            ::with_plugin_by_name(MOLGEN_DB, |plugin| { plugin.isLoaded() })
-            .unwrap_or(false);
+        let is_loaded = PluginHost::Factory::with_plugin_by_name(MOLGEN_DB, |plugin| {
+            plugin.isLoaded()
+        }).unwrap_or(false);
 
         anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
         Ok(())
@@ -309,10 +315,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(
-            &test_user(),
-            Some(TEST_PATIENT_FILTER)
-        )?;
+        let patients = patient_manager.get_patient_list(&test_user(), Some(TEST_PATIENT_FILTER))?;
 
         anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
 
@@ -351,10 +354,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(
-            &test_user(),
-            Some("table=patients")
-        )?;
+        let patients = patient_manager.get_patient_list(&test_user(), Some("table=patients"))?;
 
         anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
         Ok(())
@@ -387,10 +387,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(
-            &test_user(),
-            Some(TEST_PATIENT_FILTER)
-        )?;
+        let count = patient_manager.get_patient_row_count(&test_user(), Some(TEST_PATIENT_FILTER))?;
 
         eprintln!("PatientManager returned patient row count: {count}");
         Ok(())
@@ -402,10 +399,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(
-            &test_user(),
-            Some("table=patients")
-        )?;
+        let count = patient_manager.get_patient_row_count(&test_user(), Some("table=patients"))?;
 
         eprintln!("PatientManager returned unfiltered patient row count: {count}");
         Ok(())

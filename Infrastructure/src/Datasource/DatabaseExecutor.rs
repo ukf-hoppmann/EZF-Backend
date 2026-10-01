@@ -78,6 +78,30 @@ fn execute_raw(request: DatabaseRequest, operation: &str) -> Result<DatabaseResp
     result
 }
 
+/// Tests connectivity through the configured database data-source capability.
+///
+/// The concrete database plugin is deliberately not named here. The host resolves the
+/// active `DataSource` plugin and executes a minimal read-only query through the same
+/// capability used by production database adapters. A successful connectivity test therefore
+/// exercises the real PluginHost -> DataSource path rather than a database-specific shortcut.
+pub fn test_connection() -> Result<(), String> {
+    let request = DatabaseRequest::Query(DatabaseContracts::QueryRequest {
+        statement: "SELECT 1".to_owned(),
+        parameters: Vec::new(),
+        columns: Vec::new(),
+    });
+
+    let result = execute_query(request, "database-connectivity-test")?;
+    if result.rows.len() == 1 {
+        Ok(())
+    } else {
+        Err(format!(
+            "database connectivity query returned {} rows instead of 1",
+            result.rows.len()
+        ))
+    }
+}
+
 pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
     match execute_raw(request, operation)? {
         DatabaseResponse::Query(result_set) => Ok(result_set),

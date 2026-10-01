@@ -1,6 +1,6 @@
 //! Domain-neutral database execution for the MolgenDB plugin.
 
-use Common::Database::MsSqlWorker::establishConnector;
+use Common::Database::MsSql::establish_connector;
 use DatabaseContracts::{
     DatabaseColumn,
     DatabaseError,
@@ -21,7 +21,6 @@ use uuid::Uuid;
 use welds::{ Client, TransactStart };
 use welds::connections::Param;
 
-
 fn log_sql(level: log::LevelFilter, operation: &str, statement: &str) {
     Common::Logging::Logger::Log::Dump(
         "MolgenDB {} -> SQL: {}",
@@ -31,10 +30,13 @@ fn log_sql(level: log::LevelFilter, operation: &str, statement: &str) {
     );
 }
 
-fn log_request_started(kind: &str, statement: &str, parameter_count: usize, column_count: Option<usize>) {
-    let columns = column_count
-        .map(|count| count.to_string())
-        .unwrap_or_else(|| "-".to_string());
+fn log_request_started(
+    kind: &str,
+    statement: &str,
+    parameter_count: usize,
+    column_count: Option<usize>
+) {
+    let columns = column_count.map(|count| count.to_string()).unwrap_or_else(|| "-".to_string());
 
     Common::Logging::Logger::Log::Dump(
         "MolgenDB database {} started -> parameters: {}, columns: {}",
@@ -56,11 +58,7 @@ fn log_request_finished(kind: &str, duration: &std::time::Duration, detail: &str
     );
 }
 
-fn log_request_failed(
-    kind: &str,
-    duration: &std::time::Duration,
-    error: &DatabaseError
-) {
+fn log_request_failed(kind: &str, duration: &std::time::Duration, error: &DatabaseError) {
     Common::Logging::Logger::Log::Dump(
         "MolgenDB database {} failed after {} ms -> {}: {}",
         Common::Logging::LogConstants::LOGGERDEF,
@@ -275,7 +273,7 @@ pub(crate) fn execute(
 ) -> Result<DatabaseResponse, DatabaseError> {
     let _guard = runtime.enter();
 
-    let connector = establishConnector(config).map_err(|error| {
+    let connector = establish_connector(config).map_err(|error| {
         log::error!(
             target: Common::Logging::LogConstants::LOGGERDEF,
             "MolgenDB -> failed to establish database connector: {}",

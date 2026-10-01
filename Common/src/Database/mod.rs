@@ -38,13 +38,13 @@
 /// - `SqlBuilder`: SQL query builder with parameterized query support
 ///
 /// # Feature Gated Modules
-/// - `MsSqlWorker` (feature: "db_mssql"): MS SQL Server operations
+/// - `MsSql` (feature: "db_mssql"): MSSQL connection, query, and execution infrastructure
 /// - `MySqlWorker` (feature: "db_mysql"): MySQL operations
 /// - `ODBClWorker` (feature: "db_odbc"): ODBC operations
 ///
 /// # Connection Management
-/// Provides connection testing, health checks, and database-specific worker functions
-/// for fetching data, executing queries, and managing transactions.
+/// Database-specific connection and execution infrastructure is exposed through the
+/// corresponding database module; the old MSSQL worker facade is intentionally removed.
 pub mod Filter;
 pub mod MsSql;
 pub mod MySql;
@@ -52,7 +52,6 @@ pub mod Odbc;
 
 use chrono::{ NaiveDateTime, Timelike };
 use rust_embed::RustEmbed;
-use serde::{ Deserialize, Serialize };
 use welds::{ Client, WeldsError };
 use welds_connections::{ Param };
 
@@ -60,13 +59,6 @@ pub(crate) const USERNAME: &'static str = "USERNAME";
 pub(crate) const PASSWORD: &'static str = "PASSWORD";
 pub(crate) const DBSERVER: &'static str = "DBSERVER";
 pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
-
-pub(crate) const TEXT_VALUE: &'static str = "textValue";
-pub(crate) const BOOL_VALUE: &'static str = "boolValue";
-pub(crate) const NUMBER_VALUE: &'static str = "numberValue";
-pub(crate) const ENUM_VALUE: &'static str = "enumValue";
-pub(crate) const DATETIME_VALUE: &'static str = "dateValue";
-pub(crate) const FORMFORM_VALUE: &'static str = "formFormValue";
 
 pub const DATABASE_TIMESTAMP_FORMAT: &'static str = "%Y-%m-%d %H:%M:%S.%f";
 pub const DATABASE_TIMESTAMP_ISO_FORMAT: &'static str = "%Y-%m-%dT%H:%M:%S.%f";
@@ -77,19 +69,6 @@ custom_derive! {
         AUTO = 0x0,
         SERVERAUTH = 0x1,
         NTLM = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum FilterTableKey {
-        STR = 0x1,
-        DATE = 0x2,
-        INTEGER = 0x3,
-        FLOAT = 0x4,
-        BOOL = 0x5,
-        ENUM = 0x6,
-        FORM = 0x7,
     }
 }
 
@@ -118,112 +97,22 @@ custom_derive! {
     }
 }
 
-custom_derive! {
-    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum PivotColumnType {
-        Unknown = 0x0,
-        NAME = 0x1,
-        ID = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum SortRule {
-        #[default]
-        Unknown = 0x0,
-        ASC = 0x1,
-        DESC = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum LogicalConjunctionKey {
-        #[default]
-        Unknown = 0x0,
-        AND = 0x1,
-        OR = 0x2,
-    }
-}
-
-custom_derive! {
-    #[derive(Debug, Default, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
-    pub enum FilterFunctionKey {
-        #[default]
-        Unknown = 0x0,
-        CONTAINS = 0x1,
-        NOTCONTAINS = 0x2,
-        EQUALS = 0x3,
-        NOTEQUAL = 0x4,
-        STARTSWITH = 0x5,
-        ENDSWITH = 0x6,
-        LESSTHAN = 0x7,
-        LESSTHANOREQUAL = 0x8,
-        GREATERTHAN = 0x9,
-        GREATERTHANOREQUAL = 0x10,
-        BLANK = 0x11,
-        NOTBLANK = 0x12,
-    }
-}
-
-#[derive(Debug, Clone, Hash, Eq, PartialEq)]
-pub(crate) enum ValueType {
-    Text,
-    Bool,
-    Number,
-    Enum,
-    DateTime,
-    Form,
-    Static(String),
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct FilterStruct {
-    pub column_label: String,
-    pub logic: Option<String>,
-    pub conditions: Vec<Condition>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Condition {
-    pub json_key: String,
-    pub operator: String,
-    pub value: Option<String>,
-}
-
-impl ValueType {
-    fn as_str(&self) -> &str {
-        match self {
-            ValueType::Text => TEXT_VALUE,
-            ValueType::Bool => BOOL_VALUE,
-            ValueType::Number => NUMBER_VALUE,
-            ValueType::Enum => ENUM_VALUE,
-            ValueType::DateTime => DATETIME_VALUE,
-            ValueType::Form => FORMFORM_VALUE,
-            ValueType::Static(v) => v,
-        }
-    }
-}
-
-pub(crate) struct SqlBuilder {
+pub struct SqlBuilder {
     pub sql: String,
     pub params: Vec<Box<dyn Param + Sync>>,
 }
 
 impl SqlBuilder {
-    pub(crate) fn new(base: &str) -> Self {
+    pub fn new(base: &str) -> Self {
         Self { sql: base.to_string(), params: Vec::new() }
     }
 
-    pub(crate) fn push_param(&mut self, value: Box<dyn Param + Sync>) -> String {
+    pub fn push_param(&mut self, value: Box<dyn Param + Sync>) -> String {
         self.params.push(value);
         format!("@p{}", self.params.len())
     }
 
-    pub(crate) fn replace(&mut self, key: &str, value: &str) {
+    pub fn replace(&mut self, key: &str, value: &str) {
         let token = format!("{{{}}}", key);
         self.sql = self.sql.replace(&token, value);
     }
@@ -269,289 +158,6 @@ pub fn convert_db_timestamp_to_str(timestamp: &str) -> anyhow::Result<NaiveDateT
         })?;
 
     Ok(naive_datetime)
-}
-
-#[cfg(feature = "db_mssql")]
-pub mod MsSqlWorker {
-    use crate::Database::Filter::FilterQuery::FilterRoot;
-    use crate::Database::MsSql::Config::MsSqlConfig::Config;
-    use crate::Database::MsSql::SequentiallyData;
-    use crate::Database::{ FilterFunctionKey, LogicalConjunctionKey, SortRule };
-    use welds::state::DbState;
-    use welds::{ Client, Row, WeldsError };
-    use welds_connections::mssql::MssqlClient;
-    use welds_connections::ExecuteResult;
-    use welds_connections::row::MssqlRowWrapper;
-
-    #[derive(Default)]
-    pub struct ColumnSort {
-        pub type_field: String,
-        pub columnName: String, // Column name with rule of sorting
-        pub rule: SortRule, // rule: ascent, descent
-    }
-
-    impl ColumnSort {
-        pub fn build(type_field: &str, rules: &str) -> Option<Self> {
-            let (column_name, rule) = rules.split_once('+')?;
-            let column_name = column_name.trim();
-            if column_name.is_empty() {
-                return None;
-            }
-
-            let sort_rule = match rule.trim().to_ascii_uppercase().as_str() {
-                "DESC" => SortRule::DESC,
-                "ASC" => SortRule::ASC,
-                _ => SortRule::Unknown,
-            };
-
-            Some(Self {
-                type_field: type_field.to_lowercase(),
-                columnName: column_name.to_string(),
-                rule: sort_rule,
-            })
-        }
-    }
-
-    #[derive(Default)]
-    pub struct ColumnFilter {
-        pub index: usize,
-        pub table: String,
-        pub type_field: String,
-        pub rule: Vec<((String, Option<FilterFunctionKey>), Option<LogicalConjunctionKey>)>, // filter regex and releated filtering function
-    }
-
-    impl ColumnFilter {
-        pub fn build(index: usize, table: &str, type_field: &str, rules: &str) -> Option<Self> {
-            let mut parsed_rules = Vec::new();
-            let parts: Vec<&str> = rules.split('+').collect();
-            let mut cursor = 0usize;
-            let mut next_conjunction = None;
-
-            while cursor < parts.len() {
-                if cursor > 0 {
-                    let conjunction = parse_logical_conjunction(parts.get(cursor)?)?;
-                    next_conjunction = Some(conjunction);
-                    cursor += 1;
-                }
-
-                let function = parts.get(cursor)?.trim().to_ascii_uppercase();
-                let search_value = parts.get(cursor + 1)?.to_string();
-                cursor += 2;
-
-                let function_key = function.parse::<FilterFunctionKey>().ok();
-                parsed_rules.push(((search_value, function_key), next_conjunction.take()));
-            }
-
-            if parsed_rules.is_empty() {
-                return None;
-            }
-
-            Some(Self {
-                index,
-                table: table.to_lowercase(),
-                type_field: type_field.to_uppercase(),
-                rule: parsed_rules,
-            })
-        }
-    }
-
-    fn parse_logical_conjunction(value: &str) -> Option<LogicalConjunctionKey> {
-        match value.trim().to_ascii_uppercase().as_str() {
-            "AND" => Some(LogicalConjunctionKey::AND),
-            "OR" => Some(LogicalConjunctionKey::OR),
-            _ => None,
-        }
-    }
-
-    pub fn getConfig(path: &str, json: &str) -> Result<Config, String> {
-        super::MsSql::MsSqlConfigFactory::create(path, json)
-    }
-
-    pub fn establishConnector(
-        config: &Config
-    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-        super::MsSql::establish_connector(config)
-    }
-
-    pub fn removeConnector() -> anyhow::Result<(), String> {
-        super::MsSql::remove_connector()
-    }
-
-    pub fn fetchData<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
-        super::MsSql::fetch_data::<T>(sql, params, connector)
-    }
-
-    pub async fn fetchDataAsync<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
-        super::MsSql::fetch_data_async::<T>(sql, params, connector).await
-    }
-
-    pub fn fetchDataSequentially<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    )
-        -> anyhow::Result<Vec<T>, WeldsError>
-        where
-            T: SequentiallyData<MssqlRowWrapper>,
-            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
-    {
-        super::MsSql::fetch_data_sequentially::<T>(sql, params, connector)
-    }
-
-    pub async fn fetchDataSequentiallyAsync<T>(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<T>, WeldsError>
-        where
-            T: SequentiallyData<MssqlRowWrapper>,
-            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
-    {
-        super::MsSql::fetch_data_sequentially_async::<T>(
-            sql,
-            params,
-            connector
-        ).await
-    }
-
-    pub fn execute(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &mut MssqlClient
-    ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        super::MsSql::execute(sql, params, connector)
-    }
-
-    pub async fn executeAsync(
-        sql: &str,
-        params: &[&(dyn welds_connections::Param + Sync)],
-        connector: &dyn Client
-    ) -> anyhow::Result<ExecuteResult, WeldsError> {
-        super::MsSql::execute_async(sql, params, connector).await
-    }
-
-    pub fn isConnected() -> bool {
-        super::MsSql::is_connected()
-    }
-
-    pub fn getSortQueryValueByKey(type_field: &str, sortQuery: &str) -> Option<ColumnSort> {
-        ColumnSort::build(type_field, sortQuery)
-    }
-
-    pub fn getFilterruleQueryValueByColumn(
-        filterRoot: &FilterRoot,
-        filterConjunctions: &mut Option<Vec<String>>
-    ) -> Option<Vec<(String, ColumnFilter)>> {
-        if let Some(filtering) = filterRoot.tablefilterquery.properties.filtering.as_ref() {
-            let ref filteringColumns = filtering.columns;
-            if !filteringColumns.is_empty() {
-                let mut rules: Vec<(String, ColumnFilter)> = Vec::default();
-                for column in filteringColumns.iter().enumerate() {
-                    if
-                        let Some(columnFilter) = ColumnFilter::build(
-                            column.0,
-                            &column.1.table,
-                            &column.1.type_field,
-                            &column.1.expression
-                        )
-                    {
-                        rules.push((column.1.pivot.clone(), columnFilter));
-                    }
-                }
-
-                *filterConjunctions = filtering.conjunctions
-                    .as_ref()
-                    .filter(|conjunctions| !conjunctions.is_empty())
-                    .cloned();
-
-                return Some(rules);
-            }
-        }
-
-        None
-    }
-
-    pub async fn ReadAllTableDataForUserGroup<T>(
-        expression: &str,
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where T: TryFrom<Row>, WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
-        let userResult = fetchDataAsync::<T>(&expression, &[], connector).await?;
-        Ok(userResult)
-    }
-
-    pub async fn executeTableFilterQuery<T>(
-        sqlQuery: &mut String,
-        runFilters: bool,
-        filterQuery: Option<&FilterRoot>,
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<DbState<T>>, WeldsError>
-        where
-            T: TryFrom<Row> + Default + Clone + 'static,
-            WeldsError: From<<T as TryFrom<Row>>::Error>
-    {
-        let ref filterExpression =
-            crate::Database::MsSql::Engine::ms_sql_query_factory::build_query(
-                sqlQuery,
-                runFilters,
-                filterQuery
-            )?;
-
-        crate::Logging::Logger::Log::Dump(
-            "Generated filter sql script for deserialized results in process view: {}",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&filterExpression.sql]
-        );
-
-        fetchDataAsync::<T>(&filterExpression.sql, &[], connector).await
-    }
-
-    pub async fn executeTableFilterRawQuery<T>(
-        sqlQuery: &mut String,
-        runFilters: bool,
-        filterQuery: Option<&FilterRoot>,
-        connector: &dyn Client
-    )
-        -> anyhow::Result<Vec<T>, WeldsError>
-        where
-            T: SequentiallyData<MssqlRowWrapper> + Default + Clone + 'static,
-            WeldsError: From<<T as SequentiallyData<MssqlRowWrapper>>::Error>
-    {
-        let ref filterExpression =
-            crate::Database::MsSql::Engine::ms_sql_query_factory::build_query(
-                sqlQuery,
-                runFilters,
-                filterQuery
-            )?;
-
-        crate::Logging::Logger::Log::Dump(
-            "Generated filter sql script for raw results in process view: {}",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&filterExpression.sql]
-        );
-
-        fetchDataSequentiallyAsync::<T>(&filterExpression.sql, &[], connector).await
-    }
 }
 
 #[cfg(feature = "db_mysql")]
@@ -654,56 +260,4 @@ pub mod ODBClWorker {
     pub fn isConnected() -> bool {
         Odbc::OdbcConnectionFactory::isConnected()
     }
-}
-
-pub fn testConnection(path: &str, json: &str) -> bool {
-    let mut result = true;
-
-    #[cfg(feature = "db_odbc")]
-    {
-        let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
-            Ok(builder) => builder.build(Some(path)),
-            Err(_) => {
-                return false;
-            }
-        };
-
-        match odbc::create_environment_v3() {
-            Ok(env) => {
-                let res = ODBClWorker::establishConnectorAutocommitOn(&env, &config);
-                result = result && res.is_ok();
-            }
-            Err(_) => {
-                return false;
-            }
-        }
-    }
-
-    #[cfg(feature = "db_mssql")]
-    {
-        let config = match MsSql::Config::MsSqlConfig::Config::builder().read_config(json) {
-            Ok(builder) => builder.build(Some(path)),
-            Err(_) => {
-                return false;
-            }
-        };
-
-        let res = MsSqlWorker::establishConnector(&config);
-        result = result && res.is_ok();
-    }
-
-    #[cfg(feature = "db_mysql")]
-    {
-        let config = match MySql::Config::MySqlConfig::Config::builder().read_config(json) {
-            Ok(builder) => builder.build(Some(path)),
-            Err(_) => {
-                return false;
-            }
-        };
-
-        let res = MySqlWorker::establishConnector(&config);
-        result = result && res.is_ok();
-    }
-
-    result
 }

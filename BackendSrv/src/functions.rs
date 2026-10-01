@@ -4,7 +4,7 @@
 //! - Creating a deterministic system user from configuration.
 //! - Exporting data using loaded plugins.
 //! - Importing one or many JSON files (or templates) with structured error handling.
-//! - Verifying database connectivity using plugin configuration.
+//! - Verifying database connectivity through the loaded database capability.
 //! - Emitting consistent log messages for operational visibility.
 
 /// Creates (or ensures) the configured system user exists in the target system.
@@ -28,10 +28,10 @@
 ///
 /// Logs per-file success/failure and stops at the first import error.
 
-/// Tests connectivity to the configured database plugin.
+/// Tests connectivity through the configured database data-source capability.
 ///
-/// Reads the plugin configuration file, derives the plugin directory from the config path,
-/// and invokes the shared database connectivity test.
+/// The concrete database plugin is resolved by the plugin host; this function does not know
+/// the plugin name or read its configuration directly.
 ///
 /// Returns `true` if the connection test succeeds; otherwise logs the failure and returns `false`.
 
@@ -68,7 +68,6 @@
 /// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
 use Common::{
-    Database::testConnection,
     Helper::Functions::readfiletostring,
     Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
@@ -157,37 +156,26 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), ErrorData>
 }
 
 pub(crate) fn test_database_connection() -> bool {
-    let plugin_config_path = Infrastructure::Datasource::plugin_config_path(
-        &Infrastructure::Datasource::KindOfDatabase::MolgenDB.to_string()
-    );
-    let absolute_path = plugin_config_path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE);
-    let config_file = absolute_path.to_string_lossy().into_owned();
-
-    let json = match readfiletostring(&config_file) {
-        Ok(json) => json,
+    match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
+        Ok(()) => {
+            Log::Dump(
+                "Database capability connectivity test succeeded",
+                LOGGERDEF,
+                log::LevelFilter::Info,
+                &[]
+            );
+            true
+        }
         Err(error) => {
             Log::Dump(
-                "Failed to read database plugin config '{}': {}",
+                "Database capability connectivity test failed: {}",
                 LOGGERDEF,
                 log::LevelFilter::Error,
-                &[&config_file, &error.to_string()]
+                &[&error]
             );
-            return false;
+            false
         }
-    };
-
-    let Some(parent) = absolute_path.parent() else {
-        Log::Dump(
-            "Database plugin config has no parent directory: {}",
-            LOGGERDEF,
-            log::LevelFilter::Error,
-            &[&config_file]
-        );
-        return false;
-    };
-
-    let plugin_dir = parent.to_string_lossy().into_owned();
-    testConnection(&plugin_dir, &json)
+    }
 }
 
 pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
