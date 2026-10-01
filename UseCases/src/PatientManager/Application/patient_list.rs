@@ -4,11 +4,12 @@
 //! MolgenDB, Welds, or a legacy repository response format.
 
 use Entities::Data::PatientCore::PatientCore;
+use FilterContracts::FilterRoot;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GetPatientListRequest {
-    pub filter_uri: String,
+    pub filter: FilterRoot,
 }
 
 pub trait PatientListSource: Send + Sync {
@@ -67,14 +68,14 @@ mod tests {
             request: &GetPatientListRequest,
         ) -> Result<Vec<PatientCore>, String> {
             assert_eq!(user_id, "user-1");
-            assert_eq!(request.filter_uri, "table=patients");
+            assert_eq!(request.filter, FilterRoot::default());
             Ok(self.patients.clone())
         }
     }
 
     fn request() -> GetPatientListRequest {
         GetPatientListRequest {
-            filter_uri: "table=patients".to_owned(),
+            filter: FilterRoot::default(),
         }
     }
 

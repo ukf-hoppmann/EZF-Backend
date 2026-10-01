@@ -4,10 +4,11 @@
 //! MolgenDB, Welds, or the legacy repository response format.
 
 use std::fmt;
+use FilterContracts::FilterRoot;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GetPatientRowCountRequest {
-    pub filter_uri: String,
+    pub filter: FilterRoot,
 }
 
 pub trait PatientRowCountSource: Send + Sync {
@@ -50,7 +51,7 @@ mod tests {
             request: &GetPatientRowCountRequest
         ) -> Result<u32, String> {
             assert_eq!(user_id, "user-1");
-            assert_eq!(request.filter_uri, "table=patients");
+            assert_eq!(request.filter, FilterRoot::default());
             Ok(7)
         }
     }
@@ -61,7 +62,7 @@ mod tests {
             &FakeSource,
             "user-1",
             &(GetPatientRowCountRequest {
-                filter_uri: "table=patients".to_owned(),
+                filter: FilterRoot::default(),
             })
         ).expect("count should be returned");
 
@@ -86,7 +87,7 @@ mod tests {
             &ZeroSource,
             "user-1",
             &(GetPatientRowCountRequest {
-                filter_uri: "table=patients".to_owned(),
+                filter: FilterRoot::default(),
             })
         ).expect("zero is a valid patient count");
 
@@ -111,7 +112,7 @@ mod tests {
             &FailingSource,
             "user-1",
             &(GetPatientRowCountRequest {
-                filter_uri: "table=patients".to_owned(),
+                filter: FilterRoot::default(),
             })
         ).expect_err("source failure must not be swallowed");
 

@@ -125,6 +125,8 @@
 use anyhow::Result;
 use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
+use FilterContracts::FilterRoot;
+use Common::Net::get_url_query_value_by_key;
 use std::path::PathBuf;
 use Entities::Data::{
     Error::ErrorData,
@@ -142,19 +144,39 @@ pub(crate) fn processPersistUser(
     isSystemUser: bool,
     systemuser: &str
 ) -> Result<(), ErrorData> {
-    let user = serde_json::from_str::<Entities::Data::UserCore::UserCore>(userAsJson).map_err(|error|
-        ErrorData {
+    let user = serde_json
+        ::from_str::<Entities::Data::UserCore::UserCore>(userAsJson)
+        .map_err(|error| ErrorData {
             userMessage: "Failed to parse user data.".to_owned(),
             detailedMessage: Some(error.to_string()),
-        }
-    )?;
+        })?;
 
-    patient_manager.persist_user(username, isSystemUser, systemuser, user).map_err(|error|
-        ErrorData {
+    patient_manager
+        .persist_user(username, isSystemUser, systemuser, user)
+        .map_err(|error| ErrorData {
             userMessage: "Failed to persist user.".to_owned(),
             detailedMessage: Some(error.to_string()),
-        }
-    )
+        })
+}
+
+fn parse_patient_filter(query: Option<&String>) -> Result<FilterRoot, ErrorData> {
+    let Some(query) = query else {
+        return Ok(FilterRoot::default());
+    };
+
+    let Some(encoded) = get_url_query_value_by_key(query, "filter") else {
+        return Ok(FilterRoot::default());
+    };
+
+    let decoded = general_purpose::STANDARD.decode(encoded).map_err(|_| ErrorData {
+        userMessage: "Invalid patient filter".to_owned(),
+        detailedMessage: Some("Filter query is not valid base64".to_owned()),
+    })?;
+
+    serde_json::from_slice::<FilterRoot>(&decoded).map_err(|error| ErrorData {
+        userMessage: "Invalid patient filter".to_owned(),
+        detailedMessage: Some(format!("Filter query JSON is invalid: {error}")),
+    })
 }
 
 pub(crate) fn processGetPatientCount(
@@ -162,7 +184,8 @@ pub(crate) fn processGetPatientCount(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<u32, ErrorData> {
-    match patient_manager.get_patient_row_count(userIdent, query.map(String::as_str)) {
+    let filter = parse_patient_filter(query)?;
+    match patient_manager.get_patient_row_count(userIdent, filter) {
         Ok(count) => Ok(count),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {
@@ -177,7 +200,8 @@ pub(crate) fn processGetPatientList(
     userIdent: &str,
     query: Option<&String>
 ) -> Result<Vec<PatientCore>, ErrorData> {
-    match patient_manager.get_patient_list(userIdent, query.map(String::as_str)) {
+    let filter = parse_patient_filter(query)?;
+    match patient_manager.get_patient_list(userIdent, filter) {
         Ok(patients) => Ok(patients),
         Err(error) =>
             Err(Entities::Data::Error::ErrorData {

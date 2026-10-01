@@ -8,11 +8,7 @@ use UseCases::PatientManager::Application::patient_list::{
     GetPatientListRequest,
     PatientListSource,
 };
-use Common::{
-    Database::read_sql_asset,
-    Helper::Functions::DecodeBase64,
-    Net::get_url_query_value_by_key,
-};
+use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseRequest,
     DatabaseParameter,
@@ -32,9 +28,6 @@ use rust_embed::RustEmbed;
 #[folder = "src/PatientManager/sql/"]
 struct SqlAssets;
 
-const PATIENT_TABLE: &str = "patients";
-const TABLE_QUERY_KEY: &str = "table";
-const FILTER_QUERY_KEY: &str = "filter";
 
 const PATIENT_LIST_SQL: &str = "patientRowResultData.sql";
 const PATIENT_IDENTIFIER_SQL: &str = "patientIdentifierListResultData.sql";
@@ -130,8 +123,8 @@ fn map_patient_row(
     })
 }
 
-fn build_patient_query(filter_uri: &str, user_ids: &[Uuid]) -> Result<QueryRequest, String> {
-    let (statement, filter_json) = build_patient_sql(filter_uri, user_ids)?;
+fn build_patient_query(filter: &FilterContracts::FilterRoot, user_ids: &[Uuid]) -> Result<QueryRequest, String> {
+    let (statement, filter_json) = build_patient_sql(filter, user_ids)?;
 
     Ok(QueryRequest {
         statement,
@@ -224,21 +217,6 @@ fn load_identifiers(patient_ids: &[Uuid]) -> Result<BTreeMap<Uuid, Vec<Identifie
 
 fn replace_legacy_placeholder(template: &str, placeholder: &str, value: &str) -> String {
     template.replace(placeholder, value)
-}
-
-pub(crate) fn parse_filter_root(filter_uri: &str) -> Result<FilterContracts::FilterRoot, String> {
-    let Some(encoded) = get_url_query_value_by_key(filter_uri, FILTER_QUERY_KEY) else {
-        // The PatientManager API treats the filter URI as optional. With no filter, SQL should
-        // simply receive an empty filter set and continue with its default ordering.
-        return Ok(Default::default());
-    };
-
-    let decoded = DecodeBase64(&encoded).map_err(|_|
-        "Filter query is not valid base64".to_owned()
-    )?;
-    serde_json
-        ::from_slice::<FilterContracts::FilterRoot>(&decoded)
-        .map_err(|_| "Filter query JSON is invalid".to_owned())
 }
 
 fn parse_filter_function(value: &str) -> Option<(&'static str, &'static str)> {
@@ -461,20 +439,12 @@ fn build_pagination(root: &FilterContracts::FilterRoot) -> String {
     pagination
 }
 
-fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<(String, String), String> {
+fn build_patient_sql(filter: &FilterContracts::FilterRoot, user_ids: &[Uuid]) -> Result<(String, String), String> {
     if user_ids.is_empty() {
         return Err("No database users detected for patient visibility".to_owned());
     }
 
-    let table = get_url_query_value_by_key(filter_uri, TABLE_QUERY_KEY).ok_or_else(||
-        "Table name is missing for this operation".to_owned()
-    )?;
-    if !table.eq_ignore_ascii_case(PATIENT_TABLE) {
-        return Err("'patients' table only is supported for this operation".to_owned());
-    }
-
-    let root = parse_filter_root(filter_uri)?;
-    let filter_json = build_filter_conditions(&root)?;
+    let filter_json = build_filter_conditions(filter)?;
     let user_id_list = user_ids
         .iter()
         .map(|id| format!("'{}'", id))
@@ -492,8 +462,8 @@ fn build_patient_sql(filter_uri: &str, user_ids: &[Uuid]) -> Result<(String, Str
         .replace("{{ordering}}", "{ordering}")
         .replace("{{rowlimitation}}", "{rowlimitation}")
         .replace("{}", &user_id_list)
-        .replace("{ordering}", &build_sorting(&root))
-        .replace("{rowlimitation}", &build_pagination(&root));
+        .replace("{ordering}", &build_sorting(filter))
+        .replace("{rowlimitation}", &build_pagination(filter));
 
     Ok((sql, filter_json))
 }
@@ -505,7 +475,7 @@ impl PatientListSource for MolgenPatientSource {
         request: &GetPatientListRequest
     ) -> Result<Vec<PatientCore>, String> {
         let user_ids = load_user_ids()?;
-        let patient_query = build_patient_query(&request.filter_uri, &user_ids)?;
+        let patient_query = build_patient_query(&request.filter, &user_ids)?;
         let patient_result = crate::Datasource::DatabaseExecutor::execute_query(
             DatabaseRequest::Query(patient_query),
             "patient list"
@@ -530,9 +500,15 @@ impl PatientListSource for MolgenPatientSource {
 
 #[cfg(test)]
 mod tests {
-    use base64::Engine;
     use super::*;
-    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Sorting, Tablefilterquery };
+    use FilterContracts::{
+        Column,
+        FilterRoot,
+        Filtering,
+        Properties,
+        Sorting,
+        Tablefilterquery,
+    };
     use DatabaseContracts::DatabaseColumn;
 
     fn root() -> FilterRoot {
@@ -834,7 +810,7 @@ mod tests {
     #[test]
     fn patient_query_accepts_a_missing_filter_like_the_legacy_flow() {
         let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
-        let query = build_patient_query("table=patients", &[patient_id]).expect(
+        let query = build_patient_query(&FilterRoot::default(), &[patient_id]).expect(
             "patient list without a filter should be valid"
         );
 
@@ -848,29 +824,22 @@ mod tests {
     }
 
     #[test]
-    fn patient_query_rejects_an_invalid_present_filter() {
-        let patient_id = "44444444-4444-4444-4444-444444444444".parse().unwrap();
-        let error = build_patient_query(
-            "table=patients&filter=not-valid-base64",
-            &[patient_id]
-        ).expect_err("Filter query JSON is invalid");
-
-        assert_eq!(error, "Filter query JSON is invalid");
-    }
-
-    #[test]
     fn sorting_and_pagination_match_the_legacy_placeholders() {
         let mut test_root = root();
-        test_root.tablefilterquery.properties.startrow = Some(FilterContracts::Startrow {
-            type_field: "NUMBER".to_owned(),
-            description: String::new(),
-            minimum: 3,
-        });
-        test_root.tablefilterquery.properties.endrow = Some(FilterContracts::Endrow {
-            type_field: "NUMBER".to_owned(),
-            description: String::new(),
-            maximum: 7,
-        });
+        test_root.tablefilterquery.properties.startrow = Some(
+            FilterContracts::Startrow {
+                type_field: "NUMBER".to_owned(),
+                description: String::new(),
+                minimum: 3,
+            }
+        );
+        test_root.tablefilterquery.properties.endrow = Some(
+            FilterContracts::Endrow {
+                type_field: "NUMBER".to_owned(),
+                description: String::new(),
+                maximum: 7,
+            }
+        );
 
         assert_eq!(build_sorting(&test_root), "ORDER BY final.first_name ASC");
         assert_eq!(build_pagination(&test_root), "OFFSET 3 ROWS\nFETCH NEXT 7 ROWS ONLY");
@@ -891,11 +860,8 @@ mod tests {
             }],
         });
 
-        let encoded = base64::engine::general_purpose::STANDARD.encode(
-            serde_json::to_vec(&malicious_root).expect("filter root should serialize")
-        );
         let query = build_patient_query(
-            &format!("table=patients&filter={encoded}"),
+            &malicious_root,
             &[Uuid::nil()]
         ).expect("malicious filter should remain valid input data");
 

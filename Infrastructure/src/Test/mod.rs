@@ -26,6 +26,8 @@
 #[cfg(test)]
 mod infrastructure_integration_tests {
     use crate::Datasource::PLUGIN_CONFIGFILE;
+    use base64::Engine;
+    use FilterContracts::FilterRoot;
     use Common::{ Database::MsSql::Config::MsSqlConfig::Config, Helper::Functions::getHomeDir };
     use Entities::Data::ProcessCore::Process;
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
@@ -39,6 +41,17 @@ mod infrastructure_integration_tests {
     const TEST_PATIENT_FILTER: &str =
         "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
     static TEST_ENV: Once = Once::new();
+
+    fn test_patient_filter() -> FilterRoot {
+        let encoded = TEST_PATIENT_FILTER
+            .split("filter=")
+            .nth(1)
+            .expect("test filter must contain a filter parameter");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .expect("test patient filter must be valid base64");
+        serde_json::from_slice(&decoded).expect("test patient filter must be valid JSON")
+    }
 
     // #[derive(Debug, Default, Clone, PartialEq)]
     // struct ScalarI32 {
@@ -315,7 +328,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(&test_user(), Some(TEST_PATIENT_FILTER))?;
+        let patients = patient_manager.get_patient_list(&test_user(), test_patient_filter())?;
 
         anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
 
@@ -354,7 +367,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(&test_user(), Some("table=patients"))?;
+        let patients = patient_manager.get_patient_list(&test_user(), FilterRoot::default())?;
 
         anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
         Ok(())
@@ -387,7 +400,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(&test_user(), Some(TEST_PATIENT_FILTER))?;
+        let count = patient_manager.get_patient_row_count(&test_user(), test_patient_filter())?;
 
         eprintln!("PatientManager returned patient row count: {count}");
         Ok(())
@@ -399,7 +412,7 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(&test_user(), Some("table=patients"))?;
+        let count = patient_manager.get_patient_row_count(&test_user(), FilterRoot::default())?;
 
         eprintln!("PatientManager returned unfiltered patient row count: {count}");
         Ok(())

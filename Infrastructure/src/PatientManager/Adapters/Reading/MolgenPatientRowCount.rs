@@ -3,12 +3,12 @@
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
 
-use super::Molgen::{ build_filter_conditions, load_user_ids, parse_filter_root };
+use super::Molgen::{ build_filter_conditions, load_user_ids };
 use UseCases::PatientManager::Application::patient_row_count::{
     GetPatientRowCountRequest,
     PatientRowCountSource,
 };
-use Common::{ Database::read_sql_asset, Net::get_url_query_value_by_key };
+use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -20,8 +20,6 @@ use DatabaseContracts::{
 };
 use rust_embed::RustEmbed;
 
-const PATIENT_TABLE: &str = "patients";
-const TABLE_QUERY_KEY: &str = "table";
 const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
 
 #[derive(RustEmbed)]
@@ -29,24 +27,15 @@ const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
 struct SqlAssets;
 
 fn build_patient_row_count_sql(
-    filter_uri: &str,
+    filter: &FilterContracts::FilterRoot,
     user_ids: &[uuid::Uuid]
 ) -> Result<(String, String), String> {
-    if !filter_uri.trim().is_empty() {
-        let table = get_url_query_value_by_key(filter_uri, TABLE_QUERY_KEY).ok_or_else(||
-            "Table name is missing for this operation".to_owned()
-        )?;
-        if !table.eq_ignore_ascii_case(PATIENT_TABLE) {
-            return Err("'patients' table only is supported for this operation".to_owned());
-        }
-    }
 
     if user_ids.is_empty() {
         return Err("No database users detected for patient visibility".to_owned());
     }
 
-    let root = parse_filter_root(filter_uri)?;
-    let filter_json = build_filter_conditions(&root)?;
+    let filter_json = build_filter_conditions(filter)?;
     let user_id_list = user_ids
         .iter()
         .map(|id| format!("'{}'", id))
@@ -65,10 +54,10 @@ fn build_patient_row_count_sql(
 }
 
 fn build_patient_row_count_query(
-    filter_uri: &str,
+    filter: &FilterContracts::FilterRoot,
     user_ids: &[uuid::Uuid]
 ) -> Result<QueryRequest, String> {
-    let (statement, filter_json) = build_patient_row_count_sql(filter_uri, user_ids)?;
+    let (statement, filter_json) = build_patient_row_count_sql(filter, user_ids)?;
 
     Ok(QueryRequest {
         statement,
@@ -105,7 +94,7 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
         request: &GetPatientRowCountRequest
     ) -> Result<u32, String> {
         let user_ids = load_user_ids()?;
-        let query = build_patient_row_count_query(&request.filter_uri, &user_ids)?;
+        let query = build_patient_row_count_query(&request.filter, &user_ids)?;
         map_result(
             crate::Datasource::DatabaseExecutor::execute_query(
                 DatabaseRequest::Query(query),
@@ -117,9 +106,14 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
 
 #[cfg(test)]
 mod tests {
-    use base64::Engine;
     use super::*;
-    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Tablefilterquery };
+    use FilterContracts::{
+        Column,
+        FilterRoot,
+        Filtering,
+        Properties,
+        Tablefilterquery,
+    };
     use DatabaseContracts::{ DatabaseColumn, DatabaseRow };
 
     fn root() -> FilterRoot {
@@ -148,7 +142,7 @@ mod tests {
     #[test]
     fn count_query_accepts_the_unfiltered_patient_table_contract() {
         let patient_id = "11111111-1111-1111-1111-111111111111".parse().unwrap();
-        let query = build_patient_row_count_query("table=patients", &[patient_id]).expect(
+        let query = build_patient_row_count_query(&FilterRoot::default(), &[patient_id]).expect(
             "patient count without a filter should be valid"
         );
 
@@ -164,7 +158,7 @@ mod tests {
     #[test]
     fn count_query_accepts_no_query_like_the_legacy_api() {
         let patient_id = "22222222-2222-2222-2222-222222222222".parse().unwrap();
-        let query = build_patient_row_count_query("", &[patient_id]).expect(
+        let query = build_patient_row_count_query(&FilterRoot::default(), &[patient_id]).expect(
             "an omitted table query should stay compatible with the legacy API"
         );
 
@@ -174,17 +168,6 @@ mod tests {
             query.parameters,
             vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
         );
-    }
-
-    #[test]
-    fn invalid_present_filter_is_rejected() {
-        let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
-        let error = build_patient_row_count_query(
-            "table=patients&filter=not-valid-base64",
-            &[patient_id]
-        ).expect_err("Filter query JSON is invalid");
-
-        assert_eq!(error, "Filter query JSON is invalid");
     }
 
     #[test]
@@ -202,11 +185,8 @@ mod tests {
             }],
         });
 
-        let encoded = base64::engine::general_purpose::STANDARD.encode(
-            serde_json::to_vec(&malicious_root).expect("filter root should serialize")
-        );
         let query = build_patient_row_count_query(
-            &format!("table=patients&filter={encoded}"),
+            &malicious_root,
             &[uuid::Uuid::nil()]
         ).expect("malicious filter should remain valid input data");
 
@@ -219,16 +199,6 @@ mod tests {
             DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
         )
         );
-    }
-
-    #[test]
-    fn unsupported_table_is_rejected() {
-        let patient_id = "44444444-4444-4444-4444-444444444444".parse().unwrap();
-        let error = build_patient_row_count_query("table=users", &[patient_id]).expect_err(
-            "only the patients table is supported"
-        );
-
-        assert_eq!(error, "'patients' table only is supported for this operation");
     }
 
     #[test]
@@ -270,11 +240,8 @@ mod tests {
         });
 
         let patient_id = "55555555-5555-5555-5555-555555555555".parse().unwrap();
-        let encoded = base64::engine::general_purpose::STANDARD.encode(
-            serde_json::to_vec(&quick_search).expect("filter root should serialize")
-        );
         let query = build_patient_row_count_query(
-            &format!("table=patients&filter={encoded}"),
+            &quick_search,
             &[patient_id]
         ).expect("quick search count query should build");
 

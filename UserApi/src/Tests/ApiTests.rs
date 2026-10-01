@@ -108,7 +108,7 @@ mod tests {
             keycloak_base: "https://keycloak.localhost".to_string(),
             realm: "ldap-test".to_string(),
             client_id: "ezf-backend".to_string(),
-            redirect_uri: "https://localhost/redirect".to_string(),
+            redirect_uri: "https://backend.et.localhost/redirect".to_string(),
         };
 
         let patient_manager = Infrastructure::PatientManager::build_service();
