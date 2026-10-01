@@ -75,3 +75,25 @@ cargo test -p VariantFilter
 ```
 
 Plugin und Host müssen nach Änderungen an gemeinsamen Vertragstypen gemeinsam neu gebaut werden.
+
+## Begrenzte In-Memory-Caches
+
+Die sessionbezogenen Caches sind produktionsseitig begrenzt. Beide verwenden einen **Idle-TTL** (Zugriff oder erfolgreicher Schreibvorgang setzt die Uhr zurück), eine maximale Anzahl paralleler Sessions und ein maximales geschätztes Resident-Memory-Budget. Bei Erreichen eines Limits werden die ältesten inaktiven Einträge per LRU entfernt. Aktive SNV-Ladevorgänge werden nicht verdrängt. Ein einzelner Eintrag, der das gesamte Budget überschreitet, wird abgewiesen.
+
+Die Standardwerte im Production-Image sind:
+
+| Cache | Idle-TTL | Max. Sessions | Max. geschätzter Speicher |
+|---|---:|---:|---:|
+| SNV | 30 min | 16 | 256 MiB |
+| Filtered Result | 10 min | 16 | 128 MiB |
+
+Übersteuerung zur Laufzeit erfolgt über Umgebungsvariablen:
+
+- `VARIANT_FILTER_SNV_CACHE_TTL_SECS`
+- `VARIANT_FILTER_SNV_CACHE_MAX_SESSIONS`
+- `VARIANT_FILTER_SNV_CACHE_MAX_BYTES`
+- `VARIANT_FILTER_FILTERED_CACHE_TTL_SECS`
+- `VARIANT_FILTER_FILTERED_CACHE_MAX_SESSIONS`
+- `VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES`
+
+Die Memory-Policy basiert bewusst auf einer konservativen Schätzung aus der serialisierten Nutzlast mit einem zweifachen Sicherheitsfaktor plus Verwaltungs-Overhead; sie ist kein Ersatz für die Messung des Container-RSS.

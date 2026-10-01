@@ -1012,3 +1012,7 @@ plugin manifest + domain endpoints + function ownership
 ```
 
 A static endpoint is implemented as a typed Rocket handler and added to `openapi_get_routes_spec!`. A dynamic endpoint is described in the plugin manifest, processed by `IPlugin::handle_endpoint()`, and integrated into Rocket and OpenAPI by `PluginRouteFactory` during startup. In both cases, the complete security boundary remains inside `UserApi`.
+
+### VariantFilter: bounded session caches
+
+`VariantFilter` uses bounded in-memory caches only. The SNV cache defaults to a 30-minute idle TTL, 16 sessions, and 256 MiB estimated resident memory. The short-lived filtered-result cache defaults to 10 minutes, 16 sessions, and 128 MiB. Runtime overrides use `VARIANT_FILTER_*_CACHE_*` environment variables. The memory ceiling uses a conservative serialized-payload estimate with a safety factor and management overhead.

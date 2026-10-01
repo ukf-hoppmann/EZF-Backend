@@ -262,13 +262,7 @@ fn filter_snv_data(
             kept_variant_count: result.kept_variant_count,
             created_at: crate::Application::filtered_cache::now(),
         })
-        .map_err(|error| {
-            PluginEndpointError::internal(
-                "variant_filter_result_cache_failed",
-                "The filtered result could not be cached",
-                error.to_string()
-            )
-        })?;
+        .map_err(filtered_cache_error)?;
 
     let response = FilterResultResponse {
         kept_variant_count: result.kept_variant_count,
@@ -292,6 +286,25 @@ fn cache_error(error: SnvCacheError) -> PluginEndpointError {
         "The SNV cache could not be read",
         error.to_string()
     )
+}
+
+fn filtered_cache_error(error: crate::Application::filtered_cache::FilteredCacheError) -> PluginEndpointError {
+    use crate::Application::filtered_cache::FilteredCacheError;
+
+    match error {
+        FilteredCacheError::CapacityExceeded | FilteredCacheError::EntryTooLarge =>
+            PluginEndpointError::new(
+                503,
+                "variant_filter_cache_capacity",
+                "The filtered result cache is temporarily at capacity",
+                Some(error.to_string())
+            ),
+        _ => PluginEndpointError::internal(
+            "variant_filter_result_cache_failed",
+            "The filtered result could not be cached",
+            error.to_string()
+        ),
+    }
 }
 
 fn filter_engine_error(error: FilterEngineError) -> PluginEndpointError {

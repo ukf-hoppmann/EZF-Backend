@@ -75,3 +75,25 @@ cargo test -p VariantFilter
 ```
 
 The plugin and host must be rebuilt together after shared contract changes.
+
+## Bounded in-memory caches
+
+The session-scoped caches are production-bounded. Both use an **idle TTL** (a read or successful write refreshes the timer), a maximum number of sessions, and a maximum estimated resident-memory budget. When a limit is reached, the least-recently-used inactive entries are evicted. Active SNV load operations are never evicted. A single entry larger than the configured budget is rejected.
+
+Production-image defaults:
+
+| Cache | Idle TTL | Max sessions | Max estimated memory |
+|---|---:|---:|---:|
+| SNV | 30 min | 16 | 256 MiB |
+| Filtered Result | 10 min | 16 | 128 MiB |
+
+Runtime overrides:
+
+- `VARIANT_FILTER_SNV_CACHE_TTL_SECS`
+- `VARIANT_FILTER_SNV_CACHE_MAX_SESSIONS`
+- `VARIANT_FILTER_SNV_CACHE_MAX_BYTES`
+- `VARIANT_FILTER_FILTERED_CACHE_TTL_SECS`
+- `VARIANT_FILTER_FILTERED_CACHE_MAX_SESSIONS`
+- `VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES`
+
+The memory policy intentionally uses a conservative estimate based on serialized payload size with a 2x safety factor plus management overhead; it is not a substitute for measuring container RSS.

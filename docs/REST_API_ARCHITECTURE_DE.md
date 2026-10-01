@@ -1012,3 +1012,7 @@ Pluginmanifest + fachliche Endpunkte + Funktionsmapping
 ```
 
 Ein statischer Endpunkt wird als typisierter Rocket-Handler erstellt und in `openapi_get_routes_spec!` aufgenommen. Ein dynamischer Endpunkt wird im Pluginmanifest beschrieben, über `IPlugin::handle_endpoint()` verarbeitet und beim Start vom `PluginRouteFactory` in Rocket und OpenAPI eingebunden. Die Sicherheitsgrenze bleibt in beiden Fällen vollständig in `UserApi`.
+
+### VariantFilter: begrenzte Session-Caches
+
+Der `VariantFilter` verwendet ausschließlich begrenzte In-Memory-Caches. Der SNV-Cache hat standardmäßig einen Idle-TTL von 30 Minuten, maximal 16 Sessions und 256 MiB geschätzten Resident-Speicher. Der kurzlebige Filterergebnis-Cache hat standardmäßig 10 Minuten, maximal 16 Sessions und 128 MiB. Überschreibungen erfolgen über `VARIANT_FILTER_*_CACHE_*`-Umgebungsvariablen. Die Speichergrenze basiert auf einer konservativen Schätzung der serialisierten Nutzlast mit Sicherheitsfaktor und Verwaltungs-Overhead.

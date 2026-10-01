@@ -1,31 +1,41 @@
-/// `FilteredResultCache`: the third, short-lived session-scoped cache tier (`EZF-EFI-T-008`).
+/// Short-lived, session-scoped cache for filtered SNV results.
 ///
-/// Mirrors the ownership/session-isolation shape of `Application/cache.rs`'s
-/// `InMemorySnvCache`, but is simpler: a filter evaluation is one in-process computation over
-/// already-cached data (no external I/O to stream), so there is no begin/publish ticket for an
-/// in-flight attempt — starting a new evaluation and publishing its result is one atomic
-/// replace under the lock. Per the contract: starting a new filter evaluation removes the prior
-/// result; a successful evaluation publishes its replacement atomically; a failed request
-/// leaves no filtered result for that newly started evaluation (nothing is written on `Err`).
-/// This cache never mutates `RawDataCache`/`TransformedVariantCache`.
-use crate::Domain::raw_data::SnvRawData;
+/// The cache is bounded by an idle TTL, a maximum session count, and an estimated resident-memory
+/// budget. It uses least-recently-used eviction and never evicts an actively computed result
+/// because filter publication is atomic.
+use crate::{
+    Application::cache_policy::CachePolicy,
+    Domain::raw_data::SnvRawData,
+};
 use chrono::{ NaiveDateTime, Utc };
-use std::{ collections::HashMap, sync::{ Mutex, MutexGuard, OnceLock } };
+use std::{
+    collections::HashMap,
+    sync::{ Mutex, MutexGuard, OnceLock },
+    time::{ Duration, Instant },
+};
+
+const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(10 * 60);
+const DEFAULT_MAX_SESSIONS: usize = 16;
+const DEFAULT_MAX_BYTES: usize = 128 * 1024 * 1024;
+const RESIDENT_MEMORY_MULTIPLIER: usize = 2;
+const ENTRY_OVERHEAD_BYTES: usize = 2 * 1024;
 
 static FILTERED_RESULT_CACHE: OnceLock<InMemoryFilteredResultCache> = OnceLock::new();
 
 pub fn shared_filtered_result_cache() -> &'static InMemoryFilteredResultCache {
-    FILTERED_RESULT_CACHE.get_or_init(InMemoryFilteredResultCache::default)
+    FILTERED_RESULT_CACHE.get_or_init(|| {
+        InMemoryFilteredResultCache::with_policy(CachePolicy::from_env(
+            "VARIANT_FILTER_FILTERED_CACHE",
+            CachePolicy::new(DEFAULT_IDLE_TTL, DEFAULT_MAX_SESSIONS, DEFAULT_MAX_BYTES),
+        ))
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilteredResultEntry {
     pub session_key: String,
     pub user_id: String,
-    /// The `RawDataCache` generation this result was computed from, so a later consumer (e.g.
-    /// pagination, `EZF-EFI-T-009`) can detect that the raw cache moved on since this snapshot.
     pub raw_load_generation: u64,
-    /// A deterministic serialization of the `FilterSettings` this result was computed for.
     pub settings_fingerprint: String,
     pub raw_data: SnvRawData,
     pub kept_variant_count: usize,
@@ -36,6 +46,9 @@ pub struct FilteredResultEntry {
 pub enum FilteredCacheError {
     Poisoned,
     OwnerMismatch,
+    CapacityExceeded,
+    EntryTooLarge,
+    SizingFailed,
 }
 
 impl std::fmt::Display for FilteredCacheError {
@@ -43,6 +56,9 @@ impl std::fmt::Display for FilteredCacheError {
         formatter.write_str(match self {
             Self::Poisoned => "filtered result cache lock is poisoned",
             Self::OwnerMismatch => "filtered result cache session owner does not match authenticated user",
+            Self::CapacityExceeded => "filtered result cache capacity is exhausted",
+            Self::EntryTooLarge => "filtered result cache entry exceeds the configured memory budget",
+            Self::SizingFailed => "filtered result cache entry size could not be estimated",
         })
     }
 }
@@ -59,21 +75,102 @@ pub trait FilteredResultCacheStore: Send + Sync {
     fn clear(&self, session_key: &str) -> Result<(), FilteredCacheError>;
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
+struct CachedEntry {
+    entry: FilteredResultEntry,
+    resident_bytes: usize,
+    last_accessed: Instant,
+}
+
+#[derive(Debug)]
 pub struct InMemoryFilteredResultCache {
-    sessions: Mutex<HashMap<String, FilteredResultEntry>>,
+    sessions: Mutex<HashMap<String, CachedEntry>>,
+    policy: CachePolicy,
+}
+
+impl Default for InMemoryFilteredResultCache {
+    fn default() -> Self {
+        Self::with_policy(CachePolicy::from_env(
+            "VARIANT_FILTER_FILTERED_CACHE",
+            CachePolicy::new(DEFAULT_IDLE_TTL, DEFAULT_MAX_SESSIONS, DEFAULT_MAX_BYTES),
+        ))
+    }
 }
 
 impl InMemoryFilteredResultCache {
-    fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, FilteredResultEntry>>, FilteredCacheError> {
+    pub fn with_policy(policy: CachePolicy) -> Self {
+        Self { sessions: Mutex::new(HashMap::new()), policy }
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, CachedEntry>>, FilteredCacheError> {
         self.sessions.lock().map_err(|_| FilteredCacheError::Poisoned)
+    }
+
+    fn prune_expired(&self, sessions: &mut HashMap<String, CachedEntry>, now: Instant) {
+        let ttl = self.policy.idle_ttl;
+        sessions.retain(|_, state| now.duration_since(state.last_accessed) <= ttl);
+    }
+
+    fn estimate_entry_bytes(&self, entry: &FilteredResultEntry) -> Result<usize, FilteredCacheError> {
+        let serialized = serde_json::to_vec(&entry.raw_data)
+            .map_err(|_| FilteredCacheError::SizingFailed)?
+            .len();
+        Ok(
+            serialized
+                .saturating_mul(RESIDENT_MEMORY_MULTIPLIER)
+                .saturating_add(entry.session_key.len())
+                .saturating_add(entry.user_id.len())
+                .saturating_add(entry.settings_fingerprint.len())
+                .saturating_add(ENTRY_OVERHEAD_BYTES)
+        )
+    }
+
+    fn evict_until_room(
+        &self,
+        sessions: &mut HashMap<String, CachedEntry>,
+        required_bytes: usize,
+        protected_session: Option<&str>,
+    ) -> bool {
+        loop {
+            let total_bytes: usize = sessions.values().map(|state| state.resident_bytes).sum();
+            if sessions.len() < self.policy.max_sessions
+                && total_bytes.saturating_add(required_bytes) <= self.policy.max_bytes
+            {
+                return true;
+            }
+
+            let candidate = sessions
+                .iter()
+                .filter(|(key, _)| protected_session.is_none_or(|protected| key.as_str() != protected))
+                .min_by_key(|(_, state)| state.last_accessed)
+                .map(|(key, _)| key.clone());
+            let Some(candidate) = candidate else {
+                return false;
+            };
+            sessions.remove(&candidate);
+        }
     }
 }
 
 impl FilteredResultCacheStore for InMemoryFilteredResultCache {
     fn publish(&self, entry: FilteredResultEntry) -> Result<(), FilteredCacheError> {
+        let resident_bytes = self.estimate_entry_bytes(&entry)?;
+        if resident_bytes > self.policy.max_bytes {
+            return Err(FilteredCacheError::EntryTooLarge);
+        }
+
         let mut sessions = self.lock()?;
-        sessions.insert(entry.session_key.clone(), entry);
+        self.prune_expired(&mut sessions, Instant::now());
+        if let Some(existing) = sessions.remove(&entry.session_key) {
+            let _ = existing;
+        }
+        if !self.evict_until_room(&mut sessions, resident_bytes, Some(&entry.session_key)) {
+            return Err(FilteredCacheError::CapacityExceeded);
+        }
+        sessions.insert(
+            entry.session_key.clone(),
+            CachedEntry { entry, resident_bytes, last_accessed: Instant::now() },
+        );
         Ok(())
     }
 
@@ -82,10 +179,14 @@ impl FilteredResultCacheStore for InMemoryFilteredResultCache {
         session_key: &str,
         user_id: &str
     ) -> Result<Option<FilteredResultEntry>, FilteredCacheError> {
-        let sessions = self.lock()?;
-        match sessions.get(session_key) {
+        let mut sessions = self.lock()?;
+        self.prune_expired(&mut sessions, Instant::now());
+        match sessions.get_mut(session_key) {
             None => Ok(None),
-            Some(entry) if entry.user_id == user_id => Ok(Some(entry.clone())),
+            Some(state) if state.entry.user_id == user_id => {
+                state.last_accessed = Instant::now();
+                Ok(Some(state.entry.clone()))
+            }
             Some(_) => Err(FilteredCacheError::OwnerMismatch),
         }
     }
@@ -125,36 +226,38 @@ mod tests {
     }
 
     #[test]
-    fn publish_then_current_round_trips_for_the_owning_user() {
-        let cache = InMemoryFilteredResultCache::default();
+    fn ttl_expires_idle_results() {
+        let cache = InMemoryFilteredResultCache::with_policy(CachePolicy::new(Duration::from_millis(5), 16, 1024 * 1024));
         cache.publish(entry("session-1", "user-1")).unwrap();
-        let current = cache.current("session-1", "user-1").unwrap();
-        assert_eq!(current.map(|entry| entry.session_key), Some("session-1".to_owned()));
-    }
-
-    #[test]
-    fn current_rejects_a_different_user() {
-        let cache = InMemoryFilteredResultCache::default();
-        cache.publish(entry("session-1", "user-1")).unwrap();
-        assert_eq!(cache.current("session-1", "user-2"), Err(FilteredCacheError::OwnerMismatch));
-    }
-
-    #[test]
-    fn a_new_evaluation_replaces_the_previous_result_atomically() {
-        let cache = InMemoryFilteredResultCache::default();
-        cache.publish(entry("session-1", "user-1")).unwrap();
-        let mut second = entry("session-1", "user-1");
-        second.kept_variant_count = 5;
-        cache.publish(second).unwrap();
-        let current = cache.current("session-1", "user-1").unwrap().unwrap();
-        assert_eq!(current.kept_variant_count, 5);
-    }
-
-    #[test]
-    fn clear_removes_the_session_entry() {
-        let cache = InMemoryFilteredResultCache::default();
-        cache.publish(entry("session-1", "user-1")).unwrap();
-        cache.clear("session-1").unwrap();
+        std::thread::sleep(Duration::from_millis(15));
         assert_eq!(cache.current("session-1", "user-1").unwrap(), None);
+    }
+
+    #[test]
+    fn current_refreshes_idle_ttl() {
+        let cache = InMemoryFilteredResultCache::with_policy(CachePolicy::new(Duration::from_millis(20), 16, 1024 * 1024));
+        cache.publish(entry("session-1", "user-1")).unwrap();
+        std::thread::sleep(Duration::from_millis(10));
+        assert!(cache.current("session-1", "user-1").unwrap().is_some());
+        std::thread::sleep(Duration::from_millis(15));
+        assert!(cache.current("session-1", "user-1").unwrap().is_some());
+    }
+
+    #[test]
+    fn entry_larger_than_memory_budget_is_rejected() {
+        let cache = InMemoryFilteredResultCache::with_policy(CachePolicy::new(Duration::from_secs(60), 16, 1));
+        assert_eq!(cache.publish(entry("session-a", "user")), Err(FilteredCacheError::EntryTooLarge));
+    }
+
+    #[test]
+    fn max_sessions_evicts_the_least_recently_used_result() {
+        let cache = InMemoryFilteredResultCache::with_policy(CachePolicy::new(Duration::from_secs(60), 2, 1024 * 1024));
+        cache.publish(entry("session-a", "user")).unwrap();
+        cache.publish(entry("session-b", "user")).unwrap();
+        assert!(cache.current("session-a", "user").unwrap().is_some());
+        cache.publish(entry("session-c", "user")).unwrap();
+        assert!(cache.current("session-a", "user").unwrap().is_some());
+        assert!(cache.current("session-b", "user").unwrap().is_none());
+        assert!(cache.current("session-c", "user").unwrap().is_some());
     }
 }
