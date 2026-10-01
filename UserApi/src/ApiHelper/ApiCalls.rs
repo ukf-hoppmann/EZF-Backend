@@ -21,7 +21,7 @@
 /// The payload includes:
 /// - caller identity (`username`)
 /// - base64-encoded JSON input (`dbData`)
-/// - a sequence of `WriteToDBType` operations required for template persistence
+/// - a sequence of database operations required for template persistence
 ///
 /// Returns:
 /// - `None` on successful execution (or when no explicit error payload is returned)
@@ -33,7 +33,7 @@
 /// The payload includes:
 /// - caller identity (`username`)
 /// - base64-encoded JSON input (`dbData`)
-/// - all required insert/update `WriteToDBType` operations for dataset persistence
+/// - all required insert/update database operations for dataset persistence
 ///
 /// Returns:
 /// - `None` on successful execution (or when no explicit error payload is returned)

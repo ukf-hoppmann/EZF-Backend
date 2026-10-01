@@ -92,13 +92,3 @@ fn automatic_analysis_selection_is_visible_for_every_patient() {
             })
     );
 }
-
-#[test]
-fn compatibility_plugin_type_remains_dynamically_downcastable() {
-    use Common::Interfaces::IDynamic::IDynamic;
-
-    let mut plugin = VariantFilter::VariantFilterPlugin::default();
-
-    assert!(plugin.as_any().is::<VariantFilter::VariantFilter>());
-    assert!(plugin.as_any_mut().is::<VariantFilter::VariantFilter>());
-}

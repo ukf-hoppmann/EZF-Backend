@@ -11,7 +11,6 @@
 ///
 /// * **Thread-safe**: Implements `Send` and `Sync` traits for concurrent usage
 /// * **Cloneable**: Clones the plugin lifecycle state
-/// * **Dynamic typing**: Supports downcasting via the `IDynamic` interface
 /// * **Endpoint-driven**: Exposes plugin-local Application services and a Molgen database adapter
 ///   without adding new global protocol functions
 ///
@@ -22,11 +21,11 @@
 /// authentication remain in `UserApi`.
 mod Api;
 mod Adapters;
+mod Support;
 pub mod Entities;
 pub mod Domain;
 pub mod Application;
 
-use Common::Interfaces::IDynamic::IDynamic;
 use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use PluginContracts::{
     IPlugin::IPlugin,
@@ -42,7 +41,6 @@ use PluginContracts::{
     },
     declare_plugin,
 };
-use std::any::Any;
 
 #[repr(C)]
 #[repr(align(1))]
@@ -63,16 +61,6 @@ impl Clone for VariantFilter {
             loaded: self.loaded,
             database_executor: self.database_executor,
         }
-    }
-}
-
-impl IDynamic for VariantFilter {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

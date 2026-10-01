@@ -1,7 +1,7 @@
 //! Molgen persistence adapter for the VariantFilter SNV source port.
 
 use crate::Application::load::SnvLoadSource;
-use Common::Database::read_sql_asset;
+use crate::Support::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,

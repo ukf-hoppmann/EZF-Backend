@@ -34,9 +34,7 @@ UPDATE users
 SET
     username   = @p2,
     first_name = @p5,
-    last_name  = @p6,
-    api_key    = @p7,
-    changed_at = SYSDATETIME()
+    last_name  = @p6
 WHERE
     LEFT(username, CHARINDEX(N',', username + N',') - 1) COLLATE Latin1_General_100_CI_AS = @usernameKey COLLATE Latin1_General_100_CI_AS
     AND first_name = @p5
