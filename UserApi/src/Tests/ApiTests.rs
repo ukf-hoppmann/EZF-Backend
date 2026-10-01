@@ -35,6 +35,7 @@ mod tests {
     use Entities::Data::ConfigCore::MainConfig;
     use Infrastructure::MainSetup::MainConfigFactory;
     use PluginHost::Factory;
+    use std::{ ops::Deref, sync::{ Mutex, MutexGuard } };
     use rocket::{
         http::{ ContentType, Header, Status },
         local::blocking::{ Client, LocalResponse },
@@ -89,7 +90,47 @@ mod tests {
         );
     }
 
-    fn client() -> Client {
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    struct PluginTestGuard {
+        _lock: MutexGuard<'static, ()>,
+        initial_plugin_ids: Vec<i64>,
+    }
+
+    impl PluginTestGuard {
+        fn new() -> Self {
+            Self {
+                _lock: TEST_LOCK.lock().expect("API test lock must not be poisoned"),
+                initial_plugin_ids: Factory::loaded_plugin_ids(),
+            }
+        }
+    }
+
+    impl Drop for PluginTestGuard {
+        fn drop(&mut self) {
+            for id in Factory::loaded_plugin_ids()
+                .into_iter()
+                .filter(|id| !self.initial_plugin_ids.contains(id)) {
+                Factory::unload_plugin(id).expect("API test plugin must unload cleanly");
+            }
+        }
+    }
+
+    struct TestClient {
+        client: Client,
+        _plugins: PluginTestGuard,
+    }
+
+    impl Deref for TestClient {
+        type Target = Client;
+
+        fn deref(&self) -> &Self::Target {
+            &self.client
+        }
+    }
+
+    fn client() -> TestClient {
+        let plugin_guard = PluginTestGuard::new();
         install_test_config();
 
         let rocket_config = ApiStartUp::prepareRocketConfig();
@@ -115,7 +156,10 @@ mod tests {
         let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes.unwrap())
             .manage(oidc_config)
             .manage(patient_manager);
-        Client::tracked(rocket).expect("Rocket test client should be created")
+        TestClient {
+            client: Client::tracked(rocket).expect("Rocket test client should be created"),
+            _plugins: plugin_guard,
+        }
     }
 
     fn dispatch<'c>(client: &'c Client, endpoint: &EndpointCase) -> LocalResponse<'c> {
