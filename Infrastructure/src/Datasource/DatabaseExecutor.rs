@@ -8,6 +8,7 @@
 use PluginAbi;
 use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
+use PluginContracts::ApiContract::PluginCancellation;
 
 fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
     Common::Logging::Logger::Log::Dump(
@@ -29,9 +30,9 @@ fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
         "database plugin not loaded; requesting plugin discovery"
     );
 
-    PluginHost::Factory
-        ::load_database_plugins()
-        .map_err(|error| format!("failed to load database plugins for {operation}: {error}"))?;
+    PluginHost::Factory::load_database_plugins().map_err(|error|
+        format!("failed to load database plugins for {operation}: {error}")
+    )?;
 
     if PluginHost::Factory::has_database_plugin() {
         log_request(log::LevelFilter::Info, operation, "database plugin is available");
@@ -42,18 +43,26 @@ fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
     }
 }
 
-fn execute_raw(request: DatabaseRequest, operation: &str) -> Result<DatabaseResponse, String> {
+fn execute_raw(
+    request: DatabaseRequest,
+    operation: &str,
+    cancellation: PluginCancellation
+) -> Result<DatabaseResponse, String> {
     ensure_database_plugin_loaded(operation)?;
 
     let request_kind = match &request {
         DatabaseRequest::Query(_) => "query",
         DatabaseRequest::Execute(_) => "execute",
     };
-    log_request(log::LevelFilter::Info, operation, &format!("dispatching {} request", request_kind));
+    log_request(
+        log::LevelFilter::Info,
+        operation,
+        &format!("dispatching {} request", request_kind)
+    );
 
-    let result = PluginHost::Factory
-        ::with_database_plugin(|plugin| { plugin.execute_database(request) })?
-        .map_err(|error| error.to_string());
+    let result = PluginHost::Factory::with_database_plugin(|plugin| {
+        plugin.execute_database(request, &cancellation)
+    })?.map_err(|error| error.to_string());
 
     match &result {
         Ok(DatabaseResponse::Query(result_set)) => {
@@ -71,7 +80,11 @@ fn execute_raw(request: DatabaseRequest, operation: &str) -> Result<DatabaseResp
             );
         }
         Err(error) => {
-            log_request(log::LevelFilter::Error, operation, &format!("database request failed: {}", error));
+            log_request(
+                log::LevelFilter::Error,
+                operation,
+                &format!("database request failed: {}", error)
+            );
         }
     }
 
@@ -95,15 +108,12 @@ pub fn test_connection() -> Result<(), String> {
     if result.rows.len() == 1 {
         Ok(())
     } else {
-        Err(format!(
-            "database connectivity query returned {} rows instead of 1",
-            result.rows.len()
-        ))
+        Err(format!("database connectivity query returned {} rows instead of 1", result.rows.len()))
     }
 }
 
 pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
-    match execute_raw(request, operation)? {
+    match execute_raw(request, operation, PluginCancellation::uncancelled())? {
         DatabaseResponse::Query(result_set) => Ok(result_set),
         DatabaseResponse::Execute(_) => {
             Err(format!("database plugin returned an execution result for {operation}"))
@@ -119,7 +129,7 @@ pub fn execute_statement_result(
     request: DatabaseRequest,
     operation: &str
 ) -> Result<ExecutionResult, String> {
-    match execute_raw(request, operation)? {
+    match execute_raw(request, operation, PluginCancellation::uncancelled())? {
         DatabaseResponse::Execute(result) => Ok(result),
         DatabaseResponse::Query(_) => {
             Err(format!("database plugin returned a query result for {operation}"))
@@ -127,47 +137,67 @@ pub fn execute_statement_result(
     }
 }
 
-
 /// ABI callback registered with the plugin host. Domain plugins call this capability instead of
 /// importing `Infrastructure` directly. The ABI exchanges JSON bytes only; Rust data structures
 /// never cross the dynamic-library boundary.
 pub unsafe extern "C" fn execute_database_callback(
     request: PluginAbi::AbiSlice,
-    response_out: *mut PluginAbi::AbiBuffer,
+    cancellation: PluginAbi::PluginCancellationV2,
+    response_out: *mut PluginAbi::AbiBuffer
 ) -> i32 {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if response_out.is_null() {
-            return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
-        }
+    let result = std::panic::catch_unwind(
+        std::panic::AssertUnwindSafe(|| {
+            let cancellation = PluginCancellation::from_abi(cancellation);
+            if cancellation.is_cancelled() {
+                return PluginAbi::PLUGIN_STATUS_CANCELLED;
+            }
 
-        unsafe { *response_out = PluginAbi::AbiBuffer::EMPTY };
+            if response_out.is_null() {
+                return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
+            }
 
-        let request_bytes = unsafe { request.to_vec() };
-        let Some(request_bytes) = request_bytes else {
-            return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
-        };
+            unsafe {
+                *response_out = PluginAbi::AbiBuffer::EMPTY;
+            }
 
-        let request = match serde_json::from_slice::<DatabaseContracts::DatabaseRequest>(&request_bytes) {
-            Ok(request) => request,
-            Err(_) => return PluginAbi::PLUGIN_STATUS_SERIALIZATION,
-        };
+            let request_bytes = unsafe { request.to_vec() };
+            let Some(request_bytes) = request_bytes else {
+                return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
+            };
 
-        let result = execute_raw(request, "plugin-host-database-capability")
-            .map_err(|error| DatabaseContracts::DatabaseError::new(
-                DatabaseContracts::DatabaseErrorKind::Query,
-                error,
-            ));
+            let request = match
+                serde_json::from_slice::<DatabaseContracts::DatabaseRequest>(&request_bytes)
+            {
+                Ok(request) => request,
+                Err(_) => {
+                    return PluginAbi::PLUGIN_STATUS_SERIALIZATION;
+                }
+            };
 
-        let payload = match serde_json::to_vec(&result) {
-            Ok(payload) => payload,
-            Err(_) => return PluginAbi::PLUGIN_STATUS_SERIALIZATION,
-        };
+            let result = execute_raw(
+                request,
+                "plugin-host-database-capability",
+                cancellation
+            ).map_err(|error|
+                DatabaseContracts::DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Query,
+                    error
+                )
+            );
 
-        unsafe {
-            *response_out = PluginAbi::AbiBuffer::from_vec(payload);
-        }
-        PluginAbi::PLUGIN_STATUS_OK
-    }));
+            let payload = match serde_json::to_vec(&result) {
+                Ok(payload) => payload,
+                Err(_) => {
+                    return PluginAbi::PLUGIN_STATUS_SERIALIZATION;
+                }
+            };
+
+            unsafe {
+                *response_out = PluginAbi::AbiBuffer::from_vec(payload);
+            }
+            PluginAbi::PLUGIN_STATUS_OK
+        })
+    );
 
     match result {
         Ok(status) => status,
@@ -177,5 +207,5 @@ pub unsafe extern "C" fn execute_database_callback(
 
 /// Frees a response buffer allocated by the host database callback.
 pub unsafe extern "C" fn free_database_callback_buffer(buffer: PluginAbi::AbiBuffer) {
-    unsafe { buffer.free() };
+    unsafe { buffer.free() }
 }

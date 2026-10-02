@@ -6,7 +6,7 @@
 **Geltungsbereich:** Rocket-Startup, statische Routen in `UserApi`, dynamische Plugin-Routen, Pluginvertrag, Authentifizierung und Autorisierung, OpenAPI/Swagger sowie die Erstellung neuer Endpunkte.
 
 > [!IMPORTANT]
-> Der aktuelle Quellstand verwendet `PLUGIN_CONTRACT_VERSION = 6`, den Konstruktor `InstantiateV1`, deklarative Querymetadaten und den generischen Lebenszyklus-Callback `IPlugin::on_session_closed()`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Die logische Plugin-Vertragsversion (`6`) und die binäre ABI-Version (`1`) sind getrennt. Änderungen am JSON-Vertrag erfordern eine neue logische Vertragsversion; Änderungen am C-kompatiblen Layout oder an der Aufrufkonvention erfordern eine neue ABI-Version und ein neues Konstruktorsymbol. Bibliotheken, die nur den alten Konstruktor exportieren, werden abgewiesen.
+> Der aktuelle Quellstand verwendet `PLUGIN_CONTRACT_VERSION = 6`, den Konstruktor `InstantiateV2`, deklarative Querymetadaten und den generischen Lebenszyklus-Callback `IPlugin::on_session_closed()`. Host und Pluginbibliotheken müssen gemeinsam neu gebaut und deployed werden. Die logische Plugin-Vertragsversion (`6`) und die binäre ABI-Version (`2`) sind getrennt. Änderungen am JSON-Vertrag erfordern eine neue logische Vertragsversion; Änderungen am C-kompatiblen Layout oder an der Aufrufkonvention erfordern eine neue ABI-Version und ein neues Konstruktorsymbol. Bibliotheken, die nur den alten Konstruktor exportieren, werden abgewiesen.
 
 ## 1. Zweck und Architekturprinzipien
 
@@ -169,7 +169,7 @@ sequenceDiagram
     Main->>API: startApi(swagger)
     API->>PM: load_plugins(plugin_root)
     PM->>PL: Bibliothek öffnen
-    PM->>PL: InstantiateV1()
+    PM->>PL: InstantiateV2()
     PM->>PL: on_load()
     PM->>PL: manifest()
     PM->>CAT: Manifeste validieren und katalogisieren
@@ -294,18 +294,20 @@ pub trait IPlugin: Send + Sync + 'static {
     fn manifest(&self) -> PluginManifest;
 
     fn handle_endpoint(
-        &mut self,
+        &self,
         request: PluginEndpointRequest,
+        cancellation: &PluginCancellation,
     ) -> Result<PluginEndpointResponse, PluginEndpointError>;
 
     fn name(&self) -> String;
     fn to_box(&self) -> Box<dyn IPlugin>;
     fn on_load(&mut self) -> bool;
-    fn on_unload(&mut self) -> bool;
+    fn on_unload(&mut self, cancellation: &PluginCancellation) -> bool;
 
     fn on_session_closed(
-        &mut self,
+        &self,
         context: &PluginSessionContext,
+        cancellation: &PluginCancellation,
     ) -> Result<(), PluginLifecycleError> {
         Ok(())
     }
@@ -362,7 +364,7 @@ pub struct PluginEndpointDescriptor {
 }
 ```
 
-Diese Metadaten sind Bestandteil des aktuellen Pluginvertrags und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 6 verwenden und `InstantiateV1` exportieren beziehungsweise laden.
+Diese Metadaten sind Bestandteil des aktuellen Pluginvertrags und werden in jedem Pluginmanifest serialisiert. `PluginRouteFactory` erzeugt daraus echte OpenAPI-`Parameter`; der generische Rocket-Handler liest zur Laufzeit weiterhin die rohe Request-URI. Host und jede dynamische Bibliothek müssen Vertragsversion 6 verwenden und `InstantiateV2` exportieren beziehungsweise laden.
 
 ### 7.4 Request-Body-Beispiele für dynamische POST-Endpunkte
 
@@ -403,7 +405,7 @@ post(
 
 `PluginRouteFactory` schreibt den Wert nach `requestBody.content[media-type].example`. Swagger UI zeigt damit dasselbe strukturierte Beispiel an und verwendet es zur Vorbelegung von **Try it out**. Das Beispiel dient ausschließlich der Dokumentation; der Plugin-Handler bleibt für Deserialisierung und Validierung des Bodys verantwortlich. Die Katalogvalidierung lehnt Null-Beispiele, Beispiele ohne endlichen Body-Vertrag und serialisierte Beispiele über 128 KiB ab.
 
-Da `request_body` das gemeinsame Descriptor-Layout verändert, wurde diese Erweiterung ursprünglich mit Vertragsversion 5 eingeführt. Der logische Pluginvertrag ist weiterhin Version 6; die binäre ABI ist Version 1 und erfordert den passenden Neuaufbau von Host und Plugins mit `InstantiateV1`.
+Da `request_body` das gemeinsame Descriptor-Layout verändert, wurde diese Erweiterung ursprünglich mit Vertragsversion 5 eingeführt. Der logische Pluginvertrag ist weiterhin Version 6; die binäre ABI ist Version 2 und erfordert den passenden Neuaufbau von Host und Plugins mit `InstantiateV2`.
 
 ### 7.5 Session-Lebenszyklus-Callbacks
 
@@ -438,7 +440,7 @@ sequenceDiagram
     VF->>Cache: clear(context.session_id)
 ```
 
-Die Benachrichtigung ist Best-effort: Ein Pluginfehler oder Panic wird gemeldet und protokolliert, kann aber eine abgelaufene oder explizit entfernte Backend-Session nicht am Verwerfen hindern. Der Callback wurde mit Vertragsversion 4 eingeführt; die Request-Body-Descriptor-Erweiterung mit Vertragsversion 5. Der aktuelle ABI-Vertrag ist Version 6, da der Host-Service-Logging-Bridge zum Konstruktionsvertrag gehört, weshalb Host und alle Plugins den passenden ABI-v1-Konstruktor `InstantiateV1` verwenden müssen.
+Die Benachrichtigung ist Best-effort: Ein Pluginfehler oder Panic wird gemeldet und protokolliert, kann aber eine abgelaufene oder explizit entfernte Backend-Session nicht am Verwerfen hindern. Der Callback wurde mit Vertragsversion 4 eingeführt; die Request-Body-Descriptor-Erweiterung mit Vertragsversion 5. Der aktuelle ABI-Vertrag ist Version 6, da der Host-Service-Logging-Bridge zum Konstruktionsvertrag gehört, weshalb Host und alle Plugins den passenden ABI-v2-Konstruktor `InstantiateV2` verwenden müssen.
 
 ## 8. OpenAPI- und Swagger-Pipeline
 
@@ -773,8 +775,9 @@ fn manifest(&self) -> PluginManifest {
 }
 
 fn handle_endpoint(
-    &mut self,
+    &self,
     request: PluginEndpointRequest,
+    cancellation: &PluginCancellation,
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     Api::handle(self, request)
 }
@@ -880,7 +883,7 @@ Ein dynamischer Pfad wird nicht allein durch sein Manifest freigegeben. Die zent
 - Dynamische Routen benötigen eine frisch gebaute und gestagete Pluginbibliothek. Der aktuelle Workspace und `make.sh` enthalten `VariantFilter`; bei einem ABI-Upgrade müssen veraltete Bibliotheken in Deployment-Verzeichnissen dennoch entfernt werden.
 - Rust-Traitobjekte über eine dynamische Bibliotheksgrenze bilden kein langfristig stabiles ABI. Host und Plugins müssen gemeinsam gebaut werden.
 - `Factory::handle_endpoint()` hält den globalen Manager-Lock nicht während der Plugin-Ausführung. Nach der Registry-Auflösung wird der konkrete Plugin-Laufzeitobjekt über einen Plugin-spezifischen `Mutex` synchronisiert. Der globale Lock wird damit vor der eigentlichen Fachausführung freigegeben.
-- logische Vertragsversion 6 und der ABI-v1-Konstruktor `InstantiateV1` müssen gemeinsam ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
+- logische Vertragsversion 6 und der ABI-v2-Konstruktor `InstantiateV2` müssen gemeinsam ausgerollt werden; jede spätere ABI-Änderung erfordert das nächste passende Paar.
 - `openapi_content()` darf Request-/Response-Bodies nicht pauschal als `format: multiline` markieren. Das Multiline-Format gehört ausschließlich an die dafür deklarierten Queryparameter.
 - Dynamische POST-Beispiele dokumentieren repräsentative Payloads, der Host veröffentlicht derzeit jedoch weiterhin ein generisches Request-Body-Schema. Das Manifestbeispiel muss deshalb mit dem tatsächlich deserialisierten Typ synchron gehalten und bei Typänderungen durch einen Deserialisierungstest abgesichert werden.
 - Die Autorisierungslisten müssen bei jedem neuen statischen oder dynamischen Endpunkt überprüft werden.

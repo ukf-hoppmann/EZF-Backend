@@ -1,5 +1,5 @@
 use std::sync::atomic::{ AtomicUsize, Ordering };
-use PluginContracts::ApiContract::PluginSessionContext;
+use PluginContracts::ApiContract::{ PluginCancellation, PluginSessionContext };
 use uuid::Uuid;
 use VariantFilter::{
     Application::{
@@ -67,7 +67,7 @@ fn plugin_lifecycle_has_no_protocol_operation() {
     assert!(plugin.on_load());
     assert!(plugin.to_box().isLoaded());
 
-    assert!(plugin.on_unload());
+    assert!(plugin.on_unload(&PluginCancellation::uncancelled()));
     assert!(!plugin.isLoaded());
 }
 
@@ -131,7 +131,12 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
 
     let plugin = VariantFilter::CreatePlugin();
 
-    plugin.on_session_closed(&PluginSessionContext::new(session_key.clone())).unwrap();
+    plugin
+        .on_session_closed(
+            &PluginSessionContext::new(session_key.clone()),
+            &PluginCancellation::uncancelled()
+        )
+        .unwrap();
 
     assert!(cache.current(&session_key).unwrap().is_none());
     assert!(cache.current(&other_session_key).unwrap().is_some());
@@ -142,7 +147,9 @@ fn get_cache_enforces_the_owner_and_session_close_clears_only_its_cache() {
 fn session_close_rejects_an_empty_opaque_identifier() {
     let plugin = VariantFilter::CreatePlugin();
 
-    let error = plugin.on_session_closed(&PluginSessionContext::new("   ")).unwrap_err();
+    let error = plugin
+        .on_session_closed(&PluginSessionContext::new("   "), &PluginCancellation::uncancelled())
+        .unwrap_err();
 
     assert_eq!(error.code, "variant_filter_session_id_missing");
 }

@@ -16,6 +16,7 @@ use DatabaseContracts::{
     ResultSet,
 };
 use Common::Database::MsSql::Config::MsSqlConfig::Config;
+use PluginContracts::ApiContract::PluginCancellation;
 use std::time::Instant;
 use uuid::Uuid;
 use welds::{ Client, TransactStart };
@@ -266,12 +267,26 @@ async fn execute_statement(
     }
 }
 
+async fn wait_for_cancellation(cancellation: PluginCancellation) {
+    loop {
+        if cancellation.is_cancelled() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
 pub(crate) fn execute(
     config: &Config,
     request: DatabaseRequest,
-    runtime: &tokio::runtime::Runtime
+    runtime: &tokio::runtime::Runtime,
+    cancellation: &PluginCancellation
 ) -> Result<DatabaseResponse, DatabaseError> {
     let _guard = runtime.enter();
+
+    if cancellation.is_cancelled() {
+        return Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"));
+    }
 
     let connector = establish_connector(config).map_err(|error| {
         log::error!(
@@ -282,10 +297,18 @@ pub(crate) fn execute(
         database_error(DatabaseErrorKind::Connection, error)
     })?;
 
-    runtime.block_on(async {
-        match request {
-            DatabaseRequest::Query(request) => query(&connector, request).await,
-            DatabaseRequest::Execute(request) => execute_statement(&connector, request).await,
+    let cancellation = *cancellation;
+    runtime.block_on(async move {
+        tokio::select! {
+            result = async {
+                match request {
+                    DatabaseRequest::Query(request) => query(&connector, request).await,
+                    DatabaseRequest::Execute(request) => execute_statement(&connector, request).await,
+                }
+            } => result,
+            _ = wait_for_cancellation(cancellation) => {
+                Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"))
+            }
         }
     })
 }

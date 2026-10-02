@@ -63,7 +63,7 @@ This documentation describes the uploaded project state at workspace version **3
 | `BackendSrv` API feature             | `swagger`                         |
 | Main database profile                | `db_mssql`                        |
 | API-exporting domain plugins         | `ProcessTracker`, `VariantFilter` |
-| Plugin contract / constructor        | logical contract `6` / ABI `1` / `InstantiateV1`     |
+| Plugin contract / constructor        | logical contract `6` / ABI `2` / `InstantiateV2`     |
 | Session cookie name                  | `sid_token`                       |
 
 The build scripts edit Cargo manifests before compiling. The effective feature selection can therefore differ from the values shown in the checked-in manifests.
@@ -233,7 +233,7 @@ Dynamic route construction happens before Rocket launches. Loading another API p
 
 ### Runtime layout
 
-The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`. API plugins become active when their libraries are staged, loaded successfully through ABI-v1 `InstantiateV1`, and accepted by the version-6 manifest/catalog validation.
+The service resolves paths from `EZFBACKEND_HOME`. The main configuration is loaded from `deployment/config.json`. API plugins become active when their libraries are staged, loaded successfully through ABI-v2 `InstantiateV2`, and accepted by the version-6 manifest/catalog validation.
 
 ```text
 $EZFBACKEND_HOME/
@@ -1052,13 +1052,13 @@ Database-backed domain plugins should use the [domain-neutral database plugin ar
 ### Version-6 loading, catalog, lifecycle, and endpoint contract
 
 1. `UserApi::startApi()` calls `Factory::load_plugins_with_policy()` before Rocket routes are built. `ProcessTracker` and `VariantFilter` are configured as required plugins; additional discovered plugins are optional.
-2. `PluginManager` opens each platform library, resolves ABI-v1 `InstantiateV1`; the constructor initializes the plugin, then the host validates runtime/manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
+2. `PluginManager` opens each platform library, resolves ABI-v2 `InstantiateV2`; the constructor initializes the plugin, then the host validates runtime/manifest names, and retains the `libloading::Library` for the plugin object's full lifetime.
 3. `PluginCatalog` validates contract version, names, function ownership, endpoint IDs, `(method, path)` uniqueness, reserved static routes, query metadata, request-body descriptions/examples, media types, and body limits.
 4. `PluginRouteFactory` converts catalog endpoint descriptors into generic Rocket routes and OpenAPI operations.
 5. The generic handler runs `AuthorizeToken`, validates transport constraints, creates a sanitized `PluginPrincipal`, and calls `IPlugin::handle_endpoint()` through the factory.
 6. CLI and compatibility operations resolve function ownership through `PluginCatalog.function_owners`; the legacy `function_modules` field is no longer authoritative.
 
-A library being present on disk is not sufficient. It must be in the scanned runtime location, export ABI-v1 `InstantiateV1`, initialize successfully, and contribute a valid manifest. Dynamic API routes are fixed at Rocket startup; adding or removing an API plugin requires a restart. The current workspace and staging script include `VariantFilter`, so its routes are discovered when the freshly built library is present in the scanned deployment plugin directory.
+A library being present on disk is not sufficient. It must be in the scanned runtime location, export ABI-v2 `InstantiateV2`, initialize successfully, and contribute a valid manifest. Dynamic API routes are fixed at Rocket startup; adding or removing an API plugin requires a restart. The current workspace and staging script include `VariantFilter`, so its routes are discovered when the freshly built library is present in the scanned deployment plugin directory.
 
 Dynamic POST endpoints can attach a `PluginRequestBodyDescriptor` with a description and structured `serde_json::Value` example. The merged OpenAPI document publishes that value as the request media-type example, so Swagger UI presents a realistic payload and prefills **Try it out** without adding a typed Rocket handler to the plugin route.
 
@@ -1076,7 +1076,7 @@ When a backend session is explicitly removed or expires, `UserApi` derives the s
 8. rebuild the host and all dynamic libraries together and test catalog validation, Rocket routing, OpenAPI, authentication, errors, and real library loading.
 
 > [!WARNING]
-> The dynamic-library boundary no longer exposes Rust trait objects. ABI v1 uses an opaque instance handle, a versioned C-compatible function table, borrowed byte slices, explicit producer-side buffer deallocation, and panic containment. The logical plugin contract remains version `6`; JSON contract changes are versioned separately from binary ABI changes. ABI-relevant C layout/calling-convention changes require the next ABI constructor version. The host executes plugins through per-plugin runtime locks, so plugin callbacks may re-enter the factory without holding the global manager lock.
+> The dynamic-library boundary no longer exposes Rust trait objects. ABI v2 uses an opaque instance handle, a versioned C-compatible function table, borrowed byte slices, explicit producer-side buffer deallocation, and panic containment. The logical plugin contract remains version `6`; JSON contract changes are versioned separately from binary ABI changes. ABI-relevant C layout/calling-convention changes require the next ABI constructor version. The host executes plugins through per-plugin runtime locks, so plugin callbacks may re-enter the factory without holding the global manager lock.
 
 ## Docker, CI, and reverse proxy
 
@@ -1235,11 +1235,11 @@ The status function advertises a Cargo fallback, but `run_backend` currently sto
 
 ### Plugin load crashes or behaves unpredictably
 
-Confirm the library layout, platform extension, contract version `6`, and exported ABI-v1 `InstantiateV1` symbol. Remove stale version-4 and older libraries and rebuild the host and every plugin with the same toolchain and dependency graph. If a call hangs, inspect the global plugin-manager mutex and re-entrant domain-to-database plugin calls.
+Confirm the library layout, platform extension, contract version `6`, and exported ABI-v2 `InstantiateV2` symbol. Remove stale version-4 and older libraries and rebuild the host and every plugin with the same toolchain and dependency graph. If a call hangs, inspect the global plugin-manager mutex and re-entrant domain-to-database plugin calls.
 
-### Stable plugin ABI v1
+### Stable plugin ABI v2
 
-The workspace separates the logical plugin contract (`PLUGIN_CONTRACT_VERSION = 6`) from the dynamic-library ABI (`PLUGIN_ABI_VERSION_V1 = 1`). The exported `InstantiateV1` constructor receives a pointer to `PluginHostServicesV1` and returns an opaque `PluginInstanceV1`. Plugin calls exchange only C-compatible pointers/lengths and serialized JSON bytes; ownership of response buffers is explicit and always returned to the producer for deallocation. Plugin callbacks catch Rust panics before they can unwind across the ABI boundary.
+The workspace separates the logical plugin contract (`PLUGIN_CONTRACT_VERSION = 6`) from the dynamic-library ABI (`PLUGIN_ABI_VERSION_V2 = 2`). The exported `InstantiateV2` constructor receives a pointer to `PluginHostServicesV2` and returns an opaque `PluginInstanceV2`. Every cancellable ABI operation also receives a `PluginCancellationV2` token. Caller timeouts and unload requests set that token and wait for the plugin to observe it cooperatively; the host never forcefully terminates plugin threads or unloads a library while plugin code is still executing. Plugin calls exchange only C-compatible pointers/lengths and serialized JSON bytes; ownership of response buffers is explicit and always returned to the producer for deallocation. Plugin callbacks catch Rust panics before they can unwind across the ABI boundary.
 
 The existing `IPlugin` trait remains an internal Rust implementation detail and is adapted to the ABI through a host-side `PluginProxy`. This keeps existing Factory consumers intact without exposing a Rust trait object to `libloading`.
 

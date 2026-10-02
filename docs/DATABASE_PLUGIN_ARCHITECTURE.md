@@ -92,8 +92,9 @@ database plugin to decode rows without importing a business-specific row model.
 
 ```rust
 fn execute_database(
-    &mut self,
+    &self,
     request: DatabaseRequest,
+    cancellation: &PluginCancellation,
 ) -> Result<DatabaseResponse, DatabaseError>;
 ```
 

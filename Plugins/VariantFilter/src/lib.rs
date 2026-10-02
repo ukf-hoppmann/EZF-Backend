@@ -30,6 +30,7 @@ use crate::Application::cache::{ SnvCacheStore, shared_snv_cache };
 use PluginContracts::{
     IPlugin::IPlugin,
     ApiContract::{
+        PluginCancellation,
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
@@ -83,7 +84,7 @@ impl IPlugin for VariantFilter {
         self.on_load()
     }
 
-    fn on_unload(&mut self) -> bool {
+    fn on_unload(&mut self, _cancellation: &PluginCancellation) -> bool {
         self.loaded = false;
         self.database_executor = None;
         !self.loaded
@@ -91,8 +92,15 @@ impl IPlugin for VariantFilter {
 
     fn on_session_closed(
         &self,
-        context: &PluginSessionContext
+        context: &PluginSessionContext,
+        cancellation: &PluginCancellation
     ) -> Result<(), PluginLifecycleError> {
+        if cancellation.is_cancelled() {
+            return Err(PluginLifecycleError::new(
+                "plugin_cancelled",
+                "plugin session cleanup cancelled"
+            ));
+        }
         if context.session_id.trim().is_empty() {
             return Err(
                 PluginLifecycleError::new(
@@ -122,8 +130,17 @@ impl IPlugin for VariantFilter {
 
     fn handle_endpoint(
         &self,
-        request: PluginEndpointRequest
+        request: PluginEndpointRequest,
+        cancellation: &PluginCancellation
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
+        if cancellation.is_cancelled() {
+            return Err(PluginEndpointError::new(
+                499,
+                "plugin_cancelled",
+                "plugin call cancelled",
+                None
+            ));
+        }
         PluginContracts::ApiContract::with_database_executor(self.database_executor, ||
             Api::handle(request)
         )

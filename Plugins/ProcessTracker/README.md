@@ -158,7 +158,7 @@ Database integration tests require a disposable Microsoft SQL Server instance an
 - `UserApi::ApiCalls` currently invokes `ProcessTracker` through `apply_plugin()`. That function keeps the global plugin-manager mutex while `ProcessTracker::domainSetup()` and `ProcessTracker::apply()` resolve `MolgenDB` through the same manager. This is a re-entrant lock path and can deadlock. Use a request-scoped clone or redesign nested plugin resolution before relying on this path in production.
 - The plugin stores request-specific database and operation state. Request-scoped cloning is safer than sharing one mutable instance across concurrent requests.
 - `Send` and `Sync` are asserted manually with `unsafe`.
-- The dynamic boundary uses ABI-v1 `InstantiateV1` with an opaque instance handle, C-compatible function table, serialized byte buffers, explicit buffer ownership, and panic containment. The internal Rust `IPlugin` trait does not cross the dynamic-library boundary.
+- The dynamic boundary uses ABI-v2 `InstantiateV2` with an opaque instance handle, C-compatible function table, serialized byte buffers, explicit buffer ownership, and panic containment. The internal Rust `IPlugin` trait does not cross the dynamic-library boundary.
 - `PluginRuntime` retains the `libloading::Library` handle for the complete lifetime of the plugin instance. ABI-incompatible layout/calling-convention changes require a new ABI version and constructor symbol.
 
 ## Source layout

@@ -11,7 +11,7 @@ use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
 use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSql::remove_connector };
 use PluginContracts::{
     declare_plugin,
-    ApiContract::{ PluginHostServices, PluginKind, PluginManifest },
+    ApiContract::{ PluginCancellation, PluginHostServices, PluginKind, PluginManifest },
     IPlugin::IPlugin,
 };
 
@@ -49,7 +49,8 @@ impl Clone for MolgenDb {
 impl IPlugin for MolgenDb {
     fn execute_database(
         &self,
-        request: DatabaseRequest
+        request: DatabaseRequest,
+        cancellation: &PluginCancellation
     ) -> Result<DatabaseResponse, DatabaseError> {
         let runtime = self.runtime.as_ref().ok_or_else(||
             DatabaseError::new(
@@ -58,7 +59,20 @@ impl IPlugin for MolgenDb {
             )
         )?;
 
-        GenericDatabase::execute(&self.config, request, runtime)
+        if cancellation.is_cancelled() {
+            return Err(DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Query,
+                "MolgenDB request cancelled"
+            ));
+        }
+        let result = GenericDatabase::execute(&self.config, request, runtime, cancellation);
+        if cancellation.is_cancelled() && result.is_ok() {
+            return Err(DatabaseError::new(
+                DatabaseContracts::DatabaseErrorKind::Query,
+                "MolgenDB request cancelled"
+            ));
+        }
+        result
     }
 
     fn to_box(&self) -> Box<dyn IPlugin> {
@@ -126,7 +140,7 @@ impl IPlugin for MolgenDb {
         }
     }
 
-    fn on_unload(&mut self) -> bool {
+    fn on_unload(&mut self, _cancellation: &PluginCancellation) -> bool {
         if !self.loaded {
             return true;
         }

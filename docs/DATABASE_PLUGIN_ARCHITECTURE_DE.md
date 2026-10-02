@@ -88,8 +88,9 @@ Datenbank-Plugin Zeilen dekodieren, ohne ein fachliches Zeilenmodell zu importie
 
 ```rust
 fn execute_database(
-    &mut self,
+    &self,
     request: DatabaseRequest,
+    cancellation: &PluginCancellation,
 ) -> Result<DatabaseResponse, DatabaseError>;
 ```
 

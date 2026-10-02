@@ -13,6 +13,7 @@ mod Support;
 use PluginContracts::{
     IPlugin::IPlugin,
     ApiContract::{
+        PluginCancellation,
         PluginEndpointError,
         PluginEndpointRequest,
         PluginEndpointResponse,
@@ -53,7 +54,7 @@ impl IPlugin for ProcessTracker {
         self.on_load()
     }
 
-    fn on_unload(&mut self) -> bool {
+    fn on_unload(&mut self, _cancellation: &PluginCancellation) -> bool {
         self.loaded = false;
         self.database_executor = None;
         !self.loaded
@@ -69,8 +70,17 @@ impl IPlugin for ProcessTracker {
 
     fn handle_endpoint(
         &self,
-        request: PluginEndpointRequest
+        request: PluginEndpointRequest,
+        cancellation: &PluginCancellation
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
+        if cancellation.is_cancelled() {
+            return Err(PluginEndpointError::new(
+                499,
+                "plugin_cancelled",
+                "plugin call cancelled",
+                None
+            ));
+        }
         PluginContracts::ApiContract::with_database_executor(self.database_executor, ||
             Api::handle(request)
         )
