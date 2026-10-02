@@ -1258,3 +1258,22 @@ Das aktuelle Image-Kommando lautet `tail -f /dev/null`; es startet den Dienst ni
 Die Workspace-Crate-Metadaten deklarieren `MIT OR Apache-2.0`. Vor einer Distribution müssen die zugehörigen Lizenztexte und alle Verpflichtungen der eingebetteten Drittanbieterkomponenten enthalten sein.
 
 Als Autoren sind in den Crate-Metadaten unter anderem Anselm Hoppmann, Georg Kohnke, Frederik Voigt und Jonas Gassenschmidt aufgeführt.
+
+## PluginHost P2-Produktions-Testmatrix
+
+Für den belastbaren Plugin-Lifecycle-Stresstest steht eine eigene, explizit zu startende P2-Suite zur Verfügung. Sie verwendet reale Dynamic Libraries über die produktive PluginHost-ABI und deckt vier Gates ab:
+
+- `p2_long_running_plugin_stress`: parallele Endpoint-Aufrufe über eine längere Laufzeit.
+- `p2_repeated_load_unload_soak`: wiederholte echte Load/Unload-Zyklen mit Registry- und Reload-Prüfung.
+- `p2_resource_handle_and_thread_leak_check`: Linux-basierte Prüfung von File Descriptors, Threads und verbleibenden Dynamic-Library-Mappings über viele Zyklen.
+- `p2_multi_plugin_load_and_call_stress`: paralleles Laden der bereits vorhandenen Plugins `PluginHostIntegration`, `VariantFilter` und `ProcessTracker`, paralleler Host-Traffic und paralleler Unload.
+
+Die Tests sind absichtlich mit `#[ignore]` markiert, damit normale Unit-/Integrationstestläufe nicht durch Langläufer blockiert werden. Lokal kann die vollständige P2-Suite mit folgendem Befehl gestartet werden:
+
+```text
+cargo test -p PluginHost --test pluginhost_p2 -- --ignored --nocapture
+```
+
+Die Belastung lässt sich über `EZF_P2_STRESS_SECS`, `EZF_P2_SOAK_CYCLES`, `EZF_P2_LEAK_CYCLES`, `EZF_P2_MULTI_PLUGIN_COUNT`, `EZF_P2_STRESS_WORKERS`, `EZF_P2_MULTI_PLUGIN_WORKERS` und `EZF_P2_MULTI_PLUGIN_SECS` parametrisieren. Für Linux prüft das Leak-Gate `/proc/self/fd`, `/proc/self/task` und `/proc/self/maps`.
+
+Der manuelle Workflow `.github/workflows/PluginHost_P2.yml` führt diese P2-Matrix auf Ubuntu mit produktionsnahen Standardwerten aus.

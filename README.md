@@ -1252,3 +1252,20 @@ The current image command is `tail -f /dev/null`; it does not launch the service
 Workspace crate metadata declares `MIT OR Apache-2.0`. Verify that the corresponding license texts and all embedded third-party component obligations are included before distribution.
 
 Project authors listed in crate metadata include Anselm Hoppmann, Georg Kohnke, Frederik Voigt, and Jonas Gassenschmidt.
+
+## PluginHost P2 Production Test Matrix
+
+A dedicated, explicitly triggered P2 suite provides long-running lifecycle stress coverage using real dynamic libraries across the production PluginHost ABI:
+
+- `p2_long_running_plugin_stress`: concurrent endpoint traffic for an extended interval.
+- `p2_repeated_load_unload_soak`: repeated real load/unload cycles with registry and reload checks.
+- `p2_resource_handle_and_thread_leak_check`: Linux checks for file descriptors, threads, and residual dynamic-library mappings across repeated cycles.
+- `p2_multi_plugin_load_and_call_stress`: concurrent loading of the existing `PluginHostIntegration`, `VariantFilter`, and `ProcessTracker` plugins, concurrent host traffic, and concurrent unload.
+
+The tests are marked `#[ignore]` so ordinary unit/integration runs remain bounded. Run the full P2 suite with:
+
+```text
+cargo test -p PluginHost --test pluginhost_p2 -- --ignored --nocapture
+```
+
+The load can be tuned through `EZF_P2_STRESS_SECS`, `EZF_P2_SOAK_CYCLES`, `EZF_P2_LEAK_CYCLES`, `EZF_P2_MULTI_PLUGIN_COUNT`, `EZF_P2_STRESS_WORKERS`, `EZF_P2_MULTI_PLUGIN_WORKERS`, and `EZF_P2_MULTI_PLUGIN_SECS`. The manual workflow `.github/workflows/PluginHost_P2.yml` runs the matrix on Ubuntu with production-oriented defaults.
