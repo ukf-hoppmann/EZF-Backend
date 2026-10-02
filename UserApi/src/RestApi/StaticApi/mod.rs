@@ -226,6 +226,7 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
 pub struct ReadinessResponse {
     pub status: String,
     pub missing_required_plugins: Vec<String>,
+    pub unhealthy_required_plugins: Vec<String>,
     pub database: String,
 }
 
@@ -235,7 +236,7 @@ pub fn healthz() -> &'static str {
     "ok"
 }
 
-/// Returns HTTP 200 only when all API-required plugins are loaded and the
+/// Returns HTTP 200 only when all API-required plugins are loaded and healthy and the
 /// configured database capability responds to a read-only connectivity probe.
 /// This endpoint is intentionally unauthenticated so an orchestrator can use
 /// it as a readiness gate. Failure details are logged server-side rather than
@@ -251,8 +252,17 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
         })
         .map(|required| (*required).to_owned())
         .collect::<Vec<_>>();
+    let unhealthy_required_plugins = crate::ApiHelper::ApiStartUp::REQUIRED_API_PLUGINS
+        .iter()
+        .filter_map(|required| {
+            let snapshot = PluginHost::Factory::plugin_health_by_name(required)?;
+            (snapshot.state != PluginHost::Factory::PluginHealthState::Ready).then(||
+                (*required).to_owned()
+            )
+        })
+        .collect::<Vec<_>>();
 
-    let database = if missing_required_plugins.is_empty() {
+    let database = if missing_required_plugins.is_empty() && unhealthy_required_plugins.is_empty() {
         match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
@@ -269,10 +279,14 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
         "not_checked".to_owned()
     };
 
-    let ready = missing_required_plugins.is_empty() && database == "ok";
+    let ready =
+        missing_required_plugins.is_empty() &&
+        unhealthy_required_plugins.is_empty() &&
+        database == "ok";
     let response = ReadinessResponse {
         status: (if ready { "ready" } else { "not_ready" }).to_owned(),
         missing_required_plugins,
+        unhealthy_required_plugins,
         database,
     };
 

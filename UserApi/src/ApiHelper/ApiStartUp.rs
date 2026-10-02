@@ -37,7 +37,7 @@ use crate::RestApi::query::{
 };
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::PluginCatalog;
-use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError };
+use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError, PluginRuntimeConfig };
 use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
@@ -51,6 +51,7 @@ pub const REQUIRED_API_PLUGINS: &[&str] = &["ProcessTracker", "VariantFilter"];
 #[derive(Debug)]
 pub enum ApiStartupError {
     Plugin(PluginManagerError),
+    PluginReadiness(String),
     DatabaseCapabilityRegistration(String),
     RoutePreparation(String),
 }
@@ -59,6 +60,7 @@ impl fmt::Display for ApiStartupError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Plugin(error) => write!(f, "Plugin startup failed: {error}"),
+            Self::PluginReadiness(error) => write!(f, "Plugin readiness check failed: {error}"),
             Self::DatabaseCapabilityRegistration(error) =>
                 write!(f, "Database capability registration failed: {error}"),
             Self::RoutePreparation(error) => write!(f, "Route preparation failed: {error}"),
@@ -70,7 +72,9 @@ impl std::error::Error for ApiStartupError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Plugin(error) => Some(error),
-            Self::DatabaseCapabilityRegistration(_) | Self::RoutePreparation(_) => None,
+            | Self::PluginReadiness(_)
+            | Self::DatabaseCapabilityRegistration(_)
+            | Self::RoutePreparation(_) => None,
         }
     }
 }
@@ -209,16 +213,22 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError
         ApiStartupError::Plugin
     )?;
 
+    Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
+    let plugin_runtime_config = PluginRuntimeConfig::from_environment();
+
     Common::Logging::Logger::Log::Dump(
         "{}",
         Common::Logging::LogConstants::LOGGERDEF,
         log::LevelFilter::Info,
         &[
             &format!(
-                "Plugin startup completed: loaded={}, skipped={}, optional failures={}",
+                "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, max_concurrent_calls={}",
                 plugin_report.loaded_count(),
                 plugin_report.skipped_already_loaded.len(),
-                plugin_report.failure_count()
+                plugin_report.failure_count(),
+                plugin_runtime_config.call_timeout,
+                plugin_runtime_config.unload_timeout,
+                plugin_runtime_config.max_concurrent_calls
             ),
         ]
     );
