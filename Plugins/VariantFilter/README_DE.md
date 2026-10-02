@@ -1,99 +1,157 @@
 # VariantFilter-Plugin
 
-[English documentation](README.md) · [Hauptdokumentation](../../README_DE.md)
+[English documentation](README.md) · [Hauptdokumentation](../../README_DE.md) · [Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 
-`VariantFilter` besitzt das sessionbezogene Laden, den Cache-Abruf und die Filterung von SNV-Daten. Das Endpunktmanifest wird aus `src/Api/mod.rs` exportiert; HTTP- und Login-Aufgaben bleiben in `UserApi`.
+`VariantFilter` verantwortet sessionbezogenes SNV-Loading, Cache-Lesen und Variant-Filtering. Das Plugin liefert framework-neutrale Endpoint-Metadaten; HTTP, Authentifizierung, CORS und Session-Cookies bleiben in `UserApi`.
+
+## Status
+
+| Eigenschaft | Aktueller Wert |
+| --- | --- |
+| Paket | `VariantFilter` |
+| Paketversion | `0.9.8` |
+| Plugin-Typ | `Domain` |
+| Bibliothekstyp | Rust `cdylib` |
+| Laufzeitname | `VariantFilter` |
+| Logischer Vertrag | `6` |
+| Stabile ABI | V2 / `InstantiateV2` |
+
+## Endpunkte
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| POST | `/loadSnvData` | SNV-Daten für eindeutige Patienten-UUIDs in den Session-Cache laden |
+| GET | `/getSnvCache` | SNV-Daten des authentifizierten Session-Scopes liefern |
+| POST | `/filterSnvData` | typisiertes `FilterSettings` gegen den aktuellen Session-Cache auswerten |
+
+### Request-Verhalten
+
+`/loadSnvData` akzeptiert JSON mit `patient_ids`. Leere und doppelte Patienten-IDs werden abgewiesen.
+
+`/filterSnvData` verwendet den Filtervertrag aus `src/Entities/SnvFilter.rs`. Aktive Filter werden mit `AND` kombiniert. Simple Filters arbeiten auf den indizierten Varianten; optionale Parent-IDs wählen die unterstützten MOI-Auswertungsmodi.
+
+Ein Cache-Miss wird als `404` gemeldet. Das rohe Browser-Session-Cookie wird weder an das Plugin weitergegeben noch in Responses offengelegt.
+
+Die aktuelle Implementierung liefert für Filterfamilien, deren Quelldaten noch nicht geladen sind, eine beschreibende `400`-Antwort, darunter CNV- und gnomAD-basierte Filter.
 
 ## Datenfluss
 
 ```mermaid
 flowchart LR
     Client --> UserApi
-    UserApi -->|bereinigter Principal + undurchsichtiger Session-Digest| VF[VariantFilter]
-    VF --> Cache[(sessionbezogener SNV-Cache)]
-    VF --> Load[SNV-Load-Application-Service]
-    Load --> Adapter[VariantFilter-Molgen-Adapter]
-    Adapter -->|QueryRequest / ResultSet| MDB[MolgenDB]
+    UserApi -->|bereinigter Principal + opake Session-ID| VF[VariantFilter]
+    VF --> Load[Application Load Service]
+    Load --> Cache[(SNV Session-Cache)]
+    Load --> Adapter[Molgen-Adapter]
+    Adapter --> Contracts[DatabaseContracts]
+    Contracts --> Host[PluginHost]
+    Host --> MDB[MolgenDB]
     MDB --> SQL[(Microsoft SQL Server)]
+    VF --> Filtered[(Filterergebnis-Cache)]
 ```
-
-## Endpunkte
-
-| Methode | Pfad | Vertrag |
-|---|---|---|
-| POST | `/loadSnvData` | JSON `{ "patient_ids": [UUID, ...] }`, maximal 2 MiB; das Manifest veröffentlicht ein Swagger-Request-Beispiel |
-| GET | `/getSnvCache` | liefert den Cache der authentifizierten Session |
-| POST | `/filterSnvData` | typisiertes `FilterSettings`-JSON; wertet Simple-, Complex-/MOI- und Custom-Filter gegen den aktuellen Session-Cache aus |
-
-Leere und doppelte Patienten-ID-Listen werden abgelehnt. Ein Cache-Miss liefert `404`, ohne den rohen Session-Cookie offenzulegen. Die Filterung liefert eine vollständige, referenziell gültige Teilmenge der SNV-Rohdatenform und speichert ein erfolgreiches Ergebnis im kurzlebigen sessionbezogenen Filterergebnis-Cache. Pagination folgt später.
-
-`/filterSnvData` akzeptiert den in
-[`src/Entities/SnvFilter.rs`](src/Entities/SnvFilter.rs) definierten Vertrag `FilterSettings`.
-JSON-Feldnamen verwenden `snake_case`. Aktive Filter werden mit `AND` verknüpft;
-Simple Filter gelten für Index-Varianten, optionale Eltern-IDs wählen Index-only-,
-Duo- oder Trio-MOI-Prüfungen. Die Antwort enthält `kept_variant_count` und ein
-gefiltertes `raw_data`-Objekt. CNV- und gnomAD-Filter liefern derzeit eine
-verständliche `400`-Antwort, weil die Quelldaten noch nicht geladen werden.
-
-Die Endpunkte rufen pluginlokale Application Services direkt auf. Der VariantFilter veröffentlicht
-keine globalen Protokollfunktionen und erweitert `KindOfUserFunction` nicht.
 
 ## Datenbankgrenze
 
-Der Molgen-Adapter in `src/Adapters/Molgen.rs` besitzt `sql/snv_loaded.sql`. Er serialisiert die
-Patienten-IDs in einen gebundenen Parameter, deklariert ausschließlich die erwartete Ergebnisspalte
-`payload: Text` und ruft MolgenDB über `IPlugin::execute_database` auf. MolgenDB sieht nur neutrale
-`DatabaseContracts`; es importiert keine VariantFilter-DTOs und interpretiert die SNV-Payload nicht.
+`src/Adapters/Reading/Molgen.rs` besitzt das SNV-SQL und wandelt die Patienten-IDs in einen neutralen `DatabaseContracts`-Request um. Als Result-Spalte wird ausschließlich das erwartete `payload`-Feld angefordert; die Ausführung erfolgt über `IPlugin::execute_database`.
 
-`Application::load::load_snvs_with` besitzt Request-Validierung, Cache-Tickets,
-Payload-Normalisierung, Domain-Validierung und Publish. Source-, Normalisierungs- und
-Validierungsfehler brechen den laufenden Load ab. Fehlt eine Analyse, lautet die Antwort
-`NotLoaded` und der vorherige Cache-Eintrag bleibt unverändert.
+MolgenDB sieht nur die neutralen Datenbankverträge und kennt weder VariantFilter-Domain-DTOs noch Filterlogik.
 
-Der aktive Pfad verwendet weder `KindOfUserFunction`, `KindOfRepoType`, `ResultDataRepository` noch
-einen `Any`-Downcast. Die frühere VariantFilter-Protocol-Implementierung wurde entfernt; das Modul
-enthält nur noch den endpoint-lokalen Application- und Adapterpfad.
-
-Die [domänenneutrale Datenbank-Plugin-Architektur](../../docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
-dokumentiert gemeinsame Contracts, Modulzuständigkeiten, Migrationsstand und Erweiterungsregeln.
+`Application::load` besitzt Validierung, Load-Tickets, Payload-Normalisierung, Domain-Validierung, Generation Ordering und atomare Veröffentlichung. Fehlgeschlagene Loads ersetzen den letzten erfolgreichen Cache-Eintrag nicht.
 
 ## Session-Grenze
 
-`UserApi` hasht den Wert von `sid_token` und übergibt nur den daraus entstandenen undurchsichtigen Bezeichner über `PluginPrincipal.session_id`. Derselbe Identifier wird über `PluginSessionContext` an geladene Plugins gesendet, wenn eine Backend-Session entfernt wird oder abläuft. Das Plugin erhält weder Cookie noch JWTs oder Keycloak-Secrets.
+`UserApi` leitet aus dem Browser-`sid_token` eine opake Session-ID ab und setzt nur diesen Wert in `PluginPrincipal.session_id`.
 
-`VariantFilter` implementiert `IPlugin::on_session_closed()` und entfernt seinen eigenen Eintrag aus `shared_snv_cache()`. In `UserApi` existiert kein VariantFilter-spezifischer Cache-Adapter mehr; die statische Session-Schicht verteilt stattdessen ein generisches Lebenszyklusereignis über `Factory::notify_session_closed()`. Fehler der Bereinigung werden protokolliert, ohne Logout oder das Entfernen abgelaufener Sessions zu verhindern.
+`VariantFilter` verwendet diese ID als Cache-Schlüssel und prüft beim Zugriff auf Filterergebnisse den zugehörigen authentifizierten Benutzer.
 
-## Lebenszyklus
+Beim Schließen einer Backend-Session führt `VariantFilter::on_session_closed()` das Cleanup für genau diese opake Session-ID aus.
 
-`CreatePlugin()` ist nebenwirkungsfrei; `on_load()` initialisiert die Laufzeitkonfiguration. Endpunktarbeit läuft auf requestbezogenen Plugininstanzen, während die Session-Bereinigung durch die geladene Plugininstanz über `on_session_closed()` erfolgt. Die Vertragsversion ist `6` und das ABI-v2-Konstruktorsymbol lautet `InstantiateV2`. Host und alle Plugins müssen nach jeder ABI-relevanten Vertragsänderung gemeinsam neu gebaut werden.
+Das Plugin erhält niemals:
 
-## Build und Tests
-
-```bash
-cargo build -p VariantFilter
-cargo test -p VariantFilter
-```
-
-Plugin und Host müssen nach Änderungen an gemeinsamen Vertragstypen gemeinsam neu gebaut werden.
+- das rohe Session-Cookie
+- Keycloak Access-/Refresh-Tokens
+- Identity-Provider-Tokens
+- Keycloak Client-Secrets
 
 ## Begrenzte In-Memory-Caches
 
-Die sessionbezogenen Caches sind produktionsseitig begrenzt. Beide verwenden einen **Idle-TTL** (Zugriff oder erfolgreicher Schreibvorgang setzt die Uhr zurück), eine maximale Anzahl paralleler Sessions und ein maximales geschätztes Resident-Memory-Budget. Bei Erreichen eines Limits werden die ältesten inaktiven Einträge per LRU entfernt. Aktive SNV-Ladevorgänge werden nicht verdrängt. Ein einzelner Eintrag, der das gesamte Budget überschreitet, wird abgewiesen.
+### SNV-Cache
 
-Die Standardwerte im Production-Image sind:
+| Limit | Standard |
+| --- | ---: |
+| Idle-TTL | `30 min` |
+| Maximale Sessions | `16` |
+| geschätzter Resident-Memory | `256 MiB` |
 
-| Cache | Idle-TTL | Max. Sessions | Max. geschätzter Speicher |
-|---|---:|---:|---:|
-| SNV | 30 min | 16 | 256 MiB |
-| Filtered Result | 10 min | 16 | 128 MiB |
+Umgebung:
 
-Übersteuerung zur Laufzeit erfolgt über Umgebungsvariablen:
+```text
+VARIANT_FILTER_SNV_CACHE_TTL_SECS
+VARIANT_FILTER_SNV_CACHE_MAX_SESSIONS
+VARIANT_FILTER_SNV_CACHE_MAX_BYTES
+```
 
-- `VARIANT_FILTER_SNV_CACHE_TTL_SECS`
-- `VARIANT_FILTER_SNV_CACHE_MAX_SESSIONS`
-- `VARIANT_FILTER_SNV_CACHE_MAX_BYTES`
-- `VARIANT_FILTER_FILTERED_CACHE_TTL_SECS`
-- `VARIANT_FILTER_FILTERED_CACHE_MAX_SESSIONS`
-- `VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES`
+### Filterergebnis-Cache
 
-Die Memory-Policy basiert bewusst auf einer konservativen Schätzung aus der serialisierten Nutzlast mit einem zweifachen Sicherheitsfaktor plus Verwaltungs-Overhead; sie ist kein Ersatz für die Messung des Container-RSS.
+| Limit | Standard |
+| --- | ---: |
+| Idle-TTL | `10 min` |
+| Maximale Sessions | `16` |
+| geschätzter Resident-Memory | `128 MiB` |
+
+Umgebung:
+
+```text
+VARIANT_FILTER_FILTERED_CACHE_TTL_SECS
+VARIANT_FILTER_FILTERED_CACHE_MAX_SESSIONS
+VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
+```
+
+Beide Caches besitzen Begrenzungen für Session-Anzahl und Memory-Budget. Die Eviction erfolgt LRU-basiert unter geeigneten inaktiven Sessions; aktive SNV-Loads werden nicht verdrängt.
+
+## Lifecycle
+
+`VariantFilter` hält nur leichtgewichtigen Runtime-Zustand und die vom Host übergebene Datenbank-Capability. Beim Unload gibt es die Capability frei und markiert sich als unloaded.
+
+`PluginHost` stellt sicher, dass zugelassene Calls vor `on_unload` gequiesced sind und die Bibliothek erst nach einem sicheren Lifecycle-Ende freigegeben wird.
+
+## Tests
+
+Die VariantFilter-Tests decken ab:
+
+- Endpoint-/Manifest-Migration weg vom alten Protocol-Operation
+- Session-Ownership und Cleanup
+- SNV-Auswahl und Normalisierung
+- ungültige/missgebildete SNV-Relations und Hashes
+- TTL-, Session- und Memory-Limits des Caches
+- Reihenfolge paralleler Load-Publikationen
+- Cache für Filterergebnisse
+
+Sinnvolle Befehle:
+
+```bash
+cargo test -p VariantFilter
+cargo test -p VariantFilter --test process_tracker_redesign
+cargo test -p VariantFilter --test snv_cache
+cargo test -p VariantFilter --test snv_load
+cargo test -p VariantFilter --test snv_raw_data
+```
+
+## Quellstruktur
+
+```text
+Plugins/VariantFilter/
+├── Cargo.toml
+├── README.md
+├── README_DE.md
+├── sql/snv_loaded.sql
+├── python/                  # Test-/Integrationshilfen
+└── src/
+    ├── Api/
+    ├── Adapters/Reading/
+    ├── Application/
+    ├── Domain/
+    ├── Entities/
+    ├── Support/
+    └── lib.rs
+```

@@ -1,323 +1,1380 @@
 # EZF-Backend
 
-[English documentation](README.md) · [REST-API-Architektur](docs/REST_API_ARCHITECTURE_DE.md)
+[English documentation](README.md) · [REST-API-Architektur](docs/REST_API_ARCHITECTURE_DE.md) · [Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 
-`EZF-Backend` ist ein modulares Rust-Backend für Patienten-, Prozess-, Formular- und View-Daten. Es kombiniert eine Rocket-REST-API, OIDC-Login über Keycloak, eine optionale Identitätsableitung aus einem von Keycloak vermittelten LDAP-/ADFS-Boundary-Token, serverseitige Sessions, Keycloak-UMA-Autorisierung, administrative Import-/Export-Kommandos sowie dynamisch geladene Domain- und Datenbank-Plugins.
+`EZF-Backend` ist ein modularer Rust-Backenddienst für Patienten-, Prozess-, Formular-, View-, Dataset- und genetische Variantendaten. Der Dienst kombiniert eine Rocket-REST-API mit OIDC-Authentifizierung über Keycloak, serverseitigen Sessions, Keycloak-UMA-Autorisierung, einem domänenneutralen Datenbank-Plugin-Vertrag und dynamisch geladenen Domain-/Datenquellen-Plugins.
 
-Diese Dokumentation beschreibt den hochgeladenen Projektstand mit Workspace-Version **3.2.1** und Rust-Edition **2024**.
+Dieses README ist eine Dokumentationsaufnahme des mitgelieferten Projektarchivs, geprüft gegen Quellbaum und Manifeste am **02.10.2026**.
 
 > [!CAUTION]
-> **Das hochgeladene Archiv darf nicht unverändert deployed werden.** Es enthält umgebungsspezifische Konfigurationen, eine erzeugte Rocket-Secret-Datei, Datenbankkonfigurationen, Hilfsdateien für Registry-Zugriffe, Logdateien und Git-Metadaten. Alle Zugangsdaten, die jemals im Archiv oder in dessen Historie gespeichert waren, müssen als offengelegt behandelt werden: widerrufen beziehungsweise rotieren, aus Repository und Image-Build-Kontext entfernen und über einen geschützten Laufzeit-Secret-Mechanismus bereitstellen.
+> **Das mitgelieferte Archiv darf nicht unverändert produktiv eingesetzt werden.** Es enthält umgebungsspezifische Konfiguration und Credential-Material, unter anderem Rocket-Secret-Material, Datenbank-Zugangsdaten und einen GHCR-Login-Helper. Alle im Archiv oder dessen Historie enthaltenen Credentials sind als offengelegt zu behandeln: rotieren, aus Repository und Image-Kontext entfernen und Laufzeit-Secrets ausschließlich über geschützte Secret-Mechanismen injizieren.
 
 ## Inhalt
 
-- [Überblick](#überblick)
+- [Projektstand](#projektstand)
 - [Architektur](#architektur)
-- [Detaillierte Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md)
-- [Domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
-- [Projektstruktur](#projektstruktur)
-- [Voraussetzungen](#voraussetzungen)
-- [Schnellstart](#schnellstart)
-- [Laufzeitkonfiguration](#laufzeitkonfiguration)
-- [Login, Keycloak und LDAP/ADFS](#login-keycloak-und-ldapadfs)
-- [Authentifizierungs-Sessions und Token-Refresh](#authentifizierungs-sessions-und-token-refresh)
-- [Autorisierung mit Keycloak UMA](#autorisierung-mit-keycloak-uma)
+- [Plugin-Architektur](#plugin-architektur)
+- [Datenbankgrenze und Migrationsstand](#datenbankgrenze-und-migrationsstand)
 - [REST-API](#rest-api)
-- [Administrative CLI](#administrative-cli)
+- [Authentifizierung und Autorisierung](#authentifizierung-und-autorisierung)
+- [Sessions und Plugin-Session-Cleanup](#sessions-und-plugin-session-cleanup)
+- [Konfiguration](#konfiguration)
 - [Build und Deployment](#build-und-deployment)
-- [Plugin-System](#plugin-system)
-- [Docker, CI und Reverse Proxy](#docker-ci-und-reverse-proxy)
+- [Administrative CLI](#administrative-cli)
+- [Caches und Laufzeitgrenzen](#caches-und-laufzeitgrenzen)
 - [Tests](#tests)
-- [Sicherheit und bekannte Einschränkungen](#sicherheit-und-bekannte-einschränkungen)
-- [Fehlerbehebung](#fehlerbehebung)
+- [Betriebsrelevante Hinweise und bekannte Einschränkungen](#betriebsrelevante-hinweise-und-bekannte-einschränkungen)
+- [Projektstruktur](#projektstruktur)
+- [Weiterführende Dokumentation](#weiterführende-dokumentation)
 - [Lizenz](#lizenz)
 
-## Überblick
+## Projektstand
 
-### Zentrale Funktionen
+| Bereich | Aktueller Stand |
+| --- | --- |
+| Workspace-Version | `3.5.0` |
+| Rust Edition | `2024` |
+| HTTP-Framework | Rocket `0.5.1` |
+| Ausführbares Crate | `BackendSrv` |
+| Listener | laut mitgelieferter `Rocket.toml`: `0.0.0.0:8081` |
+| API-Präfix | `/` in den mitgelieferten Templates |
+| Für Release-Skript verwendetes Login-Feature | `login_required` |
+| Swagger-Unterstützung | in `UserApi` enthalten; wird aktiviert, wenn `BackendSrv` mit Swagger-Option gestartet wird |
+| Stabile Plugin-ABI | V2, Konstruktorsymbol `InstantiateV2` |
+| Logischer Plugin-Vertrag | Version `6` |
+| API-erforderliche Plugins | `ProcessTracker`, `VariantFilter` |
+| Aktuell implementiertes Datenbank-Plugin | `MolgenDB` (`DataSource`) |
+| Standard-Plugin-Call-Timeout | `30 s` |
+| Standard-Unload-Timeout | `10 s` |
+| Standard-Timeout für Lifecycle-Callbacks | `10 s` |
+| Standardgrenze paralleler Calls je Plugin | `64` |
+| Session-Cookie | `sid_token` |
 
-- Rocket-`0.5.1`-HTTP-API mit optionaler OpenAPI-/Swagger-UI
-- Build-Modi `login_required` und `no_login_required`
-- OIDC Authorization Code Flow über Keycloak
-- optionaler Keycloak-Identity-Provider-Hinweis über `kc_idp_hint`
-- drei Identitätsquellen: direktes Keycloak, vermitteltes LDAP-/ADFS-Boundary-Token und automatischer Fallback
-- RS256-Signaturprüfung anhand von OIDC-Discovery-Metadaten und öffentlichen JWKS-Schlüsseln
-- opakes Browser-Session-Cookie mit serverseitiger Tokenablage und Refresh-Verarbeitung
-- Gruppenprüfung nach Authentifizierung und feingranulare Keycloak-UMA-Autorisierung
-- Patienten-, Prozess-, Formular-, rekursive Formular-, Field-Extension- und View-Operationen
-- JSON-Import/-Export und Datenbankverbindungstest über die Kommandozeile
-- dynamisch geladene Plugins, die Funktionszuständigkeit, REST-Endpunkte und OpenAPI-Metadaten exportieren
-- Komponenten für Microsoft SQL Server, MySQL/MariaDB, ODBC und ein eingebettetes ORM
+Die Plugin-Paketversionen werden separat gepflegt und sind aktuell:
 
-### Geprüfter Projektstand
+| Plugin | Paketversion | Typ |
+| --- | ---: | --- |
+| `ProcessTracker` | `2.0.0` | Domain |
+| `VariantFilter` | `0.9.8` | Domain-Plugin |
+| `MolgenDB` | `2.1.0` | Datenquelle |
 
-| Eigenschaft                          | Aktueller Wert                    |
-| ------------------------------------ | --------------------------------- |
-| Workspace-Version                    | `3.2.1`                           |
-| Rust-Edition                         | `2024`                            |
-| Ausführbares Crate                   | `BackendSrv`                      |
-| HTTP-Framework                       | Rocket `0.5.1`                    |
-| Standard-Listener                    | `0.0.0.0:8081`                    |
-| Aktuelle `baseUrlExtension`-Vorlagen | `/`                               |
-| Standard-Login-Feature               | `login_required`                  |
-| API-Feature in `BackendSrv`          | `swagger`                         |
-| Primäres Datenbankprofil             | `db_mssql`                        |
-| API-exportierende Domain-Plugins     | `ProcessTracker`, `VariantFilter` |
-| Pluginvertrag / Konstruktor          | logischer Vertrag `6` / ABI `2` / `InstantiateV2`     |
-| Name des Session-Cookies             | `sid_token`                       |
+Im aktuellen Workspace existieren **kein `Onkostar`- und kein `Panels`-Crate**. Ältere READMEs, die diese Plugins nennen, beziehen sich auf einen früheren Projektstand.
 
-Die Build-Skripte verändern Cargo-Manifeste vor dem Kompilieren. Die tatsächlich wirksame Feature-Auswahl kann daher von den im Checkout sichtbaren Werten abweichen.
+### Versionierung über Build-Skripte
+
+Workspace- und Nicht-Plugin-Pakete verwenden die Workspace-Version. `set_enviro.sh` ändert Plugin-Paketversionen absichtlich nicht, damit diese weiterhin durch die Plugin-Autoren gepflegt werden.
+
+Die Shell-Buildskripte verändern Cargo-Manifeste außerdem direkt und können `.bak`-Dateien erzeugen. Nach jedem Lauf sollte der Diff kontrolliert werden.
 
 ## Architektur
 
-### Komponentenübersicht
+Die Architektur trennt HTTP-/Security-Plattform, dynamische Fachlogik und konkrete Datenbanktechnik.
 
 ```mermaid
 flowchart LR
-    Browser[Browser / Frontend]
-    Client[API-Client]
-    Operator[Operator / CLI]
+    Client[Browser / API-Client] --> API[UserApi / Rocket]
+    Operator[Operator / CLI] --> Backend[BackendSrv]
 
-    subgraph Backend[BackendSrv-Prozess]
-        Entry[BackendSrv\nStartup und CLI]
-        UserApi[UserApi\nRocket und Sicherheitsgrenze]
-        Static[StaticApi\nLogin, Session, Patienten-Stammdaten]
-        Dynamic[DynamicApi / PluginRouteFactory\nManifest zu Rocket und OpenAPI]
-        Auth[OIDC-Authentifizierung\nSessions und UMA-Autorisierung]
-        OpenAPI[Gemeinsames OpenAPI\nund Swagger UI]
-        PH[PluginHost\nPluginManager / Bibliotheks-Lifecycle]
-        Catalog[PluginCatalog\nFunktionen und Endpunkte]
-        UC[UseCases\nPatientManager / Application Ports]
-        DBC[DatabaseContracts\ndomänenneutrale DB-Requests]
-        Infra[Infrastructure\nKonfiguration und Datenquellen]
-        Model[Entities\nDTOs und Repositories]
-        Shared[Common\nLogging, HTTP- und DB-Helfer]
+    subgraph Service[Backend-Prozess]
+        API --> Auth[OIDC + Sessions + UMA]
+        API --> Static[Statische API]
+        API --> Dynamic[Dynamische Plugin-Routen]
+        Backend --> Host[PluginHost]
+        Host --> Catalog[PluginCatalog]
+        Static --> UC[UseCases / PatientManager]
+        UC --> Infra[Infrastructure]
+        Dynamic --> Host
     end
 
-    subgraph Identity[Identität und Autorisierung]
-        KC[Keycloak]
-        External[LDAP / ADFS / externer IdP\nhinter Keycloak]
-        JWKS[OIDC Discovery und JWKS]
+    subgraph Plugins[Dynamische Plugins]
+        Host --> PT[ProcessTracker]
+        Host --> VF[VariantFilter]
+        Host --> MDB[MolgenDB]
     end
 
-    subgraph DomainPlugins[Domain-Plugins]
-        PT[ProcessTracker\nProzess-REST-API]
-        VF[VariantFilter\nSNV-REST-API]
-        Panels[Panels\nkein öffentlicher Endpunkt]
-        SnvCache[(Session-bezogener\nSNV-Cache)]
-    end
-
-    subgraph DatabasePlugins[Datenbank-Plugins]
-        Molgen[MolgenDB\nMS SQL Server]
-        Onkostar[Onkostar\nMySQL]
-    end
-
-    MSSQL[(Microsoft SQL Server)]
-    MYSQL[(MySQL / MariaDB)]
-
-    Browser --> UserApi
-    Client --> UserApi
-    Operator --> Entry
-    Entry --> PH
-    Entry --> UserApi
-    PH --> Catalog
-    PH --> PT
-    PH --> VF
-    PH --> Panels
-    UserApi --> Static
-    UserApi --> Dynamic
-    UserApi --> Auth
-    UserApi --> OpenAPI
-    Catalog --> Dynamic
-    Auth <--> KC
-    KC <--> External
-    Auth --> JWKS
-    Static --> UC
-    Dynamic --> PT
-    Dynamic --> VF
-    PT --> Molgen
-    PT --> DBC
-    VF --> DBC --> Molgen
-    VF --> SnvCache
-    PH -. verfügbares Datenquellen-Plugin .-> Onkostar
-    Molgen --> MSSQL
-    Onkostar --> MYSQL
-    UC --> Infra
-    Infra --> Model
-    Shared --> UserApi
-    Shared --> UC
-    Shared --> Infra
+    Infra -->|DatabaseContracts| MDB
+    PT -->|DatabaseContracts + Kompatibilität| MDB
+    VF -->|DatabaseContracts| MDB
+    MDB --> SQL[(Microsoft SQL Server)]
+    Auth <--> KC[Keycloak]
+    KC <--> IDP[Optionaler Upstream-IdP / LDAP-ADFS-Boundary]
 ```
 
-### Zuständigkeiten im Workspace
+### Verantwortungsgrenzen
 
-| Crate oder Verzeichnis                                                | Zuständigkeit                                                                                                                         |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `BackendSrv`                                                          | ausführbarer Einstiegspunkt, CLI-Autorisierung, Konfiguration, Plugin-Bootstrap, Import/Export, Verbindungstest und API-Start         |
-| `UserApi/src/RestApi/StaticApi`                                       | zur Compilezeit definierte Rocket-Handler für Login, Logout, Sessions, Version, UI-Logging und Patienten-Stammdaten                   |
-| `UserApi/src/RestApi/DynamicApi`                                      | generischer authentifizierter Plugin-Handler, dynamische Rocket-Routen, Response-Härtung und Plugin-OpenAPI-Operationen               |
-| `UserApi/src/ApiHelper/ApiStartUp.rs`                                 | Plugins vorladen, Katalog übernehmen, statische und dynamische Routen/OpenAPI zusammenführen, Swagger/CORS mounten und Rocket starten |
-| `UseCases`                                                            | Fachliche Application-Services und Ports, insbesondere `PatientManager`                                                           |
-| `PluginContracts`                                                    | Rust-seitige Plugin-SDK-Verträge (`IPlugin`, `ApiContract`) ohne Loader-/Host-Runtime                                                |
-| `PluginHost`                                                         | Dynamic-Library-Loader, Plugin-Lifecycle, Registry, Catalog und Host-Capabilities                                                   |
-| [`DatabaseContracts`](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)        | domänenneutrale Werte, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse und Datenbankfehler                        |
-| `Infrastructure`                                                      | Laden der Hauptkonfiguration, Erzeugung von Datenquellen und konkrete Operationsverdrahtung                                           |
-| `Entities`                                                            | Domain-Modelle, DTOs, Repository-Objekte, Konfigurationsschema, Persistenz-Wrapper und Fehler                                         |
-| `Common`                                                              | Logging, HTTP-Helfer, Pfade, Datenbankabstraktionen und ODBC-/MSSQL-/MySQL-Unterstützung                                              |
-| [`Plugins/ProcessTracker`](Plugins/ProcessTracker/README_DE.md)       | besitzt die dynamischen Prozess-, Formular-, Field-Extension-, View- und Prozess-Persistenz-Endpunkte                                 |
-| [`Plugins/VariantFilter`](Plugins/VariantFilter/README_DE.md)         | besitzt `/loadSnvData`, `/getSnvCache` und `/filterSnvData` sowie SNV- und Filterergebnis-Cache                                      |
-| [`Plugins/Panels`](Plugins/Panels/README_DE.md)                       | Domain-Plugin mit Manifest, derzeit jedoch ohne öffentlichen REST-Endpunkt                                                            |
-| [`Plugins/Database/MolgenDB`](Plugins/Database/MolgenDB/README_DE.md) | Microsoft-SQL-Server-Datenquellen-Plugin für Domain-Plugins                                                                           |
-| [`Plugins/Database/Onkostar`](Plugins/Database/Onkostar/README_DE.md) | MySQL-Patienten-Identifier-Datenquellen-Plugin ohne öffentlichen REST-Endpunkt                                                        |
+| Komponente | Verantwortung |
+| --- | --- |
+| `BackendSrv` | Startup, Konfigurations-Bootstrap, CLI-Dispatch, Plugin-Preload, Import/Export und Verbindungstest |
+| `UserApi` | Rocket-Routen, Auth-/Authorization-Guards, Sessions, CORS, statische API, Dynamic-API-Bridge, OpenAPI/Swagger |
+| `UseCases` | Applikationsservices und Ports; aktuell insbesondere `PatientManagerService` |
+| `Infrastructure` | Composition Root und konkrete Adapter für Application-/DB-Ports |
+| `PluginContracts` | Rust-seitiges Plugin-SDK, Manifest, Endpoint-Modell, Catalog, Database-Capability und Session-Kontext |
+| `PluginAbi` | stabile C-kompatible ABI V2, Buffer-Ownership, Cancellation und Host-Services |
+| `PluginHost` | Dynamic-Library-Loading, Manifestvalidierung, Catalog, begrenzte Ausführung, Health/Readiness, Quiescing, Unload und Destroy |
+| `DatabaseContracts` | neutrale Datenbank-Requests/Ergebnisse/Fehler ohne applikationsspezifische DTOs |
+| `MolgenDB` | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen |
+| `ProcessTracker` | Prozess/Form/View/Dataset-Services plus verbleibende Legacy-Kompatibilität für Function-/Protocol-Dispatch |
+| `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
+| `Common` | gemeinsames Logging sowie Netzwerk- und Datenbank-Infrastruktur |
+| `Entities` | gemeinsame Domain-/Datenmodelle und Persistenz-DTOs |
 
-Die Plugin-Verzeichnisse enthalten fünf Plugin-Crates. `ProcessTracker`, `VariantFilter`, `Panels`, `MolgenDB` und `Onkostar` sind Workspace-Member und werden durch den aktuellen Build-Ablauf gestaged. Laufzeit-Endpunkte und Funktionszuständigkeiten stammen aus erfolgreich geladenen Pluginmanifesten und nicht aus dem historischen JSON-Feld `function_modules`.
+## Plugin-Architektur
 
-### Statische und dynamische REST-API
+### ABI-V2-Grenze
 
-Die API trennt Plattform-HTTP-Aufgaben bewusst von Plugin-eigener Fachfunktionalität:
+Die Dynamic-Library-Grenze ist bewusst C-kompatibel. Rust-Trait-Objekte und Rust-eigene Container überschreiten die Bibliotheksgrenze nicht.
 
-| Routenkategorie                   | Eigentümer                    | Beispiele                                                                      | Registrierung                                      |
-| --------------------------------- | ----------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------- |
-| Statische Plattform und Identität | `StaticApi`                   | `/login`, `/redirect`, `/logout`, `/isAuthenticated`, `/version`               | Rocket-Routen zur Compilezeit                      |
-| Statische Patienten-Stammdaten    | `StaticApi`                   | `/getTableRowCount`, `/getPatientList`, `/persistPatient`, `/persistLogFromUi` | `openapi_get_routes_spec!`                         |
-| Dynamische Fach-API               | Pluginmanifest + `DynamicApi` | ProcessTracker- und VariantFilter-Endpunkte                                    | `PluginCatalog` → `PluginRouteFactory`             |
-| Datenquellen-Plugins              | Datenbank-Plugin              | MolgenDB und Onkostar                                                          | interne Domain-Delegation; keine öffentliche Route |
+ABI V2 stellt bereit:
 
-`UserApi` bleibt die alleinige HTTP- und Sicherheitsgrenze. Es authentifiziert und autorisiert den Request, erzwingt Body- und Content-Type-Grenzen, erzeugt einen bereinigten `PluginPrincipal`, ruft `IPlugin::handle_endpoint()` auf, validiert die Plugin-Antwort und veröffentlicht ein gemeinsames OpenAPI-Dokument.
+- Konstruktorsymbol `InstantiateV2`
+- versionierte `PluginHostServicesV2` und `PluginVTableV2`
+- explizite `AbiSlice` und allocator-neutrale `AbiBuffer`
+- explizites pluginseitiges `free_buffer`
+- Begrenzung der ABI-Puffer auf `64 MiB`
+- kooperative Cancellation für Endpoint-, Datenbank-, Session-, Unload- und Destroy-Operationen
+- Panic-Abschirmung auf Host-Seite
 
-> [!NOTE]
-> Der vollständige Implementierungs- und Erweiterungsleitfaden steht unter [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md). Die [englische Fassung](docs/REST_API_ARCHITECTURE.md) wird parallel gepflegt.
->
-> Die separate [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
-> dokumentiert die neue Query-/Execute-Capability, den migrierten VariantFilter-Pfad und die
-> verbleibende ProcessTracker-Migrationsgrenze.
+Der logische Plugin-Manifestvertrag ist Version `6`. Er enthält Pluginname/-version/-typ, logische Function-Ownerships und Endpoint-Deskriptoren inklusive HTTP-Methode, Pfad, Query-Parametern, Body-Limits, Content-Type und OpenAPI-Metadaten.
 
-### Request-Fluss
+### Ladepolitik
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Client
-    participant R as UserApi / Rocket
-    participant G as AuthorizeToken
-    participant S as StaticApi
-    participant D as DynamicApi-Handler
-    participant F as Plugin-Factory
-    participant P as Domain-Plugin
-    participant DB as Datenquellen-Plugin / Datenbank
+Beim API-Startup werden `ProcessTracker` und `VariantFilter` als **required** behandelt. Weitere entdeckte Plugins sind standardmäßig optional, sofern keine strengere Policy gesetzt wird.
 
-    C->>R: HTTP-Request mit sid_token
-    R->>G: Session, Gruppen und UMA-Berechtigung prüfen
-    G-->>R: Authentifizierter Benutzer
+Der Ladevorgang erzeugt einen strukturierten Report mit:
 
-    alt Statische Plattform- oder Patientenroute
-        R->>S: Typisierte Query / Body
-        S->>DB: Bestehender ApiCalls-/UseCases-Pfad
-        DB-->>S: Ergebnis oder ErrorData
-        S-->>C: Rocket-JSON / NetworkResponse
-    else Dynamische Pluginroute
-        R->>D: Generische Plugin-Endpunktbindung
-        D->>D: Content-Type und Body-Limit prüfen
-        D->>D: Bereinigten PluginPrincipal und Request erzeugen
-        D->>F: handle_endpoint(plugin, request)
-        F->>P: IPlugin::handle_endpoint
-        P->>DB: Neutraler DB-Request oder Legacy-Protocol
-        DB-->>P: Neutrales Ergebnis oder Repository-Response
-        P-->>D: PluginEndpointResponse oder PluginEndpointError
-        D->>D: Status, Content-Type und Header validieren
-        D-->>C: Rocket-Antwort
-    end
-```
+- angefordertem Plugin-Root
+- kanonisierten gefundenen Bibliotheken
+- erfolgreich geladenen Plugins
+- bereits geladenen Pfaden
+- Ladefehlern mit Required-/Optional-Einstufung
 
-Dynamische Routen werden vor dem Rocket-Launch erzeugt. Ein nachträglich geladenes API-Plugin ergänzt keine Routen in einem bereits laufenden Server; dafür ist ein Neustart erforderlich. Funktionszuständigkeiten für CLI- und Kompatibilitätsaufrufe werden über `PluginCatalog.function_owners` aufgelöst.
+Die Catalog-Registrierung validiert Manifest-Konflikte, bevor das Plugin im Laufzeit-Catalog sichtbar wird. Schlägt die Registrierung fehl, werden geladene Instanz und Bibliothek zurückgerollt.
 
-### Laufzeitstruktur
+### Concurrency und Lifecycle
 
-Der Dienst löst Pfade relativ zu `EZFBACKEND_HOME` auf. Die Hauptkonfiguration wird aus `deployment/config.json` geladen. API-Plugins werden aktiv, wenn ihre Bibliotheken gestaged, erfolgreich über den ABI-v2-Konstruktor `InstantiateV2` geladen und von der Manifest-/Katalogvalidierung der Vertragsversion 6 akzeptiert wurden.
+Jedes geladene Plugin besitzt eine eigene, begrenzte Runtime-Gate.
+
+Normale Plugin-Calls verwenden eine Shared-Gate und dürfen bis zur Grenze `max_concurrent_calls` parallel laufen. Die Ausführung erfolgt über einen persistenten Worker-Pool statt über einen neuen OS-Thread je Request.
+
+Unload ist ein Quiescing-Protokoll:
+
+1. Plugin auf `Stopping` setzen;
+2. zugelassene Calls kooperativ abbrechen;
+3. bis zum Unload-Timeout auf das Leeren der aktiven Calls warten;
+4. `on_unload` auf dem Lifecycle-Worker ausführen;
+5. `destroy` erst nach erfolgreichem `on_unload` ausführen;
+6. Plugin und Bibliothek erst nach erfolgreichem Destroy aus dem Registry-Bestand entfernen.
+
+Der Host **beendet niemals einen Plugin-Thread gewaltsam und invalidiert keinen Plugin-Speicher, solange noch Code aus der Bibliothek ausgeführt werden kann**. Ein Lifecycle-Timeout lässt das Runtime-Objekt in `Stopping` registriert, bis der Callback tatsächlich zurückkehrt; danach kann ein Unload sicher erneut versucht werden.
+
+### Health und Readiness
+
+Der Plugin-Health-Status kennt `Loading`, `Ready`, `Degraded`, `Stopping`, `Failed` und `Unloaded` sowie aktive Calls und Fehlerzähler.
+
+`PluginHost::Factory::check_readiness()` schlägt fehl, sobald ein geladenes Plugin nicht `Ready` ist.
+
+Der HTTP-Endpunkt `/readyz` prüft zusätzlich, ob die API-required Plugins vorhanden und gesund sind, und führt einen read-only Datenbank-Connectivity-Test aus. `/healthz` ist ein leichter, unauthentifizierter Liveness-Endpunkt und liefert `ok`.
+
+## Domain-Plugin-Kochbuch
+
+Dieses Kochbuch ist das praktische End-to-End-Rezept, um in `EZF-Backend` ein neues **Domain-Plugin von Grund auf** zu erstellen. Die Anleitung ist bewusst als Folge konkreter Implementierungsschritte aufgebaut, damit auch ein Entwickler ohne bisherige Erfahrung mit dem Plugin-Framework vom ersten REST-API-Gedanken bis zum getesteten und ladbaren Applikations-Plugin folgen kann.
+
+Die Beispiele verwenden ein fiktives Plugin namens `CaseNotes`. Der Name ist nur ein Beispiel und wird bei einem echten Fachbereich durch den tatsächlichen Namen ersetzt.
+
+### Zielarchitektur
+
+Eine neue Fachfunktion sollte normalerweise diesem Weg folgen:
 
 ```text
-$EZFBACKEND_HOME/
-├── Rocket.toml
-├── deployment/
-│   ├── config.json
-│   ├── debug/
-│   │   └── plugins/
-│   │       ├── libProcessTracker.<ext>
-│   │       ├── libVariantFilter.<ext>       # derzeit explizit bauen und stagen
-│   │       ├── libPanels.<ext>
-│   │       └── database/
-│   │           ├── MolgenDB/
-│   │           │   ├── libMolgenDB.<ext>
-│   │           │   ├── config.json
-│   │           │   └── database.ini
-│   │           └── Onkostar/
-│   │               ├── libOnkostar.<ext>
-│   │               ├── config.json
-│   │               └── database.ini
-│   └── release/
-│       └── plugins/                  # gleiche Struktur für Release
-└── .secrets/
-    └── rocket.secret-key             # Laufzeit-Secret; nie committen oder archivieren
+HTTP Request
+    |
+    v
+UserApi / Dynamic-Route-Bridge
+    |
+    |  Auth + Authorization + Request-Limits
+    v
+PluginHost
+    |
+    |  ABI V2 + Timeout + Cancellation + Runtime-Gate
+    v
+Domain-Plugin
+    |
+    +--> Api           REST Request/Response Mapping
+    |
+    +--> Application   Use Case / Business Orchestration
+    |
+    +--> Domain        Fachregeln und Domänentypen
+    |
+    +--> Adapters      Ports zu externen Systemen
+    |       |
+    |       v
+    |   DatabaseContracts
+    |       |
+    |       v
+    |   MolgenDB / anderes DataSource-Plugin
+    |
+    v
+PluginEndpointResponse
 ```
 
-Jedes Plugin-Verzeichnis enthält eine englische `README.md` und eine deutsche `README_DE.md` mit Endpunktzuständigkeit, Konfiguration, Funktionen, Build-Kommandos, Tests und Plugin-spezifischen Einschränkungen.
+Die wichtigste Regel der gesamten Architektur lautet:
 
-## Projektstruktur
+> **Das Domain-Plugin besitzt das Fachverhalten. Das DataSource-Plugin besitzt die Datenbanktechnik. `UserApi` besitzt HTTP-/Security-Infrastruktur. `PluginHost` besitzt Dynamic-Library-Lifecycle und Ausführungssicherheit.**
+
+Ein Domain-Plugin soll daher keine Rocket-Routen selbst registrieren, keine konkrete MSSQL-Connection-Factory einbetten und keine Business-Regeln in sein Endpoint-Manifest legen.
+
+### Schritt 1 — Mit der Fachfunktion beginnen, nicht mit Rust
+
+Beschreibe die Fähigkeit zunächst in einem Satz:
 
 ```text
-EZF-Backend/
-├── BackendSrv/                 # Executable und administrative CLI
-├── UserApi/                    # Rocket-API, Auth-Guards, CORS, OpenAPI
-├── UseCases/                   # PatientManager und Application-Ports
-├── PluginContracts/            # Rust-seitige Plugin-Verträge / SDK
-├── PluginHost/                 # Plugin-Lifecycle und Dynamic-Library-Host
-├── DatabaseContracts/          # domänenneutrale Datenbankrequests und -ergebnisse
-├── Infrastructure/            # Konfiguration und Datenquellen
-├── Entities/                  # Modelle, Repositories, Konfigurationsschema
-├── Common/                    # gemeinsamer Netzwerk-, Logging- und DB-Code
-├── Plugins/
-│   ├── ProcessTracker/        # dynamische Prozess-API; README.md + README_DE.md
-│   ├── VariantFilter/         # dynamische SNV-API; README.md + README_DE.md
-│   ├── Panels/                # Domain-Plugin ohne öffentliche Routen
-│   └── Database/
-│       ├── MolgenDB/          # MS-SQL-Server-Datenquelle
-│       └── Onkostar/          # MySQL-Datenquelle
-├── Config/                    # umgebungsspezifische Hauptkonfigurations-Templates
-├── Docker/                    # aktuelle Dev-/Test-/Produktions-Dockerfiles
-├── Queries/                   # SQL-Wartungs- und Analyseskripte
-├── TestData/                  # Beispieldaten
-├── docs/
-│   ├── DATABASE_PLUGIN_ARCHITECTURE.md    # neutrale DB-Capability und Migration
-│   ├── DATABASE_PLUGIN_ARCHITECTURE_DE.md # deutsche Fassung
-│   ├── REST_API_ARCHITECTURE.md     # detaillierte englische API-Architektur
-│   ├── REST_API_ARCHITECTURE_DE.md  # detaillierte deutsche API-Architektur
-│   └── ...                    # Diagramme, Beispiele, Testfälle, Keycloak-Hinweise
-├── welds*/                    # ORM-Komponenten
-├── odbc-rs/                   # ODBC-Komponente
-├── 02-ezf-backend.sh          # Secret-bewusster Kommando-Wrapper
-├── run_make.sh                # Release-Build und Staging
-├── run_make_dev.sh            # Debug-/Release-Build und Staging
-├── set_enviro.sh              # Manifest- und Umgebungsänderung
-└── make.sh                    # Staging der Deployment-Artefakte
+CaseNotes erlaubt authentifizierten Benutzern, die Zusammenfassung eines Falls
+zu lesen und eine Notiz an diesen Fall anzulegen.
 ```
 
-## Voraussetzungen
+Dann definiere die Use Cases vor dem Anlegen von Dateien:
 
-- Rust-Toolchain mit Unterstützung der Rust-Edition 2024 und Cargo
-- C-/C++-Buildwerkzeuge, Linker, `pkg-config` und je nach Abhängigkeiten `libclang`
-- ODBC-Runtime/-Entwicklungspakete und passender SQL-Server-Treiber für MolgenDB
-- MySQL-/MariaDB-Client- und Entwicklungspakete beim Build/Betrieb von Onkostar
-- Zugriff auf die konfigurierten Datenbanken für Integrationstests und Betrieb
-- Keycloak für Builds mit `login_required`
-- ein OIDC-fähiger Upstream-Provider für den LDAP-/ADFS-Boundary-Modus
-- OpenSSL-CLI für `02-ezf-backend.sh init`
-- optional Docker, Caddy, tmux und Zugriff auf GitHub Container Registry
+| Use Case | Eingabe | Ausgabe | Seiteneffekt |
+| --- | --- | --- | --- |
+| `get_case_summary` | `case_id` | `CaseSummary` | keiner |
+| `create_case_note` | `case_id`, Notiztext | `CaseNote` | Datenbankschreibzugriff |
 
-Unter Linux wird für das Staging normalerweise `EZFBACKEND_SHAREDLIBS=so` verwendet, unter macOS `dylib`. Der vorhandene Shell-Workflow bietet keinen vollständigen Windows-Buildpfad.
+Beantworte an dieser Stelle vier Fragen:
 
-## Schnellstart
+1. Was ist die eigentliche Fachoperation?
+2. Welche Eingaben sind Pflicht, welche optional?
+3. Welche Invarianten müssen immer gelten?
+4. Welche externen Abhängigkeiten werden benötigt?
 
-### 1. Projektumgebung setzen
+Aus diesen Antworten entstehen Domain- und Application-Schicht. Die REST API ist nur ein Delivery-Mechanismus für diese Use Cases.
+
+### Schritt 2 — REST-API-Vertrag definieren
+
+Definiere die API, bevor die Implementierung geschrieben wird.
+
+Für das Beispiel:
+
+| Methode | Pfad | Endpoint-ID | Request | Response |
+| --- | --- | --- | --- | --- |
+| GET | `/getCaseSummary` | `get-case-summary` | Query `caseId` | JSON `CaseSummary` |
+| POST | `/createCaseNote` | `create-case-note` | JSON Body | JSON `CaseNote` |
+
+Die HTTP-Semantik wird explizit festgelegt:
+
+```text
+GET  /getCaseSummary?caseId=<UUID>
+POST /createCaseNote
+```
+
+Beispiel-Request:
+
+```json
+{
+  "case_id": "11111111-1111-1111-1111-111111111111",
+  "text": "Follow-up appointment requested."
+}
+```
+
+Beispiel-Response:
+
+```json
+{
+  "case_id": "11111111-1111-1111-1111-111111111111",
+  "note_id": "22222222-2222-2222-2222-222222222222",
+  "text": "Follow-up appointment requested."
+}
+```
+
+Auch Fehler werden gleichzeitig definiert. Ein sinnvoller Mindestumfang ist:
+
+| HTTP-Status | Bedeutung |
+| ---: | --- |
+| `400` | fehlerhafte oder ungültige Eingabe |
+| `401` | nicht authentifiziert; normalerweise Aufgabe von `UserApi` |
+| `403` | nicht autorisiert; normalerweise `UserApi`/UMA |
+| `404` | Fachobjekt nicht vorhanden |
+| `409` | fachlicher Konflikt, falls relevant |
+| `500` | unerwarteter Plugin-/Serverfehler |
+
+Kein eigenes REST-Framework im Plugin erfinden. Das Framework stellt bereits `PluginEndpointRequest` und `PluginEndpointResponse` bereit.
+
+### Schritt 3 — Plugin-Crate anlegen
+
+Erzeuge das Verzeichnis:
+
+```text
+Plugins/CaseNotes/
+```
+
+Im Root-`Cargo.toml` wird es als Workspace-Member eingetragen:
+
+```toml
+[workspace]
+members = [
+    # ...bestehende Members...
+    "Plugins/CaseNotes",
+]
+```
+
+Startpunkt für das `Cargo.toml`:
+
+```toml
+[package]
+name = "CaseNotes"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Case notes domain plugin"
+
+[dependencies]
+DatabaseContracts = { path = "../../DatabaseContracts" }
+PluginContracts = { path = "../../PluginContracts" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[lib]
+crate-type = ["cdylib"]
+```
+
+`rlib` kann zusätzlich sinnvoll sein, wenn In-Process-Tests die Library direkt als normales Rust-Crate importieren sollen; `VariantFilter` verwendet aktuell diese Variante.
+
+### Schritt 4 — Die Schichten des Projekts anlegen
+
+Eine geeignete Struktur ist:
+
+```text
+Plugins/CaseNotes/
+├── Cargo.toml
+├── README.md
+├── README_DE.md
+├── src/
+│   ├── lib.rs
+│   ├── Api/
+│   │   └── mod.rs
+│   ├── Application/
+│   │   ├── mod.rs
+│   │   ├── case_summary.rs
+│   │   └── case_notes.rs
+│   ├── Domain/
+│   │   ├── mod.rs
+│   │   └── case.rs
+│   ├── Adapters/
+│   │   ├── mod.rs
+│   │   └── Reading/
+│   │       └── Molgen.rs
+│   └── Support/
+│       └── mod.rs
+└── sql/
+    ├── get_case_summary.sql
+    └── create_case_note.sql
+```
+
+Die Verzeichnisnamen sind Konventionen und keine zusätzliche Framework-Pflicht. Entscheidend ist die Trennung der Verantwortlichkeiten.
+
+### Schritt 5 — Domänentypen und Invarianten definieren
+
+Fachliche Konzepte kommen in `Domain/`, nicht in die REST-Schicht.
+
+Beispiel:
+
+```rust
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct CaseId(pub Uuid);
+
+#[derive(Debug, Clone)]
+pub struct CaseSummary {
+    pub case_id: CaseId,
+    pub title: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CaseNote {
+    pub note_id: Uuid,
+    pub case_id: CaseId,
+    pub text: String,
+}
+
+impl CaseNote {
+    pub fn new(note_id: Uuid, case_id: CaseId, text: String) -> Result<Self, String> {
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            return Err("note text must not be empty".to_owned());
+        }
+        if text.len() > 4000 {
+            return Err("note text must not exceed 4000 characters".to_owned());
+        }
+        Ok(Self { note_id, case_id, text })
+    }
+}
+```
+
+Die einfache Regel lautet:
+
+> Wenn eine Regel unabhängig von HTTP, SQL und UI gilt, gehört sie in Domain/Application.
+
+### Schritt 6 — Application Service definieren
+
+Pro wesentlichem Use Case sollte eine Application-Funktion existieren.
+
+Beispiel:
+
+```rust
+pub fn get_case_summary_with(
+    source: &dyn CaseSummarySource,
+    user_id: &str,
+    case_id: Uuid,
+) -> Result<CaseSummary, CaseSummaryError> {
+    source.get_summary(user_id, case_id)
+}
+```
+
+Für Persistenz:
+
+```rust
+pub fn create_case_note_with(
+    writer: &dyn CaseNoteWriter,
+    user_id: &str,
+    input: CreateCaseNote,
+) -> Result<CaseNote, CreateCaseNoteError> {
+    let note = CaseNote::new(input.note_id, input.case_id, input.text)?;
+    writer.create_note(user_id, &note)?;
+    Ok(note)
+}
+```
+
+Wichtig: Hier gibt es weder Rocket-Requesttypen noch `PluginEndpointRequest`, keine MSSQL-Typen und keinen ABI-Code.
+
+Dadurch kann der Application Service ohne Dynamic Library und ohne echte Datenbank getestet werden.
+
+### Schritt 7 — Adapter-Traits beziehungsweise Ports definieren
+
+Die Application-Schicht hängt von einem kleinen Trait ab, der nur beschreibt, was sie benötigt.
+
+```rust
+pub trait CaseSummarySource: Send + Sync {
+    fn get_summary(
+        &self,
+        user_id: &str,
+        case_id: Uuid,
+    ) -> Result<CaseSummary, String>;
+}
+
+pub trait CaseNoteWriter: Send + Sync {
+    fn create_note(
+        &self,
+        user_id: &str,
+        note: &CaseNote,
+    ) -> Result<(), String>;
+}
+```
+
+Das ist die entscheidende Trennstelle zwischen Fachverhalten und technischer Persistenz.
+
+### Schritt 8 — Datenbankadapter mit `DatabaseContracts` implementieren
+
+Der Adapter übersetzt den fachlichen Bedarf in einen neutralen Datenbank-Request.
+
+Beispiel für einen Query:
+
+```rust
+use DatabaseContracts::{
+    DatabaseRequest,
+    DatabaseParameter,
+    DatabaseType,
+    DatabaseValue,
+    QueryRequest,
+    ResultColumn,
+};
+use PluginContracts::ApiContract::execute_database_query;
+
+const SQL: &str = include_str!("../../sql/get_case_summary.sql");
+
+pub struct MolgenCaseSummarySource;
+
+impl CaseSummarySource for MolgenCaseSummarySource {
+    fn get_summary(
+        &self,
+        _user_id: &str,
+        case_id: Uuid,
+    ) -> Result<CaseSummary, String> {
+        let request = DatabaseRequest::Query(QueryRequest {
+            statement: SQL.to_owned(),
+            parameters: vec![DatabaseParameter::new(DatabaseValue::Uuid(case_id))],
+            columns: vec![
+                ResultColumn::new("case_id", DatabaseType::Uuid),
+                ResultColumn::new("title", DatabaseType::Text),
+                ResultColumn::new("status", DatabaseType::Text),
+            ],
+        });
+
+        let result = execute_database_query(request, "get_case_summary")?;
+        let row = result.rows.first().ok_or_else(|| "case not found".to_owned())?;
+
+        let case_id = match row.get("case_id") {
+            Some(DatabaseValue::Uuid(value)) => *value,
+            _ => return Err("invalid case_id returned by database".to_owned()),
+        };
+
+        let title = match row.get("title") {
+            Some(DatabaseValue::Text(value)) => value.clone(),
+            _ => return Err("invalid title returned by database".to_owned()),
+        };
+
+        let status = match row.get("status") {
+            Some(DatabaseValue::Text(value)) => value.clone(),
+            _ => return Err("invalid status returned by database".to_owned()),
+        };
+
+        Ok(CaseSummary {
+            case_id: CaseId(case_id),
+            title,
+            status,
+        })
+    }
+}
+```
+
+Damit bleibt die Datenbankimplementierung hinter dem neutralen Contract. Das Domain-Plugin weiß nicht, ob der Host die Anfrage später nach Microsoft SQL Server, an ein anderes Datenbank-Plugin oder an einen Test-Dummy weiterleitet.
+
+Für Schreiboperationen wird `DatabaseRequest::Execute` mit `execute_database_statement` beziehungsweise `execute_database_statement_result` verwendet.
+
+### Schritt 9 — SQL als Adapter-Asset ergänzen
+
+SQL liegt sinnvollerweise bei dem Adapter, der es besitzt:
+
+```sql
+SELECT
+    case_id,
+    title,
+    status
+FROM Cases
+WHERE case_id = ?;
+```
+
+Für jede SQL-Operation sollte dokumentiert sein:
+
+- welche Parameter in welcher Reihenfolge erwartet werden;
+- welche Result-Spalten und `DatabaseType`s zurückkommen;
+- ob null Zeilen zulässig sind;
+- ob Read-only oder mutierend gearbeitet wird;
+- welche Konsistenz-/Transaktionsannahmen bestehen.
+
+Das SQL-Ergebnis darf nicht direkt zum HTTP-Response werden. Der Adapter mappt Datenbankzeilen zuerst in Domain-/Application-Typen.
+
+### Schritt 10 — REST-Manifest des Plugins definieren
+
+In `Api/mod.rs` wird jeder Endpoint im Plugin-Manifest beschrieben.
+
+```rust
+use PluginContracts::ApiContract::{
+    PluginEndpointDescriptor,
+    PluginQueryParameterDescriptor,
+    PluginKind,
+    PluginManifest,
+};
+
+const TITLE: &str = "Case notes";
+
+pub(crate) fn manifest() -> PluginManifest {
+    let mut manifest = PluginManifest::new(
+        "CaseNotes",
+        env!("CARGO_PKG_VERSION"),
+        PluginKind::Domain,
+    );
+
+    manifest.endpoints = vec![
+        PluginEndpointDescriptor::get("get-case-summary", "/getCaseSummary")
+            .query_parameter(
+                PluginQueryParameterDescriptor::required("caseId")
+                    .documented("Case UUID")
+                    .example("11111111-1111-1111-1111-111111111111"),
+            )
+            .documented(
+                TITLE,
+                "Returns the summary of a case",
+                Some("Reads the current case summary"),
+            ),
+        PluginEndpointDescriptor::post("create-case-note", "/createCaseNote")
+            .json_body(2 * 1024 * 1024)
+            .documented(
+                TITLE,
+                "Creates a note for a case",
+                Some("Creates and persists a case note"),
+            )
+            .request_body_description("CreateCaseNote payload")
+            .request_body_example(serde_json::json!({
+                "case_id": "11111111-1111-1111-1111-111111111111",
+                "text": "Follow-up appointment requested."
+            })),
+    ];
+
+    manifest
+}
+```
+
+Der konkrete Convenience-Helper muss immer einen gültigen `PluginEndpointDescriptor` erzeugen. Für individuelle Query-/Body-Beschreibungen werden `PluginEndpointDescriptor::get()` beziehungsweise `post()` direkt aufgebaut und anschließend Query-Parameter, Body-Metadaten, Beispiele und Dokumentation ergänzt.
+
+Das Manifest ist keine reine Doku. Es ist die Quelle, aus der die Dynamic API und die OpenAPI-Integration wissen, was das Plugin anbietet.
+
+### Schritt 11 — Endpoint-Handler implementieren
+
+Der Handler soll nur vier Dinge tun:
+
+```text
+Request parsen -> Transportdaten validieren -> Application-Funktion aufrufen -> HTTP-Response abbilden
+```
+
+Beispiel:
+
+```rust
+pub(crate) fn handle(
+    request: PluginEndpointRequest,
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    match request.endpoint_id.as_str() {
+        "get-case-summary" => get_case_summary(&request),
+        "create-case-note" => create_case_note(&request),
+        _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
+    }
+}
+```
+
+GET-Beispiel:
+
+```rust
+fn get_case_summary(
+    request: &PluginEndpointRequest,
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let raw = request.raw_query.as_deref().unwrap_or("");
+    let case_id = /* caseId aus Query lesen und UUID validieren */;
+
+    let source = MolgenCaseSummarySource;
+    let summary = get_case_summary_with(
+        &source,
+        &request.principal.user_id,
+        case_id,
+    )
+    .map_err(|error| {
+        PluginEndpointError::not_found(
+            "case_not_found",
+            "The case could not be found",
+            error.to_string(),
+        )
+    })?;
+
+    PluginEndpointResponse::json(200, &summary)
+}
+```
+
+POST-Beispiel:
+
+```rust
+#[derive(Debug, Deserialize)]
+struct CreateCaseNoteRequest {
+    case_id: Uuid,
+    text: String,
+}
+
+fn create_case_note(
+    request: &PluginEndpointRequest,
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let input: CreateCaseNoteRequest = serde_json::from_slice(&request.body)
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_case_note_request",
+                "The case note request is invalid",
+                error.to_string(),
+            )
+        })?;
+
+    let writer = MolgenCaseNoteWriter;
+    let note = create_case_note_with(
+        &writer,
+        &request.principal.user_id,
+        input.into(),
+    )
+    .map_err(|error| {
+        PluginEndpointError::internal(
+            "case_note_persistence_failed",
+            "The case note could not be created",
+            error.to_string(),
+        )
+    })?;
+
+    PluginEndpointResponse::json(201, &note)
+}
+```
+
+Request Parsing, UUID-Validierung und HTTP-Fehler-Mapping gehören hierher; die Fachregeln gehören in Domain/Application.
+
+### Schritt 12 — Datenbankfähigkeit ins Plugin verdrahten
+
+Das Plugin erhält Host-Capabilities in `on_load_with_host`.
+
+Das vorhandene Muster:
+
+```rust
+#[derive(Default, Clone)]
+pub(crate) struct CaseNotes {
+    loaded: bool,
+    database_executor: Option<PluginDatabaseCapability>,
+}
+```
+
+Dann:
+
+```rust
+fn on_load_with_host(&mut self, host: &PluginHostServices) -> bool {
+    self.database_executor = host.database;
+    self.on_load()
+}
+```
+
+Und beim Endpoint-Dispatch:
+
+```rust
+PluginContracts::ApiContract::with_database_executor(
+    self.database_executor,
+    || Api::handle(request),
+)
+```
+
+Im Adapter werden `execute_database_query(...)` oder `execute_database_statement(...)` verwendet. Der aktuelle Cancellation-Kontext wird dabei automatisch über die Database Capability weitergereicht.
+
+Ein Domain-Plugin soll keine globale direkte Datenbankverbindung aufbauen, wenn die neutrale Plugin-Database-Capability verfügbar ist.
+
+### Schritt 13 — Plugin-Entry-Point und ABI V2 exportieren
+
+`src/lib.rs` implementiert `IPlugin` und verwendet den bestehenden Export-Macro.
+
+```rust
+use PluginContracts::{
+    declare_plugin,
+    IPlugin::IPlugin,
+    ApiContract::{
+        PluginCancellation,
+        PluginEndpointError,
+        PluginEndpointRequest,
+        PluginEndpointResponse,
+        PluginHostServices,
+        PluginManifest,
+        PluginDatabaseCapability,
+    },
+};
+
+impl IPlugin for CaseNotes {
+    fn to_box(&self) -> Box<dyn IPlugin> {
+        Box::new(self.clone())
+    }
+
+    fn name(&self) -> String {
+        "CaseNotes".to_owned()
+    }
+
+    fn on_load(&mut self) -> bool {
+        self.loaded = true;
+        true
+    }
+
+    fn on_load_with_host(&mut self, host: &PluginHostServices) -> bool {
+        self.database_executor = host.database;
+        self.on_load()
+    }
+
+    fn on_unload(&mut self, _cancellation: &PluginCancellation) -> bool {
+        self.loaded = false;
+        self.database_executor = None;
+        true
+    }
+
+    fn isLoaded(&self) -> bool {
+        self.loaded
+    }
+
+    fn manifest(&self) -> PluginManifest {
+        Api::manifest()
+    }
+
+    fn handle_endpoint(
+        &self,
+        request: PluginEndpointRequest,
+        cancellation: &PluginCancellation,
+    ) -> Result<PluginEndpointResponse, PluginEndpointError> {
+        if cancellation.is_cancelled() {
+            return Err(PluginEndpointError::new(
+                499,
+                "plugin_cancelled",
+                "plugin call cancelled",
+                None,
+            ));
+        }
+
+        PluginContracts::ApiContract::with_database_executor(
+            self.database_executor,
+            || Api::handle(request),
+        )
+    }
+}
+
+pub fn CreatePlugin() -> Box<dyn IPlugin> {
+    Box::new(CaseNotes::default())
+}
+
+declare_plugin!(CreatePlugin);
+```
+
+`declare_plugin!(CreatePlugin)` ist wichtig: Das SDK exportiert darüber das stabile **ABI-V2-Konstruktorsymbol `InstantiateV2`**. Kein eigenes, ad-hoc FFI-Interface bauen.
+
+### Schritt 14 — Principal und Session als Security Boundary behandeln
+
+Das Plugin erhält einen bereinigten `PluginPrincipal` mit:
+
+```text
+user_id
+username
+given_name
+family_name
+groups
+session_id
+```
+
+Das Plugin soll nicht erwarten, dass Browser-Cookie, JWT, Refresh Token oder Keycloak Client Secret verfügbar sind.
+
+Verwendet werden:
+
+```rust
+request.principal.user_id
+request.principal.groups
+request.principal.session_id
+```
+
+Wenn ein Plugin Session-State besitzt, muss `on_session_closed()` implementiert und nur der eigene Zustand bereinigt werden. Als Cache-Key ist die opaque Session-ID zu verwenden; niemals das rohe Session-Cookie.
+
+### Schritt 15 — Lang laufende Arbeit cancellation-aware machen
+
+Jeder Endpoint erhält `PluginCancellation`.
+
+Vor teurer Arbeit und an sinnvollen Schleifen-/Batch-Grenzen prüfen:
+
+```rust
+if cancellation.is_cancelled() {
+    return Err(PluginEndpointError::new(
+        499,
+        "plugin_cancelled",
+        "plugin call cancelled",
+        None,
+    ));
+}
+```
+
+Für Datenbankzugriffe sind `PluginContracts::ApiContract::execute_database(...)` beziehungsweise die typisierten Helper zu verwenden, damit der aktive Cancellation-Kontext über die Database Capability weitergegeben wird.
+
+Keine detached Arbeit starten, die über den Plugin-Call hinausläuft, wenn deren Lebensdauer nicht ausdrücklich vom Plugin-Lifecycle beherrscht und beim Quiescing berücksichtigt wird.
+
+### Schritt 16 — Deployment und Discovery einbinden
+
+Der Runtime-Host sucht Plugins relativ zu seinem Plugin-Root. Im normalen Source-Build-Staging liegen Domain-Plugins direkt unter:
+
+```text
+deployment/<debug-or-release>/plugins/
+```
+
+Datenbank-Plugins liegen darunter:
+
+```text
+deployment/<debug-or-release>/plugins/database/<PluginName>/
+```
+
+Für `CaseNotes` sieht das Staging typischerweise so aus:
+
+```text
+deployment/release/plugins/libCaseNotes.<ext>
+```
+
+Wenn das Plugin Teil der normalen Produktdistribution wird, ist das Build-/Staging-Skript anzupassen. Nicht dauerhaft auf eine DLL/SO/DYLIB in einem Entwicklerverzeichnis vertrauen.
+
+### Schritt 17 — Required oder Optional entscheiden
+
+Der Host unterstützt Required-/Optional-Loading.
+
+Required sollte nur verwendet werden, wenn das Backend ohne das Plugin seine vorgesehene API nicht bereitstellen kann.
+
+Aktuell behandelt der API-Startup `ProcessTracker` und `VariantFilter` als required. Eine neue, unabhängige Fachfunktion kann bei einer schrittweisen Einführung optional sein.
+
+Wichtig:
+
+> Dass ein Plugin technisch geladen werden kann, bedeutet noch nicht, dass die API ready ist.
+
+Ein required Plugin muss geladen, erfolgreich registriert und `Ready` sein, bevor `/readyz` erfolgreich sein kann.
+
+### Schritt 18 — Tests in Schichten schreiben
+
+Der Dynamic-Library-Test darf nicht der einzige Test sein.
+
+#### 18.1 Domain-Tests
+
+Fachinvarianten ohne Host und Datenbank testen:
+
+```rust
+#[test]
+fn note_text_must_not_be_empty() {
+    let result = CaseNote::new(
+        Uuid::new_v4(),
+        CaseId(Uuid::new_v4()),
+        "   ".to_owned(),
+    );
+
+    assert!(result.is_err());
+}
+```
+
+#### 18.2 Application-Tests
+
+Fake-Adapter verwenden:
+
+```rust
+struct FakeSource;
+
+impl CaseSummarySource for FakeSource {
+    fn get_summary(
+        &self,
+        user_id: &str,
+        case_id: Uuid,
+    ) -> Result<CaseSummary, String> {
+        assert_eq!(user_id, "user-1");
+        Ok(CaseSummary {
+            case_id: CaseId(case_id),
+            title: "Example".to_owned(),
+            status: "open".to_owned(),
+        })
+    }
+}
+```
+
+Damit wird nachgewiesen, dass die Application-Funktion keine versehentliche Infrastructure-Kopplung enthält.
+
+#### 18.3 API-/Manifest-Tests
+
+Prüfen:
+
+- Endpoint-IDs sind eindeutig;
+- Pfade stimmen;
+- HTTP-Methoden stimmen;
+- Pflicht-Query-Parameter sind deklariert;
+- Body-Limits sind deklariert;
+- OpenAPI-Metadaten sind vorhanden, soweit erforderlich;
+- ungültige Payloads werden in den vorgesehenen HTTP-Fehler übersetzt.
+
+#### 18.4 Host-Integrationstests
+
+Ein echtes `cdylib`-Fixture verwenden und prüfen:
+
+- Library wird über die echte ABI-Grenze geladen;
+- `InstantiateV2` funktioniert;
+- Manifest überschreitet die Grenze korrekt;
+- Endpoint-Aufruf funktioniert;
+- parallele Calls bleiben begrenzt;
+- Timeout/Cancellation wird weitergereicht;
+- Unload wartet auf laufende Arbeit;
+- `on_unload` und `destroy` behalten sichere Retry-Semantik.
+
+Die vorhandenen `PluginHost/tests/`-Fixtures dienen dafür als Vorlage.
+
+#### 18.5 Datenbank-Integrationstests
+
+Eine disposable Nicht-Produktionsdatenbank mit bekanntem Schema verwenden. Adapter und echtes SQL separat vom allgemeinen Plugin-Lifecycle testen.
+
+### Schritt 19 — Den kompletten Request-Pfad manuell nachvollziehen
+
+Nach der Implementierung einmal einen Request von außen nach innen verfolgen:
+
+```text
+GET /getCaseSummary?caseId=...
+        |
+        v
+Rocket-Route aus Plugin-Manifest
+        |
+        v
+UserApi authentifiziert + autorisiert
+        |
+        v
+PluginEndpointRequest
+        |
+        v
+PluginHost::handle_endpoint
+        |
+        v
+ABI V2 -> CaseNotes::handle_endpoint
+        |
+        v
+Api::get_case_summary
+        |
+        v
+Application::get_case_summary_with
+        |
+        v
+Adapters::MolgenCaseSummarySource
+        |
+        v
+DatabaseContracts::DatabaseRequest::Query
+        |
+        v
+Host Database Capability
+        |
+        v
+MolgenDB
+        |
+        v
+Microsoft SQL Server
+        |
+        v
+DatabaseContracts::ResultSet
+        |
+        v
+Domain/Application Mapping
+        |
+        v
+PluginEndpointResponse JSON
+        |
+        v
+HTTP Response
+```
+
+Wenn dieser Weg nicht klar darstellbar ist, vermischt das Plugin wahrscheinlich Verantwortlichkeiten.
+
+### Schritt 20 — Dokumentation vor dem Abschluss hinzufügen
+
+Jedes produktive Plugin sollte mitliefern:
+
+```text
+Plugins/<PluginName>/README.md
+Plugins/<PluginName>/README_DE.md
+```
+
+Mindestens dokumentieren:
+
+- Zweck und fachliche Verantwortung;
+- Plugin-Typ und Paketversion;
+- REST-Endpunkte sowie Request-/Response-Beispiele;
+- Application-Funktionen/Use Cases;
+- Fachinvarianten;
+- Datenbankabhängigkeiten;
+- Cache-/Session-Verhalten;
+- Build-/Umgebungsanforderungen;
+- Testkommandos;
+- operative Limits;
+- Kompatibilitätserwartungen.
+
+### Komplette Minimal-Checkliste
+
+Diese Liste kann als Pull-Request-Checkliste für jedes neue Domain-Plugin verwendet werden:
+
+```text
+[ ] Fachfunktion ist als Use Case beschrieben
+[ ] REST-Methoden, Pfade, Payloads, Responses und Fehler sind definiert
+[ ] Plugin-Crate ist Workspace-Member
+[ ] crate-type enthält cdylib
+[ ] Domain-Typen/-Regeln sind von Transportcode getrennt
+[ ] Application Services sind ohne Rocket- und SQL-Typen aufrufbar
+[ ] Adapter-Traits sind an der Application-Grenze definiert
+[ ] Datenbankzugriff verwendet DatabaseContracts
+[ ] SQL liegt isoliert bei den technischen Adaptern
+[ ] Keine direkte MSSQL-Connection-Factory im Domain-Plugin
+[ ] Manifest beschreibt alle Endpoints und OpenAPI-Metadaten
+[ ] Api::handle mappt Endpoint-IDs auf Handler
+[ ] IPlugin ist implementiert
+[ ] declare_plugin!(CreatePlugin) ist vorhanden
+[ ] on_load_with_host erhält benötigte Host-Capabilities
+[ ] Cancellation wird für lange Operationen berücksichtigt
+[ ] Session-State implementiert bei Bedarf on_session_closed
+[ ] Deployment-/Staging-Pfad ist definiert
+[ ] Required-/Optional-Policy ist bewusst gewählt
+[ ] Domain-Unit-Tests existieren
+[ ] Application-/Adapter-Tests existieren
+[ ] Manifest-/API-Tests existieren
+[ ] Echte ABI-Integrationstests existieren
+[ ] DB-Integrationstests existieren, soweit erforderlich
+[ ] Englische und deutsche README existieren
+```
+
+### Häufige Fehler vermeiden
+
+**Fehler: Business-Logik in `Api/mod.rs`.** Dort nur Request Parsing und Mapping halten; für den Use Case eine Application-Funktion aufrufen.
+
+**Fehler: SQL direkt im Endpoint-Handler.** Der Handler ruft den Application Service auf; der Application Service verwendet einen Adapter.
+
+**Fehler: Das Domain-Plugin öffnet selbst eine MSSQL-Verbindung.** `DatabaseContracts` und die Host Database Capability verwenden, damit Datenbanktechnik im DataSource-Plugin bleibt.
+
+**Fehler: Rocket-Routen direkt im Plugin registrieren.** Das Manifest beschreibt Routen; `UserApi` mountet sie dynamisch.
+
+**Fehler: Authentisierungsmaterial über die Plugin-Grenze geben.** Das Plugin erhält einen bereinigten Principal, keine Cookies oder Tokens.
+
+**Fehler: Cancellation ignorieren.** Ein Host-Timeout kann beliebigen Rust-Code nicht sicher gewaltsam beenden. Plugin-Operationen müssen kooperieren.
+
+**Fehler: Legacy-Funktionen löschen, sobald der neue Endpoint funktioniert.** In der aktuellen Migration bleiben Compatibility-Pfade gegebenenfalls bestehen, bis die letzten Konsumenten migriert sind.
+
+**Fehler: Das Plugin standardmäßig global stateful machen.** Zunächst request-lokalen bzw. fachlichen Zustand bevorzugen. Wenn Session-State nötig ist, Ownership, Limits und Cleanup explizit machen.
+
+### Die goldene Regel
+
+Im Zweifel diese Kette erhalten:
+
+```text
+REST Contract
+   -> Endpoint Adapter
+   -> Application Use Case
+   -> Domain Rules
+   -> Technical Adapter
+   -> DatabaseContracts / External Port
+   -> Infrastructure Plugin
+```
+
+Genau diese Reihenfolge macht ein Domain-Plugin unabhängig testbar, dynamisch ladbar, an der Infrastrukturgrenze austauschbar und sicher weiterentwickelbar, ohne zu einer zweiten Kopie von `UserApi` oder der Datenbankimplementierung zu werden.
+
+## Datenbankgrenze und Migrationsstand
+
+Die Zielarchitektur hält Fach-/Applikationslogik außerhalb des Datenbank-Plugins:
+
+```text
+UseCases / Plugin Application Service
+        |
+        v
+Application Port / Adapter
+        |
+        v
+DatabaseContracts
+        |
+        v
+PluginHost
+        |
+        v
+MolgenDB
+        |
+        v
+Microsoft SQL Server
+```
+
+`DatabaseContracts` definiert neutrale `DatabaseRequest`-Varianten (`Query` und `Execute`), typisierte Parameter, deklarierte Result-Spalten, Result-Sets, Ausführungsergebnisse und kategorisierte Datenbankfehler.
+
+### PatientManager
+
+Patientenoperationen laufen jetzt über applikationsseitige Services statt über direkte MolgenDB-Aufrufe. `PatientManagerService` bietet:
+
+- Patientenliste mit `FilterRoot`
+- Patient-Row-Count mit `FilterRoot`
+- Patienten-Persistenz
+- User-Persistenz
+
+`Infrastructure::PatientManager::build_service()` injiziert die konkreten Adapter. `UserApi` kennt nur den Service und nicht den konkreten Datenbankadapter.
+
+Das ist die beabsichtigte Trennung: **Applikationsverhalten in `UseCases`, datenbankspezifisches SQL/Mapping in `Infrastructure`, technische DB-Ausführung in `MolgenDB`.**
+
+### ProcessTracker-Migrationsstand
+
+Die folgenden REST-Flows verwenden aktuell lokale ProcessTracker-Application-Services und neutrale Datenbankadapter:
+
+- `/getProcessListById`
+- `/getProcessById`
+- `/getFormById`
+- `/getRecursiveFormById`
+- `/getFieldExtension`
+- `/getViewByProcessIdRowCount`
+- `/getViewByProcessId`
+- `/exportDataset`
+
+Die Adapter besitzen die jeweiligen SQL-Assets, erzeugen typisierte `DatabaseContracts`-Requests, validieren UUID-basierte IDs, soweit vorgesehen, und rufen `IPlugin::execute_database` auf.
+
+Function-/Protocol-Kompatibilität für ältere Konsumenten bleibt bewusst verfügbar. Der Legacy-Pfad wird **noch nicht entfernt**; das Aufräumen erfolgt erst, wenn seine letzten Konsumenten migriert sind.
+
+Aktuell sichtbare Kompatibilitätsfunktionen sind unter anderem `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`, `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, `GetViewByProcessIdRowCount`, `GetViewByProcessId`, `DatasetExporter`, `PersistProcessForm`, `PersistRecursiveProcessForm`, `ProcessTemplateImporter` und `DatasetImporter`.
+
+## REST-API
+
+Alle HTTP-/Security-Belange liegen in `UserApi`. Dynamische Domain-Plugins liefern Endpoint-Deskriptoren; sie erzeugen selbst keine Rocket-Routen.
+
+### Statische Endpunkte
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/login` | Start des OIDC-Login-Flows |
+| GET | `/redirect` | OIDC-Callback |
+| GET | `/logout` | Logout-/Session-Weiterleitung |
+| GET | `/getlogout` | Logout-Hilfsroute |
+| GET | `/isAuthenticated` | Authentifizierungsstatus |
+| GET | `/healthz` | Liveness-Probe |
+| GET | `/readyz` | Readiness für Plugins + Datenbank |
+| GET | `/version` | Backend-Version |
+| GET | `/getLoginUrl` | konfigurierte Login-URL |
+| GET | `/getLogoutUrl` | konfigurierte Logout-URL |
+| GET | `/getTableRowCount` | Patientenzahl |
+| GET | `/getPatientList` | Patientenliste |
+| POST | `/persistPatient` | Patientenpersistenz |
+| POST | `/persistLogFromUi` | UI-Logging |
+
+Die mitgelieferten Templates verwenden `/` als `baseUrlExtension`. Ein anderes Präfix wird normalisiert und auf API-Mount und Swagger/OpenAPI-Servermetadaten angewendet.
+
+### ProcessTracker-Endpunkte
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/getProcessListById` | Prozessvorlagen oder Patientenprozesse |
+| GET | `/getProcessById` | einzelne Prozessvorlage oder Prozessinstanz |
+| GET | `/getFormById` | einzelnes Template oder Prozessformular |
+| GET | `/getRecursiveFormById` | rekursive Child-Form-Daten |
+| GET | `/getFieldExtension` | dynamische Field-Extension-Werte |
+| GET | `/getViewByProcessIdRowCount` | Row-Count einer Process-View |
+| GET | `/getViewByProcessId` | prozessbezogene Patientensicht |
+| POST | `/persistProcessTemplate` | Prozess-Template speichern |
+| POST | `/persistProcessForm` | Prozessformular speichern |
+| POST | `/persistRecursiveProcessForm` | rekursives Prozessformular speichern |
+| POST | `/exportDataset` | Prozessdaten exportieren |
+| POST | `/importDataset` | Prozessdaten importieren |
+
+### VariantFilter-Endpunkte
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| POST | `/loadSnvData` | SNV-Daten für eine oder mehrere eindeutige Patienten-UUIDs in den Session-Cache laden |
+| GET | `/getSnvCache` | SNV-Daten des aktuellen Sessionscopes liefern |
+| POST | `/filterSnvData` | aktuellen SNV-Cache mit typisiertem `FilterSettings` filtern |
+
+### Härtung der Dynamic API
+
+Für jede dynamische Route führt `UserApi` aus:
+
+1. Authentifizierung und Autorisierung;
+2. Prüfung des deklarierten Content-Types;
+3. Durchsetzung des Endpoint-Body-Limits;
+4. Erzeugung eines bereinigten `PluginPrincipal`;
+5. Weitergabe an `PluginHost`;
+6. Validierung von Status, Content-Type und Headern vor der HTTP-Antwort.
+
+OpenAPI wird aus statischen Endpunkten und dem geladenen Plugin-Catalog erzeugt. Endpoint-Kollisionen eines Plugins werden vor dem Mounting der kombinierten API abgewiesen.
+
+## Authentifizierung und Autorisierung
+
+### OIDC / Keycloak
+
+Das Backend implementiert den OIDC Authorization-Code-Flow über Keycloak. `preferredidp` kann als Keycloak-Parameter `kc_idp_hint` verwendet werden.
+
+Die Identitätsquelle wird über `oiidentitysource` gewählt:
+
+- `keycloak` / `kc`: direkte Keycloak-Identität
+- `auto` / `hybrid` / `mixed`: zuerst Keycloak-vermittelte LDAP-/ADFS-Boundary, danach Fallback auf direkte Keycloak-Identität
+- andere Werte wählen im aktuellen Code den LDAP-Boundary-Zweig; aufgrund dieser permissiven Interpretation sollten ausschließlich die dokumentierten Werte eingesetzt werden
+
+Die JWT-Prüfung verwendet OIDC-Discovery und JWKS-basierte Signaturprüfung. Audience-/Issuer-Prüfungen werden entsprechend der aktiven Identitätsquelle durchgeführt.
+
+### Sessions
+
+Der Browser erhält ein opakes `sid_token`-Cookie. Der serverseitige Sessionzustand hält die benötigten Tokeninformationen und die Ablaufzeit.
+
+Die Plugin-Grenze erhält ausschließlich einen bereinigten Principal:
+
+- User-ID
+- Username
+- Vor-/Nachname
+- Gruppen
+- opaquer `session_id`
+
+Das rohe Session-Cookie, JWTs, Identity-Provider-Access-/Refresh-Tokens und Keycloak-Secrets überschreiten die Plugin-Grenze nicht.
+
+### UMA-Autorisierung
+
+Geschützte Requests verwenden den `AuthorizeToken`-Guard. Whitelisted Ressourcen umgehen UMA; ressourcenbezogene Prüfungen leiten aus Benutzergruppen und Request-Queryparametern UMA-Berechtigungsclaims ab.
+
+Read-/Write-/Delete-Scopes werden getrennt bewertet.
+
+Die konkrete Zuordnung liegt in `authorization_lists` und ist damit deploymentabhängig.
+
+## Sessions und Plugin-Session-Cleanup
+
+Wenn eine Backend-Session entfernt oder ungültig wird, kann `UserApi` geladene Plugins über `PluginSessionContext` benachrichtigen.
+
+`VariantFilter` implementiert `on_session_closed()` und löscht ausschließlich seinen eigenen sessionbezogenen SNV-Cache-Eintrag. Die Session-ID ist ein opaker Digest und nicht der Rohwert des Cookies.
+
+Damit wird verhindert, dass Plugin-Cachezustand nach dem Entfernen einer Session weiterlebt, und Browser-Credentials erreichen die dynamischen Bibliotheken nicht.
+
+## Konfiguration
+
+Beim Startup wird die Hauptkonfiguration erwartet unter:
+
+```text
+$EZFBACKEND_HOME/deployment/config.json
+```
+
+Im Projekt existieren folgende Templates:
+
+```text
+Config/config.json
+Config/config_dev.json
+Config/config_dev_swagger.json
+Config/config_prod.json
+Config/config_test.json
+```
+
+### Wichtige Hauptkonfigurationsfelder
+
+| Feld | Zweck |
+| --- | --- |
+| `authorization_lists` | Endpoint-Klassifikation für Whitelist- und ressourcenbasierte Autorisierung |
+| `allowedOrigins` | exakte CORS-Allowlist |
+| `servicelocation` | Pfadanteil für die Versionsermittlung |
+| `deploymentlocation` | Deployment-Pfad für Runtime-/Auth-Helfer |
+| `loglevel` | Log-Level |
+| `domain` | optionaler Cookie-Domainwert |
+| `secureCookie` | setzt `Secure` bei Cookies |
+| `httpOnlyCookie` | setzt `HttpOnly` beim Session-Cookie |
+| `cookieExpireSeconds` | Lebensdauer von Session und Browser-Cookie |
+| `baseUrlExtension` | API-Präfix; Templates verwenden `/` |
+| `preferredidp` | optionaler Keycloak-IdP-Hint |
+| `oiidentitysource` | `keycloak`, `auto` oder LDAP-Boundary-Modus |
+| `oiallowinsecuretls` | bei `true` deaktivierte Zertifikatsprüfung; nur Entwicklung |
+| `oiuserkeys` | semikolongetrenntes User-Claim-Mapping |
+| `oiusergroupkeys` | Claimname plus erlaubte Gruppen |
+| `oildapconfigurationendpoint` | OIDC-Discovery für LDAP-/ADFS-Boundary |
+| `oikeycloakbase` / `oirealm` | Keycloak-Adresse und Realm |
+| `oiclientid` / `oiclientsecret` | Confidential-Client-Credentials; sicher injizieren |
+| `oiredirectendpoint` | exakte OIDC-Callback-URL |
+| `oiuserinfo` / `oilogoutendpoint` / `oiauthendpoint` / Token-Endpoints | OIDC-Endpoint-Templates |
+| `loginurl` / `redirectafterlogin` | Login-/Frontend-Weiterleitungsziele |
+| `systemuser` | konfigurierte System-/Admin-Identität |
+
+Der Legacy-Key `function_modules` kann in kopierten JSON-Templates weiterhin vorhanden sein. Aktuelle Function-Ownership-Auflösung erfolgt jedoch über Plugin-Manifeste und `PluginCatalog`; `MainConfig` deserialisiert diesen Legacy-Teil nicht mehr als aktive Besitzermatrix.
+
+### MolgenDB-Konfiguration
+
+Das gestagte MolgenDB-Plugin erwartet:
+
+```text
+deployment/<debug-oder-release>/plugins/database/MolgenDB/
+├── libMolgenDB.<ext>
+├── config.json
+└── database.ini
+```
+
+`config.json` beschreibt technische MSSQL-Eigenschaften wie Server, Port, TLS/Auth-Modus, Poolgröße und Placeholder-INI-Datei. `database.ini` enthält umgebungsspezifische Placeholderwerte.
+
+Beide Datenbankdateien gehören bei enthaltenen Credentials nicht in die Versionsverwaltung.
+
+## Build und Deployment
+
+### Voraussetzungen
+
+Mindestens benötigt werden:
+
+- Rust/Cargo mit Rust-2024-Unterstützung
+- nativer Linker und die für die Dependencies benötigten C/C++-Buildtools
+- OpenSSL-Buildwerkzeuge für die nativen/vendored Dependencies
+- ODBC-Runtime/Development-Pakete und ein passender SQL-Server-Treiber für die echte DB-Anbindung
+- Docker nur für den Container-Workflow
+
+Die Shell-Staging-Pipeline ist primär Unix-orientiert. Unter Linux wird `so`, unter macOS `dylib` als Dynamic-Library-Endung verwendet. Ein vollständiger Windows-Stagingpfad ist nicht vorhanden.
+
+### Build-Umgebungsvariablen
 
 ```bash
 export EZFBACKEND_HOME="$PWD"
@@ -327,27 +1384,9 @@ export EZFBACKEND_SWAGGERUI=1
 export EZFBACKEND_LOGIN_REQUIRED=1
 ```
 
-### 2. Konfiguration auswählen und bereinigen
+### Build
 
-```bash
-cp Config/config_dev_swagger.json Config/config.json
-```
-
-Alle umgebungsspezifischen URLs und Secret-Werte ersetzen. `Config/config.json` und Datenbankdateien namens `database.ini` dürfen nicht committed werden.
-
-### 3. Rocket-Secret erzeugen
-
-```bash
-chmod 700 02-ezf-backend.sh
-./02-ezf-backend.sh init
-./02-ezf-backend.sh status
-```
-
-Der Wrapper erzeugt `.secrets/rocket.secret-key` mit restriktiven Rechten und übergibt denselben Wert als `ROCKET_SECRET_KEY` sowie als Nachweis für geschützte CLI-Kommandos.
-
-### 4. Bauen und stagen
-
-Development und Release:
+Debug plus Release:
 
 ```bash
 ./run_make_dev.sh
@@ -359,921 +1398,230 @@ Nur Release:
 ./run_make.sh
 ```
 
-> [!WARNING]
-> Das von beiden Skripten aufgerufene `set_enviro.sh` verändert Cargo-Manifeste per `sed` und erzeugt `.bak`-Dateien. Nach jedem Build `git diff` prüfen. `run_make.sh` erzwingt derzeit `login_required`; nur `run_make_dev.sh` wertet `EZFBACKEND_LOGIN_REQUIRED=0` aus.
-
-### 5. Server starten
+Direkte Cargo-Builds:
 
 ```bash
-./02-ezf-backend.sh server
+cargo build --workspace
+cargo build --workspace --release
 ```
 
-Der Wrapper sucht nacheinander nach einem expliziten `EZFBACKEND_BINARY`, `deployment/release/run.sh`, `target/release/BackendSrv` oder einem `BackendSrv` im Projektstamm. Die aktuelle `run_backend`-Implementierung führt den von `status` angezeigten Cargo-Fallback **nicht** aus; eine ausführbare Binärdatei muss vorhanden sein.
-
-Mit dem aktuellen Root-Prefix ist ein direkter HTTP-Test:
+Manuelles Staging über `make.sh`:
 
 ```bash
-curl --fail http://127.0.0.1:8081/version
+./make.sh build
+./make.sh build --release
 ```
 
-In der mitgelieferten `Rocket.toml` ist TLS nicht aktiv. Produktives TLS muss über einen korrekt konfigurierten Reverse Proxy oder explizite Rocket-TLS-Einstellungen erfolgen.
+Das Release-Skript setzt `login_required` fest; nur `run_make_dev.sh` wertet `EZFBACKEND_LOGIN_REQUIRED=0` aus und kann `no_login_required` wählen.
 
-## Laufzeitkonfiguration
+### Serverstart
 
-### Konfigurationsdateien
-
-Das Projekt enthält folgende Hauptvorlagen:
-
-```text
-Config/config.json
-Config/config_dev.json
-Config/config_dev_swagger.json
-Config/config_prod.json
-Config/config_test.json
-```
-
-`make.sh` kopiert `Config/config.json` nach `deployment/config.json`. Der Startup sucht zunächst fest unter `EZFBACKEND_HOME/deployment/config.json`; `deploymentlocation` steht erst nach dem erfolgreichen Laden dieser Datei zur Verfügung. Die JSON-Vorlagen enthalten weiterhin das historische Feld `function_modules`, `MainConfig` deserialisiert es jedoch nicht mehr: Funktionszuständigkeiten werden aus den Pluginmanifesten im `PluginCatalog` aufgebaut.
-
-### Allgemeine Felder
-
-| Feld                  | Bedeutung                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `function_modules`    | historisches Vorlagenfeld; vom aktuellen `MainConfig` ignoriert; nach vollständiger Manifest-Migration entfernen |
-| `authorization_lists` | klassifiziert Endpunktpfade für Authentifizierungs-/UMA-Verhalten                                                |
-| `allowedOrigins`      | exakte CORS-Origin-Allowlist; Credentials sind aktiviert                                                         |
-| `servicelocation`     | Binärpfad für versionsbezogene Logik                                                                             |
-| `deploymentlocation`  | Deployment-Pfad für OIDC-HTTP-Helfer und Laufzeitoperationen                                                     |
-| `loglevel`            | Anwendungs-Loglevel                                                                                              |
-| `domain`              | optionale Cookie-Domain                                                                                          |
-| `secureCookie`        | setzt das `Secure`-Flag für Session-/State-Cookies                                                               |
-| `httpOnlyCookie`      | setzt das `HttpOnly`-Flag für das Session-Cookie                                                                 |
-| `cookieExpireSeconds` | Lebenszeit von serverseitiger Session und Browser-Cookie                                                         |
-| `baseUrlExtension`    | Mount-Prefix für Domain-Routen und Swagger; aktuelle Vorlagen verwenden `/`                                      |
-| `systemuser`          | Identität im Modus `no_login_required` und bei administrativen Operationen                                       |
-
-### Authentifizierungsfelder
-
-| Feld                          | Bedeutung und Betriebshinweise                                                                                                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `preferredidp`                | optionaler Keycloak-Identity-Provider-Alias. Wenn gesetzt, sendet `/login` ihn als `kc_idp_hint`; `null` oder weggelassen nutzt den normalen Keycloak-Login beziehungsweise die Provider-Auswahl |
-| `oiidentitysource`            | Identitätsmodus; empfohlene Werte: `keycloak`, `ldap` oder `auto`                                                                                                                                |
-| `oiallowinsecuretls`          | deaktiviert bei `true` die Zertifikatsprüfung für OIDC-Aufrufe; nur Entwicklung                                                                                                                  |
-| `oiuserkeys`                  | Semikolon-getrenntes Claim-Mapping: ID; primärer Benutzername; Fallback-Benutzername; Vorname; Nachname                                                                                          |
-| `oiusergroupkeys`             | Gruppen-Claim-Name, gefolgt von erlaubten Gruppen, jeweils mit Semikolon getrennt                                                                                                                |
-| `oildapconfigurationendpoint` | OIDC-Discovery-URL zur Validierung des Broker-/Boundary-Identity-Tokens                                                                                                                          |
-| `oikeycloakbase`              | Keycloak-Basis-URL                                                                                                                                                                               |
-| `oirealm`                     | Keycloak-Realm                                                                                                                                                                                   |
-| `oiclientid`                  | vertrauliche OIDC-Client-ID und Keycloak-UMA-Audience                                                                                                                                            |
-| `oiclientsecret`              | Secret des vertraulichen Clients; geschützt injizieren                                                                                                                                           |
-| `oiredirectendpoint`          | exakte Callback-URL für Authorization und Token Exchange                                                                                                                                         |
-| `oiuserinfo`                  | Template für den Keycloak-Userinfo-Endpunkt                                                                                                                                                      |
-| `oilogoutendpoint`            | Template für die Keycloak-Logout-URL                                                                                                                                                             |
-| `oiauthendpoint`              | Template für den Keycloak-Authorization-Endpunkt                                                                                                                                                 |
-| `oikeycloaktokenendpoint`     | Template für Code Exchange, Refresh und UMA-Entscheidungen                                                                                                                                       |
-| `oildaptokenendpoint`         | Keycloak-Broker-Endpunkt, der das Upstream-Boundary-Token liefert                                                                                                                                |
-| `loginurl`                    | URL, die `getLoginUrl` zurückgibt                                                                                                                                                                |
-| `redirectafterlogin`          | Ziel nach Callback sowie der Root-Route `/logout`                                                                                                                                                |
-| `oisidkey`, `oisecretkeys`    | beibehaltene Schema-/Legacy-Felder; der aktive JWT-Verifier verwendet sie nicht                                                                                                                  |
-
-> [!IMPORTANT]
-> Das aktuelle Parsing von `oiidentitysource` ist absichtlich tolerant: `keycloak`/`kc` wählt Keycloak, `auto`/`hybrid`/`mixed` den automatischen Modus und **jeder andere Wert** den LDAP-Boundary-Modus. Die dokumentierten Werte exakt verwenden, damit ein Tippfehler das Authentifizierungsverhalten nicht unbemerkt ändert.
-
-### Audience-Overrides
-
-Der Verifier verlangt immer eine nicht leere Audience. Umgebungsvariablen haben in folgender Reihenfolge Vorrang vor `oiclientid`:
-
-| Token                        | Priorität der Overrides                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Keycloak-ID-Token            | `OIDC_ID_TOKEN_AUDIENCE`, `KEYCLOAK_ID_TOKEN_AUDIENCE`, `AUTH_ID_TOKEN_AUDIENCE`, danach `oiclientid`             |
-| Keycloak-Access-Token        | `OIDC_ACCESS_TOKEN_AUDIENCE`, `KEYCLOAK_ACCESS_TOKEN_AUDIENCE`, `AUTH_ACCESS_TOKEN_AUDIENCE`, danach `oiclientid` |
-| LDAP-/ADFS-Boundary-ID-Token | das vom Broker-Token-Endpunkt gelieferte Feld `resource`                                                          |
-
-### Sicheres Beispiel: direkte Keycloak-Identität
-
-```json
-{
-  "preferredidp": null,
-  "oiidentitysource": "keycloak",
-  "oiallowinsecuretls": false,
-  "oikeycloakbase": "https://keycloak.example.org",
-  "oirealm": "ezf",
-  "oiclientid": "ezf-backend",
-  "oiclientsecret": "${INJECT_AT_RUNTIME}",
-  "oiredirectendpoint": "https://backend.example.org/redirect",
-  "oiuserinfo": "{}/realms/{}/protocol/openid-connect/userinfo",
-  "oiauthendpoint": "{}/realms/{}/protocol/openid-connect/auth",
-  "oikeycloaktokenendpoint": "{}/realms/{}/protocol/openid-connect/token",
-  "oilogoutendpoint": "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://app.example.org/",
-  "oiuserkeys": "sub;unique_name;preferred_username;given_name;family_name",
-  "oiusergroupkeys": "groups;et-users;mv/onco;mv/humgen"
-}
-```
-
-### Sicheres Beispiel: über Keycloak vermitteltes LDAP-/ADFS-Boundary-Token
-
-```json
-{
-  "preferredidp": "corporate-idp",
-  "oiidentitysource": "ldap",
-  "oiallowinsecuretls": false,
-  "oikeycloakbase": "https://keycloak.example.org",
-  "oirealm": "ezf",
-  "oiclientid": "ezf-backend",
-  "oiclientsecret": "${INJECT_AT_RUNTIME}",
-  "oiredirectendpoint": "https://backend.example.org/redirect",
-  "oildapconfigurationendpoint": "https://adfs.example.org/adfs/.well-known/openid-configuration",
-  "oildaptokenendpoint": "{}/realms/{}/broker/corporate-idp/token",
-  "oiuserkeys": "sub;unique_name;preferred_username;given_name;family_name",
-  "oiusergroupkeys": "groups;et-users;mv/onco;mv/humgen"
-}
-```
-
-Das Backend ersetzt `${INJECT_AT_RUNTIME}` nicht selbst. Der Platzhalter bedeutet lediglich, dass ein Deployment-Prozess den echten Wert geschützt bereitstellen oder eine geschützte Konfigurationsdatei erzeugen muss.
-
-## Login, Keycloak und LDAP/ADFS
-
-### Begriffsklärung: kein direkter LDAP-Bind in BackendSrv
-
-Trotz Namen wie `oildaptokenendpoint` öffnet das Backend **keine** LDAP-Verbindung, führt keinen Bind mit einem Service-Account aus und durchsucht kein LDAP-Verzeichnis. Der Browser startet immer am Authorization-Endpunkt von Keycloak.
-
-Im LDAP-/ADFS-Modus gilt:
-
-1. Keycloak authentifiziert den Benutzer selbst oder leitet zu einem in Keycloak konfigurierten Identity Provider weiter.
-2. Der Identity-Provider-Alias kann über `preferredidp`/`kc_idp_hint` vorgegeben werden.
-3. Nach dem normalen Keycloak-Code-Exchange ruft BackendSrv mit dem Keycloak-Access-Token den Broker-Token-Endpunkt auf.
-4. Keycloak liefert ein Upstream-/Boundary-`id_token` und dessen `resource`-Audience.
-5. BackendSrv validiert dieses Token über `oildapconfigurationendpoint` anhand von OIDC Discovery und JWKS.
-
-LDAP-Federation, LDAP-Passwortprüfung, ADFS-Anbindung oder die externe OIDC-Broker-Konfiguration gehören zu Keycloak und dem Upstream-Identitätssystem, nicht zu diesem Rust-Dienst.
-
-### Login-Architektur
-
-```mermaid
-flowchart LR
-    Browser[Browser]
-    Login[Backend /login]
-    Keycloak[Keycloak-Authorization-Endpunkt]
-    IdP[Optionaler LDAP-/ADFS-/externer IdP]
-    Callback[Backend /redirect]
-    Token[Keycloak-Token-Endpunkt]
-    Broker[Keycloak-Broker-Token-Endpunkt]
-    KCV[Keycloak Discovery + JWKS]
-    BoundaryV[Boundary Discovery + JWKS]
-    Session[Serverseitige Session + sid_token-Cookie]
-
-    Browser --> Login
-    Login -->|state, redirect_uri, optional kc_idp_hint| Keycloak
-    Keycloak <--> IdP
-    Keycloak -->|Authorization Code + state| Callback
-    Callback --> Token
-    Token -->|Access-, ID- und Refresh-Token| Callback
-    Callback --> KCV
-    Callback -. ldap oder auto .-> Broker
-    Broker -. Boundary-ID-Token + resource .-> Callback
-    Callback -. ldap oder auto .-> BoundaryV
-    Callback --> Session
-    Session --> Browser
-```
-
-### Ablauf des Authorization Code Flows
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant B as Browser
-    participant API as BackendSrv
-    participant KC as Keycloak
-    participant UP as Upstream-IdP
-    participant JWKS as OIDC Discovery / JWKS
-
-    B->>API: GET /login
-    API->>API: Zufälliges state und privates 10-Minuten-Cookie erzeugen
-    API-->>B: Redirect zum Keycloak-Auth-Endpunkt
-    opt preferredidp ist konfiguriert
-        API-->>KC: kc_idp_hint=<alias>
-    end
-    KC->>UP: Optionale vermittelte Authentifizierung
-    UP-->>KC: Ergebnis der Upstream-Authentifizierung
-    KC-->>B: Redirect /redirect?code=...&state=...
-    B->>API: GET /redirect
-    API->>API: state konstantzeitlich vergleichen und Cookie entfernen
-    API->>KC: Code mit Client-Credentials tauschen
-    KC-->>API: access_token, optional id_token, refresh_token
-    API->>JWKS: Keycloak Discovery und Signaturschlüssel laden
-    opt LDAP-Boundary- oder Auto-Modus
-        API->>KC: GET Broker-Token-Endpunkt mit Keycloak-Bearer-Token
-        KC-->>API: Boundary-id_token und resource
-        API->>JWKS: Boundary Discovery und Signaturschlüssel laden
-    end
-    API->>API: Signaturen, Claims, Audience und Gruppen prüfen; Benutzer persistieren
-    API-->>B: sid_token-Cookie und redirectafterlogin
-```
-
-Das State-Cookie ist durch Rocket privat/verschlüsselt, `HttpOnly`, `SameSite=Lax`, verwendet das konfigurierte `Secure`-Flag und läuft nach zehn Minuten ab. Die aktuelle Implementierung nutzt weder PKCE noch eine OIDC-`nonce`; siehe [Sicherheit und bekannte Einschränkungen](#sicherheit-und-bekannte-einschränkungen).
-
-### Identitätsquellen
-
-```mermaid
-flowchart TD
-    Start[Keycloak-Code-Exchange abgeschlossen]
-    Mode{oiidentitysource}
-    KC[Keycloak-Identity-Token validieren]
-    LDAP[Broker-/Boundary-Token abrufen und validieren]
-    Fall{Boundary-Fluss erfolgreich?}
-    Session[Keycloak-Access-Token und Gruppen prüfen\nserverseitige Session erzeugen]
-    Fail[Login ablehnen]
-
-    Start --> Mode
-    Mode -->|keycloak / kc| KC
-    Mode -->|ldap| LDAP
-    Mode -->|auto / hybrid / mixed| Fall
-    Fall -->|ja| LDAP
-    Fall -->|nein| KC
-    LDAP -->|Prüfung erfolgreich| Session
-    LDAP -->|Prüfung im expliziten LDAP-Modus fehlgeschlagen| Fail
-    KC -->|Prüfung erfolgreich| Session
-    KC -->|Prüfung fehlgeschlagen| Fail
-```
-
-| Modus      | Quelle der Identity-Claims                                   | Keycloak-Access-Token                                           | Fehlerverhalten                                               | Empfohlene Verwendung                                                                         |
-| ---------- | ------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `keycloak` | Keycloak-ID-Token; falls nicht vorhanden, Access-Token       | wird separat validiert; Gruppen werden daraus gelesen           | fail closed                                                   | direkte Keycloak-Benutzer oder Keycloak-User-Federation, wenn Keycloak-Claims maßgeblich sind |
-| `ldap`     | Boundary-ID-Token vom Keycloak-Broker-Endpunkt               | wird separat validiert; Gruppen werden weiterhin daraus gelesen | fail closed bei Fehlern in Discovery, Tokenabruf oder Prüfung | verpflichtende Upstream-LDAP-/ADFS-Identitätssemantik                                         |
-| `auto`     | zuerst Boundary-Identität, danach direkte Keycloak-Identität | wird in beiden Pfaden separat validiert                         | **Fallback auf Keycloak bei Boundary-Fehlern**                | Migrationen und kontrollierte Mischumgebungen                                                 |
-
-> [!WARNING]
-> `auto` ist bewusst verfügbarkeitsorientiert. Wenn ein LDAP-/ADFS-Boundary-Token eine Sicherheitsanforderung ist, muss der explizite Modus `ldap` verwendet werden; sonst kann eine nicht erreichbare oder fehlerhafte Boundary zu einer gültigen direkten Keycloak-Session führen.
-
-### OIDC-/JWKS-Prüfung
-
-Für jeden benötigten Provider führt `OidcVerifier` Folgendes aus:
-
-1. Discovery-Dokument laden;
-2. `issuer` und `jwks_uri` lesen;
-3. JWKS laden;
-4. nur RSA-Schlüssel akzeptieren, deren optionales `alg` `RS256` und deren optionales `use` `sig` ist;
-5. aus RSA-`n` und `e` je JWK einen wiederverwendbaren `DecodingKey` erzeugen;
-6. den öffentlichen Schlüssel nach `kid` speichern;
-7. RS256 im JWT-Header sowie eine bekannte, nicht leere `kid` verlangen;
-8. Signatur, Issuer, Audience, `exp` und `nbf` prüfen;
-9. die Claims `exp`, `iss` und `aud` verlangen.
-
-Schlüssel werden beim Login und erneut beim Refresh geladen. Zwischen diesen Ereignissen gibt es keinen eigenständigen periodischen JWKS-Refresh.
-
-### Mapping von Benutzer- und Gruppen-Claims
-
-`oiuserkeys` wird folgendermaßen interpretiert:
-
-```text
-user-id-claim;primary-username-claim;fallback-username-claim;given-name-claim;family-name-claim
-```
-
-Standardwerte sind `sub`, `unique_name`, `preferred_username`, `given_name` und `family_name`. Ist der primäre Benutzername leer, wird der Fallback verwendet.
-
-`oiusergroupkeys` wird folgendermaßen interpretiert:
-
-```text
-group-claim;allowed-group-1;allowed-group-2;...
-```
-
-Der Claim darf ein JSON-Array oder ein mit Komma/Semikolon getrennter String sein. Gruppenvergleiche entfernen Leerzeichen und einen führenden Slash und vergleichen kleingeschrieben. Die Authentifizierung schlägt fehl, wenn keine konfigurierte erlaubte Gruppe vorhanden ist.
-
-Nach erfolgreicher Token- und Gruppenprüfung erzeugt der Dienst ein Benutzerobjekt und ruft `processPersistUser` auf. Kann der Benutzer nicht persistiert werden, schlägt der Login fehl.
-
-### Checkliste für den Keycloak-Client
-
-Folgende Punkte vollständig konfigurieren und prüfen:
-
-- der Realm aus `oirealm` existiert;
-- die vertrauliche Client-ID entspricht `oiclientid`, das Client-Secret wird geschützt bereitgestellt;
-- Authorization Code/Standard Flow ist aktiv;
-- der exakte Wert von `oiredirectendpoint` ist als Redirect URI erlaubt;
-- Frontend-Origins und Backend-`allowedOrigins` stimmen exakt überein;
-- die Scopes `openid email profile` und alle benötigten Benutzer-Claims sind verfügbar;
-- ein Gruppen-Mapper schreibt den konfigurierten Gruppen-Claim in das **Access-Token**;
-- Audience-Mapper erzeugen die erwarteten ID-/Access-Token-Audiences oder die Audience-Umgebungsvariablen sind gesetzt;
-- Keycloak Authorization Services, Ressourcen, Scopes und Policies sind für nicht-whitelistete Routen konfiguriert;
-- Provider-Logout akzeptiert die konfigurierte Post-Logout-Redirect-URI;
-- bei einem Broker stimmt der Identity-Provider-Alias mit `preferredidp` und dem Pfad in `oildaptokenendpoint` überein.
-
-### Checkliste für LDAP-/ADFS-Boundary
-
-- LDAP-Federation, ADFS oder externen Provider in Keycloak konfigurieren;
-- ein OIDC-Discovery-Dokument mit Issuer und JWKS für das Boundary-Token bereitstellen;
-- `oildapconfigurationendpoint` auf diese Discovery-URL setzen;
-- sicherstellen, dass Keycloaks Broker-Token-Endpunkt ein `id_token` und ein nicht leeres `resource` liefert;
-- sicherstellen, dass die `aud` des Boundary-Tokens dem zurückgegebenen `resource` entspricht;
-- alle in `oiuserkeys` genannten Claims in das Boundary-Token aufnehmen;
-- den Gruppen-Claim im Keycloak-Access-Token belassen, weil die Gruppenprüfung nicht das Boundary-Token verwendet;
-- vertrauenswürdige Zertifikate nutzen und in Produktion `oiallowinsecuretls=false` setzen.
-
-## Authentifizierungs-Sessions und Token-Refresh
-
-### Session-Modell
-
-Der Browser erhält lediglich eine opake, zufällige, URL-sichere 32-Byte-Session-ID im Cookie `sid_token`. Die Tokens verbleiben in einer In-Memory-`HashMap` des Backend-Prozesses:
-
-- Identity-Token und Identitätsquelle;
-- erwartete Identity-Token-Audience beziehungsweise Resource;
-- Keycloak-Access-Token;
-- optionales Keycloak-Refresh-Token;
-- Ablaufzeiten von Access-/Refresh-Token;
-- Ablaufzeit der serverseitigen Session.
-
-Das initiale Cookie verwendet Pfad `/`, `SameSite=Lax`, die konfigurierten `Secure`-/`HttpOnly`-Flags, die konfigurierte Ablaufzeit sowie eine konfigurierte Domain, sofern diese nicht `localhost` ist.
-
-> [!NOTE]
-> Sessions gehen beim Prozessneustart verloren und werden nicht zwischen Replikaten geteilt. Ein Load-Balancer benötigt deshalb Sticky Sessions oder vorzugsweise einen im Backend implementierten gemeinsamen serverseitigen Session-Store.
-
-### Prüfung geschützter Requests
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Client
-    participant G as AuthenticateToken-Guard
-    participant S as In-Memory-Session-Store
-    participant KC as Keycloak
-    participant V as OIDC-Verifier
-
-    C->>G: Request mit sid_token
-    G->>S: Gespeicherten Tokenzustand auflösen
-    alt Access-Token kurz vor Ablauf (60 Sekunden Skew)
-        G->>KC: Refresh-Token-Grant
-        KC-->>G: Neue Keycloak-Tokens
-        G->>V: Discovery/JWKS neu laden und erneut validieren
-        opt LDAP-Boundary-Session
-            G->>KC: Neues Broker-/Boundary-Token abrufen
-        end
-        G->>S: Gespeicherten Tokenzustand ersetzen
-    end
-    G->>V: Identity-Token validieren
-    G->>V: Keycloak-Access-Token validieren
-    G->>KC: GET userinfo mit Access-Token
-    KC-->>G: Erfolgreiche Userinfo-Response
-    G->>G: Konfigurierte Gruppenzugehörigkeit erneut prüfen
-    G-->>C: Request fortsetzen und Session-Cookie erneuern
-```
-
-Ein asynchrones Lock pro Session verhindert parallele Refreshes derselben Session. Jeder endgültige Validierungs- oder Refresh-Fehler meldet den Benutzer ab und entfernt den serverseitigen Tokenzustand.
-
-Der `userinfo`-Aufruf muss für jeden geschützten Request erfolgreich sein, obwohl der Guard die Benutzerdaten primär aus dem validierten Identity-Token ableitet.
-
-### Logout-Verhalten
-
-| Route               | Tatsächliches Verhalten                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `GET /getLogoutUrl` | authentifizierte Route, die die konfigurierte Keycloak-End-Session-URL liefert             |
-| `GET /getlogout`    | authentifizierte Route, die serverseitige Session und lokales Cookie zu entfernen versucht |
-| `GET /logout`       | Root-Route, die lediglich zu `redirectafterlogin` weiterleitet                             |
-
-Ein Frontend muss das Entfernen der lokalen Session und den Provider-Logout explizit koordinieren. Der Aufruf von `/logout` allein beendet weder sicher die Backend-Session noch die Keycloak-Session.
-
-## Autorisierung mit Keycloak UMA
-
-Die Authentifizierung stellt fest, wer der Benutzer ist. `AuthorizeToken` entscheidet anschließend, ob dieser authentifizierte Benutzer einen Domain-Endpunkt aufrufen darf.
-
-```mermaid
-flowchart TD
-    Request[Authentifizierter Request]
-    Path[Pfad und verschachtelte Query normalisieren]
-    White{Pfad in WhiteList?}
-    Group[Für jede Gruppe im Format MV/Untergruppe]
-    Claims[Prozessbezogenes Claim-Token erzeugen]
-    Scope[HTTP-Methode auf read/write/delete abbilden]
-    UMA[UMA-Ticket-Entscheidung am Keycloak-Token-Endpunkt]
-    Allow[Erlauben]
-    Deny[403 Forbidden]
-
-    Request --> Path --> White
-    White -->|ja| Allow
-    White -->|nein| Group
-    Group --> Claims --> Scope --> UMA
-    UMA -->|result=true| Allow
-    UMA -->|false oder keine geeignete Gruppe| Deny
-```
-
-Scopes werden aus der HTTP-Methode abgeleitet: `GET` und sonstige Methoden ergeben `read`, `POST`/`PUT`/`PATCH` ergeben `write`, `DELETE` ergibt `delete`.
-
-Nur normalisierte Gruppen im Format `MV/<Untergruppe>` nehmen an UMA-Ressourcenentscheidungen teil. Eine Gruppe wie `et-users` kann die Login-Allowlist erfüllen, erzeugt allein jedoch keine UMA-Ressourcenberechtigung.
-
-### Aktuelle Autorisierungsklassifikation
-
-Die mitgelieferten Vorlagen klassifizieren folgende Pfade als `WhiteList`:
-
-```text
-/version
-/getlogouturl
-/getlogout
-/gettablerowcount
-/getpatientlist
-/getprocesslistbyid
-/getprocessbyid
-/getrecursiveformbyid
-/getfieldextension
-/persistlogfromui
-/persistprocesstemplate
-/persistprocessform
-/persistrecursiveprocessform
-/persistpatient
-```
-
-`/getformbyid` ist `ResourceTemplateBlackList`; `/getviewbyprocessidrowcount` und `/getviewbyprocessid` sind `ResourceProcessRelatedBlackList` und verwenden daher prozessbezogene UMA-Claims.
-
-`WhiteList` bedeutet „UMA nach erfolgreicher Authentifizierung überspringen“, nicht „öffentlich“. Die meisten Handler verlangen weiterhin eine gültige Session über `AuthorizeToken`. Insbesondere alle whitelisteten Persistenz-Endpunkte müssen vor einem produktiven Einsatz geprüft werden.
-
-## REST-API
-
-### Basis-URL
-
-Alle aktuellen Konfigurationsvorlagen verwenden `/` als `baseUrlExtension`:
-
-```bash
-ORIGIN='http://127.0.0.1:8081'
-BASE_URL="$ORIGIN"
-```
-
-Wird `baseUrlExtension` geändert, muss es an `BASE_URL` angehängt werden. `/login`, `/redirect`, `/logout` und `/isAuthenticated` bleiben im Login-Modus am Server-Root gemountet.
-
-### Zuständigkeit statischer und dynamischer Routen
-
-Statische Plattform-, Identitäts-, Session-, UI-Log- und Patienten-Stammdaten-Handler bleiben in `UserApi::StaticApi` kompiliert. ProcessTracker und VariantFilter veröffentlichen ihre Fachendpunkte über Pluginmanifeste der Vertragsversion 6; `DynamicApi::PluginRouteFactory` erzeugt aus dem validierten Katalog Rocket-Routen und OpenAPI-Operationen. Authentifizierung, Keycloak-/LDAP-Verfahren, UMA-Autorisierung, CORS und die Rocket-Startup-Sequenz bleiben statisch.
-
-Die [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) beschreibt Startup, Verträge, Request-Flüsse, OpenAPI-Erzeugung und die schrittweise Erstellung beider Endpunkttypen.
-
-### Verschachtelter `query`-Parameter
-
-Viele Lese-Endpunkte erwarten einen äußeren Parameter namens `query`, dessen Wert selbst eine Query-Zeichenkette ist:
-
-```text
-?query=template=true&includeinactives=false
-```
-
-Der gesamte innere Wert muss gemeinsam kodiert werden:
-
-```bash
-curl --get "$BASE_URL/getProcessListById" \
-  --data-urlencode 'query=template=true&includeinactives=false' \
-  --cookie cookies.txt
-```
-
-Ohne Encoding kann ein Proxy oder Client das innere `&` als zweiten äußeren Parameter interpretieren.
-
-### Allgemeine und Authentifizierungsrouten
-
-| Methode | Pfad                           | Build-Modus | Beschreibung                                                             |
-| ------- | ------------------------------ | ----------- | ------------------------------------------------------------------------ |
-| `GET`   | `/version`                     | beide       | liefert Backend-Versionsinformationen                                    |
-| `GET`   | `/getLoginUrl`                 | beide       | liefert konfigurierte Login-URL; im No-Login-Modus Redirect zum Frontend |
-| `GET`   | `/login`                       | nur Login   | startet den Keycloak Authorization Code Flow                             |
-| `GET`   | `/redirect?code=...&state=...` | nur Login   | Callback, State-Prüfung, Token Exchange und Session-Erzeugung            |
-| `GET`   | `/isAuthenticated`             | nur Login   | validiert die aktuelle Session                                           |
-| `GET`   | `/getLogoutUrl`                | nur Login   | liefert Provider-Logout-URL                                              |
-| `GET`   | `/getlogout`                   | nur Login   | entfernt Backend-Session/Cookie                                          |
-| `GET`   | `/logout`                      | nur Login   | leitet lediglich zu `redirectafterlogin` weiter                          |
-
-### Lese-Routen
-
-Die Pfade werden an `BASE_URL` angehängt.
-
-| Methode | Pfad                          | Eigentümer                   | Innerer `query`-Wert                                                                           |
-| ------- | ----------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET`   | `/getTableRowCount`           | statische `StaticApi`        | `table=patients[&filter=<Base64 JSON>]`                                                        |
-| `GET`   | `/getPatientList`             | statische `StaticApi`        | `table=patients[&filter=<Base64 JSON>]`                                                        |
-| `GET`   | `/getProcessListById`         | dynamischer `ProcessTracker` | Templates: `template=true[&includeinactives=false]`; Patient: `template=false&pid=<patientId>` |
-| `GET`   | `/getProcessById`             | dynamischer `ProcessTracker` | `template=<bool>&pid=<processId-or-processValueId>[&includeinactives=false]`                   |
-| `GET`   | `/getFormById`                | dynamischer `ProcessTracker` | `template=<bool>&pid=<processId-or-processValueId>&fid=<formId>[&includeinactives=false]`      |
-| `GET`   | `/getRecursiveFormById`       | dynamischer `ProcessTracker` | `pid=<processValueId>&fid=<formId>&pfvid=<parentFormValueId>[&cfvid=<childFormValueId>]`       |
-| `GET`   | `/getFieldExtension`          | dynamischer `ProcessTracker` | `formid=<formId>&fieldid=<fieldId>&optionnames=<names>[&formvalueid=<formValueId>]`            |
-| `GET`   | `/getViewByProcessIdRowCount` | dynamischer `ProcessTracker` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
-| `GET`   | `/getViewByProcessId`         | dynamischer `ProcessTracker` | `table=patients&pid=<processId>[&filter=<Base64 JSON>]`                                        |
-| `GET`   | `/getSnvCache`                | dynamischer `VariantFilter`  | keiner; die authentifizierte Session wählt den Cache                                           |
-
-Der aktuelle Tabellenvalidator akzeptiert für tabellenbasierte Operationen `patients`.
-
-Beispiele:
-
-```bash
-curl --get "$BASE_URL/getPatientList" \
-  --data-urlencode 'query=table=patients' \
-  --cookie cookies.txt
-```
-
-```bash
-curl --get "$BASE_URL/getFormById" \
-  --data-urlencode 'query=template=false&pid=PROCESS_VALUE_ID&fid=FORM_ID' \
-  --cookie cookies.txt
-```
-
-### POST- und Persistenz-Routen
-
-| Methode | Pfad                           | Eigentümer                   | Body                                                  |
-| ------- | ------------------------------ | ---------------------------- | ----------------------------------------------------- |
-| `POST`  | `/persistLogFromUi`            | statische `StaticApi`        | `LogFromUx`-Objekt                                    |
-| `POST`  | `/persistPatient`              | statische `StaticApi`        | `WrapupPatient`                                       |
-| `POST`  | `/persistProcessTemplate`      | dynamischer `ProcessTracker` | vom Plugin erwartetes Prozess-Template-JSON           |
-| `POST`  | `/persistProcessForm`          | dynamischer `ProcessTracker` | `WrapupProcess`                                       |
-| `POST`  | `/persistRecursiveProcessForm` | dynamischer `ProcessTracker` | `WrapupRecursiveProcess`                              |
-| `POST`  | `/loadSnvData`                 | dynamischer `VariantFilter`  | `{ "patient_ids": ["<UUID>", "..."] }`; maximal 2 MiB |
-| `POST`  | `/filterSnvData`               | dynamischer `VariantFilter`  | typisiertes `FilterSettings`; vollständige gefilterte SNV-Teilmenge |
-
-Minimaler Prozessformular-Wrapper:
-
-```json
-{
-  "is_new": false,
-  "process_value_id": "PROCESS_VALUE_ID",
-  "patient_id": "PATIENT_ID",
-  "process_id": "PROCESS_ID",
-  "process_form": {
-    "...": "vollständiges Form-Objekt"
-  }
-}
-```
-
-Minimaler Patienten-Wrapper:
-
-```json
-{
-  "is_new": true,
-  "patient_core": {
-    "...": "vollständiges PatientCore-Objekt"
-  }
-}
-```
-
-### Swagger und CORS
-
-Mit dem Feature `swagger` ergeben sich beim aktuellen Root-Prefix:
-
-```text
-http://127.0.0.1:8081/docs
-http://127.0.0.1:8081/openapi.json
-```
-
-`openapi_get_routes_spec!` erzeugt die statischen Routen und das Basisdokument. `extend_static_openapi()` ergänzt statische Summaries und Querybeschreibungen, während `PluginRouteFactory::extend_openapi()` die Operationen und deklarierten Queryparameter der geladenen Plugins einträgt. Anschließend markiert `mark_query_parameters_as_multiline()` den gemeinsamen äußeren Parameter `query`; eine einzige finale `/openapi.json`-Route liefert das zusammengeführte Dokument. Projektspezifisches Swagger-CSS und -JavaScript ersetzen die eingebetteten Assets, damit lange Querywerte in einem breiteren mehrzeiligen Feld bearbeitet werden können.
-
-CORS vergleicht exakt gegen `allowedOrigins`, aktiviert Credentials, erlaubt die Header `content-type` und `x-api-key` und meldet `POST, GET, PATCH, OPTIONS`. Ein nicht erlaubter Preflight erhält `403`.
-
-Der detaillierte OpenAPI-, Querymetadata- und Swagger-Ablauf ist im [REST-API-Architekturleitfaden](docs/REST_API_ARCHITECTURE_DE.md) beschrieben.
-
-## Administrative CLI
-
-Operative Kommandos sind durch die Kenntnis des effektiv von Rocket verwendeten `secret_key` geschützt. Die Autorisierung erfolgt, bevor Konfiguration, Plugins oder Datenbankoperationen initialisiert werden.
-
-### Empfohlener Wrapper
+Bevorzugter Einstieg ist der gesicherte Wrapper:
 
 ```bash
 ./02-ezf-backend.sh init
 ./02-ezf-backend.sh status
-./02-ezf-backend.sh connect
-./02-ezf-backend.sh sysuser
-./02-ezf-backend.sh raw -s  #Startet den Server mit der Swagger UI
-./02-ezf-backend.sh import patient.json process.json
-./02-ezf-backend.sh import --dir ./import-data
-./02-ezf-backend.sh import --template process-template.json
-./02-ezf-backend.sh export ./export
-./02-ezf-backend.sh export --template ./export
 ./02-ezf-backend.sh server
 ```
 
-Das Secret-Verzeichnis wird mit Modus `700`, die Datei mit `600` angelegt. Der Wrapper lehnt symbolische Secret-Links ab und gibt den Schlüssel niemals aus.
+Wenn `EZFBACKEND_BINARY` nicht gesetzt ist, sucht der Wrapper in dieser Reihenfolge:
 
-### Direkte Binäroptionen
+1. `deployment/release/run.sh`
+2. `target/release/BackendSrv`
+3. Root-Binary `BackendSrv`
 
-```text
--u, --sysuser
--c, --connect
--i, --import <directory-or-comma-separated-files>
--e, --export <directory>
--d, --dir
--t, --template
--s, --swagger
---secret-key-file <file>
---secret-key-stdin
-```
+Der Wrapper lädt das Rocket-Secret aus einer geschützten Datei und exportiert es nur für den Backend-Prozess.
 
-Priorität der Credential-Quellen:
+### Docker
 
-1. `--secret-key-file`
-2. `--secret-key-stdin`
-3. `EZFBACKEND_CLI_SECRET_KEY_FILE`
-4. `EZFBACKEND_CLI_SECRET_KEY`
+Die mitgelieferte `Docker/Dockerfile` baut den Service, staged Release-Artefakte, bereinigt das Container-Layout, exponiert Port `8081` und startet das Image mit einem langlebigen Kommando.
 
-Das Secret selbst darf nicht als Kommandozeilenargument übergeben werden. Der erwartete Schlüssel wird über Rockets normale Konfigurationskette einschließlich `ROCKET_SECRET_KEY` geladen.
+`Docker/Create_docker_image.sh` unterstützt Tagging und Push zu GHCR.
 
-### Exit-Codes
+Die eingecheckten GitHub-Actions referenzieren aktuell `Docker/dockerfile_dev` und `Docker/dockerfile_prod`, diese Dateien sind im vorliegenden Archiv **nicht vorhanden**. Vor einer Nutzung als CI/CD-Gate müssen diese Workflows mit dem tatsächlichen Docker-Bestand abgeglichen werden.
 
-| Code | Bedeutung                               |
-| ---: | --------------------------------------- |
-|  `0` | Erfolg                                  |
-|  `1` | Systemuser-Operation fehlgeschlagen     |
-|  `2` | Import fehlgeschlagen                   |
-|  `3` | Export fehlgeschlagen                   |
-|  `4` | Datenbankverbindungstest fehlgeschlagen |
-|  `5` | Startup-Vorbereitung fehlgeschlagen     |
-|  `6` | API-Start fehlgeschlagen                |
-|  `7` | CLI-Secret-Autorisierung fehlgeschlagen |
-|  `8` | ungültige CLI-Optionskombination        |
+## Administrative CLI
 
-Das CLI-Secret ist nur dann eine wirksame Grenze, wenn nicht vertrauenswürdige Aufrufer weder Rockets erwartete Konfiguration noch das gelieferte Credential gleichzeitig ersetzen können. `ROCKET_CONFIG`, Prozessumgebung, Binärdatei und Secret-Datei müssen durch Betriebssystemrechte geschützt werden.
-
-## Build und Deployment
-
-### Build-Pipeline
-
-```mermaid
-flowchart TD
-    Env[EZFBACKEND_*-Variablen]
-    Run[run_make.sh / run_make_dev.sh]
-    Edit[set_enviro.sh\nverändert Cargo-Manifeste]
-    Secret[02-ezf-backend.sh init]
-    Cargo[cargo build]
-    Target[target/debug oder target/release]
-    Stage[make.sh kopiert Konfiguration\nund verschiebt Plugin-Bibliotheken]
-    Deploy[deployment/debug oder release]
-    Runtime[BackendSrv-Laufzeit]
-
-    Env --> Run
-    Run --> Edit
-    Run --> Secret
-    Edit --> Cargo
-    Cargo --> Target
-    Target --> Stage
-    Stage --> Deploy
-    Deploy --> Runtime
-```
-
-### Wichtiges Verhalten der Skripte
-
-- `run_make.sh` baut nur Release, erzwingt `login_required` und löscht anschließend Teile von `target/release`.
-- `run_make_dev.sh` baut Debug und Release und berücksichtigt `EZFBACKEND_LOGIN_REQUIRED=0`.
-- `set_enviro.sh` verändert alle passenden `Cargo*.toml`, setzt Versionen/Features und erzeugt `.bak`-Dateien.
-- `make.sh` entscheidet anhand der Argumentanzahl über Debug/Release, nicht anhand geparster Cargo-Optionen.
-- `make.sh` **verschiebt** Plugin-Bibliotheken aus `target`; spätere Schritte können deshalb einen erneuten Build benötigen.
-- Das Staging setzt vorhandene `database.ini`-Dateien voraus, obwohl diese nicht committed werden dürfen.
-- Die aktuellen Skripte nutzen kein `cargo --locked`; die Dockerfiles führen zusätzlich `cargo update` aus.
-
-Ein Compiler-Check ohne Plugin-Staging:
+`BackendSrv` unterstützt über `02-ezf-backend.sh` geschützte Betriebsoperationen:
 
 ```bash
-cargo check --workspace --all-targets
-cargo test --workspace --no-run
+./02-ezf-backend.sh connect
+./02-ezf-backend.sh sysuser
+./02-ezf-backend.sh import patient.json process.json
+./02-ezf-backend.sh import --dir ./import-data
+./02-ezf-backend.sh import --template ./process-template.json
+./02-ezf-backend.sh export ./export
+./02-ezf-backend.sh export --template ./template-export
+./02-ezf-backend.sh raw --plugins-catalog
 ```
 
-Ein normaler Cargo-Build erzeugt nicht automatisch die vollständige Laufzeit-Plugin-Struktur.
+Direkte CLI-Optionen sind unter anderem:
 
-### Feature-Auswahl
-
-`BackendSrv` selbst definiert keine Features namens `swagger`, `login_required` oder Docker-Features. Die Auswahl befindet sich in den Dependency-Manifesten:
-
-- Standardfeature von `UserApi`: `login_required` oder `no_login_required`;
-- Feature der Abhängigkeit `BackendSrv -> UserApi`: `swagger` oder `noswagger`;
-- Features der `Common`-Abhängigkeiten: `docker`/`without_docker` und Datenbankfeatures.
-
-`cargo build -p BackendSrv --features swagger,login_required` ist für das aktuelle Manifest daher ungültig.
-
-## Plugin-System
-
-EZF-Backend trennt die statische HTTP-/Sicherheitsplattform von dynamisch geladenen Domain- und Datenquellen-Bibliotheken. API-fähige Domain-Plugins exportieren ein frameworkneutrales Manifest; sie exportieren keine Rocket-Routen und besitzen weder Login, Cookies, Keycloak-/LDAP-Tokens, CORS noch den Serverstart.
-
-Vertrag, Startup-Sequenz, Endpunkterstellung, OpenAPI-Integration und Testcheckliste sind vollständig in der [Architektur der statischen und dynamischen REST-API](docs/REST_API_ARCHITECTURE_DE.md) dokumentiert.
-
-Datenbankgestützte Domain-Plugins sollen die [domänenneutrale Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md) verwenden. `VariantFilter`, beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, beide Formularfeld-Reads, der Field-Extension-Read, beide Process-View-Reads und der Dataset-Export nutzen bereits `DatabaseContracts` und `IPlugin::execute_database`; die übrigen ProcessTracker-Use-Cases verbleiben bis zu ihrer schrittweisen Migration auf dem Protocol-/Repository-Pfad.
-
-### Plugin-Dokumentation
-
-| Plugin           | Typ         | Aktuelle API-Rolle                                                                                                      | Dokumentation                                                                                      |
-| ---------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `ProcessTracker` | Domain/API  | exportiert Prozess-, Formular-, Field-Extension-, View- und Prozess-Persistenz-Endpunkte sowie Funktionszuständigkeiten | [Deutsch](Plugins/ProcessTracker/README_DE.md) · [English](Plugins/ProcessTracker/README.md)       |
-| `VariantFilter`  | Domain/API  | exportiert `/loadSnvData`, `/getSnvCache` und `/filterSnvData`; verwendet opake, aus der Session abgeleitete Cache-Schlüssel | [Deutsch](Plugins/VariantFilter/README_DE.md) · [English](Plugins/VariantFilter/README.md)         |
-| `Panels`         | Domain      | exportiert ein Manifest der Vertragsversion 6, derzeit jedoch keinen öffentlichen REST-Endpunkt                         | [Deutsch](Plugins/Panels/README_DE.md) · [English](Plugins/Panels/README.md)                       |
-| `MolgenDB`       | Datenquelle | Microsoft-SQL-Server-Implementierung für die interne Verwendung durch Domain-Plugins                                    | [Deutsch](Plugins/Database/MolgenDB/README_DE.md) · [English](Plugins/Database/MolgenDB/README.md) |
-| `Onkostar`       | Datenquelle | MySQL-Patienten-Identifier-Quelle ohne öffentlichen REST-Endpunkt                                                       | [Deutsch](Plugins/Database/Onkostar/README_DE.md) · [English](Plugins/Database/Onkostar/README.md) |
-
-### Lade-, Katalog-, Lebenszyklus- und Endpunktvertrag der Version 6
-
-1. `UserApi::startApi()` ruft `Factory::load_plugins_with_policy()` auf, bevor Rocket-Routen erzeugt werden. `ProcessTracker` und `VariantFilter` sind dabei als Pflichtplugins konfiguriert; weitere gefundene Plugins sind optional.
-2. `PluginManager` öffnet jede Plattformbibliothek, löst den ABI-v2-Konstruktor `InstantiateV2` auf; der Konstruktor initialisiert das Plugin, danach validiert der Host Runtime- und Manifestnamen und hält `libloading::Library` während der gesamten Lebenszeit des Pluginobjekts.
-3. `PluginCatalog` validiert Vertragsversion, Namen, Funktionszuständigkeiten, Endpunkt-IDs, Eindeutigkeit von `(Methode, Pfad)`, reservierte statische Routen, Querymetadata, Request-Body-Beschreibungen/-Beispiele, Medientypen und Body-Limits.
-4. `PluginRouteFactory` wandelt Katalog-Endpunktbeschreibungen in generische Rocket-Routen und OpenAPI-Operationen um.
-5. Der generische Handler führt `AuthorizeToken` aus, validiert Transportgrenzen, erzeugt einen bereinigten `PluginPrincipal` und ruft `IPlugin::handle_endpoint()` über die Factory auf.
-6. CLI- und Kompatibilitätsoperationen lösen die Funktionszuständigkeit über `PluginCatalog.function_owners` auf; das historische Feld `function_modules` ist nicht mehr maßgeblich.
-
-Das Vorhandensein einer Bibliothek auf dem Dateisystem genügt nicht. Sie muss im gescannten Laufzeitpfad liegen, den ABI-v2-Konstruktor `InstantiateV2` exportieren, erfolgreich initialisieren und ein gültiges Manifest liefern. Dynamische API-Routen stehen beim Rocket-Startup fest; das Hinzufügen oder Entfernen eines API-Plugins erfordert einen Neustart. Der aktuelle Workspace und das Staging-Skript enthalten `VariantFilter`, sodass seine Routen erkannt werden, wenn die frisch gebaute Bibliothek im gescannten Deployment-Pluginverzeichnis liegt.
-
-Dynamische POST-Endpunkte können einen `PluginRequestBodyDescriptor` mit Beschreibung und strukturiertem `serde_json::Value`-Beispiel hinterlegen. Das gemeinsame OpenAPI-Dokument veröffentlicht diesen Wert als Beispiel des Request-Media-Types. Swagger UI zeigt dadurch einen realistischen Payload an und befüllt **Try it out**, ohne dass die generische Pluginroute eine typisierte Rocket-Handler-Signatur benötigt.
-
-Wenn eine Backend-Session explizit entfernt wird oder abläuft, erzeugt `UserApi` denselben undurchsichtigen Session-Identifier wie in `PluginPrincipal.session_id` und verteilt `IPlugin::on_session_closed()` über die Plugin-Factory. `VariantFilter` führt die daraus resultierende Cache-Bereinigung vollständig im Plugin aus; in `UserApi` existiert kein VariantFilter-spezifischer Cache-Adapter mehr und der rohe `sid_token` wird niemals an Plugins übergeben. Fehler eines Lebenszyklus-Callbacks werden protokolliert und verhindern nicht das Verwerfen der Backend-Session.
-
-### API-fähiges Plugin ergänzen
-
-1. Crate mit `[lib] crate-type = ["cdylib"]` und optional `"rlib"` für direkte Tests ergänzen;
-2. `IPlugin` implementieren, `CreatePlugin()` nebenwirkungsfrei halten und über `declare_plugin!` exportieren;
-3. ein eindeutiges `PluginManifest` der Vertragsversion 6 mit Funktionen und `PluginEndpointDescriptor`-Werten zurückgeben;
-4. Queryparameter, Summaries, Content-Types, endliche Body-Limits und strukturierte Request-Beispiele für dynamische POST-Endpunkte im Manifest deklarieren;
-5. Endpunkt-IDs in `handle_endpoint()` dispatchen und frameworkneutrale Responses/Fehler zurückgeben;
-6. Bibliothek und Laufzeitdateien in das Staging aufnehmen und jeden Pfad zentral autorisierungsseitig klassifizieren;
-7. das Plugin in eigener deutscher und englischer README dokumentieren;
-8. Host und alle dynamischen Bibliotheken gemeinsam neu bauen und Katalogvalidierung, Rocket-Routing, OpenAPI, Authentifizierung, Fehler sowie echtes Library-Laden testen.
-
-> [!WARNING]
-> Die Dynamic-Library-Grenze verwendet keine Rust-Trait-Objekte mehr. ABI v2 verwendet einen opaken Instanz-Handle, eine versionierte C-kompatible Function-Table, geliehene Byte-Slices, explizite Freigabe der vom Erzeuger allokierten Puffer und Panic-Abschirmung. Der logische Pluginvertrag bleibt Version `6`; Änderungen am JSON-Vertrag werden getrennt von Änderungen der binären ABI versioniert. ABI-relevante Änderungen an C-Layout oder Aufrufkonvention erfordern die nächste ABI-Konstruktversion. Der Host führt Plugins über pluginbezogene Runtime-Locks aus, sodass Plugin-Callbacks re-entrant in die Factory zurückkehren können, ohne den globalen Manager-Lock zu halten.
-
-## Produktions-Readiness und CI-Gates
-
-Der Backend-Prozess stellt zwei unauthentifizierte Betriebsendpunkte bereit:
-
-- `GET /healthz` ist der Liveness-Check. Er prüft ausschließlich, ob der HTTP-Prozess antwortet, und darf deshalb nicht von Datenbank oder Plugins abhängen.
-- `GET /readyz` ist der Readiness-Check. Er liefert HTTP `200` nur dann, wenn die für die API erforderlichen Plugins `ProcessTracker` und `VariantFilter` geladen sind und die konfigurierte `DataSource`-Capability einen schreibfreien `SELECT 1` erfolgreich ausführt. Andernfalls wird HTTP `503` geliefert. Interne Datenbankfehler werden nur serverseitig geloggt.
-
-Der Production-GitHub-Workflow ist kein reiner Docker-Build mehr. Vor einer Veröffentlichung müssen Formatierung, Shell-Syntax, Konfigurations-JSON, der vollständige Workspace-Test inklusive Dynamic-Library-Integrationstest und ein vollständiger Release-Build mit `--locked` erfolgreich sein. Erst danach wird das Production-Image gebaut; Push nach GHCR erfolgt nur bei einem Push auf `main` oder bei einem manuellen Workflow-Lauf, der auf `main` ausgeführt wird.
-
-Das Production-Image ist ein Multi-Stage-Image mit gepinnter Rust-Version und unprivilegiertem Runtime-Benutzer. Anwendungskonfiguration, DB-Plugin-Konfiguration, `database.ini` und `ROCKET_SECRET_KEY` werden nicht in das Image eingebaut, sondern zur Laufzeit bereitgestellt. Der Container besitzt zusätzlich einen Docker-Healthcheck auf `/healthz`.
-
-## Docker, CI und Reverse Proxy
-
-### Aktuelle Dockerfiles
-
-`Docker/dockerfile_prod` ist das Production-Runtime-Image. Es verwendet einen gepinnten Multi-Stage-Build, installiert nur Runtime-Abhängigkeiten, läuft als unprivilegierter Benutzer, enthält einen `/healthz`-Healthcheck und startet `BackendSrv` direkt. Produktionskonfiguration und Secrets werden nicht in das Image kopiert.
-
-`Docker/Dockerfile` bleibt das bestehende Entwicklungs-/Build-Image. Es ist nicht das Artefakt des Production-Gates.
-
-Die Produktions-`.dockerignore` schließt Runtime-Konfiguration, Secrets und `database.ini` explizit aus dem Docker-Build-Kontext aus; `Cargo.lock` bleibt für reproduzierbare `--locked`-Builds im Kontext.
-
-### GitHub Actions
-
-Der Production-Workflow ist ein verpflichtender Verify-then-Publish-Flow: Formatierung, Shell-Syntax, JSON-Syntax, Workspace-Tests, Dynamic-Library-Integrationstest und Release-Build laufen vor dem Container-Build. GHCR-Pushes sind auf `main` begrenzt.
-
-### Reverse Proxy
-
-Die mitgelieferte `Caddyfile` proxyt ausschließlich `POST /redirect`, während der implementierte OIDC-Callback `GET /redirect` verwendet. Vor Nutzung muss der Matcher korrigiert werden. Ein konzeptionelles Minimalbeispiel:
-
-```caddyfile
-backend.example.org {
-    reverse_proxy /redirect 127.0.0.1:8081
-    reverse_proxy 127.0.0.1:8081
-}
+```text
+--connect
+--sysuser
+--import <directory-or-file-list>
+--export <directory>
+--template
+--dir
+--swagger
+--plugins-catalog
 ```
 
-Zusätzlich korrekte Client-/Proto-Header weiterreichen, den öffentlichen Host erhalten und `oiredirectendpoint`, Cookie-Domain, Keycloak-Redirect-URIs sowie Frontend-URLs exakt aufeinander abstimmen.
+Betriebsoperationen benötigen das konfigurierte Rocket-Secret. Der Wrapper unterstützt eine geschützte Secret-Datei und lehnt interaktive Secret-Eingabe in den vorgesehenen Fällen ab.
+
+## Caches und Laufzeitgrenzen
+
+### VariantFilter-SNV-Cache
+
+Standardwerte:
+
+| Limit | Standard |
+| --- | ---: |
+| Idle-TTL | `30 min` |
+| Maximale Sessions | `16` |
+| geschätzter Resident-Memory | `256 MiB` |
+
+Umgebungsüberschreibungen:
+
+```text
+VARIANT_FILTER_SNV_CACHE_TTL_SECS
+VARIANT_FILTER_SNV_CACHE_MAX_SESSIONS
+VARIANT_FILTER_SNV_CACHE_MAX_BYTES
+```
+
+Der Cache nutzt LRU-Eviction unter inaktiven Sessions. Ein aktiver Load wird niemals verdrängt; neuere Load-Generationen überholen ältere In-Flight-Publikationen.
+
+### VariantFilter-Cache für Filterergebnisse
+
+Standardwerte:
+
+| Limit | Standard |
+| --- | ---: |
+| Idle-TTL | `10 min` |
+| Maximale Sessions | `16` |
+| geschätzter Resident-Memory | `128 MiB` |
+
+Umgebungsüberschreibungen:
+
+```text
+VARIANT_FILTER_FILTERED_CACHE_TTL_SECS
+VARIANT_FILTER_FILTERED_CACHE_MAX_SESSIONS
+VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
+```
+
+### Plugin-Laufzeitgrenzen
+
+| Variable | Standard | Bedeutung |
+| --- | ---: | --- |
+| `EZF_PLUGIN_CALL_TIMEOUT_MS` | `30000` | sichtbares Timeout eines Plugin-Calls |
+| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS` | `10000` | Wartezeit auf Quiescing aktiver Calls |
+| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` | `10000` | Timeout für `on_unload` / `destroy` |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `64` | maximal zugelassene parallele Calls je Plugin |
+
+Timeouts werden durch die Runtime begrenzt; Cancellation bleibt kooperativ.
 
 ## Tests
 
-Empfohlene lokale Prüfungen:
+Das Repository enthält Unit-Tests im Workspace sowie dedizierte Dynamic-Library-Integrations-/Stress-Suiten.
+
+Die wichtigsten PluginHost-Tests decken ab:
+
+- reales Dynamic-Library-Load/Execute/Unload/Reload
+- deterministische Discovery und kanonische Pfade
+- Required-/Optional-Policies und Rollback
+- persistenten Worker-Pool mit Kapazitätsgrenze
+- parallele Plugin-Calls
+- Caller-Timeouts mit kooperativer Cancellation
+- Unload-Quiescing und Lifecycle-Reihenfolge
+- Retry-Verhalten für `on_unload` / `destroy`
+- Isolation von Plugin-Panics
+- Health-/Readiness-Zustandswechsel
+- Überschreitung der echten ABI-Grenze mit der Database-Capability
+- Cancellation über die Datenbank-Plugin-Grenze
+- Überlastschutz und Freigabe von Concurrency-Slots
+- serialisierte Load-/Unload-/Reload-Operationen
+- P2-Langläufer-, Soak- und Multi-Plugin-Stresstests
+
+VariantFilter-Tests decken zusätzlich Session-Ownership, Cache-Cleanup, begrenzte Caches, Reihenfolge paralleler Load-Publikationen, SNV-Normalisierung/Validierung und die Endpoint-Migrationspfade ab.
+
+Sinnvolle Befehle in einer vollständig ausgestatteten Rust-Umgebung:
 
 ```bash
-cargo fmt --all -- --check
-cargo check --workspace --all-targets
-cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p MolgenDB
-bash -n 00-load_data.sh 01-deploy.sh 02-ezf-backend.sh \
-  run_make.sh run_make_dev.sh set_enviro.sh make.sh
+cargo test -p PluginHost --test dynamic_library_loader
+cargo test -p PluginHost --test pluginhost_p2
+cargo test -p VariantFilter
 ```
 
-Integrationstests sollten getrennt abdecken:
+Live-Datenbanktests benötigen eine disposable Nicht-Produktionsumgebung mit passender SQL-Server-Struktur und Zugangsdaten.
 
-- direkten Keycloak-Login mit gültiger/ungültiger Signatur, Issuer, Audience, Ablaufzeit und Gruppen-Claims;
-- LDAP-/ADFS-Boundary-Login sowie explizite Fehler bei Discovery, Broker-Token-Abruf, Signatur und Audience;
-- das Fallback-Verhalten von `auto`;
-- State-Cookie-Mismatch und Ablauf;
-- Token-Refresh und ungültig gewordene Keycloak-Sessions;
-- lokalen und Provider-Logout;
-- UMA-Allow/Deny für jede Ressource und jeden Scope;
-- Datenbankverbindung, Import/Export und alle Persistenzrouten;
-- Plugin-Laden auf jeder unterstützten Plattform sowie Funktionen, Cache- und Datenbankverhalten aus den jeweiligen Plugin-READMEs;
-- CORS- und Reverse-Proxy-Verhalten mit den echten öffentlichen URLs.
+## Betriebsrelevante Hinweise und bekannte Einschränkungen
 
-Tests mit realen Datenbanken oder Identity Providern müssen disposable Umgebungen und Nicht-Produktions-Zugangsdaten verwenden.
+### Aktuelle Repository-Konsistenzpunkte
 
-## Sicherheit und bekannte Einschränkungen
+1. Das Archiv enthält Credential-Material an mehreren Stellen. Vor Deployment oder Veröffentlichung müssen diese Daten rotiert und entfernt werden.
+2. Die GitHub-Actions referenzieren Dockerfiles, die im aktuellen Archiv fehlen.
+3. `deployment/` enthält im Archiv bereits gestagte API-Bibliotheken; für eine saubere Umgebung sollte das Runtime-Verzeichnis aus dem Quellstand neu aufgebaut werden.
+4. Das Shell-Buildsystem ist Unix-orientiert und verändert Cargo-Manifeste in-place.
+5. Release-Builds erzwingen derzeit `login_required`; eine konfigurierbare Auswahl gibt es nur im Development-Buildskript.
 
-### Sofortmaßnahmen
+### Hinweise zur Plugin-Architektur
 
-1. Rocket-, OIDC-, Datenbank-, Registry- und sonstige Zugangsdaten aus Archiv oder Git-Historie rotieren;
-2. `.secrets`, `database.ini`, Registry-Login-Dateien, Logs, Dumps und erzeugte Deployment-Dateien aus Commits und Build-Kontexten entfernen;
-3. Git-Historie bei committed Secrets bereinigen, wobei Rotation trotzdem zwingend bleibt;
-4. geschützte Laufzeit-Secret-Injektion und Least-Privilege-Dateirechte einrichten;
-5. die Autorisierungs-Whitelist prüfen, insbesondere jeden Persistenz-Endpunkt.
+- Plugins müssen zur kompatiblen ABI-V2- und Manifestvertrag-Version gebaut sein.
+- Layout-/Calling-Convention-Änderungen benötigen eine neue ABI-Version samt neuem Konstruktorsymbol; `InstantiateV2` darf nicht stillschweigend für inkompatible Layouts wiederverwendet werden.
+- Plugin-Callbacks müssen Cancellation kooperativ beachten. Der Host kann beliebigen Plugin-Code nicht sicher gewaltsam abbrechen.
+- Datenquellenauswahl erfolgt über Capability/Manifest. Application-Plugins sollten bei neutraler `DatabaseContracts`-Anbindung keine konkrete Datenbankimplementierung fest verdrahten.
+- Die Legacy Function-/Protocol-Kompatibilität von ProcessTracker bleibt bewusst erhalten. Die Entfernung ist ein späterer separater Cleanup-Schritt nach Migration des letzten Konsumenten.
 
-### Härtung der Authentifizierung
+### Logging
 
-- PKCE (`S256`) zum Authorization Code Flow hinzufügen;
-- eine OIDC-`nonce` erzeugen und im ID-Token validieren;
-- unbekannte `oiidentitysource`-Werte künftig strikt ablehnen;
-- `auto` vermeiden, wenn Boundary-Identität verpflichtend ist;
-- begrenzten JWKS-Refresh/Retry implementieren, wenn ein Provider zwischen Login und Refresh auf eine unbekannte `kid` rotiert;
-- für mehrere Replikate und Neustarts einen gemeinsamen verschlüsselten Session-Store einsetzen;
-- die Abhängigkeit von Keycloak-`userinfo` bei jedem Request reduzieren, falls lokale JWT-Prüfung für die gewünschte Policy genügt;
-- sicherstellen, dass Cookie-Erneuerung dieselben Domain-Regeln wie die initiale Session-Erzeugung verwendet;
-- das lokale Löschen von Host-only- und Domain-Cookies beim Logout prüfen;
-- `oiallowinsecuretls` niemals in Produktion aktivieren.
+Das Backend verwendet die gemeinsame `Common`-Logging-Infrastruktur. Datenbank- und Pluginzugriffe sind im Quellcode instrumentiert. In produktiven Umgebungen sollten Log-Level und Log-Ziel an Betriebs- und Datenschutzanforderungen angepasst werden.
 
-### Härtung von Build und Laufzeit
+## Projektstruktur
 
-- mutierende Manifestbearbeitung durch explizites Cargo-Feature-Forwarding ersetzen;
-- Rust-Toolchain und Abhängigkeiten pinnen und mit gepflegter Lockdatei bauen;
-- `cargo update` aus Image-Builds entfernen;
-- den aktuellen Dynamic-Library-Handle-Lebenszyklus beibehalten und die Rust-Trait-Objekt-Grenze durch eine stabile Plugin-ABI ersetzen;
-- den re-entranten ProcessTracker-zu-MolgenDB-Lock-Pfad im Plugin-Manager entfernen;
-- Docker-`tail -f /dev/null` durch einen unprivilegierten Anwendungs-Entrypoint ersetzen;
-- Compiler-, Test- und Security-Checks in Pull Requests ergänzen;
-- fest eingetragene Container-Namen und Deployment-Pfade parametrieren;
-- jede Konfigurationsdatei vor Startup validieren und feldspezifische Fehlermeldungen liefern.
-
-## Fehlerbehebung
-
-### `Preparing failed: correct main configuration is missing`
-
-Prüfen:
-
-```bash
-export EZFBACKEND_HOME=/absoluter/pfad/EZF-Backend
-ls -l "$EZFBACKEND_HOME/deployment/config.json"
-python3 -m json.tool "$EZFBACKEND_HOME/deployment/config.json" >/dev/null
+```text
+EZF-Backend/
+├── BackendSrv/                 # Executable und CLI
+├── UserApi/                    # Rocket, Auth-Guards, Sessions, statische/dynamische REST-API
+├── UseCases/                   # Application Services und Ports
+├── Infrastructure/             # Composition Root und konkrete Adapter
+├── Entities/                   # Domain-/Datenmodelle
+├── Common/                     # Logging, Netzwerk, DB-Infrastruktur
+├── DatabaseContracts/          # neutraler DB-Request/Response-Vertrag
+├── PluginAbi/                  # C-kompatible ABI V2
+├── PluginContracts/            # Plugin-SDK, Catalog, Endpoint-Vertrag
+├── PluginHost/                 # Dynamic Loader + begrenzte Runtime
+├── Plugins/
+│   ├── ProcessTracker/         # Prozess/Form/View/Dataset-Plugin
+│   ├── VariantFilter/          # SNV Load/Cache/Filter-Plugin
+│   └── Database/MolgenDB/      # MSSQL-Datenquellen-Plugin
+├── Config/                     # Umgebungs-Templates
+├── Docker/                     # Container-Werkzeuge
+├── Queries/                    # SQL-Hilfsskripte
+├── TestData/                   # Testdaten
+├── docs/                       # Detaillierte Architektur-Dokumentation
+├── odbc-rs/                    # lokales ODBC-Modul
+├── welds*/                     # lokale ORM-Komponenten
+├── run_make.sh
+├── run_make_dev.sh
+├── set_enviro.sh
+└── 02-ezf-backend.sh
 ```
 
-Der initiale Pfad ist fest `deployment/config.json` unterhalb von `EZFBACKEND_HOME`.
+## Weiterführende Dokumentation
 
-### Login-Schleife oder `/redirect` schlägt fehl
-
-Folgende Werte exakt abgleichen:
-
-- öffentliches Schema, Host und Pfad in `oiredirectendpoint`;
-- erlaubte Redirect URI in Keycloak;
-- Reverse-Proxy-Routing für **GET** `/redirect`;
-- `domain`, `secureCookie` und HTTPS-Verhalten;
-- CORS-Origin, wobei normale Browser-Redirects selbst keine CORS-Anfragen sind;
-- Verfügbarkeit des privaten Rocket-`secret_key`;
-- Pfad und zehnminütige Lebenszeit des State-Cookies;
-- Systemuhren von Backend, Keycloak und Upstream-Provider.
-
-### `InvalidAudience`, `InvalidIssuer` oder unbekannte `kid`
-
-- `iss`, `aud` und `kid` des Tokens untersuchen, ohne das vollständige Token zu loggen;
-- `iss` mit dem Discovery-Dokument vergleichen, nicht nur mit der konfigurierten Basis-URL;
-- Keycloak-Audience-Mapper oder die dokumentierten Audience-Override-Variablen konfigurieren;
-- im Boundary-Modus sicherstellen, dass `resource` der Token-Audience entspricht;
-- prüfen, ob JWKS einen RS256-Signaturschlüssel mit der Token-`kid` enthält;
-- nach Key-Rotation einen neuen Login beziehungsweise Refresh auslösen.
-
-### LDAP-Modus schlägt fehl, obwohl der Keycloak-Login erfolgreich wirkt
-
-Browser-Authentifizierung bei Keycloak und Identitätsannahme durch das Backend sind getrennte Schritte. Broker-Alias, `preferredidp`, `oildaptokenendpoint`, Boundary-Discovery-URL, TLS-Trust, zurückgegebenes `id_token`, `resource`-Audience und Claims prüfen. Im Modus `auto` die Warnlogs kontrollieren, weil das Backend möglicherweise auf direkte Keycloak-Identität zurückgefallen ist.
-
-### Benutzer ist authentifiziert, erhält aber `403`
-
-Zunächst Gruppenablehnung und UMA-Ablehnung unterscheiden:
-
-- das Keycloak-**Access-Token** muss mindestens eine erlaubte Gruppe aus `oiusergroupkeys` enthalten;
-- nicht-whitelistete Autorisierung benötigt eine Gruppe `MV/<Untergruppe>`;
-- Ressource, Prozess-ID, Claim-Name, Scope, Keycloak-Ressourcen-URI, Policy und Permission müssen zusammenpassen;
-- verschachtelte Query-Werte müssen URL-kodiert sein, damit der Guard `template` und `pid` findet.
-
-### Session verschwindet nach Neustart oder auf einem anderen Replikat
-
-Das ist beim aktuellen In-Memory-Session-Store erwartetes Verhalten. Einen einzelnen Prozess mit Sticky Routing betreiben oder einen gemeinsamen Session-Backend implementieren.
-
-### `02-ezf-backend.sh status` zeigt Cargo, aber `server` tut nichts
-
-Die Statusfunktion kündigt einen Cargo-Fallback an, `run_backend` endet jedoch nach der Prüfung ausführbarer Pfade. `target/release/BackendSrv` bauen, `EZFBACKEND_BINARY` setzen oder das Skript so korrigieren, dass es Cargo ausführt und bei fehlender Binärdatei explizit fehlschlägt.
-
-### Plugin-Load crasht oder verhält sich unvorhersehbar
-
-Bibliotheksstruktur, Plattform-Erweiterung, Vertragsversion `6` und das exportierten ABI-v2-Konstruktor `InstantiateV2` prüfen. Veraltete Bibliotheken der Version 5 und älter entfernen und Host sowie sämtliche Plugins mit derselben Toolchain und demselben Abhängigkeitsgraphen neu bauen. Bei hängenden Aufrufen den globalen Plugin-Manager-Mutex und re-entrante Domain-zu-Datenbank-Pluginaufrufe untersuchen.
-
-### Stabile Plugin-ABI v2
-
-Der Workspace trennt den logischen Pluginvertrag (`PLUGIN_CONTRACT_VERSION = 6`) von der Dynamic-Library-ABI (`PLUGIN_ABI_VERSION_V2 = 2`). Der exportierte Konstruktor `InstantiateV2` erhält einen Pointer auf `PluginHostServicesV2` und liefert eine opake `PluginInstanceV2`. Jeder abbrechbare ABI-Vorgang erhält zusätzlich ein `PluginCancellationV2`-Token. Caller-Timeouts und Unload-Anforderungen setzen dieses Token und warten darauf, dass das Plugin kooperativ abbricht; der Host beendet niemals Plugin-Threads zwangsweise und entlädt keine Bibliothek, solange noch Plugin-Code ausgeführt wird. Pluginaufrufe übertragen nur C-kompatible Pointer/Längen und serialisierte JSON-Bytes; die Ownership von Antwortpuffern ist explizit und wird zur Freigabe immer an die erzeugende Seite zurückgegeben. Plugin-Callbacks fangen Rust-Panics ab, bevor sie die ABI-Grenze überschreiten können.
-
-Das bestehende `IPlugin`-Trait bleibt ein internes Rust-Implementierungsdetail und wird über einen hostseitigen `PluginProxy` an die ABI adaptiert. Dadurch bleiben bestehende Factory-Nutzer erhalten, ohne ein Rust-Trait-Objekt über `libloading` zu exportieren.
-
-### Docker-Container bleibt aktiv, aber Port 8081 antwortet nicht
-
-Das aktuelle Image-Kommando lautet `tail -f /dev/null`; es startet den Dienst nicht. Die Binärdatei explizit ausführen oder den Dockerfile-Entrypoint ersetzen.
+- [REST-API-Architektur](docs/REST_API_ARCHITECTURE_DE.md)
+- [REST-API-Architektur (Englisch)](docs/REST_API_ARCHITECTURE.md)
+- [Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
+- [Datenbank-Plugin-Architektur (Englisch)](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
+- [ProcessTracker-Plugin](Plugins/ProcessTracker/README_DE.md)
+- [ProcessTracker-Plugin (Englisch)](Plugins/ProcessTracker/README.md)
+- [VariantFilter-Plugin](Plugins/VariantFilter/README_DE.md)
+- [VariantFilter-Plugin (Englisch)](Plugins/VariantFilter/README.md)
+- [MolgenDB-Plugin](Plugins/Database/MolgenDB/README_DE.md)
+- [MolgenDB-Plugin (Englisch)](Plugins/Database/MolgenDB/README.md)
 
 ## Lizenz
 
-Die Workspace-Crate-Metadaten deklarieren `MIT OR Apache-2.0`. Vor einer Distribution müssen die zugehörigen Lizenztexte und alle Verpflichtungen der eingebetteten Drittanbieterkomponenten enthalten sein.
-
-Als Autoren sind in den Crate-Metadaten unter anderem Anselm Hoppmann, Georg Kohnke, Frederik Voigt und Jonas Gassenschmidt aufgeführt.
-
-## PluginHost P2-Produktions-Testmatrix
-
-Für den belastbaren Plugin-Lifecycle-Stresstest steht eine eigene, explizit zu startende P2-Suite zur Verfügung. Sie verwendet reale Dynamic Libraries über die produktive PluginHost-ABI und deckt vier Gates ab:
-
-- `p2_long_running_plugin_stress`: parallele Endpoint-Aufrufe über eine längere Laufzeit.
-- `p2_repeated_load_unload_soak`: wiederholte echte Load/Unload-Zyklen mit Registry- und Reload-Prüfung.
-- `p2_resource_handle_and_thread_leak_check`: Linux-basierte Prüfung von File Descriptors, Threads und verbleibenden Dynamic-Library-Mappings über viele Zyklen.
-- `p2_multi_plugin_load_and_call_stress`: paralleles Laden der bereits vorhandenen Plugins `PluginHostIntegration`, `VariantFilter` und `ProcessTracker`, paralleler Host-Traffic und paralleler Unload.
-
-Die Tests sind absichtlich mit `#[ignore]` markiert, damit normale Unit-/Integrationstestläufe nicht durch Langläufer blockiert werden. Lokal kann die vollständige P2-Suite mit folgendem Befehl gestartet werden:
-
-```text
-cargo test -p PluginHost --test pluginhost_p2 -- --ignored --nocapture
-```
-
-Die Belastung lässt sich über `EZF_P2_STRESS_SECS`, `EZF_P2_SOAK_CYCLES`, `EZF_P2_LEAK_CYCLES`, `EZF_P2_MULTI_PLUGIN_COUNT`, `EZF_P2_STRESS_WORKERS`, `EZF_P2_MULTI_PLUGIN_WORKERS` und `EZF_P2_MULTI_PLUGIN_SECS` parametrisieren. Für Linux prüft das Leak-Gate `/proc/self/fd`, `/proc/self/task` und `/proc/self/maps`.
-
-Der manuelle Workflow `.github/workflows/PluginHost_P2.yml` führt diese P2-Matrix auf Ubuntu mit produktionsnahen Standardwerten aus.
+`EZF-Backend` steht unter **MIT OR Apache-2.0**, wie in den Workspace-Manifests deklariert.

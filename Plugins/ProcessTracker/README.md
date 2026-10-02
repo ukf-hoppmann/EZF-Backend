@@ -1,117 +1,108 @@
 # ProcessTracker plugin
 
-[Deutsche Dokumentation](README_DE.md) · [Main documentation](../../README.md)
+[Deutsche Dokumentation](README_DE.md) · [Main documentation](../../README.md) · [Database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md)
 
-`ProcessTracker` is the primary domain-routing plugin in the checked-in deployment configuration. It converts configured function names into internal `Protocol` objects and delegates database-backed requests to the `MolgenDB` plugin.
+`ProcessTracker` is the process/form/view/dataset domain plugin. Its current public API is manifest-driven and framework-neutral; Rocket routes and authentication remain in `UserApi`.
 
 ## Status
 
-| Property                           | Value                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| Cargo package                      | `ProcessTracker`                                                                   |
-| Package version                    | `1.0.2`                                                                            |
-| Plugin kind                        | domain/orchestration plugin                                                        |
-| Library type                       | Rust `cdylib`                                                                      |
-| Runtime name                       | `ProcessTracker`                                                                   |
-| Plugin-specific configuration file | none                                                                               |
-| Current mapping                    | all process/form/view/import/export entries in every checked-in main configuration |
-| Database selected by its builders  | `MolgenDB`                                                                         |
+| Property | Current value |
+| --- | --- |
+| Package | `ProcessTracker` |
+| Package version | `2.0.0` |
+| Plugin kind | `Domain` |
+| Library type | Rust `cdylib` |
+| Runtime name | `ProcessTracker` |
+| Plugin-specific config | none |
+| Current database target | `MolgenDB` |
+| Logical contract | `6` |
+| Stable ABI | V2 / `InstantiateV2` |
+
+## Public endpoints
+
+| Method | Path | Endpoint ID | Purpose |
+| --- | --- | --- |
+| GET | `/getProcessListById` | `get-process-list-by-id` | process templates or patient processes |
+| GET | `/getProcessById` | `get-process-by-id` | one process template or process instance |
+| GET | `/getFormById` | `get-form-by-id` | one template or process form |
+| GET | `/getRecursiveFormById` | `get-recursive-form-by-id` | recursive child forms |
+| GET | `/getFieldExtension` | `get-field-extension` | dynamic field-extension values |
+| GET | `/getViewByProcessIdRowCount` | `get-view-row-count` | row count for a process view |
+| GET | `/getViewByProcessId` | `get-view` | process-oriented patient view |
+| POST | `/persistProcessTemplate` | `persist-process-template` | persist a process template |
+| POST | `/persistProcessForm` | `persist-process-form` | persist a process form |
+| POST | `/persistRecursiveProcessForm` | `persist-recursive-process-form` | persist recursive form data |
+| POST | `/exportDataset` | `export-dataset` | export process dataset files |
+| POST | `/importDataset` | `import-dataset` | import process dataset content |
+
+Endpoint query/body descriptors are exported through the plugin manifest and incorporated into the combined OpenAPI document by `UserApi`.
+
+## Plugin functions and compatibility
+
+The manifest still exposes logical function ownership for compatibility consumers:
+
+```text
+GetTemplateProcessList
+GetFormListByProcessId
+GetFormFieldsByFormId
+GetRecursiveFormFieldsByFormId
+GetFieldExtension
+GetProcessListByPatientId
+GetViewByProcessIdRowCount
+GetViewByProcessId
+DatasetExporter
+PersistProcessForm
+PersistRecursiveProcessForm
+ProcessTemplateImporter
+DatasetImporter
+```
+
+These names remain because older function-based consumers have not all been removed yet. **The legacy compatibility path stays in place for now.**
+
+The REST paths listed above are already routed through local ProcessTracker application services for the migrated reads/views/export flow. Further cleanup is intentionally deferred.
 
 ## Architecture
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant API as UserApi / ApiCalls
-    participant PM as PluginManager
-    participant PT as ProcessTracker clone
-    participant MDB as MolgenDB plugin
-    participant DB as Microsoft SQL Server
-
-    API->>PM: apply_plugin(function, params)
-    PM->>PT: buildProtocol(function, params)
-    PT->>PT: build MolgenDB|original-params protocol
-    PT->>PM: resolve/load MolgenDB
-    PM->>MDB: domainSetup(stripped protocol)
-    PT->>MDB: apply(user)
-    MDB->>DB: load or save
-    DB-->>MDB: rows / transaction result
-    MDB-->>PT: repository response
-    PT-->>API: IResponse
+flowchart LR
+    API[UserApi] --> PT[ProcessTracker]
+    PT --> App[ProcessTracker Application services]
+    App --> Adapter[ProcessTracker database adapters]
+    Adapter --> Contracts[DatabaseContracts]
+    Contracts --> Host[PluginHost]
+    Host --> MDB[MolgenDB]
+    MDB --> SQL[(Microsoft SQL Server)]
 ```
 
-For every plugin-specific builder in the current source, `KindOfDataAccessType` is `DATABASE`. The builder prefixes the original parameter string with `MolgenDB|`. `domainSetup()` splits once at `|`, uses the first part as the database-plugin name, removes the prefix, and forwards the remaining protocol to the database plugin.
+The plugin does not depend on Rocket. It receives an already-authenticated `PluginEndpointRequest` and a sanitized `PluginPrincipal` from the host layer.
 
-### Relation to the neutral database architecture
+## Database boundary
 
-This remains the active legacy path for all use cases except the two process-list reads, the
-process/form-list read, both form-field reads, the field-extension read, both process-view
-reads, and dataset export. `/getProcessListById`, `/getProcessById`, `/getFormById`,
-`/getRecursiveFormById`, `/getFieldExtension`, `/getViewByProcessIdRowCount`,
-`/getViewByProcessId`, and `/exportDataset` now call
-ProcessTracker-local application services and Molgen adapters. Those adapters own the corresponding SQL assets,
-requests typed columns through `DatabaseContracts`, and invokes `IPlugin::execute_database`.
-Patient, process, and process-value IDs are validated and transported as `Uuid`. Every other use
-case still depends on global `KindOfUserFunction`, repository selection, and MolgenDB's
-domain-oriented transformations.
+The migrated adapters in `src/Adapters/Reading` and `src/Adapters/Writing` own ProcessTracker-specific SQL and mapping. They request only the columns they need through `DatabaseContracts` and invoke `IPlugin::execute_database`.
 
-The dataset-export adapter reconstructs the legacy export tree in ProcessTracker, including recursive
-ChildForms, concrete FormValue relationships, enum/field options, and template ID handling.
+The database plugin sees only neutral database requests. ProcessTracker domain DTOs and SQL-to-domain mapping remain on the ProcessTracker side.
 
-The old `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`,
-`FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`,
-`VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID`, and `DATASETEXPORTER` Protocol dispatches remain temporarily available for function-based
-compatibility calls; they are no longer used by their REST endpoints. Further migration should follow the same incremental pattern and
-remove compatibility dispatch only after its final consumer is gone. See
-[Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md).
+The migration deliberately preserves response compatibility where necessary. For example, recursive-form application logic can still reproduce the legacy one-element-list response shape.
 
-Unknown function names fall back to `GeneralFunctionFactory`, which may create database or file protocols for shared operations.
+## Remaining legacy path
 
-## Supported protocol functions
+Legacy function/protocol dispatch has **not** been removed. It remains available for older internal callers while the migration progresses operation by operation.
 
-| Configured function              | Internal user function          | Repository     | Operation | Database   |
-| -------------------------------- | ------------------------------- | -------------- | --------- | ---------- |
-| `GetTemplateProcessList`         | `PROCESSLISTTEMPLATES`          | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFormListByProcessId`         | `FORMLISTBYPROCESSID`           | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFormFieldsByFormId`          | `FORMFIELDSBYFORMID`            | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID`   | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFieldExtension`              | `FIELDEXTENSION`                | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetProcessListByPatientId`      | `PROCESSLISTBYPATIENTID`        | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetViewByProcessIdRowCount`     | `VIEWBYPROCESSIDROWCOUNT`       | `RESULTREPO`   | Load      | `MolgenDB` |
-| `GetViewByProcessId`             | `VIEWBYPROCESSID`               | `COREDATAREPO` | Load      | `MolgenDB` |
-| `DatasetExporter`                | `DATASETEXPORTER`               | `RESULTREPO`   | Load      | `MolgenDB` |
-| `PersistProcessForm`             | `FORMBYPATIENTID`               | `PERSISTREPO`  | Save      | `MolgenDB` |
-| `PersistRecursiveProcessForm`    | `RECURSIVEFORMBYPATIENTID`      | `PERSISTREPO`  | Save      | `MolgenDB` |
-| `ProcessTemplateImporter`        | `PROCSSTEMPLATEIMPORTER`        | `RESULTREPO`   | Save      | `MolgenDB` |
-| `DatasetImporter`                | `DATASETIMPORTER`               | `RESULTREPO`   | Save      | `MolgenDB` |
-| `PersistAllPatientsForAnalysis`  | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO`  | Save      | `MolgenDB` |
+The intended cleanup rule is:
 
-`PersistAllPatientsForAnalysis` is routed, but the current `MolgenDB` implementation returns an error stating that the analysis-database feature is not activated.
-
-`GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`,
-`GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, and
-`GetViewByProcessIdRowCount`, `GetViewByProcessId`, and `DatasetExporter` in this table
-describe temporary function/Protocol compatibility routes. Their REST paths use neutral
-ProcessTracker adapters instead.
-
-## Main-configuration mapping
-
-A function becomes reachable through this plugin only when it is mapped in `function_modules`:
-
-```json
-{
-  "function_modules": [
-    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
-    [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
-    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
-    [{ "key": "DatasetImporter" }, "ProcessTracker"]
-  ]
-}
+```text
+migrate REST/application flow
+        -> verify parity
+        -> migrate remaining internal callers
+        -> remove compatibility consumer
+        -> remove legacy dispatch
 ```
 
-The complete list is present in `Config/config.json`, the environment-specific variants, and `deployment/config.json`.
+This keeps the current deployment functional while the architectural boundary is tightened incrementally.
 
-## Runtime and directory layout
+## Runtime layout
+
+ProcessTracker itself has no plugin-specific runtime configuration file. The staged layout is:
 
 ```text
 deployment/<debug-or-release>/plugins/
@@ -123,64 +114,56 @@ deployment/<debug-or-release>/plugins/
         └── database.ini
 ```
 
-`ProcessTracker` has no own configuration file. The selected database plugin owns its connection configuration.
-
-## Build and staging
+## Build
 
 ```bash
 cargo build -p ProcessTracker
 cargo build -p ProcessTracker --release
 ```
 
-The repository's `make.sh` moves the resulting library from `target/<profile>/` into `deployment/<profile>/plugins/`.
+When using the repository staging scripts:
+
+```bash
+./run_make_dev.sh
+./run_make.sh
+```
+
+The scripts copy the plugin library into the matching deployment profile.
 
 ## Testing
 
-Plugin-local unit tests cover both process-list application services, the process/form-list, both
-form-field services, and the field-extension service, empty patient results,
-neutral row mapping, typed parameters, and expected result schemas. Live database execution still
-requires an integration environment. Additional coverage is needed for the remaining function
-factory, legacy Protocol path, error propagation, and concurrent requests.
+The current plugin tests cover the migrated application services, result mapping, typed database parameters, expected result shapes, and migration-specific behavior.
 
-Useful checks:
+Useful commands:
 
 ```bash
-cargo check -p ProcessTracker --all-targets
 cargo test -p ProcessTracker
-cargo test -p MolgenDB
+cargo check -p ProcessTracker --all-targets
 ```
 
-Database integration tests require a disposable Microsoft SQL Server instance and non-production credentials.
+Real database execution requires a non-production SQL Server integration environment.
 
-## Known limitations and safety notes
+## Safety and runtime notes
 
-- All plugin-specific builders hard-code `MolgenDB`; `Onkostar` is not selected by any current ProcessTracker protocol.
-- `UserApi::ApiCalls` currently invokes `ProcessTracker` through `apply_plugin()`. That function keeps the global plugin-manager mutex while `ProcessTracker::domainSetup()` and `ProcessTracker::apply()` resolve `MolgenDB` through the same manager. This is a re-entrant lock path and can deadlock. Use a request-scoped clone or redesign nested plugin resolution before relying on this path in production.
-- The plugin stores request-specific database and operation state. Request-scoped cloning is safer than sharing one mutable instance across concurrent requests.
-- `Send` and `Sync` are asserted manually with `unsafe`.
-- The dynamic boundary uses ABI-v2 `InstantiateV2` with an opaque instance handle, C-compatible function table, serialized byte buffers, explicit buffer ownership, and panic containment. The internal Rust `IPlugin` trait does not cross the dynamic-library boundary.
-- `PluginRuntime` retains the `libloading::Library` handle for the complete lifetime of the plugin instance. ABI-incompatible layout/calling-convention changes require a new ABI version and constructor symbol.
+- Authentication and authorization are host responsibilities; the plugin never receives Keycloak secrets or the raw browser session cookie.
+- Plugin calls cross the ABI boundary through serialized C-compatible payloads and are subject to host timeout/concurrency controls.
+- `on_unload` is called only after PluginHost has quiesced active calls.
+- Database capability selection is manifest/capability based, but the current ProcessTracker adapters are explicitly built for the `MolgenDB` data source.
+- Legacy function/protocol compatibility is intentionally still present.
 
-## Source layout
+## Source structure
 
 ```text
 Plugins/ProcessTracker/
 ├── Cargo.toml
 ├── build.rs
-├── sql/                       # ProcessTracker-owned Molgen queries
+├── README.md
+├── README_DE.md
+├── sql/
 └── src/
-│   ├── Adapters/               # DatabaseContracts-to-domain mapping
-│   ├── Application/            # Ports and services for migrated reads
-│   ├── lib.rs
-│   └── Functions/
-        ├── Builder.rs
-        └── mod.rs
+    ├── Api/            # manifest + endpoint dispatch
+    ├── Adapters/       # database-specific ProcessTracker mapping
+    ├── Application/    # local application services / ports
+    ├── Support/
+    └── lib.rs          # plugin entry point
 ```
-
-## Related documentation
-
-- [EZF-Backend plugin system](../../README.md#plugin-system)
-- [MolgenDB plugin](../Database/MolgenDB/README.md)
-- [Onkostar plugin](../Database/Onkostar/README.md)
-- [VariantFilter plugin](../VariantFilter/README.md)
-- [Domain-neutral database plugin architecture](../../docs/DATABASE_PLUGIN_ARCHITECTURE.md)
