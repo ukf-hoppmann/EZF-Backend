@@ -369,7 +369,6 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
 
 #[derive(Clone)]
 struct PluginEndpointHandler {
-    plugin_name: String,
     endpoint: PluginEndpointDescriptor,
     base_path: String,
 }
@@ -395,7 +394,6 @@ impl PluginRouteFactory {
             .iter()
             .map(|binding| {
                 let handler = PluginEndpointHandler {
-                    plugin_name: binding.plugin_name.clone(),
                     endpoint: binding.endpoint.clone(),
                     base_path: normalize_base_path(base_path),
                 };
@@ -500,9 +498,8 @@ impl Handler for PluginEndpointHandler {
             principal,
         };
 
-        let plugin_name = self.plugin_name.clone();
         let execution = rocket::tokio::task::spawn_blocking(move || {
-            Factory::handle_endpoint(&plugin_name, plugin_request)
+            Factory::handle_endpoint(plugin_request)
         }).await;
 
         match execution {

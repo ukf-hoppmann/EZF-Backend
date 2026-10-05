@@ -727,7 +727,7 @@ The host supports required and optional loading.
 
 Use required loading only when the backend cannot serve its intended API without that plugin.
 
-For example, the current API startup treats `ProcessTracker` and `VariantFilter` as required. A new independent capability can remain optional during initial rollout.
+For example, the current API startup requires specific REST endpoint contracts used by the built-in application flows. The providing plugin is resolved from the manifest catalog, so application code does not depend on a concrete plugin name. A new independent capability can remain optional during initial rollout.
 
 Remember:
 

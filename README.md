@@ -43,7 +43,7 @@ This README is a current-state documentation snapshot of the supplied project ar
 | Swagger support | compiled into `UserApi`; exposed when `BackendSrv` is started with Swagger enabled |
 | Stable plugin ABI | V2, constructor symbol `InstantiateV2` |
 | Logical plugin contract | version `6` |
-| API-required plugins | `ProcessTracker`, `VariantFilter` |
+| API-required endpoint contracts | catalog-resolved REST endpoints declared by plugin manifests |
 | Database plugin currently implemented | `MolgenDB` (`DataSource`) |
 | Plugin call timeout default | `30 s` |
 | Plugin unload timeout default | `10 s` |
@@ -139,7 +139,7 @@ The logical plugin manifest is contract version `6`. It contains plugin name/ver
 
 ### Loading policy
 
-API startup treats `ProcessTracker` and `VariantFilter` as **required** plugins. Other discovered plugins are optional unless a stricter policy is supplied.
+API startup discovers plugins without naming concrete implementations. The core API declares its required REST endpoint contracts; ownership is resolved from the loaded plugin catalog. Other discovered plugins remain optional unless a stricter policy is supplied.
 
 Discovery/loading produces a structured report containing:
 
@@ -174,7 +174,7 @@ Plugin health exposes the states `Loading`, `Ready`, `Degraded`, `Stopping`, `Fa
 
 `PluginHost::Factory::check_readiness()` fails whenever a loaded plugin is not `Ready`.
 
-The HTTP `/readyz` endpoint additionally verifies that the API-required plugins are present and healthy and performs a read-only database connectivity probe. `/healthz` is a lightweight liveness endpoint and returns `ok` without authentication.
+The HTTP `/readyz` endpoint additionally verifies that all API-required endpoint contracts have a loaded and healthy provider and performs a read-only database connectivity probe. `/healthz` is a lightweight liveness endpoint and returns `ok` without authentication.
 
 ## Domain Plugin Cookbook
 
@@ -905,7 +905,7 @@ The host supports required and optional loading.
 
 Use required loading only when the backend cannot serve its intended API without that plugin.
 
-For example, the current API startup treats `ProcessTracker` and `VariantFilter` as required. A new independent capability can remain optional during initial rollout.
+For example, the current API startup requires the REST endpoint contracts used by the built-in application flows. The providing plugin is resolved from the manifest catalog, so the application layer does not need a concrete plugin name. A new independent capability can remain optional during initial rollout.
 
 Remember:
 

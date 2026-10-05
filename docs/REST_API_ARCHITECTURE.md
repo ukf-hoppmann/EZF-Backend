@@ -258,7 +258,7 @@ sequenceDiagram
     Guard-->>Dynamic: AuthenticateToken
     Dynamic->>Dynamic: Validate Content-Type and body limit
     Dynamic->>Dynamic: Build PluginPrincipal and PluginEndpointRequest
-    Dynamic->>Factory: handle_endpoint(plugin_name, request)
+    Dynamic->>Factory: handle_endpoint(request)
     Factory->>Plugin: IPlugin::handle_endpoint(request)
     Plugin-->>Factory: PluginEndpointResponse / PluginEndpointError
     Factory-->>Dynamic: Result
@@ -882,7 +882,7 @@ A dynamic path is not authorized merely because it appears in a manifest. Centra
 - Plugin paths are currently static; `<path_parameter>` is intentionally rejected.
 - Dynamic routes depend on a freshly built and staged plugin library. The current workspace and `make.sh` include `VariantFilter`; stale libraries in deployment directories must still be removed during an ABI upgrade.
 - Rust trait objects across a dynamic-library boundary are not a long-term stable ABI. The host and plugins must be built together.
-- `Factory::handle_endpoint()` does not hold the global manager lock during plugin execution. After registry resolution, the concrete plugin runtime is synchronized by its own plugin-specific `Mutex`. The global lock is therefore released before domain execution begins.
+- `Factory::handle_endpoint()` does not hold the global manager lock during plugin execution. After catalog resolution by HTTP method and REST path, the concrete plugin runtime is synchronized by its own plugin-specific `Mutex`. The global lock is therefore released before domain execution begins.
 - logical contract version 6 and ABI-v2 constructor `InstantiateV2` must be deployed together; any later ABI change requires the next matching pair.
 - `openapi_content()` must not mark request and response bodies globally as `format: multiline`. The multiline format belongs only on query parameters that explicitly declare it.
 - Dynamic POST examples document representative payloads, but the current host still publishes a generic request-body schema. Keep the manifest example synchronized with the actual deserialization type and retain a deserialization test whenever that type changes.

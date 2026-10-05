@@ -211,7 +211,7 @@ mod infrastructure_integration_tests {
             },
         };
 
-        let response = PluginHost::Factory::handle_endpoint("ProcessTracker", request)?;
+        let response = PluginHost::Factory::handle_endpoint(request)?;
         anyhow::ensure!(
             (200..300).contains(&response.status),
             "ProcessTracker endpoint returned HTTP {}: {}",

@@ -42,7 +42,7 @@ Dieses README ist eine Dokumentationsaufnahme des mitgelieferten Projektarchivs,
 | Swagger-Unterstützung | in `UserApi` enthalten; wird aktiviert, wenn `BackendSrv` mit Swagger-Option gestartet wird |
 | Stabile Plugin-ABI | V2, Konstruktorsymbol `InstantiateV2` |
 | Logischer Plugin-Vertrag | Version `6` |
-| API-erforderliche Plugins | `ProcessTracker`, `VariantFilter` |
+| API-erforderliche Endpoint-Verträge | aus Plugin-Manifests zur Laufzeit aufgelöste REST-Endpunkte |
 | Aktuell implementiertes Datenbank-Plugin | `MolgenDB` (`DataSource`) |
 | Standard-Plugin-Call-Timeout | `30 s` |
 | Standard-Unload-Timeout | `10 s` |
@@ -138,7 +138,7 @@ Der logische Plugin-Manifestvertrag ist Version `6`. Er enthält Pluginname/-ver
 
 ### Ladepolitik
 
-Beim API-Startup werden `ProcessTracker` und `VariantFilter` als **required** behandelt. Weitere entdeckte Plugins sind standardmäßig optional, sofern keine strengere Policy gesetzt wird.
+Beim API-Startup werden Plugins ohne Benennung konkreter Implementierungen entdeckt. Die Kern-API definiert ihre erforderlichen REST-Endpoint-Verträge; deren Implementierung wird über den geladenen Plugin-Katalog aufgelöst. Weitere entdeckte Plugins sind standardmäßig optional, sofern keine strengere Policy gesetzt wird.
 
 Der Ladevorgang erzeugt einen strukturierten Report mit:
 
@@ -902,7 +902,7 @@ Der Host unterstützt Required-/Optional-Loading.
 
 Required sollte nur verwendet werden, wenn das Backend ohne das Plugin seine vorgesehene API nicht bereitstellen kann.
 
-Aktuell behandelt der API-Startup `ProcessTracker` und `VariantFilter` als required. Eine neue, unabhängige Fachfunktion kann bei einer schrittweisen Einführung optional sein.
+Aktuell benötigt der API-Startup die REST-Endpoint-Verträge, die von den eingebauten Anwendungsabläufen verwendet werden. Das bereitstellende Plugin wird aus dem Manifest-Katalog aufgelöst; die Anwendungsschicht kennt damit keinen konkreten Plugin-Namen. Eine neue, unabhängige Fachfunktion kann bei einer schrittweisen Einführung optional sein.
 
 Wichtig:
 

@@ -36,7 +36,7 @@ use crate::RestApi::query::{
     set_static_get_query_parameter_description,
 };
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
-use PluginContracts::ApiContract::PluginCatalog;
+use PluginContracts::ApiContract::{ PluginCatalog, PluginHttpMethod };
 use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError, PluginRuntimeConfig };
 use rocket::{ routes, Build, Config, Rocket, Route };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
@@ -46,7 +46,42 @@ use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, fmt, thread };
 use Infrastructure::MainSetup::MainConfigFactory;
 
-pub const REQUIRED_API_PLUGINS: &[&str] = &["ProcessTracker", "VariantFilter"];
+pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
+    (PluginHttpMethod::Get, "/getProcessListById"),
+    (PluginHttpMethod::Get, "/getProcessById"),
+    (PluginHttpMethod::Get, "/getFormById"),
+    (PluginHttpMethod::Get, "/getRecursiveFormById"),
+    (PluginHttpMethod::Get, "/getFieldExtension"),
+    (PluginHttpMethod::Get, "/getViewByProcessIdRowCount"),
+    (PluginHttpMethod::Get, "/getViewByProcessId"),
+    (PluginHttpMethod::Post, "/exportDataset"),
+    (PluginHttpMethod::Post, "/importDataset"),
+    (PluginHttpMethod::Post, "/persistProcessTemplate"),
+    (PluginHttpMethod::Post, "/persistProcessForm"),
+    (PluginHttpMethod::Post, "/persistRecursiveProcessForm"),
+    (PluginHttpMethod::Get, "/getSnvCache"),
+    (PluginHttpMethod::Post, "/filterSnvData"),
+    (PluginHttpMethod::Post, "/loadSnvData"),
+];
+
+pub fn missing_required_api_endpoints(catalog: &PluginCatalog) -> Vec<String> {
+    REQUIRED_API_ENDPOINTS
+        .iter()
+        .filter_map(|(method, path)| {
+            catalog.plugin_for_endpoint(*method, path).is_none().then(|| format!("{} {}", method, path))
+        })
+        .collect()
+}
+
+pub fn required_api_plugin_names(catalog: &PluginCatalog) -> Vec<String> {
+    let mut names = REQUIRED_API_ENDPOINTS
+        .iter()
+        .filter_map(|(method, path)| catalog.plugin_for_endpoint(*method, path).map(ToOwned::to_owned))
+        .collect::<Vec<_>>();
+    names.sort_by_key(|name| name.to_ascii_lowercase());
+    names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    names
+}
 
 #[derive(Debug)]
 pub enum ApiStartupError {
@@ -205,13 +240,22 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError
     let main_config = MainConfigFactory::get_config();
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    let plugin_policy = REQUIRED_API_PLUGINS.iter().fold(
-        PluginLoadPolicy::optional_all(),
-        |policy, plugin_name| policy.require(*plugin_name)
-    );
-    let plugin_report = Factory::load_plugins_with_policy(&plugin_path, plugin_policy).map_err(
-        ApiStartupError::Plugin
-    )?;
+    // Discover plugins by library/manifest rather than naming specific plugin implementations.
+    // Required API behavior is expressed by endpoint contracts below and ownership is resolved
+    // from the runtime catalog after discovery.
+    let plugin_report = Factory::load_plugins_with_policy(
+        &plugin_path,
+        PluginLoadPolicy::optional_all()
+    ).map_err(ApiStartupError::Plugin)?;
+
+    let catalog = Factory::plugin_catalog();
+    let missing_required = missing_required_api_endpoints(&catalog);
+    if !missing_required.is_empty() {
+        return Err(ApiStartupError::PluginReadiness(format!(
+            "required API endpoints are not provided by loaded plugins: {}",
+            missing_required.join(", ")
+        )));
+    }
 
     Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
     let plugin_runtime_config = PluginRuntimeConfig::from_environment();
@@ -233,7 +277,6 @@ pub fn startApi(swagger: bool) -> Result<thread::JoinHandle<()>, ApiStartupError
         ]
     );
 
-    let catalog = Factory::plugin_catalog();
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
 
     let patient_manager = Infrastructure::PatientManager::build_service();

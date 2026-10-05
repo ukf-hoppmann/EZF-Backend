@@ -239,7 +239,7 @@ pub(crate) fn processGetProcessById(
         },
     };
 
-    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => {
             match serde_json::from_slice::<Option<Process>>(&response.body) {
                 Ok(Some(process)) => Ok(process),
@@ -315,7 +315,7 @@ pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) ->
         },
     };
 
-    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json
@@ -361,7 +361,7 @@ pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) ->
         },
     };
 
-    match PluginHost::Factory::handle_endpoint("ProcessTracker", request) {
+    match PluginHost::Factory::handle_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json

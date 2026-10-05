@@ -225,8 +225,8 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ReadinessResponse {
     pub status: String,
-    pub missing_required_plugins: Vec<String>,
-    pub unhealthy_required_plugins: Vec<String>,
+    pub missing_required_api_endpoints: Vec<String>,
+    pub unhealthy_required_api_plugins: Vec<String>,
     pub database: String,
 }
 
@@ -236,33 +236,30 @@ pub fn healthz() -> &'static str {
     "ok"
 }
 
-/// Returns HTTP 200 only when all API-required plugins are loaded and healthy and the
-/// configured database capability responds to a read-only connectivity probe.
+/// Returns HTTP 200 only when all API-required endpoint contracts have a loaded and healthy
+/// provider and the configured database capability responds to a read-only connectivity probe.
 /// This endpoint is intentionally unauthenticated so an orchestrator can use
 /// it as a readiness gate. Failure details are logged server-side rather than
 /// exposing database connection information to the caller.
 #[openapi(skip = true)]
 #[get("/readyz")]
 pub fn readyz() -> (Status, Json<ReadinessResponse>) {
-    let loaded_plugins = PluginHost::Factory::loaded_plugin_names();
-    let missing_required_plugins = crate::ApiHelper::ApiStartUp::REQUIRED_API_PLUGINS
-        .iter()
-        .filter(|required| {
-            !loaded_plugins.iter().any(|loaded| loaded.eq_ignore_ascii_case(required))
-        })
-        .map(|required| (*required).to_owned())
-        .collect::<Vec<_>>();
-    let unhealthy_required_plugins = crate::ApiHelper::ApiStartUp::REQUIRED_API_PLUGINS
+    let catalog = PluginHost::Factory::plugin_catalog();
+    let missing_required_api_endpoints = crate::ApiHelper::ApiStartUp::missing_required_api_endpoints(
+        &catalog
+    );
+    let required_api_plugins = crate::ApiHelper::ApiStartUp::required_api_plugin_names(&catalog);
+    let unhealthy_required_api_plugins = required_api_plugins
         .iter()
         .filter_map(|required| {
             let snapshot = PluginHost::Factory::plugin_health_by_name(required)?;
             (snapshot.state != PluginHost::Factory::PluginHealthState::Ready).then(||
-                (*required).to_owned()
+                required.clone()
             )
         })
         .collect::<Vec<_>>();
 
-    let database = if missing_required_plugins.is_empty() && unhealthy_required_plugins.is_empty() {
+    let database = if missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty() {
         match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
@@ -280,13 +277,13 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
     };
 
     let ready =
-        missing_required_plugins.is_empty() &&
-        unhealthy_required_plugins.is_empty() &&
+        missing_required_api_endpoints.is_empty() &&
+        unhealthy_required_api_plugins.is_empty() &&
         database == "ok";
     let response = ReadinessResponse {
         status: (if ready { "ready" } else { "not_ready" }).to_owned(),
-        missing_required_plugins,
-        unhealthy_required_plugins,
+        missing_required_api_endpoints,
+        unhealthy_required_api_plugins,
         database,
     };
 

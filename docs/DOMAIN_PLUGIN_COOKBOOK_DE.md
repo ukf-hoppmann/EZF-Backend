@@ -725,7 +725,7 @@ Der Host unterstützt Required-/Optional-Loading.
 
 Required sollte nur verwendet werden, wenn das Backend ohne das Plugin seine vorgesehene API nicht bereitstellen kann.
 
-Aktuell behandelt der API-Startup `ProcessTracker` und `VariantFilter` als required. Eine neue, unabhängige Fachfunktion kann bei einer schrittweisen Einführung optional sein.
+Aktuell benötigt der API-Startup bestimmte REST-Endpoint-Verträge, die von den eingebauten Anwendungsabläufen verwendet werden. Das bereitstellende Plugin wird aus dem Manifest-Katalog aufgelöst; die Anwendungsschicht ist damit nicht an einen konkreten Plugin-Namen gekoppelt. Eine neue, unabhängige Fachfunktion kann bei einer schrittweisen Einführung optional sein.
 
 Wichtig:
 
