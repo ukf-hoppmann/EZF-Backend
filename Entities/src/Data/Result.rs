@@ -28,11 +28,7 @@
 /// let result_data = ResultData::new("some result");
 /// assert_eq!(result_data.result, "some result");
 /// ```
-use crate::Interfaces::{ IData::IData, KindOfDataType };
-use crate::Interfaces::IDynamic::IDynamic;
 use serde::{ Deserialize, Serialize };
-use serde_json::error;
-use std::any::Any;
 use uuid::Uuid;
 
 #[repr(C)]
@@ -41,31 +37,6 @@ pub struct ResultData {
     #[serde(skip)]
     pub id: Uuid,
     pub result: String,
-}
-
-impl IDynamic for ResultData {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for ResultData {
-    fn get_type(&self) -> KindOfDataType {
-        KindOfDataType::ResultData
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        serde_json::to_string(self)
-    }
 }
 
 impl ResultData {

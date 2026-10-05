@@ -28,12 +28,9 @@
 ///     identifiers: None,
 /// };
 /// ```
-use crate::Interfaces::{ IData::IData, KindOfDataType };
-use crate::Interfaces::IDynamic::IDynamic;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::{ error, Value };
-use std::any::Any;
+use serde_json::Value;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -67,29 +64,4 @@ pub struct PatientCore {
     pub sex: Sex,
     #[serde(skip_deserializing)]
     pub identifiers: Option<Vec<Identifier>>,
-}
-
-impl IDynamic for PatientCore {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for PatientCore {
-    fn get_type(&self) -> KindOfDataType {
-        KindOfDataType::PatientCore
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        serde_json::to_string(self)
-    }
 }

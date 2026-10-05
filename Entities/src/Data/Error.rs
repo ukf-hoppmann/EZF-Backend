@@ -23,43 +23,14 @@
 ///
 /// * The struct is marked with `#[repr(C)]` for C compatibility.
 /// * The `get_type` method returns [`KindOfDataType::Error`].
-use crate::Interfaces::{ IData::IData, KindOfDataType };
-use crate::Interfaces::IDynamic::IDynamic;
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::error;
-use std::any::Any;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorData {
     pub userMessage: String,
     pub detailedMessage: Option<String>,
-}
-
-impl IDynamic for ErrorData {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for ErrorData {
-    fn get_type(&self) -> KindOfDataType {
-        KindOfDataType::Error
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        serde_json::to_string(self)
-    }
 }
 
 impl ErrorData {

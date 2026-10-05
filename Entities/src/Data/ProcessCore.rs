@@ -33,12 +33,10 @@
 ///     forms: None,
 /// };
 /// ```
-use crate::{ Data::FormCore::Form, Interfaces::{ IData::IData, KindOfDataType } };
-use crate::Interfaces::IDynamic::IDynamic;
+use crate::{ Data::FormCore::Form };
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::{ error, Value };
-use std::any::Any;
+use serde_json::Value;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -58,29 +56,4 @@ pub struct Process {
     pub initial_created_at: Option<Value>,
     #[serde(rename = "forms")]
     pub forms: Option<Vec<Form>>,
-}
-
-impl IDynamic for Process {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for Process {
-    fn get_type(&self) -> KindOfDataType {
-        KindOfDataType::Process
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        serde_json::to_string(self)
-    }
 }

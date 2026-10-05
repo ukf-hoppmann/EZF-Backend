@@ -26,12 +26,10 @@
 /// Implements `IDynamic` for runtime type reflection and `IData` for consistent
 /// data handling across the application, including type identification, boxing,
 /// and JSON conversion.
-use crate::{ Data::FieldCore::Field, Interfaces::{ IData::IData, KindOfDataType } };
-use crate::Interfaces::IDynamic::IDynamic;
+use crate::{ Data::FieldCore::Field };
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
-use serde_json::{ error, Value };
-use std::any::Any;
+use serde_json::Value;
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -59,29 +57,4 @@ pub struct Form {
     #[serde(rename = "form_fields")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_fields: Option<Vec<Field>>,
-}
-
-impl IDynamic for Form {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-#[typetag::serde]
-impl IData for Form {
-    fn get_type(&self) -> KindOfDataType {
-        KindOfDataType::Form
-    }
-
-    fn to_box(&self) -> Box<dyn IData> {
-        Box::new(self.clone())
-    }
-
-    fn to_json(&self) -> error::Result<String> {
-        serde_json::to_string(self)
-    }
 }

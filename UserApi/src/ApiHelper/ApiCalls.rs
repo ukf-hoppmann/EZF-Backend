@@ -283,7 +283,7 @@ pub(crate) fn processPersistPatient(
     match patient_manager.persist_patient(username, isNew, patient) {
         Ok(patient) =>
             Ok(PersistData {
-                data: Some(Box::new(patient)),
+                data: Some(patient),
                 error: None,
             }),
         Err(error) =>
