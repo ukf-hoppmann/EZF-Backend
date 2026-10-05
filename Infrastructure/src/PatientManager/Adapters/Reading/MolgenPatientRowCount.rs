@@ -2,13 +2,11 @@
 //!
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
-
 use super::Molgen::{ build_filter_conditions, load_user_ids };
 use UseCases::PatientManager::Application::patient_row_count::{
     GetPatientRowCountRequest,
     PatientRowCountSource,
 };
-use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseParameter,
     DatabaseRequest,
@@ -19,6 +17,7 @@ use DatabaseContracts::{
     ResultSet,
 };
 use rust_embed::RustEmbed;
+use crate::PatientManager::support::read_sql_asset;
 
 const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
 
@@ -30,7 +29,6 @@ fn build_patient_row_count_sql(
     filter: &FilterContracts::FilterRoot,
     user_ids: &[uuid::Uuid]
 ) -> Result<(String, String), String> {
-
     if user_ids.is_empty() {
         return Err("No database users detected for patient visibility".to_owned());
     }
@@ -107,13 +105,7 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use FilterContracts::{
-        Column,
-        FilterRoot,
-        Filtering,
-        Properties,
-        Tablefilterquery,
-    };
+    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Tablefilterquery };
     use DatabaseContracts::{ DatabaseColumn, DatabaseRow };
 
     fn root() -> FilterRoot {
@@ -185,10 +177,9 @@ mod tests {
             }],
         });
 
-        let query = build_patient_row_count_query(
-            &malicious_root,
-            &[uuid::Uuid::nil()]
-        ).expect("malicious filter should remain valid input data");
+        let query = build_patient_row_count_query(&malicious_root, &[uuid::Uuid::nil()]).expect(
+            "malicious filter should remain valid input data"
+        );
 
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert!(!query.statement.contains("DROP TABLE patients"));
@@ -240,10 +231,9 @@ mod tests {
         });
 
         let patient_id = "55555555-5555-5555-5555-555555555555".parse().unwrap();
-        let query = build_patient_row_count_query(
-            &quick_search,
-            &[patient_id]
-        ).expect("quick search count query should build");
+        let query = build_patient_row_count_query(&quick_search, &[patient_id]).expect(
+            "quick search count query should build"
+        );
 
         let DatabaseValue::Text(filter_json) = &query.parameters[0].value else {
             panic!("filter parameter must be text JSON");

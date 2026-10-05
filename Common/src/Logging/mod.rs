@@ -75,3 +75,11 @@ pub mod LogConstants {
         DEBUG = 0x10,
     }
 }
+
+pub(crate) mod Templates {
+    use rust_embed::RustEmbed;
+
+    #[derive(RustEmbed)]
+    #[folder = "templates/log/config/"]
+    pub struct LogConfigAsset;
+}

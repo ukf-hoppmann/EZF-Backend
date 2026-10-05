@@ -3,12 +3,10 @@
 //! This is the first migration slice out of the legacy MolgenDB patient-list implementation.
 //! The adapter talks only through `DatabaseContracts::DatabaseRequest` and maps the neutral
 //! database result into `PatientCore` at the application boundary.
-
 use UseCases::PatientManager::Application::patient_list::{
     GetPatientListRequest,
     PatientListSource,
 };
-use Common::Database::read_sql_asset;
 use DatabaseContracts::{
     DatabaseRequest,
     DatabaseParameter,
@@ -23,11 +21,11 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 use rust_embed::RustEmbed;
+use crate::PatientManager::support::read_sql_asset;
 
 #[derive(RustEmbed)]
 #[folder = "src/PatientManager/sql/"]
 struct SqlAssets;
-
 
 const PATIENT_LIST_SQL: &str = "patientRowResultData.sql";
 const PATIENT_IDENTIFIER_SQL: &str = "patientIdentifierListResultData.sql";
@@ -123,7 +121,10 @@ fn map_patient_row(
     })
 }
 
-fn build_patient_query(filter: &FilterContracts::FilterRoot, user_ids: &[Uuid]) -> Result<QueryRequest, String> {
+fn build_patient_query(
+    filter: &FilterContracts::FilterRoot,
+    user_ids: &[Uuid]
+) -> Result<QueryRequest, String> {
     let (statement, filter_json) = build_patient_sql(filter, user_ids)?;
 
     Ok(QueryRequest {
@@ -439,7 +440,10 @@ fn build_pagination(root: &FilterContracts::FilterRoot) -> String {
     pagination
 }
 
-fn build_patient_sql(filter: &FilterContracts::FilterRoot, user_ids: &[Uuid]) -> Result<(String, String), String> {
+fn build_patient_sql(
+    filter: &FilterContracts::FilterRoot,
+    user_ids: &[Uuid]
+) -> Result<(String, String), String> {
     if user_ids.is_empty() {
         return Err("No database users detected for patient visibility".to_owned());
     }
@@ -501,14 +505,7 @@ impl PatientListSource for MolgenPatientSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use FilterContracts::{
-        Column,
-        FilterRoot,
-        Filtering,
-        Properties,
-        Sorting,
-        Tablefilterquery,
-    };
+    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Sorting, Tablefilterquery };
     use DatabaseContracts::DatabaseColumn;
 
     fn root() -> FilterRoot {
@@ -826,20 +823,16 @@ mod tests {
     #[test]
     fn sorting_and_pagination_match_the_legacy_placeholders() {
         let mut test_root = root();
-        test_root.tablefilterquery.properties.startrow = Some(
-            FilterContracts::Startrow {
-                type_field: "NUMBER".to_owned(),
-                description: String::new(),
-                minimum: 3,
-            }
-        );
-        test_root.tablefilterquery.properties.endrow = Some(
-            FilterContracts::Endrow {
-                type_field: "NUMBER".to_owned(),
-                description: String::new(),
-                maximum: 7,
-            }
-        );
+        test_root.tablefilterquery.properties.startrow = Some(FilterContracts::Startrow {
+            type_field: "NUMBER".to_owned(),
+            description: String::new(),
+            minimum: 3,
+        });
+        test_root.tablefilterquery.properties.endrow = Some(FilterContracts::Endrow {
+            type_field: "NUMBER".to_owned(),
+            description: String::new(),
+            maximum: 7,
+        });
 
         assert_eq!(build_sorting(&test_root), "ORDER BY final.first_name ASC");
         assert_eq!(build_pagination(&test_root), "OFFSET 3 ROWS\nFETCH NEXT 7 ROWS ONLY");
@@ -860,10 +853,9 @@ mod tests {
             }],
         });
 
-        let query = build_patient_query(
-            &malicious_root,
-            &[Uuid::nil()]
-        ).expect("malicious filter should remain valid input data");
+        let query = build_patient_query(&malicious_root, &[Uuid::nil()]).expect(
+            "malicious filter should remain valid input data"
+        );
 
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert!(!query.statement.contains("DROP TABLE patients"));

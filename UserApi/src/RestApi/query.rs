@@ -23,16 +23,39 @@
 /// * `mark_parameter_as_multiline` - Marks a single parameter as multiline and validates its schema
 /// * `mark_schema_as_multiline` - Modifies a schema object to indicate multiline format
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
-use Common::Database::UriQueryKey;
 use Common::Net::get_url_query_value_by_key;
 use Infrastructure::Datasource::VerifiedTables;
-
 use rocket_okapi::okapi::{
     openapi3::{ OpenApi, Operation, Parameter, ParameterValue, RefOr },
     schemars::schema::{ InstanceType, SchemaObject, SingleOrVec },
 };
 
 pub(crate) const MULTILINE_FORMAT: &str = "multiline";
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum UriQueryKey {
+        PId = 0x1,
+        FId = 0x2,
+        Table = 0x3,
+        Filter = 0x4,
+        Template = 0x5,
+        PFvId = 0x6,
+        CFvId = 0x7,
+        IncludeInactives = 0x10,
+    }
+}
+
+custom_derive! {
+    #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
+    pub enum UriExtensionQueryKey {
+        FormId = 0x1,
+        FieldId = 0x2,
+        OptionNames = 0x3,
+        Value = 0x4,
+        FormValueId = 0x5,
+    }
+}
 
 fn find_inline_query_parameter<'a>(
     parameters: &'a mut [RefOr<Parameter>],

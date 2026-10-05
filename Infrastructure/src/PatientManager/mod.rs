@@ -4,6 +4,7 @@
 //! ports to the active database adapters without exposing adapter implementations to UserApi.
 
 mod Adapters;
+mod support;
 
 use std::sync::Arc;
 use UseCases::PatientManager::Application::service::PatientManagerService;
@@ -17,6 +18,6 @@ pub fn build_service() -> PatientManagerService {
         Arc::new(Adapters::Reading::Molgen::MolgenPatientSource::default()),
         Arc::new(Adapters::Reading::MolgenPatientRowCount::MolgenPatientRowCountSource::default()),
         Arc::new(Adapters::Writing::MolgenPatientPersistence::MolgenPatientPersistence::default()),
-        Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default()),
+        Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default())
     )
 }

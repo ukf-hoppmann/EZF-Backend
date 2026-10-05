@@ -36,7 +36,6 @@
 ///
 use std::collections::HashMap;
 use Common::{
-    Database::UriQueryKey,
     Helper::Functions::getHomeDir,
     Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
     User::SID_TOKEN,
@@ -48,18 +47,21 @@ use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
-use crate::ApiHelper::{
-    ApiCalls::processGetProcessById,
-    RequestGuards::{
-        AuthError,
-        AuthHelper::AuthHelper::build_form_pairs,
-        AuthScope,
-        AuthorizeList,
-        NetworkResponse::NetworkResponse,
-        Response,
-        ResponseBody,
-        post_oi_endpoint,
+use crate::{
+    ApiHelper::{
+        ApiCalls::processGetProcessById,
+        RequestGuards::{
+            AuthError,
+            AuthHelper::AuthHelper::build_form_pairs,
+            AuthScope,
+            AuthorizeList,
+            NetworkResponse::NetworkResponse,
+            Response,
+            ResponseBody,
+            post_oi_endpoint,
+        },
     },
+    RestApi::query::UriQueryKey,
 };
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 

@@ -158,7 +158,7 @@ fn create_config_from_template(
     logfilename: &str,
     loglevel: &str
 ) -> bool {
-    let Some(resourcefile) = crate::Templates::LogConfigAsset::get(LOGTEMPLATE) else {
+    let Some(resourcefile) = super::Templates::LogConfigAsset::get(LOGTEMPLATE) else {
         return false;
     };
 
