@@ -3,7 +3,7 @@
 //! The application layer owns the patient persistence contract and deliberately does not depend
 //! on MolgenDB, Welds, or the legacy protocol/repository response format.
 
-use Entities::Data::PatientCore::PatientCore;
+use crate::PatientManager::Domain::PatientCore::PatientCore;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]

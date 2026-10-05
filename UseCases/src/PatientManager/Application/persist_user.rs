@@ -3,7 +3,7 @@
 //! The application layer owns the user-persistence contract used by the PatientManager migration
 //! and deliberately does not depend on MolgenDB, Welds, or the legacy protocol/repository format.
 
-use Entities::Data::UserCore::UserCore;
+use crate::PatientManager::Domain::UserCore::UserCore;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use Entities::Data::{ PatientCore::PatientCore, UserCore::UserCore };
+use crate::PatientManager::Domain::{ PatientCore::PatientCore, UserCore::UserCore };
 use FilterContracts::FilterRoot;
 
 use super::{

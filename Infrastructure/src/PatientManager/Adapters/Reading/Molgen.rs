@@ -16,7 +16,7 @@ use DatabaseContracts::{
     QueryRequest,
     ResultColumn,
 };
-use Entities::Data::PatientCore::{ Identifier, PatientCore, Sex };
+use UseCases::PatientManager::Domain::PatientCore::{ Identifier, PatientCore, Sex };
 use serde_json::json;
 use std::collections::BTreeMap;
 use uuid::Uuid;

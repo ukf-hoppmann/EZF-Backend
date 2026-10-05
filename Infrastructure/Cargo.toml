@@ -16,7 +16,6 @@ PluginAbi = {path = "../PluginAbi"}
 PluginHost = {path = "../PluginHost"}
 PluginContracts = {path = "../PluginContracts"}
 UseCases = {path = "../UseCases"}
-Entities = {path = "../Entities"}
 anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }
 base64 = "0.22.0"

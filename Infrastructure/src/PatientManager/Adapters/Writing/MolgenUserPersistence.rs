@@ -7,7 +7,7 @@ use UseCases::PatientManager::Application::persist_user::{
     UserPersistenceSource,
 };
 use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
-use Entities::Data::UserCore::UserCore;
+use UseCases::PatientManager::Domain::UserCore::UserCore;
 use rust_embed::RustEmbed;
 use uuid::Uuid;
 use crate::PatientManager::support::read_sql_asset;

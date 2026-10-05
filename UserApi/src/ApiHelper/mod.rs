@@ -1,3 +1,4 @@
+pub mod ApiError;
 pub mod ApiCalls;
 pub mod ApiStartUp;
 pub(crate) mod SessionContext;

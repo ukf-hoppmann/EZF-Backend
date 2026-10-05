@@ -1,7 +1,7 @@
 use base64::{ engine::general_purpose, Engine };
 use form_urlencoded::parse as parse_form_urlencoded;
 use crate::Entities::{
-    error::ErrorData,
+    error::ProcessTrackerApiError,
     field_extensions::FieldExtensions,
     form::Form,
     process::Process,
@@ -436,15 +436,15 @@ fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
     )
 }
 
-fn error_data(message: &str, details: impl Into<String>) -> ErrorData {
-    ErrorData {
+fn error_data(message: &str, details: impl Into<String>) -> ProcessTrackerApiError {
+    ProcessTrackerApiError {
         userMessage: message.to_owned(),
         detailedMessage: Some(details.into()),
     }
 }
 
 fn json_optional<T: serde::Serialize>(
-    value: Result<T, ErrorData>
+    value: Result<T, ProcessTrackerApiError>
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     PluginEndpointResponse::json(200, &value.ok())
 }
@@ -977,7 +977,7 @@ fn persist_process_template(
         )
     })?;
 
-    PluginEndpointResponse::json(200, &Option::<ErrorData>::None)
+    PluginEndpointResponse::json(200, &Option::<ProcessTrackerApiError>::None)
 }
 
 fn persist_process_form(

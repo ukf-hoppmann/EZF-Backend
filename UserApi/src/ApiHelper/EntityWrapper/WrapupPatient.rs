@@ -6,7 +6,7 @@
 /// - `patient`: The core patient data, represented by the `PatientCore` struct (serialized as `patient_core`).
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use Entities::Data::PatientCore::PatientCore;
+use UseCases::PatientManager::Domain::PatientCore::PatientCore;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct WrapupPatient {

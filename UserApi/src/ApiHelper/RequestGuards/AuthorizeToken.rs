@@ -35,9 +35,13 @@
 /// - Keycloak permission check fails
 ///
 use std::collections::HashMap;
-use Common::{ Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER }, User::SID_TOKEN };
+use Common::{
+    Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
+    User::SID_TOKEN,
+};
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
 use Entities::Data::ProcessCore::Process;
+use crate::ApiHelper::ApiError::ApiError;
 use ApplicationConfig::MainConfigFactory;
 use ApplicationConfig::home_dir;
 use base64::{ Engine, engine::general_purpose };
@@ -123,7 +127,7 @@ fn get_process_id_from_query(
             Ok(Process { process_id: Some(id.clone()), ..Default::default() })
         } else {
             Err(
-                Entities::Data::Error::ErrorData::new(
+                ApiError::new(
                     "Resource is not in the process-related black list",
                     None
                 )

@@ -70,7 +70,7 @@ use Common::{
     Net::AUTHORIZATION_BEARER_HEADER,
     User::SID_TOKEN,
 };
-use Entities::Data::UserCore::UserCore;
+use UseCases::PatientManager::Domain::UserCore::UserCore;
 use ApplicationConfig::MainConfigFactory;
 use rand::TryRngCore;
 use UseCases::PatientManager::Application::service::PatientManagerService;

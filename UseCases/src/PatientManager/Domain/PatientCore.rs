@@ -10,10 +10,7 @@
 /// * `sex` - Patient's biological sex
 /// * `identifiers` - Optional list of additional identifiers (not deserialized from JSON)
 ///
-/// # Traits
-///
-/// Implements `IDynamic` for dynamic type casting and `IData` for polymorphic data handling.
-/// Supports serialization and deserialization via serde with JSON schema generation.
+/// Supports serialization/deserialization via Serde and JSON schema generation for API-facing data.
 ///
 /// # Example
 ///
@@ -32,7 +29,6 @@ use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 
-#[repr(C)]
 #[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Sex {
     #[default]
@@ -44,7 +40,6 @@ pub enum Sex {
     Female = 0x2,
 }
 
-#[repr(C)]
 #[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Identifier {
     #[serde(rename = "type")]
@@ -53,7 +48,6 @@ pub struct Identifier {
     pub value: Option<String>,
 }
 
-#[repr(C)]
 #[derive(Default, Debug, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PatientCore {
     pub id: Option<String>,

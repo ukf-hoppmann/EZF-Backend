@@ -7,9 +7,9 @@
 //!   2. Execute through plugin factory or patient manager.
 //!   3. Read repository JSON from the response.
 //!   4. Attempt deserialization into success model first, then error model.
-//! - `Option<ErrorData>` return values indicate:
+//! - `Option<ApiError>` return values indicate:
 //!   - `None` => no detected error
-//!   - `Some(ErrorData)` => operation-specific or configuration error
+//!   - `Some(ApiError)` => operation-specific or configuration error
 /// Resolves the configured plugin name for a protocol function identifier.
 ///
 /// Returns `Some(plugin_name)` when a plugin mapping exists, otherwise `None`.
@@ -25,7 +25,7 @@
 ///
 /// Returns:
 /// - `None` on successful execution (or when no explicit error payload is returned)
-/// - `Some(ErrorData)` when plugin mapping is missing or an error payload is returned
+/// - `Some(ApiError)` when plugin mapping is missing or an error payload is returned
 
 /// Imports full dataset content (patients, processes, forms, values) via the
 /// `DatasetImporter` plugin.
@@ -37,7 +37,7 @@
 ///
 /// Returns:
 /// - `None` on successful execution (or when no explicit error payload is returned)
-/// - `Some(ErrorData)` when plugin mapping is missing or an error payload is returned
+/// - `Some(ApiError)` when plugin mapping is missing or an error payload is returned
 
 /// Exports dataset content via the `DatasetExporter` plugin.
 ///
@@ -48,18 +48,18 @@
 ///
 /// Returns:
 /// - `None` on successful execution (or when no explicit error payload is returned)
-/// - `Some(ErrorData)` when plugin mapping is missing or an error payload is returned
+/// - `Some(ApiError)` when plugin mapping is missing or an error payload is returned
 
 /// Dispatches import handling to either template import or full dataset import.
 ///
 /// - If `isTemplate` is `true`, calls template importer.
 /// - Otherwise, calls dataset importer.
 ///
-/// Returns `Option<ErrorData>` from the delegated operation.
+/// Returns `Option<ApiError>` from the delegated operation.
 
 /// Dispatches export handling to dataset exporter.
 ///
-/// Returns `Option<ErrorData>` from the delegated operation.
+/// Returns `Option<ApiError>` from the delegated operation.
 
 /// Persists a user as a system user.
 ///
@@ -67,7 +67,7 @@
 ///
 /// Returns:
 /// - `Ok(response)` when persistence succeeds
-/// - `Err(ErrorData)` on protocol/database or response-conversion failure
+/// - `Err(ApiError)` on protocol/database or response-conversion failure
 
 /// Persists user data through the PatientManager application boundary.
 ///
@@ -75,7 +75,7 @@
 /// persistence to its MolgenDB adapter through `DatabaseContracts`. The former `SINGLEUSER`
 /// MolgenDB transformation path is no longer used.
 ///
-/// Returns `Ok(())` when the user has been persisted successfully and `Err(ErrorData)`
+/// Returns `Ok(())` when the user has been persisted successfully and `Err(ApiError)`
 /// when deserialization or database persistence fails.
 
 /// Retrieves patient row count, optionally filtered by query suffix.
@@ -88,7 +88,7 @@
 ///
 /// Returns:
 /// - `Ok(count)` when count is successfully retrieved and parsed
-/// - `Err(ErrorData)` when request/parse fails or no data is found
+/// - `Err(ApiError)` when request/parse fails or no data is found
 
 /// Retrieves a list of patients through the PatientManager application boundary,
 /// optionally filtered by the supplied table query.
@@ -99,7 +99,7 @@
 ///
 /// Returns:
 /// - `Ok(Vec<PatientCore>)` on successful retrieval
-/// - `Err(ErrorData)` when the patient source fails or no data is found
+/// - `Err(ApiError)` when the patient source fails or no data is found
 
 /// Retrieves a process (including form list context) by process value ID using plugin execution.
 ///
@@ -112,7 +112,7 @@
 ///
 /// Returns:
 /// - `Ok(Process)` when at least one process is returned
-/// - `Err(ErrorData)` when plugin is not configured or no result is resolved
+/// - `Err(ApiError)` when plugin is not configured or no result is resolved
 
 /// Persists a patient record and related identifiers.
 ///
@@ -120,20 +120,17 @@
 /// adapter executes the persistence SQL through `DatabaseContracts`.
 ///
 /// Returns:
-/// - `Ok(PersistData)` when persistence and deserialization succeed
-/// - `Err(ErrorData)` on serialization, execution, conversion, or missing result
+/// - `Ok(PatientCore)` when persistence and deserialization succeed
+/// - `Err(ApiError)` on serialization, execution, conversion, or missing result
 use anyhow::Result;
 use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
 use FilterContracts::FilterRoot;
 use Common::Net::get_url_query_value_by_key;
 use std::path::PathBuf;
-use Entities::Data::{
-    Error::ErrorData,
-    PatientCore::PatientCore,
-    PersistCore::PersistData,
-    ProcessCore::Process,
-};
+use Entities::Data::ProcessCore::Process;
+use crate::ApiHelper::ApiError::ApiError;
+use UseCases::PatientManager::Domain::{PatientCore::PatientCore, UserCore::UserCore};
 use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 use UseCases::PatientManager::Application::service::PatientManagerService;
 
@@ -143,23 +140,23 @@ pub(crate) fn processPersistUser(
     userAsJson: &str,
     isSystemUser: bool,
     systemuser: &str
-) -> Result<(), ErrorData> {
+) -> Result<(), ApiError> {
     let user = serde_json
-        ::from_str::<Entities::Data::UserCore::UserCore>(userAsJson)
-        .map_err(|error| ErrorData {
+        ::from_str::<UserCore>(userAsJson)
+        .map_err(|error| ApiError {
             userMessage: "Failed to parse user data.".to_owned(),
             detailedMessage: Some(error.to_string()),
         })?;
 
     patient_manager
         .persist_user(username, isSystemUser, systemuser, user)
-        .map_err(|error| ErrorData {
+        .map_err(|error| ApiError {
             userMessage: "Failed to persist user.".to_owned(),
             detailedMessage: Some(error.to_string()),
         })
 }
 
-fn parse_patient_filter(query: Option<&String>) -> Result<FilterRoot, ErrorData> {
+fn parse_patient_filter(query: Option<&String>) -> Result<FilterRoot, ApiError> {
     let Some(query) = query else {
         return Ok(FilterRoot::default());
     };
@@ -168,12 +165,12 @@ fn parse_patient_filter(query: Option<&String>) -> Result<FilterRoot, ErrorData>
         return Ok(FilterRoot::default());
     };
 
-    let decoded = general_purpose::STANDARD.decode(encoded).map_err(|_| ErrorData {
+    let decoded = general_purpose::STANDARD.decode(encoded).map_err(|_| ApiError {
         userMessage: "Invalid patient filter".to_owned(),
         detailedMessage: Some("Filter query is not valid base64".to_owned()),
     })?;
 
-    serde_json::from_slice::<FilterRoot>(&decoded).map_err(|error| ErrorData {
+    serde_json::from_slice::<FilterRoot>(&decoded).map_err(|error| ApiError {
         userMessage: "Invalid patient filter".to_owned(),
         detailedMessage: Some(format!("Filter query JSON is invalid: {error}")),
     })
@@ -183,12 +180,12 @@ pub(crate) fn processGetPatientCount(
     patient_manager: &PatientManagerService,
     userIdent: &str,
     query: Option<&String>
-) -> Result<u32, ErrorData> {
+) -> Result<u32, ApiError> {
     let filter = parse_patient_filter(query)?;
     match patient_manager.get_patient_row_count(userIdent, filter) {
         Ok(count) => Ok(count),
         Err(error) =>
-            Err(Entities::Data::Error::ErrorData {
+            Err(ApiError {
                 userMessage: "Not found".to_string(),
                 detailedMessage: Some(error.to_string()),
             }),
@@ -199,12 +196,12 @@ pub(crate) fn processGetPatientList(
     patient_manager: &PatientManagerService,
     userIdent: &str,
     query: Option<&String>
-) -> Result<Vec<PatientCore>, ErrorData> {
+) -> Result<Vec<PatientCore>, ApiError> {
     let filter = parse_patient_filter(query)?;
     match patient_manager.get_patient_list(userIdent, filter) {
         Ok(patients) => Ok(patients),
         Err(error) =>
-            Err(Entities::Data::Error::ErrorData {
+            Err(ApiError {
                 userMessage: "Not found".to_string(),
                 detailedMessage: Some(error.to_string()),
             }),
@@ -215,7 +212,7 @@ pub(crate) fn processGetProcessById(
     userIdent: &str,
     processValueId: &str,
     includeInactives: bool
-) -> Result<Process, ErrorData> {
+) -> Result<Process, ApiError> {
     let inner_query = format!(
         "template=false&pid={}&includeInactives={}",
         urlencoding::encode(processValueId),
@@ -244,19 +241,19 @@ pub(crate) fn processGetProcessById(
             match serde_json::from_slice::<Option<Process>>(&response.body) {
                 Ok(Some(process)) => Ok(process),
                 Ok(None) =>
-                    Err(ErrorData {
+                    Err(ApiError {
                         userMessage: "Not found".to_owned(),
                         detailedMessage: None,
                     }),
                 Err(error) =>
-                    Err(ErrorData {
+                    Err(ApiError {
                         userMessage: "Failed to parse process result.".to_owned(),
                         detailedMessage: Some(error.to_string()),
                     }),
             }
         }
         Ok(response) =>
-            Err(ErrorData {
+            Err(ApiError {
                 userMessage: "Failed to load process.".to_owned(),
                 detailedMessage: Some(
                     format!(
@@ -267,7 +264,7 @@ pub(crate) fn processGetProcessById(
                 ),
             }),
         Err(error) =>
-            Err(ErrorData {
+            Err(ApiError {
                 userMessage: error.user_message,
                 detailedMessage: error.detailed_message,
             }),
@@ -279,22 +276,19 @@ pub(crate) fn processPersistPatient(
     username: &str,
     isNew: bool,
     patient: PatientCore
-) -> Result<PersistData, ErrorData> {
+) -> Result<PatientCore, ApiError> {
     match patient_manager.persist_patient(username, isNew, patient) {
         Ok(patient) =>
-            Ok(PersistData {
-                data: Some(patient),
-                error: None,
-            }),
+            Ok(patient),
         Err(error) =>
-            Err(Entities::Data::Error::ErrorData {
+            Err(ApiError {
                 userMessage: "Failed to persist patient.".to_owned(),
                 detailedMessage: Some(error.to_string()),
             }),
     }
 }
 
-pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ErrorData> {
+pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) -> Option<ApiError> {
     let db_value = general_purpose::STANDARD.encode(dbData.to_string());
     let inner_query = format!("data={}&template={}", urlencoding::encode(&db_value), template);
     let request = PluginEndpointRequest {
@@ -319,24 +313,24 @@ pub fn processDatasetImporter(username: &str, dbData: &Value, template: bool) ->
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json
-                ::from_slice::<ErrorData>(&response.body)
+                ::from_slice::<ApiError>(&response.body)
                 .ok()
                 .or_else(||
-                    Some(ErrorData {
+                    Some(ApiError {
                         userMessage: "Dataset import failed".to_owned(),
                         detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
                     })
                 )
         }
         Err(error) =>
-            Some(ErrorData {
+            Some(ApiError {
                 userMessage: error.user_message,
                 detailedMessage: error.detailed_message,
             }),
     }
 }
 
-pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ErrorData> {
+pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) -> Option<ApiError> {
     let path_value = path.to_string_lossy();
     let inner_query = format!(
         "path={}&template={}",
@@ -365,17 +359,17 @@ pub fn processDatasetExporter(username: &str, path: &PathBuf, template: bool) ->
         Ok(response) if (200..300).contains(&response.status) => None,
         Ok(response) => {
             serde_json
-                ::from_slice::<ErrorData>(&response.body)
+                ::from_slice::<ApiError>(&response.body)
                 .ok()
                 .or_else(||
-                    Some(ErrorData {
+                    Some(ApiError {
                         userMessage: "Dataset export failed".to_owned(),
                         detailedMessage: Some(String::from_utf8_lossy(&response.body).to_string()),
                     })
                 )
         }
         Err(error) =>
-            Some(ErrorData {
+            Some(ApiError {
                 userMessage: error.user_message,
                 detailedMessage: error.detailed_message,
             }),
@@ -387,7 +381,7 @@ pub fn processSystemtUser(
     username: &str,
     userAsJson: &str,
     systemuser: &str
-) -> Result<(), ErrorData> {
+) -> Result<(), ApiError> {
     let isSystemUser = true;
     processPersistUser(patient_manager, username, userAsJson, isSystemUser, systemuser)
 }

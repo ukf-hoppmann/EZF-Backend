@@ -27,7 +27,6 @@
 mod infrastructure_integration_tests {
     use base64::Engine;
     use FilterContracts::FilterRoot;
-    use Entities::Data::ProcessCore::Process;
     use ApplicationConfig::home_dir;
     use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
@@ -251,7 +250,7 @@ mod infrastructure_integration_tests {
             "template=true&includeInactives=false"
         )?;
 
-        let templates = serde_json::from_str::<Option<Vec<Process>>>(&json)?;
+        let templates = serde_json::from_str::<Option<Vec<serde_json::Value>>>(&json)?;
         let templates = templates.ok_or_else(||
             anyhow::anyhow!("ProcessTracker returned no process template list")
         )?;

@@ -23,9 +23,6 @@
 ///
 /// # Traits
 ///
-/// Implements `IDynamic` for runtime type reflection and `IData` for consistent
-/// data handling across the application, including type identification, boxing,
-/// and JSON conversion.
 use crate::{ Data::FieldCore::Field };
 use schemars::JsonSchema;
 use serde::{ Deserialize, Serialize };

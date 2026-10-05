@@ -16,9 +16,7 @@
 ///
 /// # Traits
 ///
-/// * [`IDynamic`] - Allows dynamic casting of the `Process` struct.
-/// * [`IData`] - Provides data type information and serialization utilities.
-///
+//////
 /// # Examples
 ///
 /// ```rust

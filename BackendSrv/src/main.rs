@@ -213,10 +213,10 @@ fn start_api(swagger: bool) -> i32 {
     }
 }
 
-fn print_error(prefix: &str, error: &Entities::Data::Error::ErrorData) {
-    eprintln!("{}: {}", prefix, error.userMessage);
+fn print_error(prefix: &str, error: &functions::CliError) {
+    eprintln!("{}: {}", prefix, error.message);
 
-    if let Some(details) = error.detailedMessage.as_deref() {
+    if let Some(details) = error.details.as_deref() {
         if !details.is_empty() {
             eprintln!("{details}");
         }

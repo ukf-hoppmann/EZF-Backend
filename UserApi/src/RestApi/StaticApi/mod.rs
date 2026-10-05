@@ -32,7 +32,8 @@ use crate::ApiHelper::{
     RequestGuards::NetworkResponse::NetworkResponse,
 };
 use Common::Logging::Logger::Log;
-use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
+use crate::ApiHelper::ApiError::ApiError;
+use UseCases::PatientManager::Domain::PatientCore::PatientCore;
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
 use ApplicationConfig::MainConfigFactory;
@@ -134,11 +135,11 @@ fn persist_patient(
     patient_manager: &PatientManagerService,
     user_ident: &str,
     patient: Json<WrapupPatient>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+) -> Result<Json<Option<ApiError>>, NetworkResponse> {
     let data = patient.into_inner();
     let result = processPersistPatient(patient_manager, user_ident, data.isNew, data.patient);
 
-    Ok(response::persist_error(result))
+    Ok(response::json_error(result))
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
@@ -527,7 +528,7 @@ pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient_manager: &State<PatientManagerService>,
     patient: Json<WrapupPatient>
-) -> Result<Json<Option<ErrorData>>, NetworkResponse> {
+) -> Result<Json<Option<ApiError>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
     persist_patient(patient_manager.inner(), &user_id, patient)
 }

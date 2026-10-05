@@ -3,7 +3,7 @@
 //! The application layer owns the patient-domain result and deliberately does not depend on
 //! MolgenDB, Welds, or a legacy repository response format.
 
-use Entities::Data::PatientCore::PatientCore;
+use crate::PatientManager::Domain::PatientCore::PatientCore;
 use FilterContracts::FilterRoot;
 use std::fmt;
 

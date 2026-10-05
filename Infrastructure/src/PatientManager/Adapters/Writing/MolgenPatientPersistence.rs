@@ -15,7 +15,7 @@ use DatabaseContracts::{
     QueryRequest,
     ResultColumn,
 };
-use Entities::Data::PatientCore::{ PatientCore, Sex };
+use UseCases::PatientManager::Domain::PatientCore::{ PatientCore, Sex };
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;
@@ -149,7 +149,7 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Entities::Data::PatientCore::Identifier;
+    use UseCases::PatientManager::Domain::PatientCore::Identifier;
 
     fn patient() -> PatientCore {
         PatientCore {

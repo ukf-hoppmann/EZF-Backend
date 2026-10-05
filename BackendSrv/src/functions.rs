@@ -17,7 +17,7 @@
 /// Exports data for `username` to the path provided by CLI arguments.
 ///
 /// Validates that an export path is present, attempts to load plugins, then delegates to
-/// the exporter API call. On exporter failure, returns a normalized `ErrorData` including
+/// the exporter API call. On exporter failure, returns a normalized `CliError` including
 /// a UTC timestamp and optional details.
 
 /// Imports data for `username` based on CLI arguments.
@@ -40,12 +40,12 @@
 /// In directory mode, expands `*.json` files via globbing.
 /// Otherwise, parses comma-separated paths from the provided import argument.
 ///
-/// Returns a normalized list of file paths or a structured `ErrorData`.
+/// Returns a normalized list of file paths or a structured `CliError`.
 
 /// Collects all JSON files in the given directory path using a glob pattern.
 ///
 /// Returns sorted file paths on success.
-/// Returns `ErrorData` when the glob pattern is invalid or directory entries cannot be read.
+/// Returns `CliError` when the glob pattern is invalid or directory entries cannot be read.
 
 /// Imports a single JSON file for `username`.
 ///
@@ -55,7 +55,7 @@
 /// 3. Load plugins.
 /// 4. Delegate to importer API.
 ///
-/// Returns `Ok(())` on success, or `ErrorData` with contextual message/details on failure.
+/// Returns `Ok(())` on success, or `CliError` with contextual message/details on failure.
 
 /// Logs the result of an import attempt in a consistent format.
 ///
@@ -63,7 +63,7 @@
 /// - In regular file mode, includes an aligned index prefix.
 /// - Uses `Info` level for success and `Error` level for failures.
 
-/// Creates a standardized `ErrorData` from a user-facing message and optional details.
+/// Creates a standardized `CliError` from a user-facing message and optional details.
 
 /// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
@@ -71,7 +71,7 @@ use Common::{
     Helper::Functions::readfiletostring,
     Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
-use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
+use UseCases::PatientManager::Domain::UserCore::UserCore;
 use ApplicationConfig::MainConfigFactory;
 use PluginHost::Factory;
 use UserApi::ApiHelper::ApiCalls::{
@@ -81,6 +81,22 @@ use UserApi::ApiHelper::ApiCalls::{
 };
 use glob::glob;
 use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub(crate) struct CliError {
+    pub message: String,
+    pub details: Option<String>,
+}
+
+impl CliError {
+    fn new(message: impl Into<String>, details: Option<impl Into<String>>) -> Self {
+        Self {
+            message: message.into(),
+            details: details.map(Into::into),
+        }
+    }
+}
+
 
 pub(crate) fn create_system_user() -> Result<String, String> {
     let main_config = MainConfigFactory::get_config();
@@ -103,12 +119,15 @@ pub(crate) fn create_system_user() -> Result<String, String> {
 
     let patient_manager = Infrastructure::PatientManager::build_service();
     processSystemtUser(&patient_manager, &username, &user_as_json, &main_config.systemuser).map_err(
-        |error| error.userMessage
+        |error| match error.detailedMessage {
+            Some(details) if !details.is_empty() => format!("{}: {}", error.userMessage, details),
+            _ => error.userMessage,
+        }
     )?;
     Ok(username)
 }
 
-pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
+pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
     let Some(path) = args.export_path.as_ref() else {
         return Some(
             make_error(
@@ -142,7 +161,7 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
     })
 }
 
-pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), ErrorData> {
+pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> {
     let files = import_file_list(args)?;
 
     if files.is_empty() {
@@ -182,7 +201,7 @@ pub(crate) fn test_database_connection() -> bool {
     }
 }
 
-pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
+pub(crate) fn get_plugins_catalog() -> Result<usize, CliError> {
     let plugin_path = ApplicationConfig::plugin_root_dir();
     let has_catalog = Factory::load_plugins_with_policy(
         &plugin_path,
@@ -212,7 +231,7 @@ pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
     Ok(count)
 }
 
-fn import_file_list(args: &Args) -> Result<Vec<String>, ErrorData> {
+fn import_file_list(args: &Args) -> Result<Vec<String>, CliError> {
     let Some(path) = args.import_path.as_ref() else {
         return Err(
             make_error(
@@ -237,7 +256,7 @@ fn import_file_list(args: &Args) -> Result<Vec<String>, ErrorData> {
     )
 }
 
-fn collect_json_files(path: &Path) -> Result<Vec<String>, ErrorData> {
+fn collect_json_files(path: &Path) -> Result<Vec<String>, CliError> {
     let pattern = path.join("*.json").to_string_lossy().into_owned();
     let entries = glob(&pattern).map_err(|error| {
         make_error(&format!("Invalid import glob pattern '{}'.", pattern), Some(&error.to_string()))
@@ -262,7 +281,7 @@ fn collect_json_files(path: &Path) -> Result<Vec<String>, ErrorData> {
     Ok(files)
 }
 
-fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(), ErrorData> {
+fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(), CliError> {
     let json = readfiletostring(filename).map_err(|error| {
         make_error(
             &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
@@ -296,12 +315,12 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
         .unwrap_or(());
 
     match processDatasetImporter(username, &value, template) {
-        Some(error) => Err(error),
+        Some(error) => Err(CliError::new(error.userMessage, error.detailedMessage)),
         None => Ok(()),
     }
 }
 
-fn log_import_result(index: usize, filename: &str, template: bool, error: Option<&ErrorData>) {
+fn log_import_result(index: usize, filename: &str, template: bool, error: Option<&CliError>) {
     let (prefix, kind) = if template {
         (String::new(), "template")
     } else {
@@ -314,7 +333,7 @@ fn log_import_result(index: usize, filename: &str, template: bool, error: Option
             Log::Dump("{}", LOGGERDEF, log::LevelFilter::Info, &[&message]);
         }
         Some(error) => {
-            let details = error.detailedMessage.as_deref().unwrap_or_default();
+            let details = error.details.as_deref().unwrap_or_default();
             let message = format!(
                 "{}Import of {} '{}' has failed - error: {}.",
                 prefix,
@@ -327,11 +346,8 @@ fn log_import_result(index: usize, filename: &str, template: bool, error: Option
     }
 }
 
-fn make_error(message: &str, details: Option<&str>) -> ErrorData {
-    ErrorData {
-        userMessage: message.to_string(),
-        detailedMessage: details.map(ToOwned::to_owned),
-    }
+fn make_error(message: &str, details: Option<&str>) -> CliError {
+    CliError::new(message, details.map(ToOwned::to_owned))
 }
 
 fn timestamp_utc() -> String {
