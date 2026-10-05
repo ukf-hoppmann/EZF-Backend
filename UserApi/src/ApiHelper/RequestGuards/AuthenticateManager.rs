@@ -71,7 +71,7 @@ use Common::{
     User::SID_TOKEN,
 };
 use Entities::Data::UserCore::UserCore;
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 use rand::TryRngCore;
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use crate::ApiHelper::{
@@ -897,7 +897,7 @@ pub(crate) mod AuthenticateTokenFactory {
         Net::AUTHORIZATION_BEARER_HEADER,
         User::SID_TOKEN,
     };
-    use Common::Configuration::MainConfigFactory;
+    use ApplicationConfig::MainConfigFactory;
 
     pub(crate) struct SingletonReader {
         pub inner: Mutex<super::AuthenticateManager>,

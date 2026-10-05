@@ -4,12 +4,13 @@
 ///
 /// The main configuration is application/infrastructure data and is loaded
 /// directly from the deployment configuration file.
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 use Common::{
-    Helper::Functions::{ getHomeDir, readfiletostring },
+    Helper::Functions::readfiletostring,
     Logging::{ Logger::Log, LogConstants },
 };
-use Entities::Data::ConfigCore::MainConfig;
+use ApplicationConfig::home_dir;
+use ApplicationConfig::MainConfig;
 use std::{ io, io::ErrorKind, path::PathBuf };
 
 pub fn prepare_startup() -> Result<(), io::Error> {
@@ -18,7 +19,7 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         crate::Datasource::DatabaseExecutor::free_database_callback_buffer
     ).map_err(|error| io::Error::new(ErrorKind::Other, error))?;
 
-    let config_path = PathBuf::from(getHomeDir())
+    let config_path = PathBuf::from(home_dir())
         .join("deployment")
         .join(crate::Datasource::PLUGIN_CONFIGFILE);
 
@@ -52,7 +53,7 @@ fn register_logger(loglevel: &str) -> bool {
     const LOGGER_CONFIG: &str = "srvlog4rs.yml";
     const OUTPUT_PATH: &str = "log";
 
-    let root = getHomeDir();
+    let root = home_dir();
     let log_config = format!("{root}/{LOGGER_CONFIG}");
     let log_output_path = format!("{root}/{OUTPUT_PATH}");
 

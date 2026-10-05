@@ -45,7 +45,7 @@ use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
 use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use std::{ collections::HashMap, fmt, thread };
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 
 pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Get, "/getProcessListById"),
@@ -234,7 +234,7 @@ pub fn startApi(
     let threadName = "EZFService".to_string();
     let main_config = MainConfigFactory::get_config();
 
-    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let plugin_path = ApplicationConfig::plugin_root_dir();
     // Discover plugins by library/manifest rather than naming specific plugin implementations.
     // Required API behavior is expressed by endpoint contracts below and ownership is resolved
     // from the runtime catalog after discovery.

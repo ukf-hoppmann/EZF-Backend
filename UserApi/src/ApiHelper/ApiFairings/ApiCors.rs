@@ -13,7 +13,7 @@
 /// # Configuration
 /// Allowed origins are determined by the application's main configuration (`MainConfigFactory`).
 use rocket::{ fairing::{ Fairing, Info, Kind }, http::Header, Build, Request, Response, Rocket };
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 
 pub struct CORS;
 

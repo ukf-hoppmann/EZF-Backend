@@ -31,11 +31,12 @@ use crate::ApiHelper::{
     EntityWrapper::WrapupPatient::WrapupPatient,
     RequestGuards::NetworkResponse::NetworkResponse,
 };
-use Common::{ Helper::Functions::getHomeDir, Logging::Logger::Log };
+use Common::Logging::Logger::Log;
 use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::home_dir;
 use rocket::serde::json::Json;
 use super::{ query, response };
 use crate::RestApi::LogFromUx;
@@ -81,7 +82,7 @@ fn log_query(message: &str, query: &str) {
 
 fn read_backend_version() -> Result<String, NetworkResponse> {
     let main_config = MainConfigFactory::get_config();
-    let backend_service = format!("{}{}BackendSrv", getHomeDir(), main_config.servicelocation);
+    let backend_service = format!("{}{}BackendSrv", home_dir(), main_config.servicelocation);
 
     let output = Command::new(backend_service)
         .arg("-V")
@@ -439,7 +440,7 @@ pub async fn redirect(
 
     let main_config = MainConfigFactory::get_config();
 
-    let mut path = std::path::PathBuf::from(Common::Helper::Functions::getHomeDir());
+    let mut path = std::path::PathBuf::from(ApplicationConfig::home_dir());
     path.push(main_config.deploymentlocation.clone());
 
     let tokens = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::exchange_code_for_tokens(

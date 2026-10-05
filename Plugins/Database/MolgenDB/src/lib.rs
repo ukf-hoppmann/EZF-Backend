@@ -114,7 +114,7 @@ impl IPlugin for MolgenDb {
             return false;
         };
 
-        let read_result = Common::Helper::Functions::readfiletostring(configfile);
+        let read_result = std::fs::read_to_string(configfile).map_err(|error| error.to_string());
         let Ok(json) = read_result.as_ref() else {
             log::error!("Internal MolgenDb::on_load -> failed to read config file: {}", configfile);
             return false;

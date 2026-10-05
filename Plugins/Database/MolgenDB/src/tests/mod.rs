@@ -1,11 +1,10 @@
 #[cfg(test)]
 mod database_integration_tests {
-    use std::path::{ Path, PathBuf };
+    use std::path::PathBuf;
     use std::env;
     use std::fs;
     use std::collections::HashMap;
-    use Common::Helper::Functions::getHomeDir;
-    use crate::database::Config;
+    use crate::database::{ resolve_placeholder, Config };
 
     type TestResult<T = ()> = anyhow::Result<T>;
 
@@ -14,7 +13,7 @@ mod database_integration_tests {
     const DB_INI_REQUIRED_KEYS: [&str; 4] = ["USERNAME", "PASSWORD", "DBSERVER", "DATABASENAME"];
 
     fn repository_root() -> PathBuf {
-        Path::new(getHomeDir()).to_path_buf()
+        PathBuf::from(std::env::var("EZFBACKEND_HOME").unwrap_or_default())
     }
 
     fn source_molgendb_dir() -> PathBuf {
@@ -93,35 +92,29 @@ mod database_integration_tests {
 
         let config = load_mssql_config_from_database_ini()?;
 
-        let resolved_user = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "USERNAME",
-                &config.user
-            )
-            .map_err(|_|
-                anyhow::anyhow!("USERNAME placeholder could not be resolved from database.ini")
-            )?;
+        let resolved_user = resolve_placeholder(
+            PathBuf::from(&config.placeholderinifile).as_path(),
+            "USERNAME",
+            &config.user
+        ).map_err(|_|
+            anyhow::anyhow!("USERNAME placeholder could not be resolved from database.ini")
+        )?;
 
-        let resolved_server = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DBSERVER",
-                &config.dbserver
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DBSERVER placeholder could not be resolved from database.ini")
-            )?;
+        let resolved_server = resolve_placeholder(
+            PathBuf::from(&config.placeholderinifile).as_path(),
+            "DBSERVER",
+            &config.dbserver
+        ).map_err(|_|
+            anyhow::anyhow!("DBSERVER placeholder could not be resolved from database.ini")
+        )?;
 
-        let resolved_database = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DATABASENAME",
-                &config.database_name
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DATABASENAME placeholder could not be resolved from database.ini")
-            )?;
+        let resolved_database = resolve_placeholder(
+            PathBuf::from(&config.placeholderinifile).as_path(),
+            "DATABASENAME",
+            &config.database_name
+        ).map_err(|_|
+            anyhow::anyhow!("DATABASENAME placeholder could not be resolved from database.ini")
+        )?;
 
         assert_eq!(resolved_user, ini_values["USERNAME"]);
         assert_eq!(resolved_server, ini_values["DBSERVER"]);

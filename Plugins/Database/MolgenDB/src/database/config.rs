@@ -90,3 +90,25 @@ impl ConfigBuilder {
         }
     }
 }
+
+/// Resolves a single `{TOKEN}` placeholder from the plugin-local INI file.
+///
+/// The database plugin owns this configuration convention; it must not depend on
+/// host-wide `Common` helper code for credential/server substitution.
+pub(crate) fn resolve_placeholder(
+    ini_path: &std::path::Path,
+    token: &str,
+    configured_value: &str,
+) -> Result<String, String> {
+    let content = std::fs::read_to_string(ini_path)
+        .map_err(|error| format!("failed to read placeholder file '{}': {error}", ini_path.display()))?;
+
+    let value = content
+        .lines()
+        .map(str::trim_end)
+        .filter_map(|line| line.split_once('|'))
+        .find_map(|(key, value)| (key == token).then_some(value))
+        .ok_or_else(|| format!("placeholder '{token}' is not configured"))?;
+
+    Ok(configured_value.replace(&format!("{{{token}}}"), value))
+}

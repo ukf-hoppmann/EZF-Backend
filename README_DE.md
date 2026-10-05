@@ -115,8 +115,9 @@ flowchart LR
 | `MolgenDB` | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen |
 | `ProcessTracker` | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch |
 | `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
-| `Common` | gemeinsames Logging sowie Netzwerk- und Utility-Infrastruktur |
-| `Entities` | gemeinsame Domain-/Datenmodelle und Persistenz-DTOs |
+| `ApplicationConfig` | Application-/Runtime-Konfigurationsverträge und initialer Konfigurationszustand |
+| `Common` | gemeinsames Logging sowie Netzwerk- und Utility-Infrastruktur ohne Domain-/Konfigurationsmodelle |
+| `Entities` | gemeinsame Domain-/Datenmodelle und verbleibende Legacy-Persistenz-DTOs |
 
 ## Plugin-Architektur
 
@@ -1586,8 +1587,9 @@ EZF-Backend/
 ├── UserApi/                    # Rocket, Auth-Guards, Sessions, statische/dynamische REST-API
 ├── UseCases/                   # Application Services und Ports
 ├── Infrastructure/             # Composition Root und konkrete Adapter
+├── ApplicationConfig/          # Application-/Runtime-Konfiguration
 ├── Entities/                   # Domain-/Datenmodelle
-├── Common/                     # Logging, Netzwerk, DB-Infrastruktur
+├── Common/                     # Logging, Netzwerk und Utility-Infrastruktur
 ├── DatabaseContracts/          # neutraler DB-Request/Response-Vertrag
 ├── PluginAbi/                  # C-kompatible ABI V2
 ├── PluginContracts/            # Plugin-SDK, Catalog, Endpoint-Vertrag

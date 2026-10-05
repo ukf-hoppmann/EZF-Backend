@@ -36,12 +36,13 @@
 ///
 use std::collections::HashMap;
 use Common::{
-    Helper::Functions::getHomeDir,
     Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
     User::SID_TOKEN,
 };
-use Entities::Data::{ ConfigMapper::{ MappingKey, find_keys_for_value }, ProcessCore::Process };
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::{ MappingKey, find_keys_for_value };
+use Entities::Data::ProcessCore::Process;
+use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::home_dir;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
@@ -289,7 +290,7 @@ async fn check_permission_with_keycloak(
         return Ok(true);
     }
 
-    let mut path = std::path::PathBuf::from(getHomeDir());
+    let mut path = std::path::PathBuf::from(home_dir());
     path.push(&main_config.deploymentlocation);
     let auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
         ::kctokenurl()

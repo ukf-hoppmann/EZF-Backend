@@ -35,9 +35,9 @@ Daraus folgen fünf verbindliche Regeln:
 ```mermaid
 flowchart TB
     BackendSrv["BackendSrv\nProzessstart und CLI"]
-    Config["MainConfig\nDeployment, OIDC, CORS, Autorisierung"]
+    Config["ApplicationConfig::MainConfig\nDeployment, OIDC, CORS, Autorisierung"]
     PluginManager["PluginManager\nBibliotheken und Lifecycle"]
-    Catalog["PluginCatalog\nFunktionen und Endpunkte"]
+    Catalog["PluginCatalog\nEndpunkte"]
 
     UserApi["UserApi\nRocket und Sicherheitsgrenze"]
     StaticApi["Statische API\nLogin, Session, Stammdaten"]
@@ -158,7 +158,7 @@ liefert eine vollständige gefilterte Teilmenge des SNV-Caches der aktuellen Ses
 ```mermaid
 sequenceDiagram
     participant Main as BackendSrv
-    participant Config as MainConfigFactory
+    participant Config as ApplicationConfig::MainConfigFactory
     participant PM as PluginManager
     participant PL as Dynamische Plugins
     participant CAT as PluginCatalog

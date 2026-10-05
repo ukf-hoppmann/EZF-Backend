@@ -35,7 +35,7 @@ This yields five mandatory rules:
 ```mermaid
 flowchart TB
     BackendSrv["BackendSrv\nprocess startup and CLI"]
-    Config["MainConfig\ndeployment, OIDC, CORS, authorization"]
+    Config["ApplicationConfig::MainConfig\ndeployment, OIDC, CORS, authorization"]
     PluginManager["PluginManager\nlibraries and lifecycle"]
     Catalog["PluginCatalog\nendpoints"]
 
@@ -158,7 +158,7 @@ returns a complete filtered subset of the current session's SNV cache.
 ```mermaid
 sequenceDiagram
     participant Main as BackendSrv
-    participant Config as MainConfigFactory
+    participant Config as ApplicationConfig::MainConfigFactory
     participant PM as PluginManager
     participant PL as Dynamic plugins
     participant CAT as PluginCatalog

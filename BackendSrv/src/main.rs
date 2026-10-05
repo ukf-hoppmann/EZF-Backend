@@ -84,7 +84,7 @@
 /// The primary message is always printed. If a non-empty detailed message is
 /// present, it is printed on a separate line.
 use clap::Parser;
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 use Infrastructure::MainSetup::prepare_startup;
 use UserApi::ApiHelper::ApiStartUp;
 use Infrastructure::PatientManager;

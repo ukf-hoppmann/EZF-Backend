@@ -25,12 +25,11 @@ use welds::{ Client, TransactStart };
 use welds::connections::Param;
 
 fn log_sql(level: log::LevelFilter, operation: &str, statement: &str) {
-    Common::Logging::Logger::Log::Dump(
-        "MolgenDB {} -> SQL: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        level,
-        &[operation, statement]
-    );
+    if level == log::LevelFilter::Debug {
+        log::debug!(target: "MolgenDB", "MolgenDB {} -> SQL: {}", operation, statement);
+    } else {
+        log::info!(target: "MolgenDB", "MolgenDB {} -> SQL: {}", operation, statement);
+    }
 }
 
 fn log_request_started(
@@ -41,11 +40,12 @@ fn log_request_started(
 ) {
     let columns = column_count.map(|count| count.to_string()).unwrap_or_else(|| "-".to_string());
 
-    Common::Logging::Logger::Log::Dump(
+    log::info!(
+        target: "MolgenDB",
         "MolgenDB database {} started -> parameters: {}, columns: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[kind, &parameter_count.to_string(), &columns]
+        kind,
+        parameter_count,
+        columns
     );
 
     // SQL text is deliberately kept at DEBUG level. Parameter values are never logged.
@@ -53,20 +53,23 @@ fn log_request_started(
 }
 
 fn log_request_finished(kind: &str, duration: &std::time::Duration, detail: &str) {
-    Common::Logging::Logger::Log::Dump(
+    log::info!(
+        target: "MolgenDB",
         "MolgenDB database {} completed in {} ms -> {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[kind, &duration.as_millis().to_string(), detail]
+        kind,
+        duration.as_millis(),
+        detail
     );
 }
 
 fn log_request_failed(kind: &str, duration: &std::time::Duration, error: &DatabaseError) {
-    Common::Logging::Logger::Log::Dump(
-        "MolgenDB database {} failed after {} ms -> {}: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Error,
-        &[kind, &duration.as_millis().to_string(), &format!("{:?}", error.kind), &error.message]
+    log::error!(
+        target: "MolgenDB",
+        "MolgenDB database {} failed after {} ms -> {:?}: {}",
+        kind,
+        duration.as_millis(),
+        error.kind,
+        error.message
     );
 }
 
@@ -292,7 +295,7 @@ pub(crate) fn execute(
 
     let connector = crate::database::establish_connector(config).map_err(|error| {
         log::error!(
-            target: Common::Logging::LogConstants::LOGGERDEF,
+            target: "MolgenDB",
             "MolgenDB -> failed to establish database connector: {}",
             error
         );

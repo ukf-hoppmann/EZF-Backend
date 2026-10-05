@@ -72,7 +72,7 @@ use Common::{
     Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 use PluginHost::Factory;
 use UserApi::ApiHelper::ApiCalls::{
     processDatasetExporter,
@@ -118,7 +118,7 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
         );
     };
 
-    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let plugin_path = ApplicationConfig::plugin_root_dir();
     let _ = Factory::load_plugins_with_policy(
         &plugin_path,
         Factory::PluginLoadPolicy::optional_all()
@@ -183,7 +183,7 @@ pub(crate) fn test_database_connection() -> bool {
 }
 
 pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
-    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let plugin_path = ApplicationConfig::plugin_root_dir();
     let has_catalog = Factory::load_plugins_with_policy(
         &plugin_path,
         Factory::PluginLoadPolicy::optional_all()
@@ -279,7 +279,7 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
             )
         })?;
 
-    let plugin_path = Common::Helper::Functions::getPluginRootDir();
+    let plugin_path = ApplicationConfig::plugin_root_dir();
     let _ = Factory::load_plugins_with_policy(
         &plugin_path,
         Factory::PluginLoadPolicy::optional_all()

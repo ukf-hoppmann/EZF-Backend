@@ -19,7 +19,6 @@ pub enum KindOfDataType {
     #[default]
     Unknown = 0x0,
     PatientCore = 0x1,
-    ConfigCore = 0x2,
     Process = 0x10,
     Form = 0x11,
     Fieldextension = 0x12,

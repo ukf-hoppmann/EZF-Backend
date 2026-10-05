@@ -44,7 +44,7 @@ pub(crate) mod AuthorizeToken;
 
 use std::{ env, path::PathBuf };
 use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfigFactory;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +64,7 @@ custom_derive! {
 }
 
 impl IdentitySource {
-    pub(crate) fn from_configuration(main_config: &Entities::Data::ConfigCore::MainConfig) -> Self {
+    pub(crate) fn from_configuration(main_config: &ApplicationConfig::MainConfig) -> Self {
         let value = main_config.oiidentitysource.trim();
 
         match value.trim().to_ascii_lowercase().as_str() {

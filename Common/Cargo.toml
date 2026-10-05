@@ -2,14 +2,12 @@
 name = "Common"
 version = "3.5.0"
 edition = "2024"
-build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-Entities = { path = "../Entities" }
 log = "0.4.21"
 anyhow = "1.0.80"
 dyn-fmt = "0.4.0"

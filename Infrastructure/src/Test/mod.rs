@@ -28,7 +28,7 @@ mod infrastructure_integration_tests {
     use base64::Engine;
     use FilterContracts::FilterRoot;
     use Entities::Data::ProcessCore::Process;
-    use Common::Helper::Functions::getHomeDir;
+    use ApplicationConfig::home_dir;
     use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 
@@ -51,7 +51,7 @@ mod infrastructure_integration_tests {
     }
 
     fn repository_root() -> PathBuf {
-        Path::new(getHomeDir()).to_path_buf()
+        Path::new(&home_dir()).to_path_buf()
     }
 
     fn source_molgendb_dir() -> PathBuf {
@@ -177,11 +177,16 @@ mod infrastructure_integration_tests {
             PluginHost::Factory::PluginLoadPolicy::optional_all()
         )?;
 
+        anyhow::ensure!(
+            report.loaded_count() > 0 ||
+                PluginHost::Factory::is_plugin_loaded(MOLGEN_DB, &load_path.to_string_lossy())?,
+            "MolgenDB plugin was not loaded"
+        );
+
         let is_loaded = PluginHost::Factory::plugin_health_by_name(MOLGEN_DB)
             .map(|health| health.state == PluginHost::Factory::PluginHealthState::Ready)
             .unwrap_or(false);
 
-        anyhow::ensure!(report.loaded_count() > 0 || is_loaded, "MolgenDB plugin was not loaded");
         anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
         Ok(())
     }

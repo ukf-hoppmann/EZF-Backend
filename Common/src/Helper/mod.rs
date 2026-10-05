@@ -31,45 +31,14 @@ pub const CR: &str = "\r";
 pub const CRLF: &str = "\r\n";
 
 /// Name of the environment variable for the backend home directory.
-const HOMEPATH: &str = "EZFBACKEND_HOME";
-
-pub mod vectorize {
-    use serde::{ Deserialize, Deserializer, Serialize, Serializer };
-    use std::iter::FromIterator;
-
-    pub fn serialize<'a, T, K, V, S>(target: T, ser: S) -> Result<S::Ok, S::Error>
-        where
-            S: Serializer,
-            T: IntoIterator<Item = (&'a K, &'a V)>,
-            K: Serialize + 'a,
-            V: Serialize + 'a
-    {
-        let container: Vec<_> = target.into_iter().collect();
-        serde::Serialize::serialize(&container, ser)
-    }
-
-    pub fn deserialize<'de, T, K, V, D>(des: D) -> Result<T, D::Error>
-        where
-            D: Deserializer<'de>,
-            T: FromIterator<(K, V)>,
-            K: Deserialize<'de>,
-            V: Deserialize<'de>
-    {
-        let container: Vec<_> = serde::Deserialize::deserialize(des)?;
-        Ok(T::from_iter(container))
-    }
-}
-
 #[allow(non_snake_case)]
 pub mod Functions {
     use crate::Logging::{ self, Logger::Log };
     use anyhow::Result;
     use base64::{ engine::general_purpose, DecodeError, Engine };
-    use std::{ collections::HashMap, env, fs, io, path::{ Path, PathBuf }, sync::OnceLock };
+    use std::{ collections::HashMap, fs, io, path::{ Path, PathBuf } };
     use strfmt::strfmt;
     use serde_json::{ Error, Value };
-
-    static HOME_DIR: OnceLock<String> = OnceLock::new();
 
     pub fn format_json_without_escape_sequences(raw: &str) -> Result<String, Error> {
         let trimmed = raw.trim();
@@ -124,24 +93,6 @@ pub mod Functions {
                 .as_str()
                 .map(|s| s.trim().is_empty())
                 .unwrap_or(false)
-    }
-
-    pub fn getHomeDir<'r>() -> &'r str {
-        HOME_DIR.get_or_init(|| {
-            let path = env::var(super::HOMEPATH).unwrap_or_default();
-            PathBuf::from(path).to_string_lossy().into_owned()
-        }).as_str()
-    }
-
-    pub fn getPluginRootDir() -> String {
-        let mut path = PathBuf::from(getHomeDir());
-        path.push("deployment");
-        #[cfg(debug_assertions)]
-        path.push("debug");
-        #[cfg(not(debug_assertions))]
-        path.push("release");
-        path.push("plugins");
-        path.to_string_lossy().into_owned()
     }
 
     pub fn readfiletobytes(path: impl AsRef<Path>) -> Result<Vec<u8>> {

@@ -32,8 +32,8 @@
 #[cfg(test)]
 mod tests {
     use crate::{ ApiHelper::ApiStartUp, RestApi::StaticApi::OidcConfig };
-    use Entities::Data::ConfigCore::MainConfig;
-    use Common::Configuration::MainConfigFactory;
+    use ApplicationConfig::MainConfig;
+    use ApplicationConfig::MainConfigFactory;
     use PluginHost::Factory;
     use std::{ ops::Deref, sync::{ Mutex, MutexGuard } };
     use rocket::{
@@ -134,7 +134,7 @@ mod tests {
         install_test_config();
 
         let rocket_config = ApiStartUp::prepareRocketConfig();
-        let plugin_path = Common::Helper::Functions::getPluginRootDir();
+        let plugin_path = ApplicationConfig::plugin_root_dir();
 
         Factory::load_plugins_with_policy(&plugin_path, Factory::PluginLoadPolicy::optional_all()).expect("Plugin catalog should be loaded for tests");
 

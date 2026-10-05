@@ -45,12 +45,12 @@ use crate::ApiHelper::{
     },
 };
 use Common::{
-    Helper::Functions::getHomeDir,
     Net::{ AUTHORIZATION_BEARER_HEADER, JSON_HEADER },
     User::SID_TOKEN,
 };
-use Entities::Data::ConfigCore::MainConfig;
-use Common::Configuration::MainConfigFactory;
+use ApplicationConfig::MainConfig;
+use ApplicationConfig::home_dir;
+use ApplicationConfig::MainConfigFactory;
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::{ errors::ErrorKind, TokenData };
@@ -211,7 +211,7 @@ async fn authenticate_user_from_request<'r>(
             )
         })?;
 
-    let mut path: PathBuf = std::path::PathBuf::from(getHomeDir());
+    let mut path: PathBuf = std::path::PathBuf::from(home_dir());
     path.push(&main_config.deploymentlocation);
 
     let validation_result = if AuthenticateTokenFactory::ShouldRefreshAccessToken(&session_token) {

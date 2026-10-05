@@ -7,7 +7,7 @@ use tiberius::{ AuthMethod, Config as TiberiusConfig, EncryptionLevel };
 use welds::Client;
 use welds_connections::mssql::MssqlClient;
 
-use super::Config;
+use super::{resolve_placeholder, Config};
 
 const USERNAME: &str = "USERNAME";
 const PASSWORD: &str = "PASSWORD";
@@ -54,42 +54,26 @@ pub(crate) fn establish_connector(
         )?;
 
     if let Some(client) = state.client.as_ref() {
-        Common::Logging::Logger::Log::Dump(
-            "MolgenDB MSSQL connector reused from existing connection pool",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[]
-        );
+        log::debug!(target: "MolgenDB", "MolgenDB MSSQL connector reused from existing connection pool");
         return Ok(client.clone());
     }
 
-    Common::Logging::Logger::Log::Dump(
-        "MolgenDB MSSQL connector -> creating connection pool",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[]
-    );
+    log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> creating connection pool");
 
     let client = match async_std::task::block_on(create_mssql_connection(config)) {
         Ok(client) => client,
         Err(error) => {
-            Common::Logging::Logger::Log::Dump(
+            log::error!(
+                target: "MolgenDB",
                 "MolgenDB MSSQL connector -> connection pool creation/validation failed: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&error.to_string()]
+                error
             );
             return Err(error);
         }
     };
 
     state.client = Some(client.clone());
-    Common::Logging::Logger::Log::Dump(
-        "MolgenDB MSSQL connector -> connection pool ready",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[]
-    );
+    log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> connection pool ready");
 
     Ok(client)
 }
@@ -100,11 +84,10 @@ pub(crate) fn remove_connector() -> anyhow::Result<(), String> {
         .map_err(|error| error.to_string())?;
     let had_client = state.client.take().is_some();
 
-    Common::Logging::Logger::Log::Dump(
+    log::info!(
+        target: "MolgenDB",
         "MolgenDB MSSQL connector -> pool released (active: {})",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&had_client.to_string()]
+        had_client
     );
 
     Ok(())
@@ -156,12 +139,10 @@ async fn create_mssql_connection(
         configured_value: &str,
         field_name: &str
     | -> anyhow::Result<String, welds_connections::Error> {
-        Common::Helper::Functions
-            ::getsubsituteplaceholder(placeholder_file.clone(), placeholder, configured_value)
-            .map(|value| value.to_string())
-            .map_err(|_| {
+        resolve_placeholder(&placeholder_file, placeholder, configured_value)
+            .map_err(|error| {
                 let message: &'static str = Box::leak(
-                    format!("Config value {field_name} could not be solved").into_boxed_str()
+                    format!("Config value {field_name} could not be solved: {error}").into_boxed_str()
                 );
                 welds_connections::Error::Tiberius(
                     tiberius::error::Error::Conversion(std::borrow::Cow::Borrowed(message))
