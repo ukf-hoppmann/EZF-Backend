@@ -67,7 +67,7 @@ mod tests {
         let request = PersistRecursiveProcessFormRequest {
             patient_id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
             process_value_id: "33333333-3333-3333-3333-333333333333".parse().unwrap(),
-            child_form: Entities::Data::FormCore::Form {
+            child_form: crate::Entities::form::Form {
                 form_id: Some("44444444-4444-4444-4444-444444444444".to_owned()),
                 form_name: "Child form".to_owned(),
                 parent_form_value_id: Some("55555555-5555-5555-5555-555555555555".to_owned()),

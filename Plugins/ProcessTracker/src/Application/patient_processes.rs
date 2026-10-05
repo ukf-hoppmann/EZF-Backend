@@ -1,6 +1,6 @@
 //! Application boundary for reading the process instances assigned to one patient.
 
-use Entities::Data::ProcessCore::Process;
+use crate::Entities::process::Process;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;

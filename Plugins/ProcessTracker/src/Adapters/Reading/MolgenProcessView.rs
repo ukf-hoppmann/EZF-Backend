@@ -16,10 +16,9 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use Entities::Data::{
-    FieldCore::Field,
-    PatientCore::{ Identifier, PatientCore, Sex },
-    ViewByProcessCore::{ ViewByForm, ViewByPatient },
+use crate::Entities::{
+    field::Field,
+    process_view::{ Identifier, ProcessViewPatient, Sex, ViewByForm, ViewByPatient },
 };
 use rust_embed::RustEmbed;
 use std::collections::{ HashMap, HashSet };
@@ -275,7 +274,7 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
                 let index = patients.len();
                 patients.push(PatientAccumulator {
                     view: ViewByPatient {
-                        patient: PatientCore {
+                        patient: ProcessViewPatient {
                             id: Some(patient_id.to_string()),
                             first_name: required_text(row, "first_name")?,
                             last_name: required_text(row, "last_name")?,

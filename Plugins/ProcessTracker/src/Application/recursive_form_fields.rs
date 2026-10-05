@@ -1,6 +1,6 @@
 //! Application boundary for reading a recursive form instance.
 
-use Entities::Data::FormCore::Form;
+use crate::Entities::form::Form;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;

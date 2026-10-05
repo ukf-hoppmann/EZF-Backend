@@ -1,6 +1,6 @@
 //! Application boundary for loading the patient rows of a process view.
 
-use Entities::Data::ViewByProcessCore::ViewByPatient;
+use crate::Entities::process_view::ViewByPatient;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;

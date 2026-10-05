@@ -1,11 +1,11 @@
 use base64::{ engine::general_purpose, Engine };
 use form_urlencoded::parse as parse_form_urlencoded;
-use Entities::Data::{
-    Error::ErrorData,
-    FieldExtensions::FieldExtensions,
-    FormCore::Form,
-    ProcessCore::Process,
-    ViewByProcessCore::ViewByPatient,
+use crate::Entities::{
+    error::ErrorData,
+    field_extensions::FieldExtensions,
+    form::Form,
+    process::Process,
+    process_view::ViewByPatient,
 };
 use PluginContracts::ApiContract::{
     PluginEndpointError,

@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn builds_one_atomic_execute_request() {
         let request = PersistProcessTemplateRequest {
-            templates: vec![Entities::Data::ProcessCore::Process {
+            templates: vec![crate::Entities::process::Process {
                 process_id: Some("11111111-1111-1111-1111-111111111111".to_owned()),
                 process_name: "Example".to_owned(),
                 ..Default::default()

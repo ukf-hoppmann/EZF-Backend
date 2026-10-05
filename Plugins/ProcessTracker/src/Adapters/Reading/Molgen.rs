@@ -16,7 +16,7 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use Entities::Data::{ FormCore::Form, ProcessCore::Process };
+use crate::Entities::{ form::Form, process::Process };
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]

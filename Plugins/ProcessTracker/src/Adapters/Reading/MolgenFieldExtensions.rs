@@ -15,7 +15,7 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use Entities::Data::FieldExtensions::FieldExtensions;
+use crate::Entities::field_extensions::FieldExtensions;
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;

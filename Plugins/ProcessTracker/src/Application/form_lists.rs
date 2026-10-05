@@ -1,6 +1,6 @@
 //! Application boundary for reading the forms assigned to a process template or process value.
 
-use Entities::Data::ProcessCore::Process;
+use crate::Entities::process::Process;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;

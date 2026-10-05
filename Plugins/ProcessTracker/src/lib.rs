@@ -7,6 +7,7 @@
 
 mod Api;
 mod Adapters;
+mod Entities;
 mod Application;
 mod Support;
 

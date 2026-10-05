@@ -1,4 +1,4 @@
-use Entities::Data::ProcessCore::Process;
+use crate::Entities::process::Process;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 

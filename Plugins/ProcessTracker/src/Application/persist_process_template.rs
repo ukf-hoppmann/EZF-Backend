@@ -1,4 +1,4 @@
-use Entities::Data::ProcessCore::Process;
+use crate::Entities::process::Process;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]

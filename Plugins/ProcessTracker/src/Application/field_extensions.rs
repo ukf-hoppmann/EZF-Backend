@@ -1,6 +1,6 @@
 //! Application boundary for loading dynamic extensions of one form field.
 
-use Entities::Data::FieldExtensions::FieldExtensions;
+use crate::Entities::field_extensions::FieldExtensions;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;

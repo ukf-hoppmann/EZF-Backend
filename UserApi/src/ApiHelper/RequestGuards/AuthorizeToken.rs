@@ -35,10 +35,7 @@
 /// - Keycloak permission check fails
 ///
 use std::collections::HashMap;
-use Common::{
-    Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
-    User::SID_TOKEN,
-};
+use Common::{ Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER }, User::SID_TOKEN };
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
 use Entities::Data::ProcessCore::Process;
 use ApplicationConfig::MainConfigFactory;

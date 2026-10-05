@@ -71,7 +71,7 @@ mod tests {
             process_value_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
             patient_id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
             process_id: "33333333-3333-3333-3333-333333333333".parse().unwrap(),
-            process_form: Entities::Data::FormCore::Form {
+            process_form: crate::Entities::form::Form {
                 form_id: Some("44444444-4444-4444-4444-444444444444".to_owned()),
                 form_name: "Example form".to_owned(),
                 form_position: 0,

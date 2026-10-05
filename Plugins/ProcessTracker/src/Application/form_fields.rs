@@ -1,6 +1,6 @@
 //! Application boundary for reading one form together with its fields.
 
-use Entities::Data::FormCore::Form;
+use crate::Entities::form::Form;
 use serde::{ Deserialize, Serialize };
 use std::fmt;
 use uuid::Uuid;
