@@ -1,6 +1,9 @@
 //! Domain-neutral database execution for the MolgenDB plugin.
+//!
+//! MSSQL connection management is intentionally local to this plugin. Only the neutral
+//! `DatabaseContracts` request/response model crosses the plugin boundary.
 
-use Common::Database::MsSql::establish_connector;
+use crate::database::{ Config };
 use DatabaseContracts::{
     DatabaseColumn,
     DatabaseError,
@@ -15,7 +18,6 @@ use DatabaseContracts::{
     QueryRequest,
     ResultSet,
 };
-use Common::Database::MsSql::Config::MsSqlConfig::Config;
 use PluginContracts::ApiContract::PluginCancellation;
 use std::time::Instant;
 use uuid::Uuid;
@@ -288,7 +290,7 @@ pub(crate) fn execute(
         return Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"));
     }
 
-    let connector = establish_connector(config).map_err(|error| {
+    let connector = crate::database::establish_connector(config).map_err(|error| {
         log::error!(
             target: Common::Logging::LogConstants::LOGGERDEF,
             "MolgenDB -> failed to establish database connector: {}",

@@ -5,16 +5,17 @@
 //! MSSQL-specific connection/execution implementation. Application-specific models, filtering,
 //! cache management and domain dispatch do not belong in this plugin.
 
+mod tests;
+mod database;
 mod GenericDatabase;
 
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
-use Common::Database::{ MsSql::Config::MsSqlConfig::Config, MsSql::remove_connector };
+use crate::database::{ Config };
 use PluginContracts::{
     declare_plugin,
     ApiContract::{ PluginCancellation, PluginHostServices, PluginKind, PluginManifest },
     IPlugin::IPlugin,
 };
-
 
 pub struct MolgenDb {
     loaded: bool,
@@ -52,25 +53,31 @@ impl IPlugin for MolgenDb {
         request: DatabaseRequest,
         cancellation: &PluginCancellation
     ) -> Result<DatabaseResponse, DatabaseError> {
-        let runtime = self.runtime.as_ref().ok_or_else(||
-            DatabaseError::new(
-                DatabaseContracts::DatabaseErrorKind::Connection,
-                "MolgenDB Tokio runtime is not initialized"
-            )
-        )?;
+        let runtime = self.runtime
+            .as_ref()
+            .ok_or_else(||
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Connection,
+                    "MolgenDB Tokio runtime is not initialized"
+                )
+            )?;
 
         if cancellation.is_cancelled() {
-            return Err(DatabaseError::new(
-                DatabaseContracts::DatabaseErrorKind::Query,
-                "MolgenDB request cancelled"
-            ));
+            return Err(
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Query,
+                    "MolgenDB request cancelled"
+                )
+            );
         }
         let result = GenericDatabase::execute(&self.config, request, runtime, cancellation);
         if cancellation.is_cancelled() && result.is_ok() {
-            return Err(DatabaseError::new(
-                DatabaseContracts::DatabaseErrorKind::Query,
-                "MolgenDB request cancelled"
-            ));
+            return Err(
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Query,
+                    "MolgenDB request cancelled"
+                )
+            );
         }
         result
     }
@@ -145,7 +152,7 @@ impl IPlugin for MolgenDb {
             return true;
         }
 
-        if let Err(error) = remove_connector() {
+        if let Err(error) = database::remove_connector() {
             log::error!(
                 "Internal MolgenDb::on_unload -> failed to close MSSQL connector: {}",
                 error

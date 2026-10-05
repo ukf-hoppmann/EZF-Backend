@@ -25,26 +25,23 @@
 
 #[cfg(test)]
 mod infrastructure_integration_tests {
-    use crate::Datasource::PLUGIN_CONFIGFILE;
     use base64::Engine;
     use FilterContracts::FilterRoot;
-    use Common::{ Database::MsSql::Config::MsSqlConfig::Config, Helper::Functions::getHomeDir };
     use Entities::Data::ProcessCore::Process;
+    use Common::Helper::Functions::getHomeDir;
+    use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
-    use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
 
     type TestResult<T = ()> = anyhow::Result<T>;
 
     const DEFAULT_TEST_USER: &str = "test_generator";
     const MOLGEN_DB: &str = "MolgenDB";
-    const DB_INI_REQUIRED_KEYS: [&str; 4] = ["USERNAME", "PASSWORD", "DBSERVER", "DATABASENAME"];
     const TEST_PATIENT_FILTER: &str =
         "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
     static TEST_ENV: Once = Once::new();
 
     fn test_patient_filter() -> FilterRoot {
-        let encoded = TEST_PATIENT_FILTER
-            .split("filter=")
+        let encoded = TEST_PATIENT_FILTER.split("filter=")
             .nth(1)
             .expect("test filter must contain a filter parameter");
         let decoded = base64::engine::general_purpose::STANDARD
@@ -52,21 +49,6 @@ mod infrastructure_integration_tests {
             .expect("test patient filter must be valid base64");
         serde_json::from_slice(&decoded).expect("test patient filter must be valid JSON")
     }
-
-    // #[derive(Debug, Default, Clone, PartialEq)]
-    // struct ScalarI32 {
-    //     value: i32,
-    // }
-
-    // impl SequentiallyData<MssqlRowWrapper> for ScalarI32 {
-    //     type Error = welds_connections::Error;
-
-    //     fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
-    //         Ok(Self {
-    //             value: row.try_get("value")?,
-    //         })
-    //     }
-    // }
 
     fn repository_root() -> PathBuf {
         Path::new(getHomeDir()).to_path_buf()
@@ -128,56 +110,6 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-    fn read_database_ini() -> TestResult<HashMap<String, String>> {
-        let path = database_ini_path();
-        let content = fs
-            ::read_to_string(&path)
-            .map_err(|error| anyhow::anyhow!("failed to read {}: {error}", path.display()))?;
-
-        let values = content
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'))
-            .filter_map(|line| line.split_once('|'))
-            .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
-            .collect::<HashMap<_, _>>();
-
-        Ok(values)
-    }
-
-    fn assert_database_ini_complete(values: &HashMap<String, String>) -> TestResult {
-        for key in DB_INI_REQUIRED_KEYS {
-            let value = values.get(key).map(String::as_str).unwrap_or_default();
-            anyhow::ensure!(!value.trim().is_empty(), "database.ini key {key} is missing or empty");
-        }
-        Ok(())
-    }
-
-    fn load_mssql_config_from_database_ini() -> TestResult<Config> {
-        let source_dir = source_molgendb_dir();
-        let config_path = source_dir.join(PLUGIN_CONFIGFILE);
-        let database_ini = database_ini_path();
-
-        let mut config_json = serde_json::from_str::<serde_json::Value>(
-            &fs
-                ::read_to_string(&config_path)
-                .map_err(|error|
-                    anyhow::anyhow!("failed to read {}: {error}", config_path.display())
-                )?
-        )?;
-
-        config_json["placeholderinifile"] = serde_json::Value::String(
-            database_ini.to_string_lossy().into_owned()
-        );
-
-        let config = Config::builder()
-            .read_config(&serde_json::to_string(&config_json)?)
-            .map_err(|error| anyhow::anyhow!("invalid MolgenDB config: {error}"))?
-            .build(None);
-
-        Ok(config)
-    }
-
     fn assert_repository_json_not_empty(json: &str) -> TestResult {
         anyhow::ensure!(!json.trim().is_empty(), "repository JSON must not be empty");
         let value = serde_json::from_str::<serde_json::Value>(json)?;
@@ -225,55 +157,6 @@ mod infrastructure_integration_tests {
     }
 
     #[test]
-    fn database_ini_contains_required_connection_keys() -> TestResult {
-        let values = read_database_ini()?;
-        assert_database_ini_complete(&values)
-    }
-
-    #[test]
-    fn mssql_config_is_resolved_from_database_ini() -> TestResult {
-        let ini_values = read_database_ini()?;
-        assert_database_ini_complete(&ini_values)?;
-
-        let config = load_mssql_config_from_database_ini()?;
-
-        let resolved_user = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "USERNAME",
-                &config.user
-            )
-            .map_err(|_|
-                anyhow::anyhow!("USERNAME placeholder could not be resolved from database.ini")
-            )?;
-
-        let resolved_server = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DBSERVER",
-                &config.dbserver
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DBSERVER placeholder could not be resolved from database.ini")
-            )?;
-
-        let resolved_database = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DATABASENAME",
-                &config.database_name
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DATABASENAME placeholder could not be resolved from database.ini")
-            )?;
-
-        assert_eq!(resolved_user, ini_values["USERNAME"]);
-        assert_eq!(resolved_server, ini_values["DBSERVER"]);
-        assert_eq!(resolved_database, ini_values["DATABASENAME"]);
-        Ok(())
-    }
-
-    #[test]
     #[ignore = "requires deployed database plugins and a reachable database"]
     fn database_connection_can_be_verified_through_database_capability() -> TestResult {
         setup_runtime_environment()?;
@@ -282,25 +165,6 @@ mod infrastructure_integration_tests {
             ::test_connection()
             .map_err(|error| anyhow::anyhow!(error))
     }
-
-    // #[test]
-    // #[ignore = "requires a reachable MSSQL database configured by database.ini"]
-    // fn mssql_connection_can_be_established_from_database_ini() -> TestResult {
-    //     let config = load_mssql_config_from_database_ini()?;
-    //     let mut connector = Common::Database::MsSql::establish_connector(&config)?;
-
-    //     let rows = Common::Database::MsSql::fetch_data_sequentially::<ScalarI32>(
-    //         "SELECT CAST(1 AS INT) AS value",
-    //         &[],
-    //         &mut connector
-    //     )?;
-
-    //     Common::Database::MsSql::remove_connector().ok();
-
-    //     anyhow::ensure!(rows.len() == 1, "expected exactly one health-check row");
-    //     assert_eq!(rows[0].value, 1);
-    //     Ok(())
-    // }
 
     #[test]
     #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]

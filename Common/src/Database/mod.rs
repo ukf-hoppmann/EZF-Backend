@@ -54,11 +54,6 @@ use rust_embed::RustEmbed;
 use welds::{ Client, WeldsError };
 use welds_connections::{ Param };
 
-pub(crate) const USERNAME: &'static str = "USERNAME";
-pub(crate) const PASSWORD: &'static str = "PASSWORD";
-pub(crate) const DBSERVER: &'static str = "DBSERVER";
-pub(crate) const DATABASENAME: &'static str = "DATABASENAME";
-
 custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Copy, Clone, Hash, Eq, PartialEq)]
     pub enum DatabaseAuth {

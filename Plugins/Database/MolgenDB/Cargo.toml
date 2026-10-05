@@ -11,16 +11,19 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [dependencies]
 DatabaseContracts = {path = "../../../DatabaseContracts"}
 PluginContracts = {path = "../../../PluginContracts"}
-Common = {path = "../../../Common", features = ["docker", "db_mssql"]}
+Common = {path = "../../../Common", features = ["docker"]}
 welds = { path = "../../../welds", features = ["mssql"] }
+welds-connections = { path = "../../../welds-connections", features = ["mssql", "mssql-chrono"] }
 anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }
 log = "0.4.20"
 serde = "*"
 serde_json = "*"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+async-std = { version = "1", features = ["attributes"] }
 uuid = { version = "1.8.0", features = ["v4", "serde"] }
 sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }
+tiberius = { version = "0.12.3", default-features = false, features = ["chrono", "tds73", "native-tls", "integrated-auth-gssapi"] }
 
 [lib]
 crate-type = ["cdylib"]

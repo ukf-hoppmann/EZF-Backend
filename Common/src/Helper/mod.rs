@@ -177,7 +177,7 @@ pub mod Functions {
 
     pub fn getsubsituteplaceholder(
         inifile: PathBuf,
-        placeholdertoken: &'static str,
+        placeholdertoken: &str,
         configStr: &str
     ) -> anyhow::Result<String, ()> {
         let content_map = readinifile(inifile)?;

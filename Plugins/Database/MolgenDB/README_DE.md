@@ -24,8 +24,8 @@ flowchart TB
     App[PatientManager / ProcessTracker / VariantFilter-Adapter] --> Contracts[DatabaseContracts]
     Contracts --> Host[PluginHost]
     Host --> Plugin[MolgenDB]
-    Plugin --> Common[Common MSSQL-Infrastruktur]
-    Common --> Pool[Wiederverwendbarer MSSQL-Client/Pool]
+    Plugin --> LocalDb[MolgenDB-lokale MSSQL-Infrastruktur]
+    LocalDb --> Pool[Wiederverwendbarer MSSQL-Client/Pool]
     Pool --> DB[(Microsoft SQL Server)]
 ```
 
@@ -56,7 +56,7 @@ Damit bleibt die Datenquellenbibliothek unabhängig von ProcessTracker- und Vari
 
 `on_load_with_host()` erhält vom Host den Plugin-Verzeichnispfad, lädt `config.json`, löst Konfigurations-Placeholder über `database.ini` auf und erzeugt die pluginlokale Tokio-Runtime.
 
-Der MSSQL-Connector wird erst bei der ersten Datenbankoperation lazy erzeugt. Die gemeinsame MSSQL-Infrastruktur verwendet einen wiederverwendbaren Connection Pool statt pro Request einen neuen Pool anzulegen.
+Der MSSQL-Connector wird erst bei der ersten Datenbankoperation lazy erzeugt. MolgenDB verwaltet einen wiederverwendbaren, prozesslokalen Connection Pool statt pro Request einen neuen Pool anzulegen.
 
 Beim Unload sorgt `PluginHost` zuerst für Quiescing der zugelassenen Plugin-Calls. Danach schließt `MolgenDB::on_unload()` den MSSQL-Connector und entfernt die Tokio-Runtime, solange die Dynamic Library noch geladen ist.
 
