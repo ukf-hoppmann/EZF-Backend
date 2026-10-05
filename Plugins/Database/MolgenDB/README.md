@@ -13,7 +13,7 @@
 | Plugin kind | `DataSource` |
 | Library type | Rust `cdylib` |
 | Runtime name | `MolgenDB` |
-| Logical contract | `6` |
+| Logical contract | `7` |
 | Stable ABI | V2 / `InstantiateV2` |
 | Database technology | Microsoft SQL Server |
 

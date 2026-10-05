@@ -84,8 +84,10 @@
 /// The primary message is always printed. If a non-empty detailed message is
 /// present, it is printed on a separate line.
 use clap::Parser;
-use Infrastructure::MainSetup::{ MainConfigFactory, prepare_startup };
+use Common::Configuration::MainConfigFactory;
+use Infrastructure::MainSetup::prepare_startup;
 use UserApi::ApiHelper::ApiStartUp;
+use Infrastructure::PatientManager;
 
 mod args;
 mod cli_auth;
@@ -193,7 +195,9 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
 }
 
 fn start_api(swagger: bool) -> i32 {
-    match ApiStartUp::startApi(swagger) {
+    let patient_manager = PatientManager::build_service();
+
+    match ApiStartUp::startApi(swagger, patient_manager) {
         Ok(api_thread) =>
             match api_thread.join() {
                 Ok(()) => EXIT_SUCCESS,

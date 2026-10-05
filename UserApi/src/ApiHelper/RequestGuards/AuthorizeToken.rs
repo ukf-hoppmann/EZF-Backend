@@ -41,7 +41,7 @@ use Common::{
     User::SID_TOKEN,
 };
 use Entities::Data::{ ConfigMapper::{ MappingKey, find_keys_for_value }, ProcessCore::Process };
-use Infrastructure::MainSetup::MainConfigFactory;
+use Common::Configuration::MainConfigFactory;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };

@@ -68,6 +68,7 @@ impl From<MySqlRow> for Row {
     }
 }
 
+#[allow(unused)]
 #[cfg(feature = "sqlite")]
 impl Row {
     pub fn as_sqlite_row(self) -> Option<SqliteRow> {
@@ -78,6 +79,7 @@ impl Row {
     }
 }
 
+#[allow(unused)]
 #[cfg(feature = "postgres")]
 impl Row {
     pub fn as_postgres_row(self) -> Option<PgRow> {
@@ -88,6 +90,7 @@ impl Row {
     }
 }
 
+#[allow(unused)]
 #[cfg(feature = "mysql")]
 impl Row {
     pub fn as_mysql_row(self) -> Option<MySqlRow> {
@@ -98,6 +101,7 @@ impl Row {
     }
 }
 
+#[allow(unused)]
 #[cfg(feature = "mssql")]
 impl Row {
     pub fn as_mssql_row(self) -> Option<MssqlRowWrapper> {

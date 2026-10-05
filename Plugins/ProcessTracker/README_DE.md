@@ -15,7 +15,7 @@
 | Laufzeitname | `ProcessTracker` |
 | Plugin-spezifische Konfiguration | keine |
 | Aktuelles Datenbankziel | `MolgenDB` |
-| Logischer Vertrag | `6` |
+| Logischer Vertrag | `7` |
 | Stabile ABI | V2 / `InstantiateV2` |
 
 ## Öffentliche Endpunkte
@@ -37,27 +37,11 @@
 
 Die Endpoint-Deskriptoren inklusive Query-/Body-Beschreibung werden im Plugin-Manifest veröffentlicht und von `UserApi` in die kombinierte OpenAPI-Beschreibung übernommen.
 
-## Plugin-Funktionen und Kompatibilität
+## Plugin-Endpoints
 
-Das Manifest veröffentlicht weiterhin logische Function-Ownerships für Kompatibilitätskonsumenten:
+Das Manifest veröffentlicht die REST-Endpoint-Verträge direkt; logisches Function-Ownership ist nicht mehr Teil des Pluginvertrags.
 
-```text
-GetTemplateProcessList
-GetFormListByProcessId
-GetFormFieldsByFormId
-GetRecursiveFormFieldsByFormId
-GetFieldExtension
-GetProcessListByPatientId
-GetViewByProcessIdRowCount
-GetViewByProcessId
-DatasetExporter
-PersistProcessForm
-PersistRecursiveProcessForm
-ProcessTemplateImporter
-DatasetImporter
-```
-
-Diese Namen bleiben erhalten, weil noch nicht alle älteren Function-basierten Konsumenten entfernt wurden. **Der Legacy-Kompatibilitätspfad bleibt vorerst bestehen.**
+Die früheren Function-Namen gehören nicht mehr zum Plugin-Manifest; REST-Auflösung erfolgt ausschließlich über Endpoint-Verträge.
 
 Die oben genannten REST-Pfade laufen für die bereits migrierten Reads/Views und den Export über lokale ProcessTracker-Application-Services. Das weitere Aufräumen erfolgt bewusst später.
 
@@ -84,21 +68,9 @@ Das Datenbank-Plugin sieht ausschließlich neutrale Datenbank-Requests. ProcessT
 
 Wo erforderlich bleibt Response-Kompatibilität erhalten. Die Recursive-Form-Application-Logik kann beispielsweise weiterhin die bisherige One-Element-List-Semantik reproduzieren.
 
-## Verbleibender Legacy-Pfad
+## Dispatch-Modell
 
-Der Legacy Function-/Protocol-Dispatch wurde **noch nicht entfernt**. Er bleibt für ältere interne Aufrufer verfügbar, während die Migration schrittweise fortgesetzt wird.
-
-Das gewünschte Aufräummuster ist:
-
-```text
-REST/Application-Flow migrieren
-        -> Parität prüfen
-        -> verbleibende interne Consumer migrieren
-        -> Kompatibilitäts-Consumer entfernen
-        -> Legacy-Dispatch entfernen
-```
-
-So bleibt die aktuelle Produktivfunktionalität erhalten, während die Architektur schrittweise bereinigt wird.
+Legacy Function-/Protocol-Dispatch wurde entfernt. Die REST-Zuordnung erfolgt ausschließlich über die Endpoint-Deskriptoren des Plugin-Manifests.
 
 ## Laufzeitstruktur
 
@@ -149,7 +121,7 @@ Echte Datenbankausführung benötigt eine Nicht-Produktions-Integrationsumgebung
 - Plugin-Calls überschreiten die ABI-Grenze über serialisierte C-kompatible Payloads und unterliegen Timeout-/Concurrency-Limits des Hosts.
 - `on_unload` wird erst nach dem Quiescing aktiver Calls durch `PluginHost` ausgeführt.
 - Die Auswahl der Datenbank-Capability erfolgt über Manifest/Capability; die aktuellen ProcessTracker-Adapter sind jedoch explizit für `MolgenDB` gebaut.
-- Die Legacy Function-/Protocol-Kompatibilität bleibt bewusst erhalten.
+- Legacy Function-/Protocol-Dispatch wurde entfernt; Endpoint-Verträge sind der einzige REST-Dispatch-Vertrag.
 
 ## Quellstruktur
 

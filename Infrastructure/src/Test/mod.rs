@@ -171,17 +171,17 @@ mod infrastructure_integration_tests {
     fn molgendb_plugin_can_be_loaded_with_database_ini_configuration() -> TestResult {
         setup_runtime_environment()?;
 
-        let loaded = PluginHost::Factory::load_plugin_if_missing(
-            MOLGEN_DB,
-            &runtime_molgendb_dir().to_string_lossy()
+        let load_path = runtime_molgendb_dir();
+        let report = PluginHost::Factory::load_plugins_with_policy(
+            &load_path.to_string_lossy(),
+            PluginHost::Factory::PluginLoadPolicy::optional_all()
         )?;
 
-        anyhow::ensure!(loaded, "MolgenDB plugin was not loaded");
+        let is_loaded = PluginHost::Factory::plugin_health_by_name(MOLGEN_DB)
+            .map(|health| health.state == PluginHost::Factory::PluginHealthState::Ready)
+            .unwrap_or(false);
 
-        let is_loaded = PluginHost::Factory::with_plugin_by_name(MOLGEN_DB, |plugin| {
-            plugin.isLoaded()
-        }).unwrap_or(false);
-
+        anyhow::ensure!(report.loaded_count() > 0 || is_loaded, "MolgenDB plugin was not loaded");
         anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
         Ok(())
     }

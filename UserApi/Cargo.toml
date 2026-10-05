@@ -9,13 +9,12 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-Common = {path = "../Common", features = ["docker"]}
+Common = {path = "../Common"}
 FilterContracts = {path = "../FilterContracts"}
 PluginHost = {path = "../PluginHost"}
 PluginContracts = {path = "../PluginContracts"}
 Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
-Infrastructure = {path = "../Infrastructure"}
 function_name = "0.3.0"
 serde = "*"
 serde_json = "*"
@@ -37,6 +36,5 @@ reqwest = { version = "*", features = ["json"] }
 jsonwebtoken = "9.3.1"
 sha2 = "0.10"
 
-
-
-
+[dev-dependencies]
+Infrastructure = { path = "../Infrastructure" }

@@ -4,6 +4,7 @@
 ///
 /// The main configuration is application/infrastructure data and is loaded
 /// directly from the deployment configuration file.
+use Common::Configuration::MainConfigFactory;
 use Common::{
     Helper::Functions::{ getHomeDir, readfiletostring },
     Logging::{ Logger::Log, LogConstants },
@@ -70,34 +71,4 @@ fn register_logger(loglevel: &str) -> bool {
     );
 
     registered
-}
-
-/// Factory module for one-time global storage and access of `MainConfig`.
-///
-/// Uses `OnceLock<MainConfig>` to ensure configuration is initialized at most once.
-/// Subsequent calls to initialize are ignored by design.
-pub mod MainConfigFactory {
-    use std::sync::OnceLock;
-    use Entities::Data::ConfigCore::MainConfig;
-
-    static INSTANCE: OnceLock<MainConfig> = OnceLock::new();
-
-    /// Initializes the global `MainConfig` instance once.
-    ///
-    /// If the instance is already initialized, this call has no effect.
-    pub fn create_instance(config: &MainConfig) {
-        let _ = INSTANCE.set(config.clone());
-    }
-
-    /// Attempts to retrieve the initialized global `MainConfig`.
-    ///
-    /// Returns `None` when startup has not initialized the configuration yet.
-    pub fn try_get_config() -> Option<MainConfig> {
-        INSTANCE.get().cloned()
-    }
-
-    /// Retrieves the global `MainConfig`, falling back to `Default` when missing.
-    pub fn get_config() -> MainConfig {
-        try_get_config().unwrap_or_default()
-    }
 }

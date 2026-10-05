@@ -50,7 +50,7 @@ use Common::{
     User::SID_TOKEN,
 };
 use Entities::Data::ConfigCore::MainConfig;
-use Infrastructure::MainSetup::MainConfigFactory;
+use Common::Configuration::MainConfigFactory;
 use chrono::{ Duration, Utc };
 use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::{ errors::ErrorKind, TokenData };

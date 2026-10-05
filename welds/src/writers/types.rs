@@ -32,7 +32,7 @@ impl Pair {
     const fn sized(
         db_type: &'static str,
         rust_type: &'static str,
-        default_size: &'static str,
+        default_size: &'static str
     ) -> Pair {
         Pair {
             db_type,
@@ -75,11 +75,7 @@ impl Pair {
     }
 
     pub fn db_type(&self) -> String {
-        if self.array {
-            format!("{}[]", self.db_type)
-        } else {
-            self.db_type.to_owned()
-        }
+        if self.array { format!("{}[]", self.db_type) } else { self.db_type.to_owned() }
     }
 
     pub fn rust_type(&self) -> String {
@@ -96,11 +92,7 @@ impl Pair {
 
     /// Returns a full rust type with a namespace if there is one
     pub fn full_rust_type(&self) -> String {
-        if self.array {
-            format!("Vec<{}>", self.rust_type)
-        } else {
-            self.rust_type.to_owned()
-        }
+        if self.array { format!("Vec<{}>", self.rust_type) } else { self.rust_type.to_owned() }
     }
 
     /// returns true is this Pair matches a db_type and rust_type
@@ -287,6 +279,7 @@ const POSTGRES_PAIRS: &[Pair] = &[
     Pair::new("JSONB", "serde_json::Value"),
 ];
 
+#[allow(unused)]
 /// Returns true if two types are a match
 pub(crate) fn are_equivalent_types(pairs: &[Pair], db: &str, rust: &str) -> bool {
     let db = db.trim().to_uppercase();
@@ -298,29 +291,52 @@ pub(crate) fn are_equivalent_types(pairs: &[Pair], db: &str, rust: &str) -> bool
     false
 }
 
+#[allow(unused)]
 /// Override the type of a column to the type that should be used
 /// to crate its PK value. e.g.
 pub(crate) fn pk_override(syntax: Syntax, db_type: &str) -> Option<&'static str> {
     // Use the Serial type to create the PKs, the type will be reported back as int..
     if let Syntax::Postgres = syntax {
         match db_type {
-            "INT2" => return Some("SMALLSERIAL"),
-            "SMALLINT" => return Some("SMALLSERIAL"),
-            "INT" => return Some("SERIAL"),
-            "INT4" => return Some("SERIAL"),
-            "BIGINT" => return Some("BIGSERIAL"),
-            "INT8" => return Some("BIGSERIAL"),
+            "INT2" => {
+                return Some("SMALLSERIAL");
+            }
+            "SMALLINT" => {
+                return Some("SMALLSERIAL");
+            }
+            "INT" => {
+                return Some("SERIAL");
+            }
+            "INT4" => {
+                return Some("SERIAL");
+            }
+            "BIGINT" => {
+                return Some("BIGSERIAL");
+            }
+            "INT8" => {
+                return Some("BIGSERIAL");
+            }
             _ => {}
         }
     }
     // Sqlite uses dynamic sizes for int, should always be INTEGER in pk create
     if let Syntax::Sqlite = syntax {
         match db_type {
-            "INT4" => return Some("INTEGER"),
-            "INT8" => return Some("INTEGER"),
-            "INT" => return Some("INTEGER"),
-            "BIGINT" => return Some("INTEGER"),
-            "INTSMALL" => return Some("INTEGER"),
+            "INT4" => {
+                return Some("INTEGER");
+            }
+            "INT8" => {
+                return Some("INTEGER");
+            }
+            "INT" => {
+                return Some("INTEGER");
+            }
+            "BIGINT" => {
+                return Some("INTEGER");
+            }
+            "INTSMALL" => {
+                return Some("INTEGER");
+            }
             _ => {}
         }
     }
@@ -380,40 +396,15 @@ mod tests {
     #[test]
     fn should_recommend_good_rust_types() {
         let s = Syntax::Postgres;
-        assert_eq!(
-            recommended_rust_type(s, "Int").unwrap().full_rust_type(),
-            "i32"
-        );
-        assert_eq!(
-            recommended_rust_type(s, "text").unwrap().full_rust_type(),
-            "String"
-        );
-        assert_eq!(
-            recommended_rust_type(s, "bool").unwrap().full_rust_type(),
-            "bool"
-        );
+        assert_eq!(recommended_rust_type(s, "Int").unwrap().full_rust_type(), "i32");
+        assert_eq!(recommended_rust_type(s, "text").unwrap().full_rust_type(), "String");
+        assert_eq!(recommended_rust_type(s, "bool").unwrap().full_rust_type(), "bool");
         let s = Syntax::Sqlite;
-        assert_eq!(
-            recommended_rust_type(s, "SMALLINT")
-                .unwrap()
-                .full_rust_type(),
-            "i64"
-        );
-        assert_eq!(
-            recommended_rust_type(s, "BIGINT").unwrap().full_rust_type(),
-            "i64"
-        );
+        assert_eq!(recommended_rust_type(s, "SMALLINT").unwrap().full_rust_type(), "i64");
+        assert_eq!(recommended_rust_type(s, "BIGINT").unwrap().full_rust_type(), "i64");
         let s = Syntax::Mssql;
-        assert_eq!(
-            recommended_rust_type(s, "VARCHAR(MAX)")
-                .unwrap()
-                .full_rust_type(),
-            "String"
-        );
-        assert_eq!(
-            recommended_rust_type(s, "TEXT").unwrap().full_rust_type(),
-            "String"
-        );
+        assert_eq!(recommended_rust_type(s, "VARCHAR(MAX)").unwrap().full_rust_type(), "String");
+        assert_eq!(recommended_rust_type(s, "TEXT").unwrap().full_rust_type(), "String");
     }
 
     #[test]

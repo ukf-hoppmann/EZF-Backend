@@ -41,7 +41,7 @@ Dieses README ist eine Dokumentationsaufnahme des mitgelieferten Projektarchivs,
 | Für Release-Skript verwendetes Login-Feature | `login_required` |
 | Swagger-Unterstützung | in `UserApi` enthalten; wird aktiviert, wenn `BackendSrv` mit Swagger-Option gestartet wird |
 | Stabile Plugin-ABI | V2, Konstruktorsymbol `InstantiateV2` |
-| Logischer Plugin-Vertrag | Version `6` |
+| Logischer Plugin-Vertrag | Version `7` |
 | API-erforderliche Endpoint-Verträge | aus Plugin-Manifests zur Laufzeit aufgelöste REST-Endpunkte |
 | Aktuell implementiertes Datenbank-Plugin | `MolgenDB` (`DataSource`) |
 | Standard-Plugin-Call-Timeout | `30 s` |
@@ -113,9 +113,9 @@ flowchart LR
 | `PluginHost` | Dynamic-Library-Loading, Manifestvalidierung, Catalog, begrenzte Ausführung, Health/Readiness, Quiescing, Unload und Destroy |
 | `DatabaseContracts` | neutrale Datenbank-Requests/Ergebnisse/Fehler ohne applikationsspezifische DTOs |
 | `MolgenDB` | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen |
-| `ProcessTracker` | Prozess/Form/View/Dataset-Services plus verbleibende Legacy-Kompatibilität für Function-/Protocol-Dispatch |
+| `ProcessTracker` | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch |
 | `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
-| `Common` | gemeinsames Logging sowie Netzwerk- und Datenbank-Infrastruktur |
+| `Common` | gemeinsames Logging sowie Netzwerk- und Utility-Infrastruktur |
 | `Entities` | gemeinsame Domain-/Datenmodelle und Persistenz-DTOs |
 
 ## Plugin-Architektur
@@ -134,7 +134,7 @@ ABI V2 stellt bereit:
 - kooperative Cancellation für Endpoint-, Datenbank-, Session-, Unload- und Destroy-Operationen
 - Panic-Abschirmung auf Host-Seite
 
-Der logische Plugin-Manifestvertrag ist Version `6`. Er enthält Pluginname/-version/-typ, logische Function-Ownerships und Endpoint-Deskriptoren inklusive HTTP-Methode, Pfad, Query-Parametern, Body-Limits, Content-Type und OpenAPI-Metadaten.
+Der logische Plugin-Manifestvertrag ist Version `7`. Er enthält Pluginname/-version/-typ, Endpoint-Deskriptoren inklusive HTTP-Methode, Pfad, Query-Parametern, Body-Limits, Content-Type und OpenAPI-Metadaten.
 
 ### Ladepolitik
 
@@ -1168,7 +1168,7 @@ Patientenoperationen laufen jetzt über applikationsseitige Services statt über
 - Patienten-Persistenz
 - User-Persistenz
 
-`Infrastructure::PatientManager::build_service()` injiziert die konkreten Adapter. `UserApi` kennt nur den Service und nicht den konkreten Datenbankadapter.
+Der `BackendSrv`-Composition-Root injiziert den `PatientManagerService` aus `Infrastructure::PatientManager::build_service()` samt konkreten Adaptern. `UserApi` kennt nur den Service und nicht den konkreten Datenbankadapter.
 
 Das ist die beabsichtigte Trennung: **Applikationsverhalten in `UseCases`, datenbankspezifisches SQL/Mapping in `Infrastructure`, technische DB-Ausführung in `MolgenDB`.**
 
@@ -1187,9 +1187,9 @@ Die folgenden REST-Flows verwenden aktuell lokale ProcessTracker-Application-Ser
 
 Die Adapter besitzen die jeweiligen SQL-Assets, erzeugen typisierte `DatabaseContracts`-Requests, validieren UUID-basierte IDs, soweit vorgesehen, und rufen `IPlugin::execute_database` auf.
 
-Function-/Protocol-Kompatibilität für ältere Konsumenten bleibt bewusst verfügbar. Der Legacy-Pfad wird **noch nicht entfernt**; das Aufräumen erfolgt erst, wenn seine letzten Konsumenten migriert sind.
+Die Legacy Function-/Protocol-Kompatibilität wurde entfernt; Endpoint-Verträge sind der einzige REST-Dispatch-Vertrag.
 
-Aktuell sichtbare Kompatibilitätsfunktionen sind unter anderem `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`, `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, `GetViewByProcessIdRowCount`, `GetViewByProcessId`, `DatasetExporter`, `PersistProcessForm`, `PersistRecursiveProcessForm`, `ProcessTemplateImporter` und `DatasetImporter`.
+Die verbliebenen Factory-Kompatibilitätsmethoden sind als `deprecated` markiert; neue Aufrufer sollen ausschließlich die Policy-, Catalog- und Capability-APIs verwenden.
 
 ## REST-API
 
@@ -1343,7 +1343,7 @@ Config/config_test.json
 | `loginurl` / `redirectafterlogin` | Login-/Frontend-Weiterleitungsziele |
 | `systemuser` | konfigurierte System-/Admin-Identität |
 
-Der Legacy-Key `function_modules` kann in kopierten JSON-Templates weiterhin vorhanden sein. Aktuelle Function-Ownership-Auflösung erfolgt jedoch über Plugin-Manifeste und `PluginCatalog`; `MainConfig` deserialisiert diesen Legacy-Teil nicht mehr als aktive Besitzermatrix.
+Der Legacy-Key `function_modules` ist kein aktiver Bestandteil des Plugin-Dispatches mehr; REST-Zuordnung erfolgt ausschließlich über Plugin-Endpoint-Verträge.
 
 ### MolgenDB-Konfiguration
 
@@ -1572,7 +1572,7 @@ Live-Datenbanktests benötigen eine disposable Nicht-Produktionsumgebung mit pas
 - Layout-/Calling-Convention-Änderungen benötigen eine neue ABI-Version samt neuem Konstruktorsymbol; `InstantiateV2` darf nicht stillschweigend für inkompatible Layouts wiederverwendet werden.
 - Plugin-Callbacks müssen Cancellation kooperativ beachten. Der Host kann beliebigen Plugin-Code nicht sicher gewaltsam abbrechen.
 - Datenquellenauswahl erfolgt über Capability/Manifest. Application-Plugins sollten bei neutraler `DatabaseContracts`-Anbindung keine konkrete Datenbankimplementierung fest verdrahten.
-- Die Legacy Function-/Protocol-Kompatibilität von ProcessTracker bleibt bewusst erhalten. Die Entfernung ist ein späterer separater Cleanup-Schritt nach Migration des letzten Konsumenten.
+- Die Legacy Function-/Protocol-Kompatibilität von ProcessTracker wurde entfernt; Endpoint-Verträge sind der einzige Dispatch-Vertrag.
 
 ### Logging
 

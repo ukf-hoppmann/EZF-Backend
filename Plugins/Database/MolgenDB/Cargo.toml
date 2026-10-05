@@ -11,7 +11,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 [dependencies]
 DatabaseContracts = {path = "../../../DatabaseContracts"}
 PluginContracts = {path = "../../../PluginContracts"}
-Common = {path = "../../../Common", features = ["docker"]}
+Common = {path = "../../../Common"}
 welds = { path = "../../../welds", features = ["mssql"] }
 welds-connections = { path = "../../../welds-connections", features = ["mssql", "mssql-chrono"] }
 anyhow = "1.0.80"

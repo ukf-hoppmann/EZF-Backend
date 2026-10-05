@@ -12,7 +12,7 @@
 ///
 /// # Public Functions
 ///
-/// - `manifest()` - Returns the plugin manifest with endpoint definitions and supported functions
+/// - `manifest()` - Returns the plugin manifest with endpoint definitions
 /// - `handle()` - Routes incoming endpoint requests to the appropriate handler function
 ///
 /// # Private Functions
@@ -80,7 +80,6 @@ pub(crate) fn manifest() -> PluginManifest {
         env!("CARGO_PKG_VERSION"),
         PluginKind::Domain
     );
-    manifest.functions = Vec::new();
 
     manifest.endpoints = vec![
         get(
@@ -320,10 +319,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn manifest_exports_only_the_public_snv_routes_and_functions() {
+    fn manifest_exports_only_the_public_snv_routes() {
         let manifest = manifest();
 
-        assert!(manifest.functions.is_empty());
         assert_eq!(manifest.endpoints.len(), 3);
         let load_endpoint = manifest.endpoints
             .iter()

@@ -35,7 +35,7 @@ use Common::{ Helper::Functions::getHomeDir, Logging::Logger::Log };
 use Entities::Data::{ Error::ErrorData, PatientCore::PatientCore };
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
-use Infrastructure::MainSetup::MainConfigFactory;
+use Common::Configuration::MainConfigFactory;
 use rocket::serde::json::Json;
 use super::{ query, response };
 use crate::RestApi::LogFromUx;
@@ -260,7 +260,7 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
         .collect::<Vec<_>>();
 
     let database = if missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty() {
-        match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
+        match PluginHost::Factory::check_database_readiness() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
                 Log::Dump(

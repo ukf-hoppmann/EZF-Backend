@@ -72,7 +72,7 @@ use Common::{
     Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
 use Entities::Data::{ Error::ErrorData, UserCore::UserCore };
-use Infrastructure::MainSetup::MainConfigFactory;
+use Common::Configuration::MainConfigFactory;
 use PluginHost::Factory;
 use UserApi::ApiHelper::ApiCalls::{
     processDatasetExporter,
@@ -119,7 +119,11 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
     };
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    let _ = Factory::load_plugins(&plugin_path)
+    let _ = Factory::load_plugins_with_policy(
+        &plugin_path,
+        Factory::PluginLoadPolicy::optional_all()
+    )
+        .map(|_| ())
         .map_err(|error| {
             Common::Logging::Logger::Log::Dump(
                 "Failed to load plugins from '{}': {}",
@@ -128,7 +132,7 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<ErrorData> {
                 &[&plugin_path, &error.to_string()]
             );
         })
-        .unwrap_or(0);
+        .unwrap_or(());
 
     processDatasetExporter(username, path, args.template).map(|error| {
         make_error(
@@ -180,7 +184,10 @@ pub(crate) fn test_database_connection() -> bool {
 
 pub(crate) fn get_plugins_catalog() -> Result<usize, ErrorData> {
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    let has_catalog = Factory::load_plugins(&plugin_path);
+    let has_catalog = Factory::load_plugins_with_policy(
+        &plugin_path,
+        Factory::PluginLoadPolicy::optional_all()
+    ).map(|report| report.loaded_count());
 
     has_catalog.map_err(|error| {
         make_error("Failed to load plugins for catalog.", Some(&error.to_string()))
@@ -273,7 +280,11 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
         })?;
 
     let plugin_path = Common::Helper::Functions::getPluginRootDir();
-    let _ = Factory::load_plugins(&plugin_path)
+    let _ = Factory::load_plugins_with_policy(
+        &plugin_path,
+        Factory::PluginLoadPolicy::optional_all()
+    )
+        .map(|_| ())
         .map_err(|error| {
             Common::Logging::Logger::Log::Dump(
                 "Failed to load plugins from '{}': {}",
@@ -282,7 +293,7 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
                 &[&plugin_path, &error.to_string()]
             );
         })
-        .unwrap_or(0);
+        .unwrap_or(());
 
     match processDatasetImporter(username, &value, template) {
         Some(error) => Err(error),

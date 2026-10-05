@@ -130,7 +130,7 @@ pub trait Param: MssqlParam {
         not(feature = "mysql")
     )
 )]
-impl<T> Param for T where T: Clone + Sync + MssqlParam, for<'a> &'a T: Clone + Sync + Send {
+impl<T> Param for T where T: Clone + Sync + MssqlParam + 'static, for<'a> &'a T: Clone + Sync + Send {
     fn clone_box(&self) -> Box<dyn Param + Sync> {
         Box::new(self.clone())
     }

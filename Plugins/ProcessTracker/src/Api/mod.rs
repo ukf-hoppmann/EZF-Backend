@@ -208,25 +208,6 @@ pub(crate) fn manifest() -> PluginManifest {
         PluginKind::Domain
     );
 
-    manifest.functions = [
-        "GetTemplateProcessList",
-        "GetFormListByProcessId",
-        "GetFormFieldsByFormId",
-        "GetRecursiveFormFieldsByFormId",
-        "GetFieldExtension",
-        "GetProcessListByPatientId",
-        "GetViewByProcessIdRowCount",
-        "GetViewByProcessId",
-        "DatasetExporter",
-        "PersistProcessForm",
-        "PersistRecursiveProcessForm",
-        "ProcessTemplateImporter",
-        "DatasetImporter",
-    ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-
     manifest.endpoints = vec![
         get(
             TITLE,
@@ -1111,9 +1092,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn manifest_exports_expected_routes_and_functions() {
+    fn manifest_exports_expected_routes() {
         let manifest = manifest();
-        assert!(manifest.functions.contains(&"GetProcessListByPatientId".to_owned()));
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
 
         let process_list = manifest.endpoints

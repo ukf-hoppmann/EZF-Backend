@@ -54,7 +54,6 @@ fn manifest_uses_endpoint_local_services_without_protocol_functions() {
     let plugin = VariantFilter::CreatePlugin();
     let manifest = plugin.manifest();
 
-    assert!(manifest.functions.is_empty());
     assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/loadSnvData"));
     assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/getSnvCache"));
 }

@@ -42,7 +42,7 @@ This README is a current-state documentation snapshot of the supplied project ar
 | Authentication feature used by release script | `login_required` |
 | Swagger support | compiled into `UserApi`; exposed when `BackendSrv` is started with Swagger enabled |
 | Stable plugin ABI | V2, constructor symbol `InstantiateV2` |
-| Logical plugin contract | version `6` |
+| Logical plugin contract | version `7` |
 | API-required endpoint contracts | catalog-resolved REST endpoints declared by plugin manifests |
 | Database plugin currently implemented | `MolgenDB` (`DataSource`) |
 | Plugin call timeout default | `30 s` |
@@ -110,13 +110,13 @@ flowchart LR
 | `UseCases` | application-level patient operations and ports; currently `PatientManagerService` |
 | `Infrastructure` | composition root and concrete adapters implementing application/database ports |
 | `PluginContracts` | Rust-side plugin SDK, logical plugin manifest, endpoint model, catalog, database capability and session context |
-| `PluginAbi` | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and function table |
+| `PluginAbi` | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and plugin vtable |
 | `PluginHost` | dynamic library loading, manifest validation, catalog registration, bounded execution, health/readiness, quiescing, unload and destroy |
 | `DatabaseContracts` | neutral database requests/results/errors; no application-specific DTOs |
 | `MolgenDB` | technical Microsoft SQL Server plugin that executes neutral database requests |
-| `ProcessTracker` | process/form/view/dataset domain application services and a remaining compatibility layer for legacy function/protocol dispatch |
+| `ProcessTracker` | process/form/view/dataset domain application services exposed through endpoint contracts |
 | `VariantFilter` | session-scoped SNV loading, cache retrieval and filtering |
-| `Common` | common logging, network and database infrastructure |
+| `Common` | common logging, network and utility infrastructure |
 | `Entities` | shared domain/data models and persistence-facing DTOs |
 
 ## Plugin architecture
@@ -135,7 +135,7 @@ ABI V2 provides:
 - cooperative cancellation callbacks for endpoint, database, session, unload, and destroy operations
 - panic isolation on the host side
 
-The logical plugin manifest is contract version `6`. It contains plugin name/version/kind, logical function ownership, and endpoint descriptors including HTTP method, path, query parameters, body limits, content type and OpenAPI metadata.
+The logical plugin manifest is contract version `7`. It contains plugin name/version/kind and endpoint descriptors including HTTP method, path, query parameters, body limits, content type and OpenAPI metadata.
 
 ### Loading policy
 
@@ -1117,7 +1117,7 @@ Use this as the pull-request checklist for every new domain plugin:
 
 **Mistake: ignoring cancellation.** A timeout at the host does not safely terminate arbitrary Rust code. Plugin operations have to cooperate.
 
-**Mistake: removing legacy protocol functions just because the new endpoint works.** In the current migration strategy, compatibility paths may remain until their final consumers are migrated.
+**Mistake: introducing a second function/protocol dispatch layer beside the endpoint contract.** REST ownership should be resolved directly from `(method, path)` endpoint definitions.
 
 **Mistake: making the plugin globally stateful by default.** Prefer request-local/domain state. If session state is necessary, make ownership and cleanup explicit and bounded.
 
@@ -1171,7 +1171,7 @@ Patient operations are now application-facing services rather than MolgenDB-spec
 - patient persistence
 - user persistence
 
-`Infrastructure::PatientManager::build_service()` injects concrete adapters. `UserApi` consumes the service and does not know which database adapter implements it.
+The `BackendSrv` composition root builds `Infrastructure::PatientManager::build_service()` and injects the resulting service into `UserApi`; `UserApi` does not know which database adapter implements it.
 
 This is the intended separation: **application behavior in `UseCases`, database-specific SQL/mapping in `Infrastructure`, and technical database execution in `MolgenDB`.**
 
@@ -1190,9 +1190,7 @@ The following REST flows currently use ProcessTracker-local application services
 
 Their adapters own the relevant SQL assets, construct typed `DatabaseContracts` requests, validate UUID-based identifiers where applicable, and invoke `IPlugin::execute_database`.
 
-Compatibility function/protocol dispatch remains intentionally available for older consumers. The legacy path is **not removed yet**; cleanup is deferred until its remaining consumers are gone.
-
-The currently visible compatibility function names include `GetTemplateProcessList`, `GetProcessListByPatientId`, `GetFormListByProcessId`, `GetFormFieldsByFormId`, `GetRecursiveFormFieldsByFormId`, `GetFieldExtension`, `GetViewByProcessIdRowCount`, `GetViewByProcessId`, `DatasetExporter`, `PersistProcessForm`, `PersistRecursiveProcessForm`, `ProcessTemplateImporter`, and `DatasetImporter`.
+Legacy function/protocol dispatch has been removed. Plugin REST ownership is resolved exclusively from endpoint contracts.
 
 ## REST API
 
@@ -1346,7 +1344,7 @@ Config/config_test.json
 | `loginurl` / `redirectafterlogin` | frontend/login navigation targets |
 | `systemuser` | configured administrative/system identity |
 
-The legacy `function_modules` key may still exist in copied JSON templates, but current ownership resolution comes from plugin manifests and the `PluginCatalog`, not from `MainConfig` deserialization.
+The legacy `function_modules` key is no longer part of active plugin dispatch. REST ownership is resolved exclusively from plugin endpoint contracts.
 
 ### MolgenDB configuration
 
@@ -1575,7 +1573,7 @@ Live database integration requires a disposable, non-production SQL Server envir
 - ABI layout changes require a new ABI version and constructor symbol rather than silently reusing `InstantiateV2`.
 - Plugin callbacks must cooperate with cancellation. The host cannot safely abort arbitrary plugin code.
 - Data-source selection is capability/manifest based. Application plugins should not hard-code a concrete database implementation when the neutral `DatabaseContracts` path is available.
-- Legacy ProcessTracker function/protocol compatibility remains by design for now. Removal is a separate cleanup step after the final consumer has migrated.
+- Legacy ProcessTracker function/protocol compatibility has been removed; endpoint contracts are the only REST dispatch model.
 
 ### Logging
 

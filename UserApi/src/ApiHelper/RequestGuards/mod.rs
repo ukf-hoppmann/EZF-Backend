@@ -44,7 +44,7 @@ pub(crate) mod AuthorizeToken;
 
 use std::{ env, path::PathBuf };
 use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
-use Infrastructure::MainSetup::MainConfigFactory;
+use Common::Configuration::MainConfigFactory;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

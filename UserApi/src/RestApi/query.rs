@@ -24,7 +24,6 @@
 /// * `mark_schema_as_multiline` - Modifies a schema object to indicate multiline format
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use Common::Net::get_url_query_value_by_key;
-use Infrastructure::Datasource::VerifiedTables;
 use rocket_okapi::okapi::{
     openapi3::{ OpenApi, Operation, Parameter, ParameterValue, RefOr },
     schemars::schema::{ InstanceType, SchemaObject, SingleOrVec },
@@ -204,14 +203,14 @@ pub(crate) fn table_validation(query: &str) -> Result<(), NetworkResponse> {
         || { NetworkResponse::BadRequest("Table name is missing for this operation".to_string()) }
     )?;
 
-    match table_name.to_uppercase().parse::<VerifiedTables>() {
-        Ok(VerifiedTables::PATIENTS) => Ok(()),
-        _ =>
-            Err(
-                NetworkResponse::BadRequest(
-                    "'patients' table only is supported for this operation".to_string()
-                )
-            ),
+    if table_name.eq_ignore_ascii_case("patients") {
+        Ok(())
+    } else {
+        Err(
+            NetworkResponse::BadRequest(
+                "'patients' table only is supported for this operation".to_string()
+            )
+        )
     }
 }
 

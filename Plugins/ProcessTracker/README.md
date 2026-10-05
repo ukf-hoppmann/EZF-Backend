@@ -15,7 +15,7 @@
 | Runtime name | `ProcessTracker` |
 | Plugin-specific config | none |
 | Current database target | `MolgenDB` |
-| Logical contract | `6` |
+| Logical contract | `7` |
 | Stable ABI | V2 / `InstantiateV2` |
 
 ## Public endpoints
@@ -37,29 +37,9 @@
 
 Endpoint query/body descriptors are exported through the plugin manifest and incorporated into the combined OpenAPI document by `UserApi`.
 
-## Plugin functions and compatibility
+## Plugin endpoints
 
-The manifest still exposes logical function ownership for compatibility consumers:
-
-```text
-GetTemplateProcessList
-GetFormListByProcessId
-GetFormFieldsByFormId
-GetRecursiveFormFieldsByFormId
-GetFieldExtension
-GetProcessListByPatientId
-GetViewByProcessIdRowCount
-GetViewByProcessId
-DatasetExporter
-PersistProcessForm
-PersistRecursiveProcessForm
-ProcessTemplateImporter
-DatasetImporter
-```
-
-These names remain because older function-based consumers have not all been removed yet. **The legacy compatibility path stays in place for now.**
-
-The REST paths listed above are already routed through local ProcessTracker application services for the migrated reads/views/export flow. Further cleanup is intentionally deferred.
+The manifest exposes REST endpoints directly. Function-based ownership metadata has been removed from the contract; endpoint IDs and HTTP paths are the only REST dispatch descriptors.
 
 ## Architecture
 
@@ -84,21 +64,9 @@ The database plugin sees only neutral database requests. ProcessTracker domain D
 
 The migration deliberately preserves response compatibility where necessary. For example, recursive-form application logic can still reproduce the legacy one-element-list response shape.
 
-## Remaining legacy path
+## Dispatch model
 
-Legacy function/protocol dispatch has **not** been removed. It remains available for older internal callers while the migration progresses operation by operation.
-
-The intended cleanup rule is:
-
-```text
-migrate REST/application flow
-        -> verify parity
-        -> migrate remaining internal callers
-        -> remove compatibility consumer
-        -> remove legacy dispatch
-```
-
-This keeps the current deployment functional while the architectural boundary is tightened incrementally.
+Function/protocol dispatch compatibility has been removed. REST ownership is resolved exclusively from the endpoint descriptors exported by the plugin manifest.
 
 ## Runtime layout
 
@@ -149,7 +117,7 @@ Real database execution requires a non-production SQL Server integration environ
 - Plugin calls cross the ABI boundary through serialized C-compatible payloads and are subject to host timeout/concurrency controls.
 - `on_unload` is called only after PluginHost has quiesced active calls.
 - Database capability selection is manifest/capability based, but the current ProcessTracker adapters are explicitly built for the `MolgenDB` data source.
-- Legacy function/protocol compatibility is intentionally still present.
+- Legacy function/protocol dispatch has been removed; REST dispatch is endpoint-based.
 
 ## Source structure
 

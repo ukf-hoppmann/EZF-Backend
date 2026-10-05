@@ -13,7 +13,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | Rust `cdylib` |
 | Laufzeitname | `VariantFilter` |
-| Logischer Vertrag | `6` |
+| Logischer Vertrag | `7` |
 | Stabile ABI | V2 / `InstantiateV2` |
 
 ## Endpunkte

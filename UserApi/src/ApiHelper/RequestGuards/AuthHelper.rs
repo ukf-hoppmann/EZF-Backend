@@ -41,7 +41,7 @@ pub(crate) mod AuthHelper {
     use reqwest::Url;
     use serde::Deserialize;
     use std::{ path::PathBuf, str::FromStr };
-    use Infrastructure::MainSetup::MainConfigFactory;
+    use Common::Configuration::MainConfigFactory;
 
     #[allow(unused)]
     #[derive(Debug, Clone, Deserialize)]

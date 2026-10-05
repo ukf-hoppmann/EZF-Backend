@@ -1,4 +1,6 @@
-use super::{AsFieldName, ClauseColVal, ClauseColValEqual, ClauseColValIn, ClauseColValList};
+#[cfg(feature = "postgres")]
+use crate::query::clause::ClauseColValList;
+use super::{ AsFieldName, ClauseColVal, ClauseColValEqual, ClauseColValIn };
 use std::marker::PhantomData;
 use welds_connections::Param;
 
@@ -18,10 +20,7 @@ impl<T> AsFieldName<T> for Numeric<T> {
     }
 }
 
-impl<T> Numeric<T>
-where
-    T: 'static + Clone + Send + Sync,
-{
+impl<T> Numeric<T> where T: 'static + Clone + Send + Sync {
     pub fn new(col: impl Into<String>, field: impl Into<String>) -> Self {
         Self {
             col: col.into(),
@@ -31,10 +30,7 @@ where
     }
 
     /// Will write SQL checking the value is equal to this (==)
-    pub fn equal(self, v: impl Into<T>) -> Box<ClauseColValEqual<T>>
-    where
-        T: Param,
-    {
+    pub fn equal(self, v: impl Into<T>) -> Box<ClauseColValEqual<T>> where T: Param {
         let cv = ClauseColValEqual::<T> {
             null_clause: false,
             not_clause: false,
@@ -46,10 +42,7 @@ where
     }
 
     /// Will write SQL checking the value is equal to this (!=)
-    pub fn not_equal(self, v: impl Into<T>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn not_equal(self, v: impl Into<T>) -> Box<ClauseColVal<T>> where T: Param {
         let cv = ClauseColVal::<T> {
             null_clause: false,
             not_clause: true,
@@ -61,10 +54,7 @@ where
     }
 
     /// Will write SQL checking the value is greater than (>)
-    pub fn gt(self, v: impl Into<T>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn gt(self, v: impl Into<T>) -> Box<ClauseColVal<T>> where T: Param {
         let cv = ClauseColVal::<T> {
             null_clause: false,
             not_clause: false,
@@ -76,10 +66,7 @@ where
     }
 
     /// Will write SQL checking the value is less than (<)
-    pub fn lt(self, v: impl Into<T>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn lt(self, v: impl Into<T>) -> Box<ClauseColVal<T>> where T: Param {
         let cv = ClauseColVal::<T> {
             null_clause: false,
             not_clause: false,
@@ -91,10 +78,7 @@ where
     }
 
     /// Will write SQL checking the value is greater than or equal to (>=)
-    pub fn gte(self, v: impl Into<T>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn gte(self, v: impl Into<T>) -> Box<ClauseColVal<T>> where T: Param {
         let cv = ClauseColVal::<T> {
             null_clause: false,
             not_clause: false,
@@ -106,10 +90,7 @@ where
     }
 
     /// Will write SQL checking the value is less than or equal to (<=)
-    pub fn lte(self, v: impl Into<T>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn lte(self, v: impl Into<T>) -> Box<ClauseColVal<T>> where T: Param {
         let cv = ClauseColVal::<T> {
             null_clause: false,
             not_clause: false,
@@ -124,9 +105,7 @@ where
     /// NOTE: the negation of this operator is not_all(&[])
     #[cfg(feature = "postgres")]
     pub fn any<P>(self, slice: &[P]) -> Box<ClauseColValList<T>>
-    where
-        P: Into<T> + Clone,
-        Vec<T>: Param,
+        where P: Into<T> + Clone, Vec<T>: Param
     {
         let mut list: Vec<T> = Vec::default();
         for p in slice {
@@ -143,9 +122,7 @@ where
     /// Will make sure the columns values does NOT match ALL values in the list
     #[cfg(feature = "postgres")]
     pub fn not_all<P>(self, slice: &[P]) -> Box<ClauseColValList<T>>
-    where
-        P: Into<T> + Clone,
-        Vec<T>: Param,
+        where P: Into<T> + Clone, Vec<T>: Param
     {
         let mut list: Vec<T> = Vec::default();
         for p in slice {
@@ -161,9 +138,7 @@ where
 
     /// Will write SQL "IN" to check that the value is in a list
     pub fn in_list<P>(self, slice: &[P]) -> Box<ClauseColValIn<T>>
-    where
-        P: Into<T> + Clone,
-        T: Param,
+        where P: Into<T> + Clone, T: Param
     {
         let mut list = Vec::default();
         for param in slice {

@@ -6,7 +6,7 @@
 **Scope:** Rocket startup, static routes in `UserApi`, dynamic plugin routes, the plugin contract, authentication and authorization, OpenAPI/Swagger, and the process for adding endpoints.
 
 > [!IMPORTANT]
-> The current source uses `PLUGIN_CONTRACT_VERSION = 6`, the `InstantiateV2` constructor, declarative query metadata, and the generic `IPlugin::on_session_closed()` lifecycle callback. Host and plugin libraries must be rebuilt and deployed together. The logical plugin contract version (`6`) and the binary ABI version (`2`) are independent. JSON contract changes require a logical contract-version change; changes to the C-compatible layout or calling convention require a new ABI version and constructor symbol. ABI V2 also carries a per-call cooperative cancellation token; stale libraries that do not expose `InstantiateV2` are rejected.
+> The current source uses `PLUGIN_CONTRACT_VERSION = 7`, the `InstantiateV2` constructor, declarative query metadata, and the generic `IPlugin::on_session_closed()` lifecycle callback. Host and plugin libraries must be rebuilt and deployed together. The logical plugin contract version (`7`) and the binary ABI version (`2`) are independent. JSON contract changes require a logical contract-version change; changes to the C-compatible layout or calling convention require a new ABI version and constructor symbol. ABI V2 also carries a per-call cooperative cancellation token; stale libraries that do not expose `InstantiateV2` are rejected.
 
 ## 1. Purpose and architectural principles
 
@@ -18,7 +18,7 @@ EZF-Backend combines two kinds of REST endpoints:
 The central boundary is:
 
 ```text
-The plugin describes and executes the domain function.
+The plugin describes and executes the domain endpoint operation.
 UserApi publishes, authenticates, and authorizes the HTTP endpoint.
 ```
 
@@ -37,7 +37,7 @@ flowchart TB
     BackendSrv["BackendSrv\nprocess startup and CLI"]
     Config["MainConfig\ndeployment, OIDC, CORS, authorization"]
     PluginManager["PluginManager\nlibraries and lifecycle"]
-    Catalog["PluginCatalog\nfunctions and endpoints"]
+    Catalog["PluginCatalog\nendpoints"]
 
     UserApi["UserApi\nRocket and security boundary"]
     StaticApi["Static API\nlogin, sessions, master data"]
@@ -83,7 +83,7 @@ flowchart TB
 | `ApiStartUp.rs`      | Plugin preload, catalog retrieval, route and OpenAPI construction, Rocket launch                       |
 | `PluginRouteFactory` | Translate plugin endpoint descriptors into Rocket routes and OpenAPI operations                        |
 | `PluginManager`      | Discover, load, initialize, retain, and unload libraries; rebuild the catalog                          |
-| `PluginCatalog`      | Unique ownership of functions and `(method, path)` pairs                                               |
+| `PluginCatalog`      | Unique ownership of `(method, path)` pairs                                               |
 | Domain plugin        | Manifest, query/body validation, domain dispatcher, and response creation                              |
 | Database plugin      | Persistence and data access; normally no public REST API                                               |
 
@@ -166,8 +166,8 @@ sequenceDiagram
     participant Rocket
 
     Main->>Config: Load configuration
-    Main->>API: startApi(swagger)
-    API->>PM: load_plugins(plugin_root)
+    Main->>API: startApi(swagger, patientManager)
+    API->>PM: load_plugins_with_policy(plugin_root)
     PM->>PL: Open library
     PM->>PL: InstantiateV2()
     PM->>PL: on_load()
@@ -327,7 +327,6 @@ pub struct PluginManifest {
     pub name: String,
     pub version: String,
     pub kind: PluginKind,
-    pub functions: Vec<String>,
     pub endpoints: Vec<PluginEndpointDescriptor>,
 }
 ```
@@ -335,8 +334,8 @@ pub struct PluginManifest {
 The catalog rejects, among other things:
 
 - incompatible contract versions,
-- empty or invalid plugin, function, and endpoint names,
-- duplicate plugin or function names,
+- empty or invalid plugin and endpoint names,
+- duplicate plugin names,
 - duplicate HTTP method and normalized path pairs,
 - reserved static routes,
 - query strings, fragments, dynamic segments, and traversal segments in plugin paths,
@@ -344,7 +343,7 @@ The catalog rejects, among other things:
 - unbounded request bodies,
 - request bodies on `GET` and `DELETE`.
 
-### 7.3 Query parameters in contract version 6
+### 7.3 Query parameters in contract version 7
 
 Dynamic Rocket routes have no typed handler signature such as `query: Option<String>`. The plugin therefore has to declare query parameters explicitly:
 
@@ -364,7 +363,7 @@ pub struct PluginEndpointDescriptor {
 }
 ```
 
-This metadata is part of the current contract version 6 and is serialized into each plugin manifest. `PluginRouteFactory` turns it into real OpenAPI `Parameter` entries; the generic Rocket handler continues to read the raw request URI at runtime. The host and every dynamic library must use contract version 6 and export/load `InstantiateV2`.
+This metadata is part of the current contract version 7 and is serialized into each plugin manifest. `PluginRouteFactory` turns it into real OpenAPI `Parameter` entries; the generic Rocket handler continues to read the raw request URI at runtime. The host and every dynamic library must use contract version 7 and export/load `InstantiateV2`.
 
 ### 7.4 Request-body examples for dynamic POST endpoints
 
@@ -405,7 +404,7 @@ post(
 
 `PluginRouteFactory` writes the value to `requestBody.content[media-type].example`. Swagger UI then displays the same structured example and uses it to prefill **Try it out**. The example is documentation only; the plugin handler remains responsible for deserializing and validating the body. Catalog validation rejects null examples, examples without a finite body contract, and serialized examples larger than 128 KiB.
 
-Because `request_body` changes the shared descriptor layout, this feature is part of contract version 6 and requires the matching `InstantiateV2` host/plugin rebuild.
+Because `request_body` changes the shared descriptor layout, this feature is part of contract version 7 and requires the matching `InstantiateV2` host/plugin rebuild.
 
 ### 7.5 Session lifecycle callbacks
 
@@ -440,7 +439,7 @@ sequenceDiagram
     VF->>Cache: clear(context.session_id)
 ```
 
-Notification is best-effort: a plugin error or panic is reported and logged, but it cannot keep an expired or explicitly removed backend session alive. The callback itself was introduced with contract version 4; the request-body descriptor extension was introduced with contract version 5. The binary ABI is version 2; the logical plugin contract remains version 6. The host-services logging bridge is part of ABI v2 and is exchanged through C-compatible pointers/slices.
+Notification is best-effort: a plugin error or panic is reported and logged, but it cannot keep an expired or explicitly removed backend session alive. The callback itself was introduced with contract version 4; the request-body descriptor extension was introduced with contract version 5. The binary ABI is version 2; the logical plugin contract remains version 7. The host-services logging bridge is part of ABI v2 and is exchanged through C-compatible pointers/slices.
 
 ## 8. OpenAPI and Swagger pipeline
 
@@ -691,13 +690,12 @@ pub(crate) fn manifest() -> PluginManifest {
         PluginKind::Domain,
     );
 
-    manifest.functions = vec!["GetExample".to_owned()];
     manifest.endpoints = vec![endpoint];
     manifest
 }
 ```
 
-Function names are also copied from the manifest into `PluginCatalog.function_owners`. A central `function_modules` mapping is no longer needed for them.
+Endpoint ownership is resolved directly from the manifest HTTP contract; no function-ownership mapping is maintained.
 
 ### Step 3: Extend the dispatcher
 
@@ -795,7 +793,7 @@ declare_plugin!(CreatePlugin);
 
 ### Step 8: Update ABI and build when necessary
 
-The current ABI pair is logical contract version `6` plus ABI-v2 constructor `InstantiateV2`. When the plugin contract changes structurally:
+The current ABI pair is logical contract version `7` plus ABI-v2 constructor `InstantiateV2`. When the plugin contract changes structurally:
 
 1. Increase `PLUGIN_CONTRACT_VERSION`.
 2. Increase the constructor symbol to the matching next version, for example `InstantiateV7`.
@@ -883,7 +881,7 @@ A dynamic path is not authorized merely because it appears in a manifest. Centra
 - Dynamic routes depend on a freshly built and staged plugin library. The current workspace and `make.sh` include `VariantFilter`; stale libraries in deployment directories must still be removed during an ABI upgrade.
 - Rust trait objects across a dynamic-library boundary are not a long-term stable ABI. The host and plugins must be built together.
 - `Factory::handle_endpoint()` does not hold the global manager lock during plugin execution. After catalog resolution by HTTP method and REST path, the concrete plugin runtime is synchronized by its own plugin-specific `Mutex`. The global lock is therefore released before domain execution begins.
-- logical contract version 6 and ABI-v2 constructor `InstantiateV2` must be deployed together; any later ABI change requires the next matching pair.
+- logical contract version 7 and ABI-v2 constructor `InstantiateV2` must be deployed together; any later ABI change requires the next matching pair.
 - `openapi_content()` must not mark request and response bodies globally as `format: multiline`. The multiline format belongs only on query parameters that explicitly declare it.
 - Dynamic POST examples document representative payloads, but the current host still publishes a generic request-body schema. Keep the manifest example synchronized with the actual deserialization type and retain a deserialization test whenever that type changes.
 - Authorization lists must be reviewed for every new static or dynamic endpoint.
@@ -1010,7 +1008,7 @@ Rocket + login + Keycloak/LDAP + session + UMA + CORS
 + OpenAPI/Swagger + patient master data
 
 Dynamic:
-plugin manifest + domain endpoints + function ownership
+plugin manifest + domain endpoints
 + query/body validation + domain execution
 ```
 
