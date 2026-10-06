@@ -34,9 +34,7 @@ pub(crate) fn persist_process_template_with(
     username: &str,
     request: &PersistProcessTemplateRequest
 ) -> Result<(), PersistProcessTemplateError> {
-    source
-        .persist_process_template(username, request)
-        .map_err(PersistProcessTemplateError::Source)
+    source.persist_process_template(username, request).map_err(PersistProcessTemplateError::Source)
 }
 
 #[cfg(test)]

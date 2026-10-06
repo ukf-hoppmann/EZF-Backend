@@ -5,6 +5,7 @@
 //! by its `kid`. Verification therefore uses an actual cached public key and
 //! does not rely on an unimplemented helper method.
 use crate::ApiHelper::Http::JSON_HEADER;
+use ApplicationConfig::MainConfig;
 use jsonwebtoken::{
     decode,
     decode_header,
@@ -72,11 +73,18 @@ struct JwkDocument {
 
 impl OidcVerifier {
     pub(crate) async fn from_discovery(
+        config: &MainConfig,
         path: &PathBuf,
         discovery_url: &str
     ) -> Result<Self, String> {
         let discovery = super
-            ::get_oi_endpoint::<DiscoveryDocument>(path, JSON_HEADER, "", discovery_url).await
+            ::get_oi_endpoint::<DiscoveryDocument>(
+                config,
+                path,
+                JSON_HEADER,
+                "",
+                discovery_url
+            ).await
             .or_else(|err|
                 Err(
                     format!(
@@ -92,7 +100,7 @@ impl OidcVerifier {
         }
 
         let jwks = super
-            ::get_oi_endpoint::<JwksDocument>(path, JSON_HEADER, "", &jwks_uri).await
+            ::get_oi_endpoint::<JwksDocument>(config, path, JSON_HEADER, "", &jwks_uri).await
             .or_else(|err|
                 Err(format!("Unable to load OIDC JWKS from {jwks_uri} - Error: {err}"))
             )?;

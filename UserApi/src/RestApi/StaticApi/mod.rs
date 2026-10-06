@@ -31,38 +31,29 @@ use crate::ApiHelper::{
     RequestGuards::NetworkResponse::NetworkResponse,
 };
 use crate::ApiHelper::ApiError::ApiError;
+use crate::ApiHelper::AppState::AppState;
 use FilterContracts::FilterRoot;
 use UseCases::PatientManager::Domain::PatientCore::PatientCore;
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
-use ApplicationConfig::MainConfigFactory;
-use ApplicationConfig::home_dir;
 use rocket::serde::json::Json;
 use super::query;
 use crate::RestApi::LogFromUx;
 
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
-use crate::ApiHelper::RequestGuards::AuthError;
+use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };
 use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
 use crate::RestApi::auth::authenticated_user_id;
 use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
 use base64::{ engine::general_purpose, Engine };
 use rand::TryRngCore;
-use rocket::http::{ Cookie, SameSite, Status };
+use rocket::http::Status;
 use rocket::form::FromForm;
 use rocket_okapi::openapi;
 use schemars::JsonSchema;
 use serde::Serialize;
-
-#[derive(Clone, rocket::form::FromForm, JsonSchema)]
-pub struct OidcConfig {
-    pub keycloak_base: String,
-    pub realm: String,
-    pub client_id: String,
-    pub redirect_uri: String,
-}
 
 #[derive(Debug, FromForm)]
 pub struct RedirectQuery {
@@ -74,11 +65,12 @@ pub struct RedirectQuery {
     pub error_description: Option<String>,
 }
 
-const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
-
-fn read_backend_version() -> Result<String, NetworkResponse> {
-    let main_config = MainConfigFactory::get_config();
-    let backend_service = format!("{}{}BackendSrv", home_dir(), main_config.servicelocation);
+fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
+    let backend_service = format!(
+        "{}{}BackendSrv",
+        ApplicationConfig::home_dir(),
+        config.servicelocation
+    );
 
     let output = Command::new(backend_service)
         .arg("-V")
@@ -122,9 +114,9 @@ fn parse_patient_filter(query_value: Option<&String>) -> Result<FilterRoot, ApiE
         )
 }
 
-fn get_table_row_count(
-    patient_manager: &PatientManagerService,
-    user_ident: &str,
+async fn get_table_row_count(
+    patient_manager: PatientManagerService,
+    user_ident: String,
     query_value: Option<String>
 ) -> Result<Json<u32>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
@@ -136,23 +128,33 @@ fn get_table_row_count(
         log::warn!(target: crate::LOGGER_TARGET, "Invalid patient filter: {}", error);
         NetworkResponse::BadRequest(error.userMessage)
     })?;
-    patient_manager
-        .get_patient_row_count(user_ident, filter)
-        .map(Json)
+
+    rocket::tokio::task
+        ::spawn_blocking(move || {
+            patient_manager
+                .get_patient_row_count(&user_ident, filter)
+                .map(Json)
+                .map_err(|error| {
+                    log::error!(
+                    target: crate::LOGGER_TARGET,
+                    "Patient row count failed for user {}: {}",
+                    user_ident,
+                    error
+                );
+                    NetworkResponse::InternalServerError(
+                        "Failed to load patient row count".to_owned()
+                    )
+                })
+        }).await
         .map_err(|error| {
-            log::error!(
-                target: crate::LOGGER_TARGET,
-                "Patient row count failed for user {}: {}",
-                user_ident,
-                error
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Patient row count worker failed: {}", error);
             NetworkResponse::InternalServerError("Failed to load patient row count".to_owned())
-        })
+        })?
 }
 
-fn get_patient_list(
-    patient_manager: &PatientManagerService,
-    user_ident: &str,
+async fn get_patient_list(
+    patient_manager: PatientManagerService,
+    user_ident: String,
     query_value: Option<String>
 ) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
@@ -165,47 +167,63 @@ fn get_patient_list(
         NetworkResponse::BadRequest(error.userMessage)
     })?;
 
-    patient_manager
-        .get_patient_list(user_ident, filter)
-        .map(Json)
+    rocket::tokio::task
+        ::spawn_blocking(move || {
+            patient_manager
+                .get_patient_list(&user_ident, filter)
+                .map(Json)
+                .map_err(|error| {
+                    match error {
+                        UseCases::PatientManager::Application::patient_list::GetPatientListError::NotFound =>
+                            NetworkResponse::NotFound("No patients detected".to_owned()),
+                        UseCases::PatientManager::Application::patient_list::GetPatientListError::Source(
+                            source_error,
+                        ) => {
+                            log::error!(
+                        target: crate::LOGGER_TARGET,
+                        "Patient list failed for user {}: {}",
+                        user_ident,
+                        source_error
+                    );
+                            NetworkResponse::InternalServerError(
+                                "Failed to load patient list".to_owned()
+                            )
+                        }
+                    }
+                })
+        }).await
         .map_err(|error| {
-            match error {
-                UseCases::PatientManager::Application::patient_list::GetPatientListError::NotFound =>
-                    NetworkResponse::NotFound("No patients detected".to_owned()),
-                UseCases::PatientManager::Application::patient_list::GetPatientListError::Source(
-                    source_error,
-                ) => {
-                    log::error!(
-                    target: crate::LOGGER_TARGET,
-                    "Patient list failed for user {}: {}",
-                    user_ident,
-                    source_error
-                );
-                    NetworkResponse::InternalServerError("Failed to load patient list".to_owned())
-                }
-            }
-        })
+            log::error!(target: crate::LOGGER_TARGET, "Patient list worker failed: {}", error);
+            NetworkResponse::InternalServerError("Failed to load patient list".to_owned())
+        })?
 }
 
-fn persist_patient(
-    patient_manager: &PatientManagerService,
-    user_ident: &str,
+async fn persist_patient(
+    patient_manager: PatientManagerService,
+    user_ident: String,
     patient: Json<WrapupPatient>
 ) -> Result<Json<PatientCore>, NetworkResponse> {
     let data = patient.into_inner();
 
-    patient_manager
-        .persist_patient(user_ident, data.isNew, data.patient)
-        .map(Json)
+    rocket::tokio::task
+        ::spawn_blocking(move || {
+            patient_manager
+                .persist_patient(&user_ident, data.isNew, data.patient)
+                .map(Json)
+                .map_err(|error| {
+                    log::error!(
+                    target: crate::LOGGER_TARGET,
+                    "Persisting patient failed for user {}: {}",
+                    user_ident,
+                    error
+                );
+                    NetworkResponse::InternalServerError("Failed to persist patient".to_owned())
+                })
+        }).await
         .map_err(|error| {
-            log::error!(
-                target: crate::LOGGER_TARGET,
-                "Persisting patient failed for user {}: {}",
-                user_ident,
-                error
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Patient persistence worker failed: {}", error);
             NetworkResponse::InternalServerError("Failed to persist patient".to_owned())
-        })
+        })?
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
@@ -316,14 +334,43 @@ pub fn healthz() -> &'static str {
     "ok"
 }
 
-/// Returns HTTP 200 only when all API-required endpoint contracts have a loaded and healthy
-/// provider and the configured database capability responds to a read-only connectivity probe.
-/// This endpoint is intentionally unauthenticated so an orchestrator can use
-/// it as a readiness gate. Failure details are logged server-side rather than
-/// exposing database connection information to the caller.
+/// Returns HTTP 200 only while the application can serve the required API surface and database.
+/// During graceful shutdown readiness becomes false so a load balancer can stop routing new
+/// traffic before plugins are drained and unloaded.
 #[openapi(skip = true)]
 #[get("/readyz")]
-pub fn readyz() -> (Status, Json<ReadinessResponse>) {
+pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>) {
+    if state.is_shutting_down() {
+        return (
+            Status::ServiceUnavailable,
+            Json(ReadinessResponse {
+                status: "shutting_down".to_owned(),
+                missing_required_api_endpoints: Vec::new(),
+                unhealthy_required_api_plugins: Vec::new(),
+                database: "not_checked".to_owned(),
+            }),
+        );
+    }
+
+    let report = rocket::tokio::task::spawn_blocking(build_readiness_report).await;
+    match report {
+        Ok(response) => response,
+        Err(error) => {
+            log::error!(target: crate::LOGGER_TARGET, "Readiness worker failed: {}", error);
+            (
+                Status::ServiceUnavailable,
+                Json(ReadinessResponse {
+                    status: "not_ready".to_owned(),
+                    missing_required_api_endpoints: Vec::new(),
+                    unhealthy_required_api_plugins: Vec::new(),
+                    database: "unavailable".to_owned(),
+                }),
+            )
+        }
+    }
+}
+
+fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
     let catalog = PluginHost::Factory::plugin_catalog();
     let missing_required_api_endpoints =
         crate::ApiHelper::ApiStartUp::missing_required_api_endpoints(&catalog);
@@ -386,39 +433,54 @@ pub fn swagger_initializer() -> RawJavaScript<&'static str> {
 
 #[function_name::named]
 #[get("/version")]
-pub fn getVersion() -> Result<String, NetworkResponse> {
-    read_backend_version()
+pub async fn getVersion(state: &State<AppState>) -> Result<String, NetworkResponse> {
+    let config = state.config().clone();
+    rocket::tokio::task
+        ::spawn_blocking(move || read_backend_version(&config)).await
+        .map_err(|error| {
+            log::error!(target: crate::LOGGER_TARGET, "Backend version worker failed: {}", error);
+            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
+        })?
 }
 
 #[openapi(skip = true)]
 #[get("/getLoginUrl")]
-pub fn getLoginUrl() -> Json<String> {
-    Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::loginurl().to_string())
+pub fn getLoginUrl(state: &State<AppState>) -> Json<String> {
+    Json(
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+            ::loginurl(state.config())
+            .to_string()
+    )
 }
 
 #[function_name::named]
 #[get("/getLogoutUrl")]
 pub fn getLogoutUrl(
+    state: &State<AppState>,
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
     let _ = crate::RestApi::auth::authenticated_user_id(token.as_ref(), function_name!())?;
-    Ok(Json(crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::logouturl().to_string()))
+    Ok(
+        Json(
+            crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+                ::logouturl(state.config())
+                .to_string()
+        )
+    )
 }
 
 #[function_name::named]
 #[get("/getlogout")]
 pub fn getLogout(
+    state: &State<AppState>,
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
     let authorized = token?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    if
-        crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Logout(
-            cookies
-        )
-    {
+    let session_token = cookies.get(SID_TOKEN).map(|cookie| cookie.value().to_owned());
+    if state.auth().logout(session_token.as_deref()) {
         let user_label = format!(
             "\x1b[31m{} ({} {})\x1b[0m",
             authorized.user.username,
@@ -427,43 +489,36 @@ pub fn getLogout(
         );
         log::info!(target: crate::LOGGER_TARGET, "Authorized user {} logged out successfully.", user_label);
     }
-
+    cookies.add(state.cookie_policy().removal_cookie());
     Ok(())
 }
 
 #[get("/logout")]
-pub fn logout() -> Redirector {
-    Redirector::to(MainConfigFactory::get_config().redirectafterlogin)
+pub fn logout(state: &State<AppState>) -> Redirector {
+    Redirector::to(state.config().redirectafterlogin.clone())
 }
 
 #[get("/login")]
 pub(crate) async fn login(
-    cfg: &rocket::State<OidcConfig>,
+    state: &State<AppState>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<rocket::response::Redirect, NetworkResponse> {
-    let state = create_oidc_state()?;
-    let main_config = MainConfigFactory::get_config();
-    let state_cookie = Cookie::build(Cookie::new(OIDC_STATE_COOKIE, state.clone()))
-        .path("/")
-        .same_site(SameSite::Lax)
-        .secure(main_config.secureCookie)
-        .http_only(true)
-        .max_age(rocket::time::Duration::minutes(10))
-        .build();
-    cookies.add_private(state_cookie);
+    let oauth_state = create_oidc_state()?;
+    cookies.add_private(state.cookie_policy().oidc_state_cookie(&oauth_state));
 
-    let mut auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::authurl();
+    let config = state.config();
+    let mut auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::authurl(config);
     auth_url
         .query_pairs_mut()
-        .append_pair("client_id", &cfg.client_id)
-        .append_pair("redirect_uri", &cfg.redirect_uri)
+        .append_pair("client_id", &config.oiclientid)
+        .append_pair("redirect_uri", &config.oiredirectendpoint)
         .append_pair("response_type", "code")
         .append_pair("scope", "openid email profile")
-        .append_pair("state", &state)
+        .append_pair("state", &oauth_state)
         .append_pair("response_mode", "query")
         .append_pair("prompt", "login");
 
-    if let Some(preferred_idp) = main_config.preferredidp.as_ref() {
+    if let Some(preferred_idp) = config.preferredidp.as_ref() {
         auth_url.query_pairs_mut().append_pair("kc_idp_hint", preferred_idp);
     }
 
@@ -473,8 +528,7 @@ pub(crate) async fn login(
 #[get("/redirect?<query..>")]
 pub async fn redirect(
     query: RedirectQuery,
-    cfg: &rocket::State<OidcConfig>,
-    patient_manager: &State<PatientManagerService>,
+    state: &State<AppState>,
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<Redirector, NetworkResponse> {
     if let Some(error) = query.error {
@@ -485,57 +539,52 @@ pub async fn redirect(
         );
     }
 
-    let returned_state = query.state.ok_or_else(|| {
-        NetworkResponse::BadRequest("Missing OAuth state".to_string())
-    })?;
-
+    let returned_state = query.state.ok_or_else(||
+        NetworkResponse::BadRequest("Missing OAuth state".to_owned())
+    )?;
     let expected_state = cookies
-        .get_private(OIDC_STATE_COOKIE)
-        .map(|cookie| cookie.value().to_string())
+        .get_private("OIDC_STATE")
+        .map(|cookie| cookie.value().to_owned())
         .ok_or_else(|| {
-            NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_string())
+            NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_owned())
         })?;
 
-    cookies.remove_private(Cookie::build(Cookie::new(OIDC_STATE_COOKIE, "")).path("/").build());
+    cookies.remove_private(state.cookie_policy().oidc_state_removal_cookie());
 
     if !constant_time_equal(&returned_state, &expected_state) {
-        return Err(NetworkResponse::Unauthorized("OAuth state validation failed".to_string()));
+        return Err(NetworkResponse::Unauthorized("OAuth state validation failed".to_owned()));
     }
 
     let code = query.code.ok_or_else(|| {
         NetworkResponse::BadRequest(
-            "Missing authorization code. Expected /redirect?code=...".to_string()
+            "Missing authorization code. Expected /redirect?code=...".to_owned()
         )
     })?;
 
-    let main_config = MainConfigFactory::get_config();
-
-    let mut path = std::path::PathBuf::from(ApplicationConfig::home_dir());
-    path.push(main_config.deploymentlocation.clone());
-
+    let config = state.config();
+    let path = state.deployment_path();
     let tokens = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::exchange_code_for_tokens(
+        config,
         &path,
         &code,
-        &cfg.client_id,
-        &main_config.oiclientsecret,
-        &main_config.oiredirectendpoint,
-        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl().as_str()
+        &config.oiclientid,
+        &config.oiclientsecret,
+        &config.oiredirectendpoint,
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl(config).as_str()
     ).await?;
 
     if tokens.access_token.trim().is_empty() {
         return Err(
-            NetworkResponse::Unauthorized(
-                "OIDC provider returned an empty access token".to_string()
-            )
+            NetworkResponse::Unauthorized("OIDC provider returned an empty access token".to_owned())
         );
     }
 
-    let mut given_name = "<first name>".to_string();
-    let mut family_name = "<last name>".to_string();
-
-    let cookie =
-        crate::ApiHelper::RequestGuards::AuthenticateManager::AuthenticateTokenFactory::Authenticate(
-            patient_manager.inner(),
+    let mut given_name = "<first name>".to_owned();
+    let mut family_name = "<last name>".to_owned();
+    let cookie = state
+        .auth()
+        .authenticate(
+            state.patient_manager(),
             &path,
             &tokens.access_token,
             tokens.id_token.as_ref(),
@@ -547,7 +596,7 @@ pub async fn redirect(
         ).await?;
 
     cookies.add(cookie);
-    Ok(Redirector::to(main_config.redirectafterlogin))
+    Ok(Redirector::to(config.redirectafterlogin.clone()))
 }
 
 #[get("/isAuthenticated")]
@@ -569,37 +618,37 @@ pub async fn isAuthenticated(
 #[function_name::named]
 #[openapi(tag = "Master data")]
 #[get("/getTableRowCount?<query..>")]
-pub fn getTableRowCount(
+pub async fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    patient_manager: &State<PatientManagerService>,
+    state: &State<AppState>,
     query: Option<String>
 ) -> Result<Json<u32>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_table_row_count(patient_manager.inner(), &user_id, query)
+    get_table_row_count(state.patient_manager_clone(), user_id, query).await
 }
 
 #[function_name::named]
 #[openapi(tag = "Master data")]
 #[get("/getPatientList?<query>")]
-pub fn getPatientList(
+pub async fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    patient_manager: &State<PatientManagerService>,
+    state: &State<AppState>,
     query: Option<String>
 ) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_patient_list(patient_manager.inner(), &user_id, query)
+    get_patient_list(state.patient_manager_clone(), user_id, query).await
 }
 
 #[function_name::named]
 #[openapi(tag = "Master data")]
 #[post("/persistPatient", format = "json", data = "<patient>")]
-pub fn persistPatient(
+pub async fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    patient_manager: &State<PatientManagerService>,
+    state: &State<AppState>,
     patient: Json<WrapupPatient>
 ) -> Result<Json<PatientCore>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    persist_patient(patient_manager.inner(), &user_id, patient)
+    persist_patient(state.patient_manager_clone(), user_id, patient).await
 }
 
 #[function_name::named]

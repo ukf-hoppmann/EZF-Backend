@@ -39,12 +39,13 @@ pub(crate) mod AuthenticateManager;
 pub(crate) mod OidcVerifier;
 pub(crate) mod AuthHelper;
 pub(crate) mod AuthorizeToken;
+pub(crate) mod CookiePolicy;
 
 pub(crate) const SID_TOKEN: &str = "sid_token";
 
 use std::{ env, path::PathBuf };
 use crate::ApiHelper::Http::SecureHttpFactory;
-use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::MainConfig;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,14 +150,15 @@ fn bool_from_env(value: &str) -> Option<bool> {
     }
 }
 
-fn oidc_allow_insecure_tls() -> bool {
+fn oidc_allow_insecure_tls(config: &MainConfig) -> bool {
     env::var("OIDC_ALLOW_INSECURE_TLS")
         .ok()
         .and_then(|value| bool_from_env(&value))
-        .unwrap_or_else(|| MainConfigFactory::get_config().oiallowinsecuretls)
+        .unwrap_or(config.oiallowinsecuretls)
 }
 
 pub(crate) async fn post_oi_endpoint<T>(
+    config: &MainConfig,
     path: &PathBuf,
     url_encoded_data: &[String],
     header: &str,
@@ -169,7 +171,7 @@ pub(crate) async fn post_oi_endpoint<T>(
     let issecured = false;
     let timeout = "10";
     let phrase = "";
-    let selfsignedcert = oidc_allow_insecure_tls();
+    let selfsignedcert = oidc_allow_insecure_tls(config);
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Post(
         &path,
@@ -200,6 +202,7 @@ pub(crate) async fn post_oi_endpoint<T>(
 }
 
 pub(crate) async fn get_oi_endpoint<T>(
+    config: &MainConfig,
     path: &PathBuf,
     header: &str,
     auth_header: &str,
@@ -210,7 +213,7 @@ pub(crate) async fn get_oi_endpoint<T>(
     let issecured = false;
     let auth = "";
     let phrase = "";
-    let selfsignedcert = oidc_allow_insecure_tls();
+    let selfsignedcert = oidc_allow_insecure_tls(config);
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Get(
         &path,

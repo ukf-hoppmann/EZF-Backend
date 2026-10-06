@@ -86,7 +86,7 @@
 use clap::Parser;
 use ApplicationConfig::MainConfigFactory;
 use Infrastructure::MainSetup::prepare_startup;
-use UserApi::ApiHelper::ApiStartUp;
+use UserApi::ApiHelper::{ApiStartUp, AppState::AppState};
 use Infrastructure::PatientManager;
 
 #[cfg(target_os = "linux")]
@@ -203,8 +203,10 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
 
 fn start_api(swagger: bool) -> i32 {
     let patient_manager = PatientManager::build_service();
+    let config = std::sync::Arc::new(MainConfigFactory::get_config());
+    let app_state = AppState::from_shared_config(config, patient_manager);
 
-    match ApiStartUp::startApi(swagger, patient_manager) {
+    match ApiStartUp::startApi(swagger, app_state) {
         Ok(api_thread) =>
             match api_thread.join() {
                 Ok(()) => EXIT_SUCCESS,

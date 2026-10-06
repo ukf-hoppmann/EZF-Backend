@@ -35,18 +35,18 @@
 /// - Keycloak permission check fails
 ///
 use std::collections::HashMap;
-use crate::ApiHelper::Http::{AUTHORIZATION_BASIC_HEADER, FORM_HEADER};
+use crate::ApiHelper::Http::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER };
 use crate::ApiHelper::RequestGuards::SID_TOKEN;
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
 use crate::ApiHelper::ApiError::ApiError;
-use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::MainConfig;
 use ApplicationConfig::home_dir;
 use base64::{ Engine, engine::general_purpose };
 use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
-use PluginContracts::ApiContract::{PluginEndpointRequest, PluginHttpMethod, PluginPrincipal};
+use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
 use crate::{
     ApiHelper::{
         RequestGuards::{
@@ -63,6 +63,7 @@ use crate::{
     RestApi::query::UriQueryKey,
 };
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
+use crate::ApiHelper::AppState::AppState;
 
 #[derive(Debug)]
 pub struct AuthorizeToken<'r> {
@@ -98,7 +99,7 @@ struct ProcessLookupResult {
     process_id: Option<String>,
 }
 
-fn get_process_id(
+async fn get_process_id(
     user_id: &str,
     process_value_id: &str,
     include_inactives: bool
@@ -126,28 +127,37 @@ fn get_process_id(
         },
     };
 
-    match PluginHost::Factory::handle_endpoint(request) {
-        Ok(response) if (200..300).contains(&response.status) => {
-            serde_json::from_slice::<Option<ProcessLookupResult>>(&response.body)
-                .map(|process| process.and_then(|value| value.process_id))
-                .map_err(|error| ApiError::new(
-                    "Failed to parse process result.",
-                    Some(error.to_string())
-                ))
-        }
-        Ok(response) => Err(ApiError::new(
-            "Failed to load process.",
-            Some(format!(
-                "HTTP status {}: {}",
-                response.status,
-                String::from_utf8_lossy(&response.body)
-            ))
-        )),
-        Err(error) => Err(ApiError::new(error.user_message, error.detailed_message)),
+    let response = rocket::tokio::task
+        ::spawn_blocking(move || { PluginHost::Factory::handle_endpoint(request) }).await
+        .map_err(|error| {
+            ApiError::new("Failed to load process.", Some(format!("Plugin worker failed: {error}")))
+        })?
+        .map_err(|error| ApiError::new(error.user_message, error.detailed_message))?;
+
+    if !(200..300).contains(&response.status) {
+        return Err(
+            ApiError::new(
+                "Failed to load process.",
+                Some(
+                    format!(
+                        "HTTP status {}: {}",
+                        response.status,
+                        String::from_utf8_lossy(&response.body)
+                    )
+                )
+            )
+        );
     }
+
+    serde_json
+        ::from_slice::<Option<ProcessLookupResult>>(&response.body)
+        .map(|process| process.and_then(|value| value.process_id))
+        .map_err(|error| {
+            ApiError::new("Failed to parse process result.", Some(error.to_string()))
+        })
 }
 
-fn get_process_id_from_query(
+async fn get_process_id_from_query(
     resource: &str,
     user_id: &str,
     queries: &HashMap<String, String>,
@@ -167,7 +177,7 @@ fn get_process_id_from_query(
         if is_template {
             Ok(Some(id))
         } else {
-            get_process_id(user_id, &id, false)
+            get_process_id(user_id, &id, false).await
         }
     } else {
         let binding = get_resource_process_related_list(authorization_lists);
@@ -177,12 +187,7 @@ fn get_process_id_from_query(
             let id = queries.get(&process_id_key)?.to_string();
             Ok(Some(id))
         } else {
-            Err(
-                ApiError::new(
-                    "Resource is not in the process-related black list",
-                    None
-                )
-            )
+            Err(ApiError::new("Resource is not in the process-related black list", None))
         }
     };
 
@@ -194,7 +199,7 @@ fn get_process_id_from_query(
     result
 }
 
-fn prepare_resource_claims(
+async fn prepare_resource_claims(
     resource: &str,
     user_id: &str,
     user_group: &str,
@@ -223,7 +228,12 @@ fn prepare_resource_claims(
     };
 
     let claim_part = resource_uri.strip_prefix('/')?;
-    let process_id = get_process_id_from_query(resource, user_id, queries, authorization_lists)?;
+    let process_id = get_process_id_from_query(
+        resource,
+        user_id,
+        queries,
+        authorization_lists
+    ).await?;
     let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
     let claim_json = json!({ claim_name: [process_id] });
     let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
@@ -327,12 +337,13 @@ fn is_mv_group(group: &str) -> Option<&str> {
 }
 
 async fn check_permission_with_keycloak(
+    config: &MainConfig,
     user: &AuthenticateToken,
     resource: &str,
     queries: &HashMap<String, String>,
     scope: AuthScope
 ) -> Result<bool, AuthError> {
-    let main_config = MainConfigFactory::get_config();
+    let main_config = config;
 
     if
         get_white_list(&main_config.authorization_lists)
@@ -345,7 +356,7 @@ async fn check_permission_with_keycloak(
     let mut path = std::path::PathBuf::from(home_dir());
     path.push(&main_config.deploymentlocation);
     let auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
-        ::kctokenurl()
+        ::kctokenurl(main_config)
         .to_string();
 
     for group in &user.groups {
@@ -358,7 +369,7 @@ async fn check_permission_with_keycloak(
             user_group,
             queries,
             &main_config.authorization_lists
-        ).ok_or(AuthError::KeycloakError)?;
+        ).await.ok_or(AuthError::KeycloakError)?;
 
         let keycloak_resource = match scope {
             AuthScope::Read => format!("{}#read", resource_claim.0),
@@ -388,6 +399,7 @@ async fn check_permission_with_keycloak(
             format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
         );
         let decision = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
+            main_config,
             &path,
             &url_encoded_data,
             FORM_HEADER,
@@ -419,7 +431,18 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
     type Error = NetworkResponse;
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        let main_config = MainConfigFactory::get_config();
+        let state = match request.rocket().state::<AppState>() {
+            Some(state) => state,
+            None => {
+                return Outcome::Error((
+                    Status::InternalServerError,
+                    NetworkResponse::InternalServerError(
+                        "Application state is unavailable".to_owned()
+                    ),
+                ));
+            }
+        };
+        let main_config = state.config();
         let uri = request.uri().to_string();
         let resource = resource_path(&uri, main_config.baseUrlExtension.as_deref());
 
@@ -447,7 +470,7 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
-        match check_permission_with_keycloak(user, &resource, &queries, scope).await {
+        match check_permission_with_keycloak(main_config, user, &resource, &queries, scope).await {
             Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
             Ok(false) => {
                 let user_label = format!(

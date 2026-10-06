@@ -31,7 +31,7 @@
 /// secure, HTTP-only cookies for session management.
 #[cfg(test)]
 mod tests {
-    use crate::{ ApiHelper::ApiStartUp, RestApi::StaticApi::OidcConfig };
+    use crate::{ ApiHelper::{ ApiStartUp, AppState::AppState } };
     use ApplicationConfig::MainConfig;
     use ApplicationConfig::MainConfigFactory;
     use PluginHost::Factory;
@@ -136,7 +136,10 @@ mod tests {
         let rocket_config = ApiStartUp::prepareRocketConfig();
         let plugin_path = ApplicationConfig::plugin_root_dir();
 
-        Factory::load_plugins_with_policy(&plugin_path, Factory::PluginLoadPolicy::optional_all()).expect("Plugin catalog should be loaded for tests");
+        Factory::load_plugins_with_policy(
+            &plugin_path,
+            Factory::PluginLoadPolicy::optional_all()
+        ).expect("Plugin catalog should be loaded for tests");
 
         let catalog = Factory::plugin_catalog();
         let main_config = MainConfigFactory::get_config();
@@ -145,17 +148,14 @@ mod tests {
             .unwrap_or_else(|| "/".to_owned());
 
         let routes = ApiStartUp::prepareRocketRoutes(&catalog, &base_url_extension);
-        let oidc_config = OidcConfig {
-            keycloak_base: "https://keycloak.localhost".to_string(),
-            realm: "ldap-test".to_string(),
-            client_id: "ezf-backend".to_string(),
-            redirect_uri: "https://backend.et.localhost/redirect".to_string(),
-        };
-
         let patient_manager = Infrastructure::PatientManager::build_service();
-        let rocket = ApiStartUp::preapreRocketRestApi(false, rocket_config, routes.unwrap())
-            .manage(oidc_config)
-            .manage(patient_manager);
+        let app_state = AppState::new(main_config, patient_manager);
+        let rocket = ApiStartUp::preapreRocketRestApi(
+            false,
+            rocket_config,
+            routes.unwrap(),
+            app_state
+        );
         TestClient {
             client: Client::tracked(rocket).expect("Rocket test client should be created"),
             _plugins: plugin_guard,

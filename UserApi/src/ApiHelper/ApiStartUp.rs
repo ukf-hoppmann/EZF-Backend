@@ -19,10 +19,8 @@
 ///
 /// # Configuration
 ///
-/// The API is configured via `MainConfigFactory` which provides:
-/// - Base URL extension path
-/// - OIDC/Keycloak authentication settings
-/// - Rocket server settings (workers, etc.)
+/// Runtime API state is injected through `AppState`, which owns configuration, authentication,
+/// sessions, and infrastructure services for the request lifecycle.
 ///
 /// # Routing Structure
 ///
@@ -38,14 +36,14 @@ use crate::RestApi::query::{
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::{ PluginCatalog, PluginHttpMethod };
 use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError, PluginRuntimeConfig };
-use UseCases::PatientManager::Application::service::PatientManagerService;
-use rocket::{ routes, Build, Config, Rocket, Route };
+use rocket::{ routes, Build, Config, Orbit, Rocket, Route, fairing::{ Fairing, Info, Kind } };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
 use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
+
+use crate::ApiHelper::AppState::AppState;
 use std::{ collections::HashMap, fmt, thread };
-use ApplicationConfig::MainConfigFactory;
 
 pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Get, "/getProcessListById"),
@@ -66,18 +64,21 @@ pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
 ];
 
 pub fn missing_required_api_endpoints(catalog: &PluginCatalog) -> Vec<String> {
-    REQUIRED_API_ENDPOINTS
-        .iter()
+    REQUIRED_API_ENDPOINTS.iter()
         .filter_map(|(method, path)| {
-            catalog.plugin_for_endpoint(*method, path).is_none().then(|| format!("{} {}", method, path))
+            catalog
+                .plugin_for_endpoint(*method, path)
+                .is_none()
+                .then(|| format!("{} {}", method, path))
         })
         .collect()
 }
 
 pub fn required_api_plugin_names(catalog: &PluginCatalog) -> Vec<String> {
-    let mut names = REQUIRED_API_ENDPOINTS
-        .iter()
-        .filter_map(|(method, path)| catalog.plugin_for_endpoint(*method, path).map(ToOwned::to_owned))
+    let mut names = REQUIRED_API_ENDPOINTS.iter()
+        .filter_map(|(method, path)|
+            catalog.plugin_for_endpoint(*method, path).map(ToOwned::to_owned)
+        )
         .collect::<Vec<_>>();
     names.sort_by_key(|name| name.to_ascii_lowercase());
     names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
@@ -105,8 +106,7 @@ impl std::error::Error for ApiStartupError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Plugin(error) => Some(error),
-            | Self::PluginReadiness(_)
-            | Self::RoutePreparation(_) => None,
+            Self::PluginReadiness(_) | Self::RoutePreparation(_) => None,
         }
     }
 }
@@ -223,16 +223,13 @@ pub fn prepareRocketConfig() -> Config {
 
 pub fn startApi(
     swagger: bool,
-    patient_manager: PatientManagerService
+    app_state: AppState
 ) -> Result<thread::JoinHandle<()>, ApiStartupError> {
     let config = prepareRocketConfig();
-    let threadName = "EZFService".to_string();
-    let main_config = MainConfigFactory::get_config();
+    let thread_name = "EZFService".to_owned();
+    let main_config = app_state.config().clone();
 
     let plugin_path = ApplicationConfig::plugin_root_dir();
-    // Discover plugins by library/manifest rather than naming specific plugin implementations.
-    // Required API behavior is expressed by endpoint contracts below and ownership is resolved
-    // from the runtime catalog after discovery.
     let plugin_report = Factory::load_plugins_with_policy(
         &plugin_path,
         PluginLoadPolicy::optional_all()
@@ -241,54 +238,58 @@ pub fn startApi(
     let catalog = Factory::plugin_catalog();
     let missing_required = missing_required_api_endpoints(&catalog);
     if !missing_required.is_empty() {
-        return Err(ApiStartupError::PluginReadiness(format!(
-            "required API endpoints are not provided by loaded plugins: {}",
-            missing_required.join(", ")
-        )));
+        return Err(
+            ApiStartupError::PluginReadiness(
+                format!(
+                    "required API endpoints are not provided by loaded plugins: {}",
+                    missing_required.join(", ")
+                )
+            )
+        );
     }
 
     Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
     let plugin_runtime_config = PluginRuntimeConfig::from_environment();
 
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-                "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, max_concurrent_calls={}",
-                plugin_report.loaded_count(),
-                plugin_report.skipped_already_loaded.len(),
-                plugin_report.failure_count(),
-                plugin_runtime_config.call_timeout,
-                plugin_runtime_config.unload_timeout,
-                plugin_runtime_config.max_concurrent_calls
-            ), );
+        "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, max_concurrent_calls={}",
+        plugin_report.loaded_count(),
+        plugin_report.skipped_already_loaded.len(),
+        plugin_report.failure_count(),
+        plugin_runtime_config.call_timeout,
+        plugin_runtime_config.unload_timeout,
+        plugin_runtime_config.max_concurrent_calls
+    ));
 
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
-
     let routes_map = prepareRocketRoutes(&catalog, &base_url_extension).map_err(
         ApiStartupError::RoutePreparation
     )?;
 
-    let apiThread = thread::spawn(move || {
-        let oidc_config = StaticApi::OidcConfig {
-            keycloak_base: main_config.oikeycloakbase,
-            realm: main_config.oirealm,
-            client_id: main_config.oiclientid,
-            redirect_uri: main_config.oiredirectendpoint,
-        };
+    let api_thread = thread::Builder
+        ::new()
+        .name(thread_name.clone())
+        .spawn(move || {
+            let runtime = rocket::tokio::runtime::Builder
+                ::new_multi_thread()
+                .worker_threads(config.workers.max(2))
+                .thread_name(&thread_name)
+                .enable_all()
+                .build()
+                .expect("Failed to create Rocket Tokio runtime");
 
-        let runtime = rocket::tokio::runtime::Builder
-            ::new_current_thread()
-            .worker_threads(config.workers)
-            .thread_name(&threadName)
-            .enable_all()
-            .build()
-            .expect(&format!("Creation of thread {} failed", &threadName));
-
-        runtime.block_on(async move {
-            let _ = preapreRocketRestApi(swagger, config, routes_map)
-                .manage(oidc_config)
-                .manage(patient_manager)
-                .launch().await;
-        });
-    });
+            runtime.block_on(async move {
+                match preapreRocketRestApi(swagger, config, routes_map, app_state).launch().await {
+                    Ok(_) =>
+                        log::info!(target: crate::LOGGER_TARGET, "Rocket API shutdown completed normally"),
+                    Err(error) =>
+                        log::error!(target: crate::LOGGER_TARGET, "Rocket API terminated with an error: {}", error),
+                }
+            });
+        })
+        .map_err(|error|
+            ApiStartupError::RoutePreparation(format!("failed to spawn API thread: {error}"))
+        )?;
 
     if swagger {
         log::warn!(target: crate::LOGGER_TARGET, "BACKEND IS RUNNING WITH SWAGGER UI !!!");
@@ -296,18 +297,17 @@ pub fn startApi(
         log::warn!(target: crate::LOGGER_TARGET, "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!");
     }
 
-    return Ok(apiThread);
+    Ok(api_thread)
 }
 
 pub fn preapreRocketRestApi(
     swagger: bool,
     config: Config,
-    routes_map: HashMap<String, Vec<Route>>
+    routes_map: HashMap<String, Vec<Route>>,
+    app_state: AppState
 ) -> Rocket<Build> {
-    let main_config = MainConfigFactory::get_config();
-
     let base_url_extension = normalize_base_path(
-        main_config.baseUrlExtension.as_deref().unwrap_or("/")
+        app_state.config().baseUrlExtension.as_deref().unwrap_or("/")
     );
 
     let mut api = rocket::custom(config);
@@ -370,10 +370,70 @@ pub fn preapreRocketRestApi(
         //api = api.mount(swagger_mount, make_swagger_ui(&ui_config));
     }
 
-    addFairings(api)
+    addFairings(api.manage(app_state))
+}
+
+struct ApiLifecycle;
+
+#[rocket::async_trait]
+impl Fairing for ApiLifecycle {
+    fn info(&self) -> Info {
+        Info {
+            name: "EZF API lifecycle",
+            kind: Kind::Liftoff | Kind::Shutdown,
+        }
+    }
+
+    async fn on_liftoff(&self, _rocket: &Rocket<Orbit>) {
+        log::info!(target: crate::LOGGER_TARGET, "EZF API is ready to serve requests");
+    }
+
+    async fn on_shutdown(&self, rocket: &Rocket<Orbit>) {
+        if let Some(state) = rocket.state::<AppState>() {
+            state.mark_shutting_down();
+        }
+
+        // `PluginHost::Factory` does not expose a bulk plugin-shutdown operation in the
+        // current API. Use the existing public lifecycle primitives instead. We snapshot the
+        // plugin ids first so a failed unload does not prevent the remaining plugins from being
+        // attempted during process shutdown.
+        let result = rocket::tokio::task::spawn_blocking(|| {
+            let plugin_ids = PluginHost::Factory::loaded_plugin_ids();
+            let mut failures = Vec::new();
+
+            for id in plugin_ids {
+                if let Err(error) = PluginHost::Factory::unload_plugin(id) {
+                    failures.push(format!("plugin id {}: {}", id, error));
+                }
+            }
+
+            if failures.is_empty() {
+                Ok(())
+            } else {
+                Err(failures.join("; "))
+            }
+        }).await;
+
+        match result {
+            Ok(Ok(())) =>
+                log::info!(target: crate::LOGGER_TARGET, "Plugin host shutdown completed"),
+            Ok(Err(error)) =>
+                log::error!(
+                    target: crate::LOGGER_TARGET,
+                    "Plugin host shutdown completed with errors: {}",
+                    error
+                ),
+            Err(error) =>
+                log::error!(
+                    target: crate::LOGGER_TARGET,
+                    "Plugin host shutdown worker failed: {}",
+                    error
+                ),
+        }
+    }
 }
 
 fn addFairings(mut api: Rocket<Build>) -> Rocket<Build> {
     api = ApiCors::addCors(api);
-    return api;
+    api.attach(ApiLifecycle)
 }
